@@ -212,7 +212,7 @@ function PipelineViewDialog({ row, onClose }: { row: PipelineRow | null; onClose
             <Detail label="Super Approver">{data.superApproverName ?? "—"}</Detail>
             <Detail label="Remarks">{data.remarks || "N/A"}</Detail>
             <Detail label="Applied">
-              {[data.isOfficeWise && "Office wise", data.isTerritoryWise && "Territory wise", data.isItemCategoryWise && "Item category wise"].filter(Boolean).join(", ") || "All documents"}
+              {[data.isOfficeWise && "Office wise", data.isTerritoryWise && "Base wise", data.isItemCategoryWise && "Item category wise"].filter(Boolean).join(", ") || "All documents"}
             </Detail>
           </dl>
           {data.stages.map((stage) => (

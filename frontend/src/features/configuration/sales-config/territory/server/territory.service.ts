@@ -47,7 +47,7 @@ async function loadNode(actor: Actor, id: string, client: Client = db()) {
     where: { id, businessUnit: unitScope(actor) },
     include: { layer: true },
   });
-  if (!node) throw notFound("Territory");
+  if (!node) throw notFound("Base");
   return node;
 }
 
@@ -169,7 +169,7 @@ export async function updateLayer(actor: Actor, id: string, input: LayerInput) {
 /** Only the deepest layer can be removed, and only while it has no nodes. */
 export async function deleteLayer(actor: Actor, id: string) {
   const layer = await loadLayer(actor, id);
-  if (layer.isTerritory) throw badRequest("The Territory layer is linked to Sales and cannot be removed.");
+  if (layer.isTerritory) throw badRequest("The Base layer is linked to Sales and cannot be removed.");
   const deeper = await db().salesTerritoryLayer.count({
     where: { businessUnitId: layer.businessUnitId, level: { gt: layer.level } },
   });
@@ -192,7 +192,7 @@ async function linkSalesArea(tx: Tx, businessUnitId: string, name: string, excep
   });
   if (existing) {
     if (existing.territoryNode && existing.territoryNode.id !== exceptNodeId) {
-      throw conflict(`The Sales territory "${existing.name}" is already in the tree.`);
+      throw conflict(`The Sales base "${existing.name}" is already in the tree.`);
     }
     return existing.id;
   }
@@ -266,7 +266,7 @@ export async function updateNode(actor: Actor, id: string, input: NodeUpdate) {
           id: { not: node.salesAreaId },
         },
       });
-      if (taken) throw conflict(`Another Sales territory is already called "${data.name}".`);
+      if (taken) throw conflict(`Another Sales base is already called "${data.name}".`);
       await tx.salesArea.update({
         where: { id: node.salesAreaId },
         data: { name: data.name },
@@ -287,7 +287,7 @@ export async function deleteNode(actor: Actor, id: string) {
     const customers = await db().customer.count({
       where: { territoryId: node.salesAreaId },
     });
-    if (customers) throw inUse(`${customers} customer${customers === 1 ? " is" : "s are"} in this territory.`);
+    if (customers) throw inUse(`${customers} customer${customers === 1 ? " is" : "s are"} in this base.`);
   }
   // The Sales territory itself is kept (other records may still use it).
   await db().salesTerritoryNode.delete({ where: { id } });
@@ -389,7 +389,7 @@ async function territoryAreaIds(businessUnitId: string, nodeId: string) {
 
 export async function territoryCustomers(actor: Actor, query: TerritoryCustomerQuery): Promise<TerritoryCustomerList> {
   const node = await loadNode(actor, query.nodeId);
-  if (node.businessUnitId !== query.businessUnitId) throw badRequest("Select a territory of this business unit.");
+  if (node.businessUnitId !== query.businessUnitId) throw badRequest("Select a base of this business unit.");
   const areaIds = await territoryAreaIds(node.businessUnitId, node.id);
 
   // Path from the top layer down to this node.
@@ -500,7 +500,7 @@ export async function territoryCustomerGroups(actor: Actor, raw: TerritoryCustom
   let territories = query.territoryId ? areas.filter((area) => area.id === query.territoryId) : areas;
   if (query.nodeId) {
     const node = await loadNode(actor, query.nodeId);
-    if (node.businessUnitId !== query.businessUnitId) throw badRequest("Select a territory of this business unit.");
+    if (node.businessUnitId !== query.businessUnitId) throw badRequest("Select a base of this business unit.");
     const below = new Set(await territoryAreaIds(query.businessUnitId, node.id));
     territories = territories.filter((territory) => below.has(territory.id));
   }

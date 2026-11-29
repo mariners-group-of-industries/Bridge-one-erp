@@ -303,7 +303,7 @@ export function TourPlanSetupView() {
           value={employeeId}
           onChange={(e) => setEmployeeId(e.target.value)}
           options={options(tsms.data, (t) => `${t.code} · ${t.name}${t.territories.length ? ` (${t.territories.join(", ")})` : ""}`, (t) => t.id, tsms.loading ? "Loading TSMs…" : tsms.data?.length ? "Select TSM" : "No TSMs found")}
-          hint={tsms.data && !tsms.data.length ? "TSMs are employees with a TSM designation or assigned on the Territory layer." : undefined}
+          hint={tsms.data && !tsms.data.length ? "TSMs are employees with a TSM designation or assigned on the Base layer." : undefined}
         />
         <SelectField label="Month" className="w-40" value={month} onChange={(e) => setMonth(e.target.value)} options={["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((m, i) => ({ value: String(i + 1), label: m }))} />
         <SelectField label="Year" className="w-28" value={year} onChange={(e) => setYear(e.target.value)} options={[-1, 0, 1].map((o) => String(now.getFullYear() + o)).map((y) => ({ value: y, label: y }))} />
@@ -894,7 +894,7 @@ export function EmployeeTrackingView() {
           <LoadingState />
         ) : (
           <Card>
-            <DataTable sheet rows={areas.data} columns={areaColumns} getRowId={(a) => a.nodeId} getRowLabel={(a) => a.name} emptyState={<EmptyState title="No areas">Set up the Sales Territory tree in Configuration › Sales Setup.</EmptyState>} />
+            <DataTable sheet rows={areas.data} columns={areaColumns} getRowId={(a) => a.nodeId} getRowLabel={(a) => a.name} emptyState={<EmptyState title="No areas">Set up the Sales Base tree in Configuration › Sales Setup.</EmptyState>} />
           </Card>
         )
       ) : list.error ? (
@@ -913,7 +913,7 @@ export function EmployeeTrackingView() {
               <input type="search" value={query} placeholder="Search code, name…" onChange={(e) => setQuery(e.target.value)} className={cn(CONTROL, "h-8 pl-7")} />
             </label>
           </div>
-          <DataTable sheet rows={rows} columns={columns} getRowId={(r) => r.employeeId} getRowLabel={(r) => r.name} emptyState={<EmptyState title="No sales force here">No one is assigned to this part of the sales territory.</EmptyState>} />
+          <DataTable sheet rows={rows} columns={columns} getRowId={(r) => r.employeeId} getRowLabel={(r) => r.name} emptyState={<EmptyState title="No sales force here">No one is assigned to this part of the sales base.</EmptyState>} />
         </Card>
       )}
       </Tabs>

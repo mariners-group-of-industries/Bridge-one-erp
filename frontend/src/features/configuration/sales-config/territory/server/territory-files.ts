@@ -77,13 +77,13 @@ export async function exportTree(actor: Actor, businessUnitId: string): Promise<
       });
     })
     .sort((a, b) => a.join("|").localeCompare(b.join("|")));
-  return book("Territories", headers, rows);
+  return book("Bases", headers, rows);
 }
 
 export async function treeTemplate(actor: Actor, businessUnitId: string): Promise<Uint8Array> {
   const tree = await getTree(actor, businessUnitId);
   return book(
-    "Territories",
+    "Bases",
     tree.layers.flatMap((layer) => [`${layer.name} Code`, `${layer.name} Name`]),
     [],
   );
@@ -239,7 +239,7 @@ async function importOutline(businessUnitId: string, layers: LayerDto[], headers
             const lower = item.name.toLowerCase();
             const area = areaByName.get(lower);
             if (claimed.has(lower) || area?.territoryNode) {
-              failed.set(item.pathKey, `The Sales territory "${item.name}" is already in the tree under another parent.`);
+              failed.set(item.pathKey, `The Sales base "${item.name}" is already in the tree under another parent.`);
               continue;
             }
             claimed.add(lower);
@@ -301,7 +301,7 @@ async function importOutline(businessUnitId: string, layers: LayerDto[], headers
 
 // ─── Territory wise customers ─────────────────────────────────────────────────
 
-const CUSTOMER_HEADERS = ["Customer Code", "Customer Name", "Territory Code", "Territory Name", "Customer Address", "Customer Group", "Credit Limit"];
+const CUSTOMER_HEADERS = ["Customer Code", "Customer Name", "Base Code", "Base Name", "Customer Address", "Customer Group", "Credit Limit"];
 
 /** Customers of the Territory-layer nodes in a business unit (optionally one node's subtree). */
 export async function exportCustomers(actor: Actor, businessUnitId: string, nodeId?: string): Promise<Uint8Array> {
@@ -338,7 +338,7 @@ export async function exportCustomers(actor: Actor, businessUnitId: string, node
     },
   });
   return book(
-    "Territory Customers",
+    "Base Customers",
     CUSTOMER_HEADERS,
     customers.map((c) => {
       const node = byArea.get(c.territoryId!)!;
@@ -352,8 +352,10 @@ export async function importCustomers(actor: Actor, businessUnitId: string, byte
   const tree = await getTree(actor, businessUnitId);
   if (tree.businessUnitId !== businessUnitId) throw badRequest("Select a business unit you can access.");
   const { headers, rows } = await readRows(bytes);
-  if (!headers.has("customer code") || !headers.has("territory code")) {
-    throw new AppError(400, "VALIDATION_ERROR", 'Columns "Customer Code" and "Territory Code" are required.');
+  // "Territory Code" is the column name in sheets saved before the rename.
+  const codeHeader = headers.has("base code") ? "Base Code" : "Territory Code";
+  if (!headers.has("customer code") || !headers.has(codeHeader.toLowerCase())) {
+    throw new AppError(400, "VALIDATION_ERROR", 'Columns "Customer Code" and "Base Code" are required.');
   }
   const result: TerritoryImportResult = { created: 0, updated: 0, errors: [] };
   for (const { row, get } of rows) {
@@ -361,12 +363,12 @@ export async function importCustomers(actor: Actor, businessUnitId: string, byte
       const node = await db().salesTerritoryNode.findFirst({
         where: {
           businessUnitId,
-          code: { equals: get("Territory Code"), mode: "insensitive" },
+          code: { equals: get(codeHeader), mode: "insensitive" },
         },
         select: { salesAreaId: true, name: true },
       });
-      if (!node) throw new Error(`Territory code "${get("Territory Code")}" not found.`);
-      if (!node.salesAreaId) throw new Error(`"${node.name}" is not on the Territory layer.`);
+      if (!node) throw new Error(`Base code "${get(codeHeader)}" not found.`);
+      if (!node.salesAreaId) throw new Error(`"${node.name}" is not on the Base layer.`);
       const customer = await db().customer.findFirst({
         where: {
           businessUnitId,

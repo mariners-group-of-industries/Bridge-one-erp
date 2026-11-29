@@ -6,11 +6,11 @@ type Context = { params: Promise<{ id: string }> };
 
 /** "Update Territory": code and name. */
 export const PUT = apiHandler("configuration:write", async (request, context: Context, actor) => {
-  const id = parseId((await context.params).id, "Territory");
+  const id = parseId((await context.params).id, "Base");
   return ok(await updateNode(actor, id, await parseJson(request, nodeUpdateSchema)));
 });
 
 export const DELETE = apiHandler("configuration:write", async (_request, context: Context, actor) => {
-  await deleteNode(actor, parseId((await context.params).id, "Territory"));
+  await deleteNode(actor, parseId((await context.params).id, "Base"));
   return noContent();
 });

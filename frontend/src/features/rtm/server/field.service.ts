@@ -128,7 +128,7 @@ export async function tourPlanTsms(actor: Actor) {
   const units = await unitIds(actor);
   const [byDesignation, onTerritory] = await Promise.all([
     db().employee.findMany({
-      where: { isActive: true, office: { businessUnitId: { in: units } }, OR: [{ designation: { contains: "TSM", mode: "insensitive" } }, { designation: { contains: "Territory Sales Manager", mode: "insensitive" } }] },
+      where: { isActive: true, office: { businessUnitId: { in: units } }, OR: [{ designation: { contains: "TSM", mode: "insensitive" } }, { designation: { contains: "Base Sales Manager", mode: "insensitive" } }] },
       select: { id: true, employeeCode: true, name: true, designation: true },
     }),
     db().salesTerritoryEmployee.findMany({
@@ -236,7 +236,7 @@ export async function saveTourPlanMonth(actor: Actor, raw: unknown) {
     if (d.startTime && d.endTime && d.endTime <= d.startTime) throw badRequest(`${d.date}: the end time must be after the start time.`);
   }
   const pointIds = [...new Set(input.days.map((d) => d.pointNodeId).filter((x): x is string => !!x))];
-  if (pointIds.length && (await db().salesTerritoryNode.count({ where: { id: { in: pointIds }, businessUnitId: { in: units } } })) !== pointIds.length) throw badRequest("Some points are not in your sales territory.");
+  if (pointIds.length && (await db().salesTerritoryNode.count({ where: { id: { in: pointIds }, businessUnitId: { in: units } } })) !== pointIds.length) throw badRequest("Some points are not in your sales base.");
   const range = monthRange(input.year, input.month);
   await db().$transaction(async (tx) => {
     const kept = await tx.rtmTourPlan.findMany({ where: { employeeId: input.employeeId, planDate: range, status: { in: ["APPROVED", "COMPLETED"] } }, select: { planDate: true } });

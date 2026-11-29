@@ -238,7 +238,7 @@ describe("customer bulk upload", () => {
     const sheet = workbook.getWorksheet("Customers")!;
     const header = (sheet.getRow(1).values as string[]).slice(1);
     const row = (values: Record<string, string>) => header.map((name) => values[name] ?? "");
-    sheet.addRow(row({ "Partner Name *": "Imported", "Office *": "head office", "Mobile Number *": "019", Territory: "sadar", "Default Sales Representative": "sr-1", "Is Distributor": "yes", Gender: "female" }));
+    sheet.addRow(row({ "Partner Name *": "Imported", "Office *": "head office", "Mobile Number *": "019", Base: "sadar", "Default Sales Representative": "sr-1", "Is Distributor": "yes", Gender: "female" }));
     sheet.addRow(row({ "Partner Name *": "No Mobile", "Office *": officeInput.name }));
     sheet.addRow(row({ "Partner Name *": "Bad Gender", "Office *": officeInput.name, "Mobile Number *": "018", Gender: "x" }));
 

@@ -61,7 +61,7 @@ async function workbook(rows: (string | number)[][]) {
 describe("sales territory", () => {
   it("seeds the default layers and builds a tree one level at a time", async () => {
     const empty = await getTree(adminActor);
-    expect(empty.layers.map((l) => l.name)).toEqual(["National", "Division", "Territory", "Base Point", "Route", "Market"]);
+    expect(empty.layers.map((l) => l.name)).toEqual(["National", "Division", "Base", "Base Point", "Route", "Market"]);
     const ids = await chain();
     const tree = await getTree(adminActor, unitId);
     expect(tree.nodes.map((n) => [n.code, n.level])).toEqual(expect.arrayContaining([["BD", 1], ["R-DHK", 2], ["T-SAV", 3]]));
@@ -180,7 +180,7 @@ describe("sales territory", () => {
       adminActor,
       unitId,
       await workbook([
-        ["National Code", "National Name", "Division Code", "Division Name", "Territory Code", "Territory Name"],
+        ["National Code", "National Name", "Division Code", "Division Name", "Base Code", "Base Name"],
         ["BD", "Bangladesh", "R-CTG", "Chattogram Region", "T-PAT", "Patiya"],
         ["BD", "Bangladesh", "R-CTG", "Chattogram Region", "T-BOA", "Boalkhali"],
       ]),

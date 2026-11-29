@@ -183,13 +183,13 @@ export function HomeDashboard() {
             </BarChart>
           </ResponsiveContainer>
         </Card>
-        <Card title="Customers by region" subtitle="Customer group" empty={!d.customers.byGroup.length && "No customers yet."}>
+        <Card title="Customers by division" subtitle="Customer group" empty={!d.customers.byGroup.length && "No customers yet."}>
           <Donut rows={d.customers.byGroup} format={(v) => `${v}`} centerLabel="customers" centerValue={String(d.counts.customers)} />
         </Card>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card title="Customers by territory" empty={!d.customers.byTerritory.length && "No customers yet."}>
+        <Card title="Customers by base" empty={!d.customers.byTerritory.length && "No customers yet."}>
           <RankList rows={d.customers.byTerritory} format={(v) => `${v}`} color={C.accent} />
         </Card>
         <Card title="Price lists" subtitle="Average rate across items" empty={!d.priceLists.length && "No price lists yet."}>
