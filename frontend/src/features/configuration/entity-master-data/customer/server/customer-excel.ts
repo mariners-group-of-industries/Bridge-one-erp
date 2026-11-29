@@ -56,6 +56,8 @@ const COLUMNS = [
 ] as const;
 
 type ColumnKey = (typeof COLUMNS)[number]["key"];
+/** Headers used before a column was renamed, so sheets saved earlier still import. */
+const OLD_HEADERS: Record<string, ColumnKey> = { territory: "territory" };
 const normal = (value: string) => value.trim().toLowerCase().replace(/\s*\*$/, "");
 
 export async function customerImportTemplate(): Promise<Uint8Array> {
@@ -87,7 +89,8 @@ export async function importCustomers(actor: Actor, bytes: Uint8Array): Promise<
 
   const headerIndex = new Map<ColumnKey, number>();
   sheet.getRow(1).eachCell((cell, column) => {
-    const match = COLUMNS.find((c) => normal(c.header) === normal(cellText(cell.value)));
+    const text = normal(cellText(cell.value));
+    const match = COLUMNS.find((c) => normal(c.header) === text || OLD_HEADERS[text] === c.key);
     if (match) headerIndex.set(match.key, column);
   });
   for (const required of ["name", "office", "mobile"] as const) {
