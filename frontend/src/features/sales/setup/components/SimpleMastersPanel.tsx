@@ -45,8 +45,8 @@ interface PanelProps {
 }
 
 const TITLES: Record<SetupKind, { title: string; singular: string; description: string }> = {
-  "customer-groups": { title: "Customer Groups", singular: "Customer Group", description: "Regions or channels used to group customers in reports." },
-  areas: { title: "Zones, Territories, Routes & Sections", singular: "Area", description: "Where customers are; used for filters and reports." },
+  "customer-groups": { title: "Customer Groups", singular: "Customer Group", description: "Divisions or channels used to group customers in reports." },
+  areas: { title: "Zones, Bases, Routes & Sections", singular: "Area", description: "Where customers are; used for filters and reports." },
   categories: { title: "Item Categories", singular: "Category", description: "Category › Sub Category › Minor Category." },
   "price-lists": { title: "Price Types", singular: "Price Type", description: "Dealer, retail … prices. The default one fills new orders." },
   "delivery-reasons": { title: "Delivery Pending Reasons", singular: "Reason", description: "Why an approved order is not delivered yet (stock short, vehicle not available …)." },

@@ -122,7 +122,7 @@ export function SalesReportPanel({ today, onExport }: { today: string; onExport:
                 {...field("customerId")}
               />
             )}
-            {shows("territory") && <SelectField label="Territory" options={areaOptions("TERRITORY")} {...field("territoryId")} />}
+            {shows("territory") && <SelectField label="Base" options={areaOptions("TERRITORY")} {...field("territoryId")} />}
             {shows("salesPerson") && <SelectField label="Sales Force" options={persons} {...field("salesPersonId")} />}
             {shows("category") && <SelectField label="Item Category" options={[all, ...categories]} {...field("categoryId")} />}
             {shows("utilization") && <TextField label="Credit Utilization %" type="number" min={0} step="any" placeholder="At least …" {...field("utilization")} />}

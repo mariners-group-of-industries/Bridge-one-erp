@@ -31,7 +31,7 @@ const COLUMNS = [
   { key: "subGroup", header: "Sub Group", width: 18 },
   { key: "creditDays", header: "Credit Days", width: 12 },
   { key: "creditLimit", header: "Credit Limit", width: 14 },
-  { key: "territory", header: "Territory", width: 16 },
+  { key: "territory", header: "Base", width: 16 },
   { key: "salesPerson", header: "Default Sales Representative", width: 26 },
   { key: "tolerancePercent", header: "Tolerance %", width: 12 },
   { key: "binNumber", header: "BIN Number", width: 16 },
@@ -70,7 +70,7 @@ export async function customerImportTemplate(): Promise<Uint8Array> {
   help.columns = [{ width: 110 }];
   [
     "One row per customer on the Customers sheet. Columns marked * are required.",
-    "Office, Partner Group, Sub Group, Territory, Price Type, District, Thana and Tax Bracket must match existing names (case does not matter).",
+    "Office, Partner Group, Sub Group, Base, Price Type, District, Thana and Tax Bracket must match existing names (case does not matter).",
     "Default Sales Representative: the representative's code or name.",
     "Leave Partner Code empty to have a code generated (CUST-00001 …).",
     `Marital Status: ${MARITAL_STATUSES.join(", ")}. Gender: ${GENDERS.join(", ")}. Dates as YYYY-MM-DD.`,
@@ -170,7 +170,7 @@ export async function importCustomers(actor: Actor, bytes: Uint8Array): Promise<
       if (get("subGroup") && !get("group")) throw new Error("Sub Group needs a Partner Group.");
       const group = await partnerGroup(unit, get("group"));
       const subGroup = group ? await subGroupOf(unit, group, get("subGroup")) : undefined;
-      const territory = find(options.territories, "Territory", get("territory"), (t) => t.businessUnitId === unit);
+      const territory = find(options.territories, "Base", get("territory"), (t) => t.businessUnitId === unit);
       const priceList = find(options.priceLists, "Price Type", get("priceType"), (p) => p.businessUnitId === unit);
       const taxBracket = find(options.taxBrackets, "Tax Bracket", get("taxBracket"), (t) => t.businessUnitId === unit);
       const district = find(options.districts, "District", get("district"), () => true);

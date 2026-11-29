@@ -139,7 +139,7 @@ export function OutletSetupView() {
 
   const file: ExportFile<Outlet> = {
     title: "Outlets",
-    headers: ["SL", "Code", "Territory", "Section", "Assigned SR", "Route", "Market", "Outlet Name", "Outlet Name (Bangla)", "Partner Code", "Type", "Contact", "Distributor", "Status", "Approval Status"],
+    headers: ["SL", "Code", "Base", "Section", "Assigned SR", "Route", "Market", "Outlet Name", "Outlet Name (Bangla)", "Partner Code", "Type", "Contact", "Distributor", "Status", "Approval Status"],
     row: (o, i) => [i + 1, o.code, o.territory ?? null, o.section ?? null, o.assignedSrs.join(", ") || null, o.route ?? null, o.market ?? null, o.name, o.nameBn, o.partnerCode, outletType(o) || null, o.phone, o.distributor, o.isActive ? "Active" : "Inactive", APPROVAL_LABELS[o.approvalStatus as keyof typeof APPROVAL_LABELS] ?? o.approvalStatus],
   };
   const selected = useListExport("outlet-setup", file);
@@ -162,7 +162,7 @@ export function OutletSetupView() {
 
   const columns: Column<Outlet>[] = [
     { id: "sl", header: "SL", cell: (_o, i) => i + 1, className: "w-12 text-right tabular-nums" },
-    { id: "territory", header: "Territory", cell: (o) => o.territory ?? "—", hideBelow: "lg" },
+    { id: "territory", header: "Base", cell: (o) => o.territory ?? "—", hideBelow: "lg" },
     { id: "section", header: "Section", cell: (o) => o.section ?? o.basePoint ?? "—", hideBelow: "lg" },
     { id: "sr", header: "Assigned SR", cell: (o) => (o.assignedSrs.length ? <span className="line-clamp-2 text-xs">{o.assignedSrs.join(", ")}</span> : <span className="text-ink-faint">—</span>), hideBelow: "md" },
     { id: "route", header: "Route", cell: (o) => o.route ?? "—", hideBelow: "md" },
@@ -692,7 +692,7 @@ function OutletForm({ outlet, territory, onClose, onSaved }: { outlet: Outlet | 
                   ))}
                 </ol>
               ) : (
-                <p className="text-xs text-ink-muted">No area yet. The first area added is the outlet&apos;s main one (its Territory, Route, Market and Assigned SR in the list).</p>
+                <p className="text-xs text-ink-muted">No area yet. The first area added is the outlet&apos;s main one (its Base, Route, Market and Assigned SR in the list).</p>
               )}
             </div>,
             "Where the outlet is served. Pick down to the market, or stop at the route or base point.",
@@ -760,7 +760,7 @@ function BulkUploadDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
     >
       <div className="flex flex-col gap-4">
         <p className="text-[13px] text-ink-muted">
-          Columns: Outlet Name and Distributor Code are required; Outlet Name (Bangla), Partner Code, Market Code (any area code from the Sales Territory tree), Contact Number, Owner Number, Contact Person, Address, Outlet Category, Business Type, Outlet Group and Credit Limit are optional. Every row is checked first; nothing is saved if a row is wrong.
+          Columns: Outlet Name and Distributor Code are required; Outlet Name (Bangla), Partner Code, Market Code (any area code from the Sales Base tree), Contact Number, Owner Number, Contact Person, Address, Outlet Category, Business Type, Outlet Group and Credit Limit are optional. Every row is checked first; nothing is saved if a row is wrong.
         </p>
         <label className={cn("flex flex-col gap-1")}>
           <span className="text-xs font-medium text-ink-muted">Excel file (.xlsx)</span>

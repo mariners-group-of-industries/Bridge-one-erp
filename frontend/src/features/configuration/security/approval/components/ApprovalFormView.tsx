@@ -369,7 +369,7 @@ function PipelineEditor({
               </Field>
               <div className="flex flex-wrap items-center gap-x-8 gap-y-2 sm:col-span-2 lg:pt-5">
                 <Checkbox label="Is Office Wise" checked={header.isOfficeWise} onChange={(e) => patchHeader({ isOfficeWise: e.target.checked })} />
-                <Checkbox label="Is Territory Wise" checked={header.isTerritoryWise} onChange={(e) => patchHeader({ isTerritoryWise: e.target.checked })} />
+                <Checkbox label="Is Base Wise" checked={header.isTerritoryWise} onChange={(e) => patchHeader({ isTerritoryWise: e.target.checked })} />
                 <Checkbox label="Is Item Category Wise" checked={header.isItemCategoryWise} onChange={(e) => patchHeader({ isItemCategoryWise: e.target.checked })} />
               </div>
             </div>

@@ -24,7 +24,7 @@ export const stockAdjustment = link("Distributor Stock Adjustment", rtmPaths.sto
 // ── Field force ──
 export const srCalendarSetup = link("SR Calendar Setup", rtmPaths.srCalendarSetup, "Working days, holidays and route days for sales representatives.", ["sr calendar", "route day", "working day", "calendar"]);
 export const tourPlanSetup = link("Tour Plan Setup", rtmPaths.tourPlanSetup, "Planned outlet visits and routes for the field force.", ["tour plan", "beat plan", "route plan", "visit plan"]);
-export const salesLayerTransfer = link("Sales Layer Transfer", rtmPaths.salesLayerTransfer, "Move employees, routes or outlets between sales territory layers.", ["sales layer", "territory transfer", "route transfer"]);
+export const salesLayerTransfer = link("Sales Layer Transfer", rtmPaths.salesLayerTransfer, "Move employees, routes or outlets between sales base layers.", ["sales layer", "base transfer", "route transfer"]);
 export const employeeTracking = link("Employee Tracking", rtmPaths.employeeTracking, "Field force location, attendance and visit trail.", ["employee tracking", "gps", "field force", "location"]);
 export const outletTracking = link("Outlet Tracking", rtmPaths.outletTracking, "Outlet visits, orders and coverage on the map.", ["outlet tracking", "coverage", "visit", "map"]);
 
@@ -32,11 +32,11 @@ export const outletTracking = link("Outlet Tracking", rtmPaths.outletTracking, "
 export const outletSetup = link("Outlet Setup", rtmPaths.outletSetup, "Retail outlets with route, channel, owner and location.", ["outlet", "retailer", "shop", "outlet setup"]);
 export const distributionChannel = link("Distribution Channel", rtmPaths.distributionChannel, "Channels such as general trade, modern trade and wholesale.", ["distribution channel", "channel", "general trade", "modern trade"]);
 export const offerAndDiscount = link("RTM Offer and Discount", rtmPaths.offerAndDiscount, "Trade offers and discounts for outlets and distributors.", ["offer", "discount", "trade promotion", "scheme"]);
-export const salesTarget = link("RTM Sales Target", rtmPaths.salesTarget, "Targets by distributor, territory and sales representative.", ["sales target", "target", "quota"]);
+export const salesTarget = link("RTM Sales Target", rtmPaths.salesTarget, "Targets by distributor, base and sales representative.", ["sales target", "target", "quota"]);
 export const configuration = link("Configuration", rtmPaths.configuration, "RTM settings: numbering, approval rules and defaults.", ["rtm configuration", "settings", "rtm setup"]);
 
 // ── Reports ──
-export const salesAnalytics = link("RTM Sales Analytics", rtmPaths.salesAnalytics, "Secondary sales trends by territory, channel, outlet and product.", ["sales analytics", "secondary sales", "rtm report"]);
+export const salesAnalytics = link("RTM Sales Analytics", rtmPaths.salesAnalytics, "Secondary sales trends by base, channel, outlet and product.", ["sales analytics", "secondary sales", "rtm report"]);
 export const outletLedger = link("Outlet Ledger", rtmPaths.outletLedger, "Deliveries, collections, returns and balance of each outlet.", ["outlet ledger", "outlet statement", "outlet balance"]);
 
 export const rtmWorkspace: Workspace = {

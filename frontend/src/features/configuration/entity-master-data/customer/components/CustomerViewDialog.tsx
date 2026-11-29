@@ -76,7 +76,7 @@ export function CustomerViewDialog({ customer, options, onClose }: Props) {
                 territoryHierarchy(options, options.offices.find((office) => office.id === data.officeId)?.businessUnitId, data.territoryId).map((level) => (
                   <ReadValue key={level.layerId} label={level.label} value={level.value} />
                 ))}
-              <ReadValue label="Territory" value={nameOf([...(options?.territories ?? []), ...(options?.otherTerritories ?? [])], data.territoryId)} />
+              <ReadValue label="Base" value={nameOf([...(options?.territories ?? []), ...(options?.otherTerritories ?? [])], data.territoryId)} />
               <ReadValue label="Default Sales Representative" value={nameOf(options?.salesPersons, data.salesPersonId)} />
               <ReadValue label="Tolerance (%)" value={data.tolerancePercent} />
               <ReadValue label="BIN Number" value={data.binNumber} />

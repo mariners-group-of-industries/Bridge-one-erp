@@ -72,7 +72,7 @@ function ReturnDocument({ record }: { record: ReturnDetail }) {
           <Row label="Customer" value={`${record.customerName} (${record.customerCode})`} />
           <Row label="Mobile" value={record.customerPhone} />
           <Row label="Address" value={record.shippingAddress ?? record.customerAddress} />
-          <Row label="Territory" value={record.territory} />
+          <Row label="Base" value={record.territory} />
           <Row label="Sales Force" value={record.salesPersonName} />
           <Row label="Return Reason" value={record.reason} />
         </dl>

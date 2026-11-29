@@ -163,7 +163,7 @@ async function checkRefs(tx: Tx, businessUnitId: string, input: z.infer<typeof o
   if (input.districtId && !(await tx.district.findUnique({ where: { id: input.districtId }, select: { id: true } }))) throw badRequest("Unknown district.");
   const nodeIds = [...new Set(input.areaNodeIds)];
   if (nodeIds.length !== input.areaNodeIds.length) throw badRequest("The same area is added twice.");
-  if (nodeIds.length && (await tx.salesTerritoryNode.count({ where: { id: { in: nodeIds }, businessUnitId } })) !== nodeIds.length) throw badRequest("Some areas are not in this business unit's sales territory.");
+  if (nodeIds.length && (await tx.salesTerritoryNode.count({ where: { id: { in: nodeIds }, businessUnitId } })) !== nodeIds.length) throw badRequest("Some areas are not in this business unit's sales base.");
   return nodeIds;
 }
 
