@@ -115,7 +115,15 @@ export async function hasApprovalPipeline(tx: Tx, feature: string, document?: Pi
 
 /** Stages of the feature's pipeline that apply to this document (none without a pipeline). */
 async function stagesFromPipeline(tx: Tx, target: ApprovalTarget, options: { strict?: boolean } = {}) {
-  const aliases = featureAliases(target.feature);
+  return (await pipelineStages(tx, target.feature))(target, options);
+}
+
+/**
+ * Loads the feature's pipeline (and the users its approvers map to) once; the
+ * returned function picks the stages that apply to one document.
+ */
+async function pipelineStages(tx: Tx, feature: string) {
+  const aliases = featureAliases(feature);
   const pipeline = await tx.approvalPipeline.findFirst({
     where: { feature: { in: aliases } },
     orderBy: { updatedAt: "desc" },
@@ -132,7 +140,7 @@ async function stagesFromPipeline(tx: Tx, target: ApprovalTarget, options: { str
       },
     },
   });
-  if (!pipeline) return [];
+  if (!pipeline) return () => [];
 
   // Match users for employee approvers who don't have a direct userId linked yet.
   // A match counts only when it is unambiguous: two users named "Md. Rahim" must not
@@ -155,48 +163,50 @@ async function stagesFromPipeline(tx: Tx, target: ApprovalTarget, options: { str
     pipeline.superApproverUserId ??
     (pipeline.superApproverEmployeeId ? findUserIdByEmployee(pipeline.superApproverEmployee) : null);
 
-  const amount = target.amount ?? null;
-  const applies = (stage: (typeof pipeline.stages)[number]) => {
-    if (!stage.allowThreshold || amount === null) return true;
-    const min = num(stage.thresholdMin) ?? 0;
-    const max = num(stage.thresholdMax);
-    return amount >= min && (max === null || amount <= max);
-  };
-  return pipeline.stages.filter(applies).map((stage, index) => {
-    const ids: string[] = [];
-    const unlinked: string[] = [];
-    for (const a of stage.approvers) {
-      if (a.businessUnitId && target.businessUnitId && a.businessUnitId !== target.businessUnitId) continue;
-      if (a.userType === "USER" && a.userId) {
-        ids.push(a.userId);
-      } else if (a.userType === "EMPLOYEE") {
-        const uId = findUserIdByEmployee(a.employee);
-        if (uId) ids.push(uId);
-        else unlinked.push(a.employee?.name ?? "an employee");
-      }
-    }
-    const approverUserIds = [...new Set(ids)];
-    // A stage with approvers none of whom can log in would otherwise open to anyone
-    // holding the page's Approve permission: refuse instead, naming whom to link.
-    if (options.strict && approverUserIds.length === 0 && unlinked.length > 0) {
-      throw new AppError(
-        409,
-        "CONFLICT",
-        `Approval stage ${index + 1} (${stage.name}) of "${target.feature}" has no approver with a user login (${unlinked.join(", ")}). Link the employee to a user, or change the approvers in Configuration › Approval Setup.`,
-      );
-    }
-    return {
-      feature: target.feature,
-      documentId: target.documentId,
-      businessUnitId: target.businessUnitId ?? null,
-      stageNo: index + 1,
-      stageName: stage.name,
-      approvalOrder: stage.approvalOrder === "SEQUENTIAL" ? "SEQUENTIAL" : "ANY",
-      requiredCount: approverUserIds.length ? Math.max(1, Math.min(stage.requiredCount, approverUserIds.length)) : 1,
-      approverUserIds,
-      superApproverUserId,
+  return (target: ApprovalTarget, options: { strict?: boolean } = {}) => {
+    const amount = target.amount ?? null;
+    const applies = (stage: (typeof pipeline.stages)[number]) => {
+      if (!stage.allowThreshold || amount === null) return true;
+      const min = num(stage.thresholdMin) ?? 0;
+      const max = num(stage.thresholdMax);
+      return amount >= min && (max === null || amount <= max);
     };
-  });
+    return pipeline.stages.filter(applies).map((stage, index) => {
+      const ids: string[] = [];
+      const unlinked: string[] = [];
+      for (const a of stage.approvers) {
+        if (a.businessUnitId && target.businessUnitId && a.businessUnitId !== target.businessUnitId) continue;
+        if (a.userType === "USER" && a.userId) {
+          ids.push(a.userId);
+        } else if (a.userType === "EMPLOYEE") {
+          const uId = findUserIdByEmployee(a.employee);
+          if (uId) ids.push(uId);
+          else unlinked.push(a.employee?.name ?? "an employee");
+        }
+      }
+      const approverUserIds = [...new Set(ids)];
+      // A stage with approvers none of whom can log in would otherwise open to anyone
+      // holding the page's Approve permission: refuse instead, naming whom to link.
+      if (options.strict && approverUserIds.length === 0 && unlinked.length > 0) {
+        throw new AppError(
+          409,
+          "CONFLICT",
+          `Approval stage ${index + 1} (${stage.name}) of "${target.feature}" has no approver with a user login (${unlinked.join(", ")}). Link the employee to a user, or change the approvers in Configuration › Approval Setup.`,
+        );
+      }
+      return {
+        feature: target.feature,
+        documentId: target.documentId,
+        businessUnitId: target.businessUnitId ?? null,
+        stageNo: index + 1,
+        stageName: stage.name,
+        approvalOrder: stage.approvalOrder === "SEQUENTIAL" ? "SEQUENTIAL" : "ANY",
+        requiredCount: approverUserIds.length ? Math.max(1, Math.min(stage.requiredCount, approverUserIds.length)) : 1,
+        approverUserIds,
+        superApproverUserId,
+      };
+    });
+  };
 }
 
 const STAGE_SELECT = {
@@ -214,8 +224,13 @@ const STAGE_SELECT = {
 /**
  * The document's stages, copying them from the pipeline on first use. A
  * document back in approval after a rejection starts a new round.
+ *
+ * A stage whose approvers have no user login is refused (it would otherwise open
+ * to anyone with the page's Approve permission), except for `trusted`: the master
+ * account or the pipeline's super approver clearing every stage at once, which
+ * leaves no stage open.
  */
-async function ensureStages(tx: Tx, target: ApprovalTarget): Promise<StageRow[]> {
+async function ensureStages(tx: Tx, target: ApprovalTarget, trusted?: ApprovalActor): Promise<StageRow[]> {
   const aliases = featureAliases(target.feature);
   const where = { feature: { in: aliases }, documentId: target.documentId };
   let stages = await tx.documentApproval.findMany({ where, orderBy: { stageNo: "asc" }, select: STAGE_SELECT });
@@ -224,7 +239,11 @@ async function ensureStages(tx: Tx, target: ApprovalTarget): Promise<StageRow[]>
     stages = [];
   }
   if (stages.length > 0) return stages;
-  const fresh = await stagesFromPipeline(tx, target, { strict: true });
+  const plan = await pipelineStages(tx, target.feature);
+  const loose = plan(target);
+  const superUser = loose[0]?.superApproverUserId;
+  const skipLoginCheck = !!trusted && (!!trusted.isMaster || (!!superUser && trusted.id === superUser));
+  const fresh = skipLoginCheck ? loose : plan(target, { strict: true });
   if (fresh.length === 0) return [];
   await tx.documentApproval.createMany({ data: fresh, skipDuplicates: true });
   return tx.documentApproval.findMany({ where, orderBy: { stageNo: "asc" }, select: STAGE_SELECT });
@@ -343,6 +362,78 @@ export async function recordApprovals(tx: Tx, actor: ApprovalActor, targets: App
   const final = new Set<string>();
   for (const target of targets) if ((await recordApproval(tx, actor, target)).final) final.add(target.documentId);
   return final;
+}
+
+/**
+ * "Approve & clear": approves every remaining stage at once. Only the pipeline's
+ * super approver (or the master account) may skip stages; anyone else may clear
+ * only when the current stage is the last one left, which is a plain approval.
+ * Without a pipeline it is the single-layer approval.
+ */
+export async function clearApproval(tx: Tx, by: ApprovalActor, target: ApprovalTarget): Promise<ApprovalResult> {
+  if (!by.id) return SINGLE_LAYER;
+  const actor = { ...by, id: by.id };
+  // Master / super approver may clear even when a stage's approvers have no login yet: no stage stays open.
+  const stages = await ensureStages(tx, target, actor);
+  if (stages.length === 0) return SINGLE_LAYER;
+  const open = stages.filter((s) => s.status === "PENDING");
+  if (open.length === 0) return { final: true, stage: null, next: null, stages: stages.length };
+  const superApprover = !!actor.isMaster || (!!open[0].superApproverUserId && actor.id === open[0].superApproverUserId);
+  if (!superApprover) {
+    if (open.length > 1) {
+      throw new AppError(403, "FORBIDDEN", `${open.length} approval stages are still open. Only the super approver can clear them all; use Stage to approve yours.`);
+    }
+    return recordApproval(tx, actor, target);
+  }
+  const now = new Date();
+  for (const stage of open) {
+    const { count } = await tx.documentApproval.updateMany({
+      where: { id: stage.id, status: "PENDING" },
+      data: { status: "APPROVED", approvedUserIds: stage.approvedUserIds.includes(actor.id) ? stage.approvedUserIds : [...stage.approvedUserIds, actor.id], actedBy: actor.id, comment: target.comment || null, actedAt: now },
+    });
+    if (count === 0) throw conflict("Someone else acted on this approval at the same time. Reload and try again.");
+  }
+  const last = open[open.length - 1];
+  return { final: true, stage: { stageNo: last.stageNo, name: last.stageName, done: true }, next: null, stages: stages.length };
+}
+
+/** Where each document stands in its approval: the stage waiting now, for queue views. */
+export interface CurrentStage {
+  stageNo: number;
+  name: string;
+  approvalOrder: string;
+  stages: number;
+}
+
+/**
+ * The stage each pending document waits at (null = single-layer approval). The
+ * recorded trail when someone has acted, otherwise the pipeline's first stage
+ * that applies to the document. Loads the pipeline once for every document.
+ */
+export async function currentStages(feature: string, documents: Pick<ApprovalTarget, "documentId" | "amount" | "businessUnitId">[]): Promise<Map<string, CurrentStage | null>> {
+  const client = db() as unknown as Tx;
+  const stored = await client.documentApproval.findMany({
+    where: { feature: { in: featureAliases(feature) }, documentId: { in: documents.map((d) => d.documentId) } },
+    orderBy: { stageNo: "asc" },
+    select: { documentId: true, ...STAGE_SELECT },
+  });
+  const byDoc = new Map<string, typeof stored>();
+  for (const row of stored) byDoc.set(row.documentId, [...(byDoc.get(row.documentId) ?? []), row]);
+  const plan = await pipelineStages(client, feature);
+  const result = new Map<string, CurrentStage | null>();
+  for (const doc of documents) {
+    const trail = byDoc.get(doc.documentId) ?? [];
+    // A rejected round starts again from the pipeline.
+    const live = trail.some((s) => s.status === "REJECTED") ? [] : trail;
+    if (live.length > 0) {
+      const current = live.find((s) => s.status === "PENDING") ?? live[live.length - 1];
+      result.set(doc.documentId, { stageNo: current.stageNo, name: current.stageName, approvalOrder: current.approvalOrder, stages: live.length });
+      continue;
+    }
+    const planned = plan({ feature, ...doc });
+    result.set(doc.documentId, planned.length ? { stageNo: 1, name: planned[0].stageName, approvalOrder: planned[0].approvalOrder, stages: planned.length } : null);
+  }
+  return result;
 }
 
 /** Drops the document's approval progress (e.g. after it is edited), so approval starts over. */

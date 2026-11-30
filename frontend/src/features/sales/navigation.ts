@@ -95,6 +95,7 @@ export const salesWorkspace: Workspace = {
     { pattern: patterns.order, label: "Order", parent: paths.orders },
     { pattern: patterns.newDelivery, label: "New Delivery", parent: paths.deliveries },
     { pattern: patterns.exchange, label: "Exchange", parent: paths.deliveries },
+    { pattern: patterns.stickerPrint, label: "Sticker Print", parent: paths.deliveries },
     { pattern: patterns.editDelivery, label: "Edit Delivery", parent: paths.deliveries },
     { pattern: patterns.deliveryChallan, label: "Challan Details", parent: paths.deliveries },
     { pattern: patterns.delivery, label: "Delivery Details", parent: paths.deliveries },

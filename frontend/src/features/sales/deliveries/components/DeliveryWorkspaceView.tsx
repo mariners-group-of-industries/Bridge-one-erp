@@ -18,15 +18,13 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import { formatAmount } from "../../dashboard/lib/format";
-import { formatDay, useToday } from "../../lib/use-today";
+import { addDays, formatDay, useToday } from "../../lib/use-today";
 import type { AreaKind, CustomerOption } from "../../masters/schemas/masters.schema";
-import { fetchCustomers, fetchSalesLookups, fetchSetupLookups } from "../../masters/services/masters.api";
+import { createSetupRecord, fetchCustomers, fetchSalesLookups, fetchSetupLookups } from "../../masters/services/masters.api";
 import { SearchPick } from "../../components/SearchPick";
 import { ORDER_TYPE_LABELS, PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "../../orders/schemas/order.schema";
 import { changeOrderStatus } from "../../orders/services/order.api";
 import { paths } from "../../paths";
-import { salesConfigPaths } from "@/features/configuration/sales-config/paths";
-import { ManagedInConfigurationDialog } from "../../components/ManagedInConfigurationDialog";
 import {
   APPROVED_ORDER_STATUSES,
   APPROVED_ORDER_STATUS_LABELS,
@@ -42,7 +40,8 @@ import {
   type DeliveryListQuery,
   type DeliveryListRow,
 } from "../schemas/delivery.schema";
-import { addPendingNote, challanPdfUrl, downloadDeliveryExcel, fetchApprovedOrders, fetchDeliveries, fetchPendingNotes, setPendingReason } from "../services/delivery.api";
+import { orderPdfUrl } from "../../orders/services/order.api";
+import { addPendingNote, challanPdfUrl, downloadDeliveryExcel, fetchApprovedOrders, fetchDeliveries, fetchPendingNotes, fetchVehicles, setPendingReason } from "../services/delivery.api";
 
 type Tab = "approved" | "deliveries" | "exchanges" | "challans";
 const TABS: { id: Tab; label: string }[] = [
@@ -143,6 +142,10 @@ export function DeliveryWorkspaceView() {
               <Download aria-hidden="true" />
               Excel
             </Button>
+            <Link href={paths.stickerPrint} className={buttonClasses("primary")}>
+              <Printer aria-hidden="true" />
+              Sticker Print
+            </Link>
             {action}
           </>
         }
@@ -291,9 +294,9 @@ function ApprovedOrdersTab({ today, search, onQuery }: { today: string; search: 
       header: "Action",
       cell: (row) => (
         <span className="flex items-center gap-0.5">
-          <Link href={paths.printOrder(row.id)} aria-label={`Print ${row.number}`} title="Print order" className={buttonClasses("ghost", "icon")}>
+          <a href={orderPdfUrl(row.id)} target="_blank" rel="noopener" aria-label={`Print ${row.number}`} title="Print (PDF)" className={buttonClasses("ghost", "icon")}>
             <Printer />
-          </Link>
+          </a>
           <Link href={paths.deliverOrder(row.id)} aria-label={`Deliver ${row.number}`} title="Deliver" className={buttonClasses("ghost", "icon")}>
             <Truck />
           </Link>
@@ -385,7 +388,7 @@ function ApprovedOrdersTab({ today, search, onQuery }: { today: string; search: 
         error={filterError}
         loading={list.loading}
         extra={
-          <Button size="sm" className="ml-auto" onClick={() => setReasonsOpen(true)} disabled={!firstUnit}>
+          <Button size="sm" className="ml-auto" onClick={() => setReasonsOpen(true)} disabled={!customerUnit}>
             Create Reason
           </Button>
         }
@@ -459,17 +462,15 @@ function ApprovedOrdersTab({ today, search, onQuery }: { today: string; search: 
         <TextAreaField label="Reason" required rows={3} value={remarks} onChange={(event) => setRemarks(event.target.value)} />
       </Dialog>
 
-      <ManagedInConfigurationDialog
-        open={reasonsOpen}
-        title="Delivery Pending Reasons"
-        what="Delivery pending reasons"
-        where="Configuration › Sales Config › Sales Setup › Delivery Pending Reasons"
-        href={salesConfigPaths.salesSetupTab("delivery-reasons")}
-        onClose={() => {
-          setReasonsOpen(false);
-          filterLists.setup.reload();
-        }}
-      />
+      {reasonsOpen && customerUnit && (
+        <CreateReasonDialog
+          businessUnitId={customerUnit}
+          reasons={(filterLists.setup.data?.deliveryReasons ?? []).filter((reason) => reason.businessUnitId === customerUnit)}
+          loading={!filterLists.setup.data}
+          onSaved={filterLists.setup.reload}
+          onClose={() => setReasonsOpen(false)}
+        />
+      )}
     </>
   );
 }
@@ -506,7 +507,8 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
     zoneId: "",
     routeId: "",
     sectionId: "",
-    from: monthStart(today),
+    // Managerium opens the Delivery List on the last 7 days (e.g. 22–29 Nov); the other lists from the 1st.
+    from: tab === "deliveries" ? addDays(today, -7) : monthStart(today),
     to: today,
     paymentMethod: "",
     vehicleNo: "",
@@ -532,6 +534,8 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
   const firstUnit = filterLists.lookups.data?.offices[0]?.businessUnitId;
   const customerUnit = filterLists.lookups.data?.offices.find((office) => office.id === filters.officeId)?.businessUnitId ?? firstUnit;
   const customers = useResource(customerUnit && tab !== "challans" ? `customers:${customerUnit}` : null, () => fetchCustomers(customerUnit!));
+  // Vehicle No filter: active vehicles of every business unit in scope.
+  const vehicles = useResource(tab === "deliveries" ? "vehicles:all" : null, () => fetchVehicles());
 
   const field = (key: Exclude<keyof ListFilters, "deleted">) => ({
     value: filters[key],
@@ -659,6 +663,7 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
           groupCol,
           codeCol,
           customerCol,
+          { id: "contact", header: "Contact To", cell: (row) => <span className="line-clamp-2 min-w-24">{text(row.contactPerson)}</span>, hideBelow: "lg" },
           outletCol,
           shipCol,
           { id: "zone", header: "Zone", cell: (row) => row.zone ?? "", hideBelow: "lg" },
@@ -712,7 +717,17 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
         <TextField label="From Date" type="date" {...field("from")} />
         <TextField label="To Date" type="date" {...field("to")} />
         {!challans && <SelectField label="Payment Method" options={options(PAYMENT_METHODS, PAYMENT_METHOD_LABELS)} {...field("paymentMethod")} />}
-        {tab === "deliveries" && <TextField label="Vehicle No" placeholder="Vehicle No" {...field("vehicleNo")} />}
+        {tab === "deliveries" && (
+          <SelectField
+            label="Vehicle No"
+            options={[
+              all,
+              // Vehicles of the master list, plus the one already chosen if it has left the list.
+              ...[...new Set([...(vehicles.data ?? []).map((vehicle) => vehicle.vehicleNumber), ...(filters.vehicleNo ? [filters.vehicleNo] : [])])].map((number) => ({ value: number, label: number })),
+            ]}
+            {...field("vehicleNo")}
+          />
+        )}
       </FilterForm>
       {list.error ? (
         <ErrorState message={errorMessage(list.error)} onRetry={list.reload} />
@@ -760,6 +775,82 @@ export function DayCell({ day }: { day: string }) {
       <Info aria-hidden="true" className="size-3.5 text-ink-faint" />
       {formatDay(day)}
     </span>
+  );
+}
+
+/**
+ * Create Reason (as in Managerium): type a new delivery pending reason and save
+ * it for the business unit; the reasons already set up are listed below.
+ */
+function CreateReasonDialog({
+  businessUnitId,
+  reasons,
+  loading,
+  onSaved,
+  onClose,
+}: {
+  businessUnitId: string;
+  reasons: { id: string; name: string }[];
+  loading: boolean;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const name = reason.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    try {
+      await createSetupRecord("delivery-reasons", { businessUnitId, name });
+      setReason("");
+      onSaved();
+      toast.success(`Pending reason "${name}" added.`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      title="Create Pending Reason"
+      onClose={busy ? () => undefined : onClose}
+      footer={
+        <Button variant="ghost" className="text-danger" onClick={onClose} disabled={busy}>
+          CLOSE
+        </Button>
+      }
+    >
+      <form onSubmit={save} className="flex items-end gap-2">
+        <TextAreaField label="Pending Reason" className="min-w-0 flex-1" rows={2} maxLength={100} value={reason} onChange={(event) => setReason(event.target.value)} />
+        <Button type="submit" variant="primary" loading={busy} disabled={!reason.trim()}>
+          Save
+        </Button>
+      </form>
+      <div className="mt-4">
+        <h3 className="text-sm font-semibold text-ink">Previous Pending Reason</h3>
+        {loading ? (
+          <LoadingState />
+        ) : reasons.length === 0 ? (
+          <p className="mt-1 text-sm text-ink-muted">No reason created yet.</p>
+        ) : (
+          <ol className="mt-1 flex max-h-72 flex-col gap-1 overflow-y-auto text-sm">
+            {reasons.map((item, index) => (
+              <li key={item.id} className="flex items-baseline gap-2">
+                <span className="font-semibold text-ink">{index + 1}.</span>
+                <span className="text-ink">{item.name}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </Dialog>
   );
 }
 

@@ -43,6 +43,11 @@ const MODULE_ICON: Record<string, (typeof purchaseWorkspace)["icon"]> = {
 
 const nf = new Intl.NumberFormat("en-US");
 
+/** Categories with a full approval page of their own (as in Managerium); the rest open the queue dialog. */
+const QUEUE_PAGES: Record<string, string> = {
+  "sales-order": "/approvals/sales-order",
+};
+
 export function MultilayerApprovalView() {
   const summary = useResource("approval-summary", fetchApprovalSummary, {
     refreshOnFocus: true,
@@ -273,6 +278,16 @@ function CategoryTile({
       ? `${c.pipeline.stages}-stage pipeline`
       : "no pipeline set up";
   const detail = `${nf.format(c.pending)} pending · ${nf.format(c.approved)} approved · ${nf.format(c.rejected)} rejected · ${layers}`;
+  const tileClass =
+    "group flex min-h-11 w-full items-stretch text-left overflow-hidden rounded-md border border-accent-line/70 bg-accent-soft/60 shadow-2xs transition-[box-shadow,border-color] hover:border-accent-line hover:shadow-xs focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none";
+  const page = QUEUE_PAGES[c.id];
+  if (page) {
+    return (
+      <Link href={page} title={detail} aria-label={`${c.label}: ${detail}`} className={tileClass}>
+        <TileBody category={c} Icon={Icon} />
+      </Link>
+    );
+  }
   return (
     <button
       type="button"
@@ -280,8 +295,16 @@ function CategoryTile({
       title={detail}
       aria-label={`${c.label}: ${detail}`}
       aria-haspopup="dialog"
-      className="group flex min-h-11 w-full items-stretch text-left overflow-hidden rounded-md border border-accent-line/70 bg-accent-soft/60 shadow-2xs transition-[box-shadow,border-color] hover:border-accent-line hover:shadow-xs focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none"
+      className={tileClass}
     >
+      <TileBody category={c} Icon={Icon} />
+    </button>
+  );
+}
+
+function TileBody({ category: c, Icon }: { category: ApprovalCategory; Icon: (typeof purchaseWorkspace)["icon"] }) {
+  return (
+    <>
       <span className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2">
         <span
           aria-hidden="true"
@@ -304,6 +327,6 @@ function CategoryTile({
       >
         {nf.format(c.pending)}
       </span>
-    </button>
+    </>
   );
 }

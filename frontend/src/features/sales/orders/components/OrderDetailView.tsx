@@ -47,7 +47,11 @@ const EVENT_LABELS: Record<string, string> = {
   UPDATED: "Edited",
   SUBMITTED: "Submitted",
   SUBMITTED_FOR_APPROVAL: "Sent for approval",
+  REVIEWED: "Reviewed",
+  STAGE_APPROVED: "Stage approved",
   APPROVED: "Approved",
+  CLEARED: "Approved & cleared",
+  REVERSED: "Reversed",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",
   CLOSED: "Closed",
@@ -90,7 +94,6 @@ function OrderDetailBody({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [tab, setTab] = useState<"items" | "approval">("items");
   const [pending, setPending] = useState<OrderAction | null>(null);
   const [remarks, setRemarks] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -217,147 +220,7 @@ function OrderDetailBody({
         </p>
       )}
 
-      <div className="flex flex-col gap-4">
-        <Card className="p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line pb-3">
-            <h2 className="text-base font-semibold text-ink">
-              Order Details <span className="ml-3 font-normal text-ink-muted">Office Name:</span> {order.officeName}
-            </h2>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-medium text-ink">Sales Order</span>
-              <span className="text-ink-faint">|</span>
-              <span className="text-ink-muted">
-                Total <span className="font-semibold text-ink tabular-nums">{formatAmount(order.salesTotal)}</span>
-              </span>
-              <span className="text-ink-faint">|</span>
-              <span className="text-ink-muted">
-                SO No. <span className="font-semibold text-ink">{order.number}</span>
-              </span>
-              <a href={orderPdfUrl(order.id)} target="_blank" rel="noopener" aria-label="Print order" title="Print (PDF)" className={buttonClasses("ghost", "icon")}>
-                <Printer />
-              </a>
-              <Button size="sm" onClick={exportItems}>
-                <Download aria-hidden="true" />
-                Excel
-              </Button>
-              <a href={orderPdfUrl(order.id, true)} aria-label="Download PDF" title="Download PDF" className={buttonClasses("ghost", "icon")}>
-                <FileDown />
-              </a>
-            </div>
-          </div>
-          <div className="grid gap-x-8 gap-y-1 md:grid-cols-2 xl:grid-cols-3">
-            <dl className="flex flex-col gap-1">
-              <Detail label="Customer" value={[order.customerName, order.customerPhone].filter(Boolean).join(" · ")} />
-              <Detail label="Customer Code" value={order.customerCode} />
-              <Detail label="Customer Group Name" value={order.customerGroup} />
-              <Detail label="Referred By" value={order.referredBy} />
-              <Detail label="Base Name" value={order.territory} />
-              <Detail label="Billing Address" value={order.billingAddress} />
-              <Detail label="Shipping Address" value={order.shippingAddress} />
-              <Detail label="Customer PO/Ref." value={order.refCustomerPo} />
-              <Detail label="Sales Force" value={order.salesPersonName} />
-              <Detail label="Project/Outlet/Ref." value={order.refProjectOutlet} />
-              <Detail label="Price Type" value={order.priceListName ?? "Default sales rate"} />
-              <Detail label="Custom Offer" value={order.offerName ?? (order.offerId ? "Removed offer" : "All applicable offers")} />
-            </dl>
-            <dl className="flex flex-col gap-1">
-              <Detail label="Payment Term Days" value={String(order.paymentTermDays)} />
-              <Detail label="Payment Method" value={PAYMENT_METHOD_LABELS[order.paymentMethod]} />
-              <Detail label="Ref Customer PO Amount" value={order.refCustomerPoAmount === null ? null : formatAmount(order.refCustomerPoAmount)} />
-              <Detail label="Ref Invoice" value={order.refInvoice} />
-              <Detail label="Exp. Delivery Date" value={formatDay(order.expectedDeliveryDate)} />
-              <Detail label="Status" value={<OrderStatusIndicator status={order.status} />} />
-              <Detail
-                label="Pending Reason"
-                value={[order.pendingReasonName, order.holdReason && HOLD_REASON_LABELS[order.holdReason]].filter(Boolean).join(" · ")}
-              />
-              <Detail label="VAT/SD/AIT" value={order.priceIncludesVat ? "Inclusive" : "Exclusive"} />
-              <Detail
-                label="Quotation No"
-                value={
-                  order.quotationId && (
-                    <Link href={paths.quotation(order.quotationId)} className="text-ink underline underline-offset-2">
-                      {order.quotationNumber}
-                    </Link>
-                  )
-                }
-              />
-              <Detail label="Type" value={ORDER_TYPE_LABELS[order.orderType]} />
-            </dl>
-            <dl className="flex flex-col gap-1">
-              <Detail label="Order Date" value={formatDay(order.orderDate)} />
-              <Detail label="Order Time" value={formatDateTime(order.createdAt)} />
-              <Detail label="Order By" value={order.salesPersonName} />
-              <Detail label="Ref Customer PO Date" value={order.refCustomerPoDate && formatDay(order.refCustomerPoDate)} />
-              <Detail label="Contact To" value={order.contactPerson} />
-              <Detail label="Due Limit" value={formatAmount(order.dueLimit)} />
-              <Detail label="Foreign" value={order.isForeign ? "Yes" : "No"} />
-              <Detail label="Closed Remarks" value={order.closedRemarks} />
-              <Detail label="Created By" value={order.createdByName} />
-              <Detail label="Last Modified By" value={order.updatedByName} />
-              <Detail
-                label="Attachments"
-                value={
-                  order.attachments.length > 0 && (
-                    <span className="flex flex-col">
-                      {order.attachments.map((file) => (
-                        <a key={file.id} href={orderAttachmentUrl(order.id, file.id)} className="text-ink underline underline-offset-2">
-                          {file.originalName}
-                        </a>
-                      ))}
-                    </span>
-                  )
-                }
-              />
-            </dl>
-          </div>
-        </Card>
-
-        <Card>
-          <Tabs
-            label="Order sections"
-            tabs={[
-              { id: "items", label: "Item List", badge: order.lines.length },
-              { id: "approval", label: "Approval Status", badge: order.events.length },
-            ]}
-            value={tab}
-            onChange={setTab}
-          >
-            {tab === "items" ? <ItemsTable order={order} /> : <ApprovalTimeline order={order} />}
-          </Tabs>
-        </Card>
-
-        <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
-          <Card className="flex flex-col gap-3 p-4 text-sm">
-            <p>
-              <span className="font-semibold text-ink">Amount in Words: </span>
-              <span className="text-ink-muted">{amountInWords(order.salesTotal)}</span>
-            </p>
-            <div>
-              <p className="font-semibold text-ink">Terms &amp; Conditions:</p>
-              {order.terms ? <p className="whitespace-pre-line text-ink-muted">{order.terms}</p> : <p className="text-ink-faint">None</p>}
-            </div>
-            <p>
-              <span className="font-semibold text-ink">Remarks: </span>
-              <span className="text-ink-muted">{order.remarks ?? "N/A"}</span>
-            </p>
-          </Card>
-          <Card className="p-4">
-            <dl className="flex flex-col gap-1.5 text-sm">
-              <Total label="Total" value={order.itemsTotal} />
-              {order.discountAmount > 0 && <Total label="Discount" value={-order.discountAmount} />}
-              <Total label="Item Price (without VAT)" value={order.itemsBase} />
-              <Total label="Total VAT" value={order.vatAmount} />
-              {order.aitAmount > 0 && <Total label="Total AIT" value={order.aitAmount} />}
-              {order.deliveryCharge > 0 && <Total label="Delivery Charge" value={order.deliveryCharge} />}
-              {order.unloadingCharge > 0 && <Total label="Unloading Charge" value={order.unloadingCharge} />}
-              <div className="mt-1 border-t border-line pt-2">
-                <Total label="Sales Total" value={order.salesTotal} strong />
-              </div>
-            </dl>
-          </Card>
-        </div>
-      </div>
+      <OrderSummary order={order} onExport={exportItems} />
 
       <Dialog
         open={pending !== null}
@@ -496,5 +359,156 @@ export function ApprovalTimeline({ order }: { order: OrderDetail }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Header details, item list / approval status tabs and totals of an order: the order page and the approval view share it. */
+export function OrderSummary({ order, onExport }: { order: OrderDetail; onExport: () => void }) {
+  const [tab, setTab] = useState<"items" | "approval">("items");
+  const exportItems = onExport;
+  const review = [...order.events].reverse().find((event) => event.action === "REVIEWED")?.remarks ?? null;
+  return (
+    <div className="flex flex-col gap-4">
+      <Card className="p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line pb-3">
+          <h2 className="text-base font-semibold text-ink">
+            Order Details <span className="ml-3 font-normal text-ink-muted">Office Name:</span> {order.officeName}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium text-ink">Sales Order</span>
+            <span className="text-ink-faint">|</span>
+            <span className="text-ink-muted">
+              Total <span className="font-semibold text-ink tabular-nums">{formatAmount(order.salesTotal)}</span>
+            </span>
+            <span className="text-ink-faint">|</span>
+            <span className="text-ink-muted">
+              SO No. <span className="font-semibold text-ink">{order.number}</span>
+            </span>
+            <a href={orderPdfUrl(order.id)} target="_blank" rel="noopener" aria-label="Print order" title="Print (PDF)" className={buttonClasses("ghost", "icon")}>
+              <Printer />
+            </a>
+            <Button size="sm" onClick={exportItems}>
+              <Download aria-hidden="true" />
+              Excel
+            </Button>
+            <a href={orderPdfUrl(order.id, true)} aria-label="Download PDF" title="Download PDF" className={buttonClasses("ghost", "icon")}>
+              <FileDown />
+            </a>
+          </div>
+        </div>
+        <div className="grid gap-x-8 gap-y-1 md:grid-cols-2 xl:grid-cols-3">
+          <dl className="flex flex-col gap-1">
+            <Detail label="Customer" value={[order.customerName, order.customerPhone].filter(Boolean).join(" · ")} />
+            <Detail label="Customer Code" value={order.customerCode} />
+            <Detail label="Customer Group Name" value={order.customerGroup} />
+            <Detail label="Referred By" value={order.referredBy} />
+            <Detail label="Base Name" value={order.territory} />
+            <Detail label="Billing Address" value={order.billingAddress} />
+            <Detail label="Shipping Address" value={order.shippingAddress} />
+            <Detail label="Customer PO/Ref." value={order.refCustomerPo} />
+            <Detail label="Sales Force" value={order.salesPersonName} />
+            <Detail label="Project/Outlet/Ref." value={order.refProjectOutlet} />
+            <Detail label="Price Type" value={order.priceListName ?? "Default sales rate"} />
+            <Detail label="Custom Offer" value={order.offerName ?? (order.offerId ? "Removed offer" : "All applicable offers")} />
+          </dl>
+          <dl className="flex flex-col gap-1">
+            <Detail label="Payment Term Days" value={String(order.paymentTermDays)} />
+            <Detail label="Payment Method" value={PAYMENT_METHOD_LABELS[order.paymentMethod]} />
+            <Detail label="Ref Customer PO Amount" value={order.refCustomerPoAmount === null ? null : formatAmount(order.refCustomerPoAmount)} />
+            <Detail label="Ref Invoice" value={order.refInvoice} />
+            <Detail label="Exp. Delivery Date" value={formatDay(order.expectedDeliveryDate)} />
+            <Detail label="Status" value={<OrderStatusIndicator status={order.status} />} />
+            <Detail
+              label="Pending Reason"
+              value={[order.pendingReasonName, order.holdReason && HOLD_REASON_LABELS[order.holdReason]].filter(Boolean).join(" · ")}
+            />
+            <Detail label="VAT/SD/AIT" value={order.priceIncludesVat ? "Inclusive" : "Exclusive"} />
+            <Detail
+              label="Quotation No"
+              value={
+                order.quotationId && (
+                  <Link href={paths.quotation(order.quotationId)} className="text-ink underline underline-offset-2">
+                    {order.quotationNumber}
+                  </Link>
+                )
+              }
+            />
+            <Detail label="Type" value={ORDER_TYPE_LABELS[order.orderType]} />
+          </dl>
+          <dl className="flex flex-col gap-1">
+            <Detail label="Order Date" value={formatDay(order.orderDate)} />
+            <Detail label="Order Time" value={formatDateTime(order.createdAt)} />
+            <Detail label="Order By" value={order.salesPersonName} />
+            <Detail label="Ref Customer PO Date" value={order.refCustomerPoDate && formatDay(order.refCustomerPoDate)} />
+            <Detail label="Contact To" value={order.contactPerson} />
+            <Detail label="Due Limit" value={formatAmount(order.dueLimit)} />
+            <Detail label="Foreign" value={order.isForeign ? "Yes" : "No"} />
+            <Detail label="Review" value={review} />
+            <Detail label="Closed Remarks" value={order.closedRemarks} />
+            <Detail label="Created By" value={order.createdByName} />
+            <Detail label="Last Modified By" value={order.updatedByName} />
+            <Detail
+              label="Attachments"
+              value={
+                order.attachments.length > 0 && (
+                  <span className="flex flex-col">
+                    {order.attachments.map((file) => (
+                      <a key={file.id} href={orderAttachmentUrl(order.id, file.id)} className="text-ink underline underline-offset-2">
+                        {file.originalName}
+                      </a>
+                    ))}
+                  </span>
+                )
+              }
+            />
+          </dl>
+        </div>
+      </Card>
+
+      <Card>
+        <Tabs
+          label="Order sections"
+          tabs={[
+            { id: "items", label: "Item List", badge: order.lines.length },
+            { id: "approval", label: "Approval Status", badge: order.events.length },
+          ]}
+          value={tab}
+          onChange={setTab}
+        >
+          {tab === "items" ? <ItemsTable order={order} /> : <ApprovalTimeline order={order} />}
+        </Tabs>
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+        <Card className="flex flex-col gap-3 p-4 text-sm">
+          <p>
+            <span className="font-semibold text-ink">Amount in Words: </span>
+            <span className="text-ink-muted">{amountInWords(order.salesTotal)}</span>
+          </p>
+          <div>
+            <p className="font-semibold text-ink">Terms &amp; Conditions:</p>
+            {order.terms ? <p className="whitespace-pre-line text-ink-muted">{order.terms}</p> : <p className="text-ink-faint">None</p>}
+          </div>
+          <p>
+            <span className="font-semibold text-ink">Remarks: </span>
+            <span className="text-ink-muted">{order.remarks ?? "N/A"}</span>
+          </p>
+        </Card>
+        <Card className="p-4">
+          <dl className="flex flex-col gap-1.5 text-sm">
+            <Total label="Total" value={order.itemsTotal} />
+            {order.discountAmount > 0 && <Total label="Discount" value={-order.discountAmount} />}
+            <Total label="Item Price (without VAT)" value={order.itemsBase} />
+            <Total label="Total VAT" value={order.vatAmount} />
+            {order.aitAmount > 0 && <Total label="Total AIT" value={order.aitAmount} />}
+            {order.deliveryCharge > 0 && <Total label="Delivery Charge" value={order.deliveryCharge} />}
+            {order.unloadingCharge > 0 && <Total label="Unloading Charge" value={order.unloadingCharge} />}
+            <div className="mt-1 border-t border-line pt-2">
+              <Total label="Sales Total" value={order.salesTotal} strong />
+            </div>
+          </dl>
+        </Card>
+      </div>
+    </div>
   );
 }

@@ -174,7 +174,17 @@ export interface OfficeOption {
   businessUnitName: string;
 }
 
+/** A business unit as the sender on documents and labels. */
+export interface BusinessUnitOption {
+  id: string;
+  name: string;
+  address: string;
+  contactNumber: string;
+  email: string;
+}
+
 export interface SalesLookups {
+  businessUnits: BusinessUnitOption[];
   offices: OfficeOption[];
   /** Default quotation terms per business unit (numbered lines). */
   quotationTerms: Record<string, string>;

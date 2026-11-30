@@ -152,8 +152,9 @@ export function HomeDashboard() {
               <YAxis type="category" dataKey="label" width={170} {...axis} />
               <Tooltip content={<MarginTooltip />} />
               <Bar dataKey="margin" name="Margin" radius={[0, 3, 3, 0]} barSize={14}>
-                {margins.map((m) => (
-                  <Cell key={m.name} fill={m.margin >= avgMargin ? C.success : C.warning} />
+                {/* Cells pair with bars by position; item names can repeat (same item in two business units). */}
+                {margins.map((m, index) => (
+                  <Cell key={`${index}-${m.name}`} fill={m.margin >= avgMargin ? C.success : C.warning} />
                 ))}
               </Bar>
             </BarChart>
@@ -176,8 +177,8 @@ export function HomeDashboard() {
               <YAxis tickFormatter={money} {...axis} width={52} />
               <Tooltip content={<ValueTooltip format={moneyFull} />} />
               <Bar dataKey="value" name="Target" radius={[3, 3, 0, 0]} barSize={22}>
-                {d.targets.byPerson.map((p) => (
-                  <Cell key={p.name} fill={p.value >= d.targets.total / Math.max(1, d.targets.byPerson.length) ? C.accent : C.accentSoft} />
+                {d.targets.byPerson.map((p, i) => (
+                  <Cell key={`${i}-${p.name}`} fill={p.value >= d.targets.total / Math.max(1, d.targets.byPerson.length) ? C.accent : C.accentSoft} />
                 ))}
               </Bar>
             </BarChart>
@@ -229,7 +230,7 @@ export function HomeDashboard() {
                 <Tooltip content={<ValueTooltip format={moneyFull} />} />
                 <Bar dataKey="value" name="Balance" radius={[3, 3, 0, 0]} barSize={40}>
                   {d.finance.balances.map((b, i) => (
-                    <Cell key={b.name} fill={PALETTE[i % PALETTE.length]} />
+                    <Cell key={`${i}-${b.name}`} fill={PALETTE[i % PALETTE.length]} />
                   ))}
                 </Bar>
               </BarChart>
@@ -315,7 +316,7 @@ function Donut({ rows, format, centerLabel, centerValue }: { rows: Named[]; form
           <PieChart>
             <Pie data={rows} dataKey="value" nameKey="name" innerRadius={56} outerRadius={82} paddingAngle={2} stroke="none">
               {rows.map((r, i) => (
-                <Cell key={r.name} fill={PALETTE[i % PALETTE.length]} />
+                <Cell key={`${i}-${r.name}`} fill={PALETTE[i % PALETTE.length]} />
               ))}
             </Pie>
             <Tooltip content={<ValueTooltip format={format} />} />
@@ -328,7 +329,7 @@ function Donut({ rows, format, centerLabel, centerValue }: { rows: Named[]; form
       </div>
       <ul className="flex flex-col gap-1.5 text-xs">
         {rows.map((r, i) => (
-          <li key={r.name} className="flex items-center gap-2">
+          <li key={`${i}-${r.name}`} className="flex items-center gap-2">
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
             <span className="flex-1 truncate text-ink-muted">{r.name}</span>
             <span className="font-semibold text-ink tabular-nums">{format(r.value)}</span>
@@ -344,8 +345,8 @@ function RankList({ rows, format, color }: { rows: Named[]; format: (v: number) 
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <ol className="flex flex-col gap-2">
-      {rows.map((r) => (
-        <li key={r.name} className="flex flex-col gap-1">
+      {rows.map((r, i) => (
+        <li key={`${i}-${r.name}`} className="flex flex-col gap-1">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="truncate text-ink">{r.name}</span>
             <span className="font-semibold text-ink tabular-nums">{format(r.value)}</span>

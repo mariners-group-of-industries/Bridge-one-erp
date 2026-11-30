@@ -14,7 +14,7 @@ import {
   updateItem,
 } from "@/features/sales/masters/services/masters.service";
 import { altQty, orderTotals } from "@/features/sales/orders/lib/order-totals";
-import type { OrderInput } from "@/features/sales/orders/schemas/order.schema";
+import { orderListQuerySchema, type OrderInput } from "@/features/sales/orders/schemas/order.schema";
 import {
   changeOrderStatus,
   createOrder,
@@ -126,7 +126,7 @@ describe("sales orders", () => {
     ],
     ...overrides,
   });
-  const act = (actor: Actor, id: string, version: string, action: "submit" | "approve" | "reject" | "cancel" | "complete", remarks?: string) =>
+  const act = (actor: Actor, id: string, version: string, action: "submit" | "approve" | "reject" | "reverse" | "cancel" | "complete", remarks?: string) =>
     changeOrderStatus(actor, id, { action, version, remarks, today: TODAY });
 
   beforeAll(async () => {
@@ -309,6 +309,28 @@ describe("sales orders", () => {
     ]);
   });
 
+  it("reverses an approved, undelivered order back to pending (approvers only), then approves it again", async () => {
+    let order = await createOrder(adminActor, input({ paymentMethod: "CASH" }));
+    order = await act(adminActor, order.id, order.updatedAt, "submit");
+    expect(order.status).toBe("APPROVED");
+
+    const noApprover: Actor = { ...adminActor, permissions: new Set(["sales:read", "sales:write"]) };
+    await expect(act(noApprover, order.id, order.updatedAt, "reverse")).rejects.toMatchObject({ status: 403 });
+
+    order = await act(adminActor, order.id, order.updatedAt, "reverse");
+    expect(order).toMatchObject({ status: "PENDING_APPROVAL", holdReason: "APPROVAL_PIPELINE", approvedAt: null });
+    expect(order.events.at(-1)).toMatchObject({ action: "REVERSED", fromStatus: "APPROVED", toStatus: "PENDING_APPROVAL" });
+    // Only approved orders can be reversed.
+    await expect(act(adminActor, order.id, order.updatedAt, "reverse")).rejects.toMatchObject({ status: 409 });
+
+    order = await act(adminActor, order.id, order.updatedAt, "approve");
+    expect(order.status).toBe("APPROVED");
+
+    // Once part of it is delivered, it can no longer be reversed.
+    await prisma.salesOrderLine.updateMany({ where: { orderId: order.id, itemId: noodlesId }, data: { deliveredQty: 24 } });
+    await expect(act(adminActor, order.id, order.updatedAt, "reverse")).rejects.toMatchObject({ status: 409 });
+  });
+
   it("holds credit orders of customers with overdue dues", async () => {
     await prisma.salesDelivery.create({
       data: {
@@ -381,6 +403,10 @@ describe("sales orders", () => {
     expect(all.totalAmount).toBe(32696);
     expect(all.rows[0]).toMatchObject({ number: "SO-MG260000001", territory: "Nabinagar", salesPersonName: "TSM Azharul Islam" });
     expect((await listOrders(adminActor, { status: "APPROVED" })).rows.map((row) => row.number)).toEqual(["SO-MG260000001"]);
+    // Several statuses at once (the Status multi-select): comma-separated.
+    expect((await listOrders(adminActor, orderListQuerySchema.parse({ status: "APPROVED,DRAFT" }))).totalCount).toBe(2);
+    expect((await listOrders(adminActor, orderListQuerySchema.parse({ status: "PENDING_APPROVAL,DRAFT" }))).rows.map((row) => row.number)).toEqual(["SO-MG260000002"]);
+    expect(orderListQuerySchema.safeParse({ status: "APPROVED,NOPE" }).success).toBe(false);
     expect((await listOrders(adminActor, { paymentMethod: "CASH" })).totalCount).toBe(1);
     expect((await listOrders(adminActor, { from: "2026-10-10" })).totalCount).toBe(1);
     expect((await listOrders(adminActor, { territoryId })).totalCount).toBe(2);
