@@ -15,9 +15,8 @@ import {
   Bell,
   Trash2,
   CheckCircle,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 type SetupSection =
   | null
@@ -284,7 +283,7 @@ function PosSetupContent() {
   const [tables, setTables] = useState<TableRecord[]>(INITIAL_TABLES);
 
   // Pagination for FLOOR tab
-  const [rowsPerPage, setRowsPerPage] = useState(15);
+  const [rowsPerPage] = useState(15);
   const [currentPage, setCurrentPage] = useState(1);
 
   // Toast alert feedback
@@ -633,10 +632,9 @@ function PosSetupContent() {
   const reservedCount = tables.filter((t) => t.status === "Reserved").length;
 
   // Pagination calculations
-  const totalPages = Math.max(1, Math.ceil(filteredFloors.length / rowsPerPage));
   const paginatedFloors = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return filteredFloors.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredFloors.slice(0, currentPage * rowsPerPage);
   }, [filteredFloors, currentPage, rowsPerPage]);
 
   if (!activeSection) {
@@ -901,7 +899,7 @@ function PosSetupContent() {
                   className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                 >
                   <td className="p-3 font-mono text-slate-500">
-                    {(currentPage - 1) * rowsPerPage + idx + 1}
+                    {idx + 1}
                   </td>
                   <td className="p-3 font-medium text-slate-800 dark:text-slate-200">
                     {row.officeName}
@@ -965,51 +963,14 @@ function PosSetupContent() {
           </table>
 
           {/* Footer Pagination */}
-          <div className="flex items-center justify-end gap-6 px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage}
-                onChange={(e) => {
-                  setRowsPerPage(Number(e.target.value));
-                  setCurrentPage(1);
-                }}
-                className="border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 bg-white dark:bg-slate-900 text-xs cursor-pointer"
-              >
-                <option value="15">15</option>
-                <option value="30">30</option>
-                <option value="50">50</option>
-              </select>
-            </div>
-            <span>
-              {filteredFloors.length === 0
-                ? "0 of 0"
-                : `${(currentPage - 1) * rowsPerPage + 1}–${Math.min(
-                    currentPage * rowsPerPage,
-                    filteredFloors.length
-                  )} of ${filteredFloors.length}`}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                disabled={currentPage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                title="Previous page"
-              >
-                <ChevronLeft className="size-4" />
-              </button>
-              <button
-                type="button"
-                disabled={currentPage >= totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                title="Next page"
-              >
-                <ChevronRight className="size-4" />
-              </button>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedFloors.length}
+            total={filteredFloors.length}
+            hasMore={paginatedFloors.length < filteredFloors.length}
+            onLoadMore={() => setCurrentPage((p) => p + 1)}
+            noun="floors"
+          />
         </div>
       )}
 

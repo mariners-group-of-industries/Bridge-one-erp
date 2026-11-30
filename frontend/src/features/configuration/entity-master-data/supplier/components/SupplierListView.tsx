@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useResource } from "@/hooks/use-resource";
@@ -13,11 +13,10 @@ import { cn } from "@/lib/cn";
 import { entityMasterDataBreadcrumbs } from "../../breadcrumbs";
 import { CONTROL_CLASS, EmptyBlock, Select, StatusBadge } from "../../employee/components/kit";
 import { entityMasterDataPaths } from "../../paths";
-import { MAX_IMPORT_ROWS, type SupplierFilters, type SupplierList } from "../schemas/supplier.schema";
+import { MAX_IMPORT_ROWS, type SupplierFilters } from "../schemas/supplier.schema";
 import { supplierApi, supplierQuery } from "../services/supplier.api";
 import { BulkUploadDialog } from "../../components/BulkUploadDialog";
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const BREADCRUMBS = entityMasterDataBreadcrumbs(entityMasterDataPaths.supplierProfile);
 const NONE = <span className="text-ink-faint">—</span>;
 
@@ -36,24 +35,15 @@ export function SupplierListView() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
   const [filters, setFilters] = useState<Filters>({});
-  const [pageSize, setPageSize] = useState<number>(10);
   const query: SupplierFilters = { search: debouncedSearch, ...filters };
   const queryKey = supplierQuery(query);
-  // The requested page belongs to the search/filters it was chosen for; a new query starts on page 1.
-  const [paging, setPaging] = useState({ page: 1, key: "" });
-  const page = paging.key === queryKey ? paging.page : 1;
   const [uploadOpen, setUploadOpen] = useState(false);
 
-  const list = useResource(`suppliers?${queryKey}&page=${page}&size=${pageSize}`, () =>
-    supplierApi.list({ ...query, page, pageSize }),
-  );
+  // A new search or filter is a new key, so the list starts again from the top.
+  const list = useInfiniteRows(`suppliers?${queryKey}`, (page, pageSize) => supplierApi.list({ ...query, page, pageSize }));
   const options = useResource("supplier-form-options", supplierApi.formOptions);
 
-  // Keep the last page on screen while the next one loads.
-  const [shown, setShown] = useState<SupplierList>();
-  if (list.data && list.data !== shown) setShown(list.data);
-
-  const goToPage = (next: number) => setPaging({ page: next, key: queryKey });
+  const shown = list.data;
 
   // Partner groups of the chosen office's business unit (all groups when no office is chosen).
   const officeUnit = options.data?.offices.find((office) => office.id === filters.officeId)?.businessUnitId;
@@ -76,8 +66,7 @@ export function SupplierListView() {
     setSearch("");
     setFilters({});
   };
-  const totalPages = shown ? Math.max(1, Math.ceil(shown.total / shown.pageSize)) : 1;
-  const firstSerial = shown ? (shown.page - 1) * shown.pageSize + 1 : 1;
+  const firstSerial = 1;
 
   return (
     <PageContainer full>
@@ -170,7 +159,7 @@ export function SupplierListView() {
           )}
         </div>
 
-        {list.error ? (
+        {list.error && !shown ? (
           <ErrorState message={list.error.message} onRetry={list.reload} />
         ) : !shown ? (
           <LoadingState label="Loading suppliers…" />
@@ -193,7 +182,7 @@ export function SupplierListView() {
             )}
           </div>
         ) : (
-          <div className={cn("overflow-x-auto transition-opacity", list.loading && "opacity-60")} aria-busy={list.loading || undefined}>
+          <div className="overflow-x-auto">
             <table className="data-grid w-full min-w-max">
               <caption className="sr-only">Suppliers</caption>
               <thead>
@@ -259,23 +248,16 @@ export function SupplierListView() {
           </div>
         )}
 
-        {shown && shown.total > 0 && !list.error && (
-          <div className="border-t border-line bg-canvas px-5 py-2.5">
-            <Pagination
-              page={shown.page}
-              pageSize={pageSize}
-              totalRecords={shown.total}
-              totalPages={totalPages}
-              pageSizes={PAGE_SIZES}
-              onPageChange={goToPage}
-              onPageSizeChange={(next) => {
-                setPageSize(next);
-                goToPage(1);
-              }}
-              disabled={list.loading}
-              noun="suppliers"
-            />
-          </div>
+        {shown && (
+          <InfiniteScrollFooter
+            className="px-5"
+            shown={shown.rows.length}
+            total={shown.total}
+            hasMore={list.hasMore}
+            loading={list.loadingMore}
+            onLoadMore={list.loadMore}
+            noun="suppliers"
+          />
         )}
       </section>
 
@@ -283,7 +265,6 @@ export function SupplierListView() {
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
         onImported={() => {
-          goToPage(1);
           list.reload();
         }}
         noun="suppliers"

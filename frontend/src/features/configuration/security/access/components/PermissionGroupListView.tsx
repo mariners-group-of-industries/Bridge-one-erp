@@ -8,10 +8,9 @@ import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Indicator } from "@/components/ui/indicator";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
-import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/cn";
@@ -19,10 +18,9 @@ import { PERMISSION_ADMIN_FEATURE } from "@/lib/permissions/registry";
 import { entityMasterDataBreadcrumbs } from "@/features/configuration/entity-master-data/breadcrumbs";
 import { CONTROL_CLASS, EmptyBlock, Select } from "@/features/configuration/entity-master-data/employee/components/kit";
 import { securityPaths } from "../../paths";
-import type { PermissionGroupList, PermissionGroupRow } from "../schemas/access.schema";
+import type { PermissionGroupRow } from "../schemas/access.schema";
 import { permissionGroupApi } from "../services/access.api";
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const dateTime = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true });
 const STATUS_OPTIONS = [
   { value: "ALL", label: "All statuses" },
@@ -38,16 +36,11 @@ export function PermissionGroupListView() {
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
-  const [pageSize, setPageSize] = useState<number>(25);
-  const [paging, setPaging] = useState({ page: 1, key: "" });
   const key = `${search}|${status}`;
-  const page = paging.key === key ? paging.page : 1;
-  const list = useResource(`permission-groups?${key}&p=${page}&s=${pageSize}`, () => permissionGroupApi.list({ search, status, page, pageSize }));
-  const [shown, setShown] = useState<PermissionGroupList>();
-  if (list.data && list.data !== shown) setShown(list.data);
+  const list = useInfiniteRows(`permission-groups?${key}`, (page, pageSize) => permissionGroupApi.list({ search, status, page, pageSize }));
+  const shown = list.data;
   const [deleting, setDeleting] = useState<PermissionGroupRow | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const goToPage = (next: number) => setPaging({ page: next, key });
   const mayCreate = can(PERMISSION_ADMIN_FEATURE, "create");
   const mayEdit = can(PERMISSION_ADMIN_FEATURE, "edit");
   const mayDelete = can(PERMISSION_ADMIN_FEATURE, "delete");
@@ -119,7 +112,7 @@ export function PermissionGroupListView() {
       />
 
       <section className="rounded border border-line bg-surface shadow-xs">
-        {list.error ? (
+        {list.error && !shown ? (
           <ErrorState message={list.error.message} onRetry={list.reload} />
         ) : !shown ? (
           <LoadingState label="Loading permission groups…" />
@@ -137,7 +130,7 @@ export function PermissionGroupListView() {
           </div>
         ) : (
           <>
-            <div className={cn("overflow-x-auto transition-opacity", list.loading && "opacity-60")}>
+            <div className="overflow-x-auto">
               <table className="data-grid w-full min-w-max">
                 <thead>
                   <tr>
@@ -151,7 +144,7 @@ export function PermissionGroupListView() {
                 <tbody>
                   {shown.rows.map((row, index) => (
                     <tr key={row.id}>
-                      <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{(shown.page - 1) * shown.pageSize + index + 1}</td>
+                      <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
                       <td className="px-1.5 py-1">
                         <div className="flex items-center gap-1">
                           <Link href={securityPaths.permissionGroupEdit(row.id)} title={mayEdit ? "Edit" : "View"} aria-label={`${mayEdit ? "Edit" : "View"} ${row.name}`} className={cn(buttonClasses("ghost", "icon"), "hover:bg-accent-soft hover:text-accent-strong")}>
@@ -220,22 +213,15 @@ export function PermissionGroupListView() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-line bg-canvas px-5 py-2.5">
-              <Pagination
-                page={shown.page}
-                pageSize={pageSize}
-                totalRecords={shown.total}
-                totalPages={Math.max(1, Math.ceil(shown.total / shown.pageSize))}
-                pageSizes={PAGE_SIZES}
-                onPageChange={goToPage}
-                onPageSizeChange={(next) => {
-                  setPageSize(next);
-                  goToPage(1);
-                }}
-                disabled={list.loading}
-                noun="groups"
-              />
-            </div>
+            <InfiniteScrollFooter
+              className="px-5"
+              shown={shown.rows.length}
+              total={shown.total}
+              hasMore={list.hasMore}
+              loading={list.loadingMore}
+              onLoadMore={list.loadMore}
+              noun="groups"
+            />
           </>
         )}
       </section>

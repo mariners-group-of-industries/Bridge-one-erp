@@ -6,20 +6,18 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
-import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import { entityMasterDataBreadcrumbs } from "@/features/configuration/entity-master-data/breadcrumbs";
 import { CONTROL_CLASS, EmptyBlock, Select, StatusBadge } from "@/features/configuration/entity-master-data/employee/components/kit";
 import { salesConfigPaths } from "../../paths";
-import { OFFER_KINDS, slugFromKind, type OfferKind, type OfferList, type OfferListRow } from "../schemas/offer.schema";
+import { OFFER_KINDS, slugFromKind, type OfferKind, type OfferListRow } from "../schemas/offer.schema";
 import { offerApi } from "../services/offer.api";
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const BREADCRUMBS = entityMasterDataBreadcrumbs(salesConfigPaths.offerSetup);
 const NONE = <span className="text-ink-faint">—</span>;
 const TABS = OFFER_KINDS.map((entry) => ({ id: entry.kind, label: entry.label }));
@@ -114,18 +112,10 @@ export function OfferListView({ initialKind }: { initialKind: OfferKind }) {
 
 function OfferTable({ kind, search, status }: { kind: OfferKind; search: string; status: string }) {
   const toast = useToast();
-  const [pageSize, setPageSize] = useState<number>(10);
-  const queryKey = `${search}|${status}`;
-  const [paging, setPaging] = useState({ page: 1, key: queryKey });
-  const page = paging.key === queryKey ? paging.page : 1;
-  const [refresh, setRefresh] = useState(0);
-  const list = useResource(`offers?${kind}&${queryKey}&${page}&${pageSize}&${refresh}`, () =>
-    offerApi.list({ kind, search, status, page, pageSize }),
-  );
-  const [shown, setShown] = useState<OfferList>();
-  if (list.data && list.data !== shown) setShown(list.data);
+  // A new search or status is a new key, so the list starts again from the top.
+  const list = useInfiniteRows(`offers?${kind}&${search}|${status}`, (page, pageSize) => offerApi.list({ kind, search, status, page, pageSize }));
+  const shown = list.data;
   const [busyId, setBusyId] = useState<string | null>(null);
-  const goToPage = (next: number) => setPaging({ page: next, key: queryKey });
   const column = GROUP_COLUMN[kind];
 
   const toggle = async (row: OfferListRow) => {
@@ -133,7 +123,8 @@ function OfferTable({ kind, search, status }: { kind: OfferKind; search: string;
     try {
       await offerApi.setActive(row.id, !row.isActive);
       toast.success(`${row.name} is now ${row.isActive ? "inactive" : "active"}.`);
-      setRefresh((value) => value + 1);
+      // Re-fetches the rows loaded so far, so the list keeps its place.
+      list.reload();
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -141,7 +132,7 @@ function OfferTable({ kind, search, status }: { kind: OfferKind; search: string;
     }
   };
 
-  if (list.error) return <ErrorState message={list.error.message} onRetry={list.reload} />;
+  if (list.error && !shown) return <ErrorState message={list.error.message} onRetry={list.reload} />;
   if (!shown) return <LoadingState label="Loading offers…" />;
   if (shown.total === 0) {
     return (
@@ -159,10 +150,10 @@ function OfferTable({ kind, search, status }: { kind: OfferKind; search: string;
     );
   }
 
-  const first = (shown.page - 1) * shown.pageSize + 1;
+  const first = 1;
   return (
     <>
-      <div className={cn("overflow-x-auto transition-opacity", list.loading && "opacity-60")} aria-busy={list.loading || undefined}>
+      <div className="overflow-x-auto">
         <table className="data-grid w-full min-w-max">
           <thead>
             <tr>
@@ -224,22 +215,15 @@ function OfferTable({ kind, search, status }: { kind: OfferKind; search: string;
           </tbody>
         </table>
       </div>
-      <div className="border-t border-line bg-canvas px-5 py-2.5">
-        <Pagination
-          page={shown.page}
-          pageSize={pageSize}
-          totalRecords={shown.total}
-          totalPages={Math.max(1, Math.ceil(shown.total / shown.pageSize))}
-          pageSizes={PAGE_SIZES}
-          onPageChange={goToPage}
-          onPageSizeChange={(next) => {
-            setPageSize(next);
-            goToPage(1);
-          }}
-          disabled={list.loading}
-          noun="offers"
-        />
-      </div>
+      <InfiniteScrollFooter
+        className="px-5"
+        shown={shown.rows.length}
+        total={shown.total}
+        hasMore={list.hasMore}
+        loading={list.loadingMore}
+        onLoadMore={list.loadMore}
+        noun="offers"
+      />
     </>
   );
 }

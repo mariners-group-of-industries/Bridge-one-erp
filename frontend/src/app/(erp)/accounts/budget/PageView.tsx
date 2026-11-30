@@ -8,8 +8,6 @@ import Image from "next/image";
 import {
   ArrowLeft,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Eye,
   FolderOpen,
@@ -31,6 +29,7 @@ import { localToday } from "@/features/purchase/lib/client";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { formatDate } from "@/lib/format";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 /** Budget types as iBOS lists them. */
 const BUDGET_TYPES = ["OverHeads/Expense Budget", "Sales/Revenue Budget", "Purchase Budget", "Capital Expenditure Budget"];
@@ -93,7 +92,7 @@ export default function BudgetManagementPage() {
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const [rowsPerPage, setRowsPerPage] = useState(50);
+  const [rowsPerPage] = useState(50);
 
   // Accordion Expand State
   const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
@@ -227,11 +226,10 @@ export default function BudgetManagementPage() {
 
   // Paginated List
   const paginatedBudgets = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return filteredBudgets.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredBudgets.slice(0, currentPage * rowsPerPage);
   }, [filteredBudgets, currentPage, rowsPerPage]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredBudgets.length / rowsPerPage));
 
   // Handle Save Create
   const handleSaveBudget = async (e?: React.FormEvent) => {
@@ -699,7 +697,7 @@ export default function BudgetManagementPage() {
                 ) : (
                   paginatedBudgets.map((b, idx) => {
                     const isExpanded = !!expandedRowIds[b.id];
-                    const sl = (currentPage - 1) * rowsPerPage + idx + 1;
+                    const sl = idx + 1;
                     const totalAmt = b.totalBudgetAmount ?? b.allocatedAmount;
 
                     return (
@@ -931,80 +929,14 @@ export default function BudgetManagementPage() {
           {/* ------------------------------------------------------------- */}
           {/* 4. FOOTER PAGINATION */}
           {/* ------------------------------------------------------------- */}
-          <div className="px-4 py-2.5 border-t border-line bg-surface flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-muted shrink-0">
-            {/* Rows text & Rows dropdown */}
-            <div className="flex items-center gap-4">
-              <span>
-                Showing{" "}
-                <span className="font-semibold text-ink">
-                  {filteredBudgets.length === 0
-                    ? 0
-                    : `${(currentPage - 1) * rowsPerPage + 1}-${Math.min(
-                        currentPage * rowsPerPage,
-                        filteredBudgets.length,
-                      )}`}
-                </span>{" "}
-                of <span className="font-semibold text-ink">{filteredBudgets.length}</span> Rows
-              </span>
-
-              <div className="flex items-center gap-1.5">
-                <span className="text-ink-faint text-[11px]">Rows</span>
-                <select
-                  value={rowsPerPage}
-                  onChange={(e) => {
-                    setRowsPerPage(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  className="h-6 px-1.5 border border-line-strong rounded text-xs bg-surface text-ink-muted focus:outline-none focus:ring-1 focus:ring-[#2563eb]"
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Pagination Controls */}
-            <div className="flex items-center gap-1">
-              <button aria-label="Previous page"
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage <= 1}
-                className="w-7 h-7 flex items-center justify-center border border-line rounded text-ink-faint hover:text-ink-muted hover:bg-canvas disabled:opacity-40 disabled:pointer-events-none transition"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-
-              {Array.from({ length: totalPages }).map((_, i) => {
-                const pageNum = i + 1;
-                const isActive = pageNum === currentPage;
-                return (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    onClick={() => setCurrentPage(pageNum)}
-                    className={`w-7 h-7 flex items-center justify-center rounded text-xs font-semibold transition ${
-                      isActive
-                        ? "bg-[#2563eb] text-white shadow-2xs"
-                        : "border border-line text-ink-muted hover:bg-canvas"
-                    }`}
-                  >
-                    {pageNum}
-                  </button>
-                );
-              })}
-
-              <button aria-label="Next page"
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage >= totalPages}
-                className="w-7 h-7 flex items-center justify-center border border-line rounded text-ink-faint hover:text-ink-muted hover:bg-canvas disabled:opacity-40 disabled:pointer-events-none transition"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedBudgets.length}
+            total={filteredBudgets.length}
+            hasMore={paginatedBudgets.length < filteredBudgets.length}
+            onLoadMore={() => setCurrentPage((p) => p + 1)}
+            noun="budgets"
+          />
         </div>
       </div>
 

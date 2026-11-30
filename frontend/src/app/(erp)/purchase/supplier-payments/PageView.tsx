@@ -10,8 +10,6 @@ import {
   Search,
   Plus,
   Download,
-  ChevronLeft,
-  ChevronRight,
   Truck,
   CheckCircle2,
   Ban,
@@ -38,6 +36,7 @@ import {
   SupplierInvoiceItem,
 } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 const formatNum = (num: number) => {
   if (Math.abs(num) < 0.0001) return "0.00";
@@ -166,19 +165,17 @@ interface LedgerReconRow {
 }
 
 
-/** One page of rows for a table: the Rows-per-page select decides how many rows show. */
+/**
+ * Infinite scroll over a table's rows: each "page" adds `size` more rows below the
+ * ones shown; `setPage(1)` goes back to the first batch.
+ */
 function usePage<T>(rows: T[], size: number) {
   const [page, setPage] = useState(1);
-  const pages = Math.max(1, Math.ceil(rows.length / size));
-  const current = Math.min(page, pages);
-  const start = (current - 1) * size;
   return {
-    rows: rows.slice(start, start + size),
-    page: current,
-    pages,
+    rows: rows.slice(0, page * size),
+    hasMore: page * size < rows.length,
+    loadMore: () => setPage((value) => value + 1),
     setPage,
-    from: rows.length ? start + 1 : 0,
-    to: Math.min(rows.length, start + size),
   };
 }
 
@@ -223,10 +220,10 @@ export default function SupplierPaymentsPage() {
   const [tab5DetailsCheck, setTab5DetailsCheck] = useState(false);
 
   // Pagination states
-  const [rowsPerPage1, setRowsPerPage1] = useState(50);
-  const [rowsPerPage3, setRowsPerPage3] = useState(50);
-  const [rowsPerPage4, setRowsPerPage4] = useState(50);
-  const [rowsPerPage6, setRowsPerPage6] = useState(50);
+  const [rowsPerPage1] = useState(50);
+  const [rowsPerPage3] = useState(50);
+  const [rowsPerPage4] = useState(50);
+  const [rowsPerPage6] = useState(50);
 
   // Tab 6 filters
   const [tab6FromDate, setTab6FromDate] = useState("");
@@ -1006,41 +1003,14 @@ export default function SupplierPaymentsPage() {
           </div>
 
           {/* Pagination Footer */}
-          <div className="shrink-0 flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage1}
-                onChange={(e) => {
-                  setRowsPerPage1(Number(e.target.value));
-                  dueListPage.setPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>{dueListPage.from}-{dueListPage.to} of {filteredDueList.length}</span>
-              <div className="flex items-center gap-1">
-                <button
-                  disabled={dueListPage.page <= 1}
-                  onClick={() => dueListPage.setPage(dueListPage.page - 1)}
-                  aria-label="Previous page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  disabled={dueListPage.page >= dueListPage.pages}
-                  onClick={() => dueListPage.setPage(dueListPage.page + 1)}
-                  aria-label="Next page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={dueListPage.rows.length}
+            total={filteredDueList.length}
+            hasMore={dueListPage.hasMore}
+            onLoadMore={dueListPage.loadMore}
+            noun="suppliers"
+          />
         </div>
       )}
 
@@ -1424,41 +1394,14 @@ export default function SupplierPaymentsPage() {
           </div>
 
           {/* Pagination */}
-          <div className="shrink-0 flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage3}
-                onChange={(e) => {
-                  setRowsPerPage3(Number(e.target.value));
-                  paidListPage.setPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>{paidListPage.from}-{paidListPage.to} of {filteredPaidList.length}</span>
-              <div className="flex items-center gap-1">
-                <button
-                  disabled={paidListPage.page <= 1}
-                  onClick={() => paidListPage.setPage(paidListPage.page - 1)}
-                  aria-label="Previous page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  disabled={paidListPage.page >= paidListPage.pages}
-                  onClick={() => paidListPage.setPage(paidListPage.page + 1)}
-                  aria-label="Next page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paidListPage.rows.length}
+            total={filteredPaidList.length}
+            hasMore={paidListPage.hasMore}
+            onLoadMore={paidListPage.loadMore}
+            noun="payments"
+          />
         </div>
       )}
 
@@ -1552,41 +1495,14 @@ export default function SupplierPaymentsPage() {
           </div>
 
           {/* Pagination */}
-          <div className="shrink-0 flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage4}
-                onChange={(e) => {
-                  setRowsPerPage4(Number(e.target.value));
-                  dueInvoicesPage.setPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>{dueInvoicesPage.from}-{dueInvoicesPage.to} of {filteredDueInvoices.length}</span>
-              <div className="flex items-center gap-1">
-                <button
-                  disabled={dueInvoicesPage.page <= 1}
-                  onClick={() => dueInvoicesPage.setPage(dueInvoicesPage.page - 1)}
-                  aria-label="Previous page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  disabled={dueInvoicesPage.page >= dueInvoicesPage.pages}
-                  onClick={() => dueInvoicesPage.setPage(dueInvoicesPage.page + 1)}
-                  aria-label="Next page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={dueInvoicesPage.rows.length}
+            total={filteredDueInvoices.length}
+            hasMore={dueInvoicesPage.hasMore}
+            onLoadMore={dueInvoicesPage.loadMore}
+            noun="invoices"
+          />
         </div>
       )}
 
@@ -1840,49 +1756,14 @@ export default function SupplierPaymentsPage() {
           </div>
 
           {/* Pagination */}
-          <div className="shrink-0 flex items-center justify-end gap-6 text-xs text-ink-muted px-2 pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage6}
-                onChange={(e) => {
-                  setRowsPerPage6(Number(e.target.value));
-                  ledgerPage.setPage(1);
-                }}
-                className="border-0 bg-transparent font-medium text-ink focus:ring-0 cursor-pointer text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <span>
-              {ledgerPage.from}-{ledgerPage.to} of {filteredLedgerReconList.length}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                  disabled={ledgerPage.page <= 1}
-                  onClick={() => ledgerPage.setPage(ledgerPage.page - 1)}
-                  aria-label="Previous page"
-                type="button"
-                className="p-1 text-ink-faint hover:text-ink-muted disabled:opacity-50"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                  disabled={ledgerPage.page >= ledgerPage.pages}
-                  onClick={() => ledgerPage.setPage(ledgerPage.page + 1)}
-                  aria-label="Next page"
-                type="button"
-                className="p-1 text-ink-faint hover:text-ink-muted disabled:opacity-50"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={ledgerPage.rows.length}
+            total={filteredLedgerReconList.length}
+            hasMore={ledgerPage.hasMore}
+            onLoadMore={ledgerPage.loadMore}
+            noun="entries"
+          />
         </div>
       )}
 

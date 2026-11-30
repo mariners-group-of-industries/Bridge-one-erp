@@ -3,14 +3,23 @@ import { PrismaClient, Prisma } from "@/generated/prisma/client";
 
 export type { Prisma } from "@/generated/prisma/client";
 
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient; prismaVersion?: string };
+const globalForPrisma = globalThis as unknown as {
+  prisma?: PrismaClient;
+  prismaVersion?: string;
+  prismaClass?: typeof PrismaClient;
+};
 
-// Prisma embeds a schema hash in the generated client — it changes on every
-// db:generate, so we use it to auto-bust the stale globalThis singleton.
+// The client lives on globalThis so dev hot reloads reuse one connection pool.
+// After `prisma generate` the dev server reloads the generated module, giving a
+// new PrismaClient class; a client built from the old class still validates
+// against the old schema ("Unknown field …"), so drop it and build a fresh one.
+// (Prisma.prismaVersion is the library version and does not change on generate.)
 const CURRENT_VERSION = String(Prisma.prismaVersion);
-if (globalForPrisma.prismaVersion !== CURRENT_VERSION) {
+if (globalForPrisma.prismaVersion !== CURRENT_VERSION || globalForPrisma.prismaClass !== PrismaClient) {
+  void globalForPrisma.prisma?.$disconnect().catch(() => {});
   globalForPrisma.prisma = undefined;
   globalForPrisma.prismaVersion = CURRENT_VERSION;
+  globalForPrisma.prismaClass = PrismaClient;
 }
 
 function createPrismaClient(): PrismaClient {

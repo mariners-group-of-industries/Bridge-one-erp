@@ -12,9 +12,6 @@ import {
   Plus,
   Printer,
   Eye,
-  ChevronLeft,
-  ChevronRight,
-  CreditCard,
   FileSpreadsheet,
   Paperclip,
   Upload,
@@ -22,6 +19,7 @@ import {
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 // ============================================================================
 // TYPES
@@ -90,14 +88,14 @@ export default function StoreIssuePage() {
   // Tab 1 Filters
   const [reqFromDate, setReqFromDate] = useState("");
   const [reqToDate, setReqToDate] = useState("");
-  const [reqRowsPerPage, setReqRowsPerPage] = useState(50);
+  const [reqRowsPerPage] = useState(50);
   const [reqPage, setReqPage] = useState(1);
 
   // Tab 2 Filters
   const [issueFromDate, setIssueFromDate] = useState("");
   const [issueToDate, setIssueToDate] = useState("");
   const [issueUserType, setIssueUserType] = useState("");
-  const [issueRowsPerPage, setIssueRowsPerPage] = useState(50);
+  const [issueRowsPerPage] = useState(50);
   const [issuePage, setIssuePage] = useState(1);
 
   // Direct Store Issue Modal
@@ -161,10 +159,9 @@ export default function StoreIssuePage() {
     });
   }, [approvedRows, reqFromDate, reqToDate, searchTerm]);
 
-  const totalReqPages = Math.ceil(filteredApproved.length / reqRowsPerPage) || 1;
   const paginatedApproved = useMemo(() => {
-    const start = (reqPage - 1) * reqRowsPerPage;
-    return filteredApproved.slice(start, start + reqRowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredApproved.slice(0, reqPage * reqRowsPerPage);
   }, [filteredApproved, reqPage, reqRowsPerPage]);
 
   // Filtered Issued Items
@@ -184,10 +181,9 @@ export default function StoreIssuePage() {
     });
   }, [issuedRows, issueUserType, issueFromDate, issueToDate, searchTerm]);
 
-  const totalIssuePages = Math.ceil(filteredIssued.length / issueRowsPerPage) || 1;
   const paginatedIssued = useMemo(() => {
-    const start = (issuePage - 1) * issueRowsPerPage;
-    return filteredIssued.slice(start, start + issueRowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredIssued.slice(0, issuePage * issueRowsPerPage);
   }, [filteredIssued, issuePage, issueRowsPerPage]);
 
   return (
@@ -333,48 +329,14 @@ export default function StoreIssuePage() {
           </div>
 
           {/* Pagination */}
-          <div className="flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1 shrink-0">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={reqRowsPerPage}
-                onChange={(e) => {
-                  setReqRowsPerPage(Number(e.target.value));
-                  setReqPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>
-                {filteredApproved.length === 0
-                  ? "0-0 of 0"
-                  : `${(reqPage - 1) * reqRowsPerPage + 1}-${Math.min(reqPage * reqRowsPerPage, filteredApproved.length)} of ${filteredApproved.length}`}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={reqPage <= 1}
-                  onClick={() => setReqPage((p) => Math.max(1, p - 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={reqPage >= totalReqPages}
-                  onClick={() => setReqPage((p) => Math.min(totalReqPages, p + 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedApproved.length}
+            total={filteredApproved.length}
+            hasMore={paginatedApproved.length < filteredApproved.length}
+            onLoadMore={() => setReqPage((p) => p + 1)}
+            noun="requisitions"
+          />
         </div>
       )}
 
@@ -517,48 +479,14 @@ export default function StoreIssuePage() {
           </div>
 
           {/* Pagination */}
-          <div className="flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1 shrink-0">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={issueRowsPerPage}
-                onChange={(e) => {
-                  setIssueRowsPerPage(Number(e.target.value));
-                  setIssuePage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>
-                {filteredIssued.length === 0
-                  ? "0-0 of 0"
-                  : `${(issuePage - 1) * issueRowsPerPage + 1}-${Math.min(issuePage * issueRowsPerPage, filteredIssued.length)} of ${filteredIssued.length}`}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={issuePage <= 1}
-                  onClick={() => setIssuePage((p) => Math.max(1, p - 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={issuePage >= totalIssuePages}
-                  onClick={() => setIssuePage((p) => Math.min(totalIssuePages, p + 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedIssued.length}
+            total={filteredIssued.length}
+            hasMore={paginatedIssued.length < filteredIssued.length}
+            onLoadMore={() => setIssuePage((p) => p + 1)}
+            noun="issues"
+          />
         </div>
       )}
 

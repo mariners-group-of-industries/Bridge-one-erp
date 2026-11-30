@@ -3,11 +3,10 @@
 import {
   Pencil,
   Eye,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import type { AttendanceRecord } from "../types";
 import { isoToDmy } from "@/components/ui/date-input";
+import { InfiniteScrollFooter, ScrollSentinel, useGrowingList } from "@/components/ui/infinite-scroll";
 
 interface AttendanceTableProps {
   records: AttendanceRecord[];
@@ -18,10 +17,6 @@ interface AttendanceTableProps {
   onEdit?: (record: AttendanceRecord) => void;
   onView: (record: AttendanceRecord) => void;
   onOpenCalendarInfo?: (calendarName: string) => void;
-  pageSize: number;
-  onPageSizeChange: (size: number) => void;
-  page: number;
-  onPageChange: (page: number) => void;
 }
 
 export function AttendanceTable({
@@ -32,19 +27,15 @@ export function AttendanceTable({
   onEdit,
   onView,
   onOpenCalendarInfo,
-  pageSize,
-  onPageSizeChange,
-  page,
-  onPageChange,
 }: AttendanceTableProps) {
   const allSelected =
     records.length > 0 && records.every((r) => selectedIds.has(r.id));
   const someSelected =
     records.some((r) => selectedIds.has(r.id)) && !allSelected;
 
-  const totalPages = Math.ceil(records.length / pageSize) || 1;
-  const startIdx = (page - 1) * pageSize;
-  const paginatedRecords = records.slice(startIdx, startIdx + pageSize);
+  // Infinite scroll: more rows join as the user nears the bottom; new results start at the top.
+  const growing = useGrowingList(records);
+  const paginatedRecords = growing.shown;
 
   // Status color styles matching the user's screenshot
   const getStatusColor = (status: string) => {
@@ -342,76 +333,18 @@ export function AttendanceTable({
             )}
           </tbody>
         </table>
+        <ScrollSentinel shown={paginatedRecords.length} hasMore={growing.hasMore} onLoadMore={growing.loadMore} />
       </div>
 
-      {/* Footer matching screenshot: "Showing 1–32 of 32 Rows", "Rows [ 50 v ]", "< [ 1 ] >" */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-grid-line bg-canvas px-4 py-2.5 text-xs text-ink-muted">
-        <div className="flex items-center gap-3">
-          <span>
-            Showing{" "}
-            <strong>
-              {records.length === 0 ? 0 : startIdx + 1}–
-              {Math.min(startIdx + pageSize, records.length)}
-            </strong>{" "}
-            of <strong>{records.length}</strong> Rows
-          </span>
-
-          <div className="flex items-center gap-1.5 pl-2 border-l border-line">
-            <span>Rows</span>
-            <select
-              value={pageSize}
-              onChange={(e) => {
-                onPageSizeChange(Number(e.target.value));
-                onPageChange(1);
-              }}
-              className="h-6 rounded border border-line bg-surface px-1.5 text-xs text-ink focus:border-primary focus:outline-none"
-            >
-              <option value={10}>10</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Pagination buttons */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => onPageChange(page - 1)}
-            className="flex size-7 items-center justify-center rounded border border-line bg-surface text-ink hover:bg-hover disabled:opacity-40 disabled:cursor-not-allowed"
-            aria-label="Previous page"
-          >
-            <ChevronLeft className="size-3.5" />
-          </button>
-
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => onPageChange(p)}
-              className={`flex size-7 items-center justify-center rounded font-semibold text-xs transition-colors ${
-                p === page
-                  ? "bg-primary text-white"
-                  : "border border-line bg-surface text-ink hover:bg-hover"
-              }`}
-            >
-              {p}
-            </button>
-          ))}
-
-          <button
-            type="button"
-            disabled={page >= totalPages}
-            onClick={() => onPageChange(page + 1)}
-            className="flex size-7 items-center justify-center rounded border border-line bg-surface text-ink hover:bg-hover disabled:opacity-40 disabled:cursor-not-allowed"
-            aria-label="Next page"
-          >
-            <ChevronRight className="size-3.5" />
-          </button>
-        </div>
-      </div>
+      <InfiniteScrollFooter
+        className="border-grid-line"
+        shown={paginatedRecords.length}
+        total={growing.total}
+        hasMore={growing.hasMore}
+        onLoadMore={growing.loadMore}
+        noun="rows"
+        observe={false}
+      />
     </div>
   );
 }

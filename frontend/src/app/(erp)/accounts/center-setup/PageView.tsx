@@ -7,8 +7,6 @@ import React, { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Eye,
   Inbox,
@@ -25,6 +23,7 @@ import type { CostCenterItem } from "@/features/accounts/types";
 import { localToday } from "@/features/purchase/lib/client";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 export default function CenterSetupPage() {
   const perms = useFeaturePermissions("/accounts/center-setup");
@@ -52,7 +51,7 @@ export default function CenterSetupPage() {
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rowsPerPage] = useState(10);
 
   // Modal dialog states
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -111,11 +110,10 @@ export default function CenterSetupPage() {
 
   // Paginated List
   const paginatedCenters = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return filteredCenters.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredCenters.slice(0, currentPage * rowsPerPage);
   }, [filteredCenters, currentPage, rowsPerPage]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredCenters.length / rowsPerPage));
 
   const handleSaveCenter = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -477,7 +475,7 @@ export default function CenterSetupPage() {
                   </tr>
                 ) : (
                   paginatedCenters.map((c, idx) => {
-                    const sl = (currentPage - 1) * rowsPerPage + idx + 1;
+                    const sl = idx + 1;
                     return (
                       <tr key={c.id} className="hover:bg-canvas/80 transition-colors">
                         <td className="px-2.5 py-2.5 text-center border-r border-line/80 text-ink-muted font-medium">
@@ -534,80 +532,14 @@ export default function CenterSetupPage() {
           {/* ------------------------------------------------------------- */}
           {/* 4. FOOTER PAGINATION */}
           {/* ------------------------------------------------------------- */}
-          <div className="px-4 py-2.5 border-t border-line bg-surface flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-muted shrink-0">
-            {/* Rows info */}
-            <div className="flex items-center gap-4">
-              <span>
-                Showing{" "}
-                <span className="font-semibold text-ink">
-                  {filteredCenters.length === 0
-                    ? "0–0"
-                    : `${(currentPage - 1) * rowsPerPage + 1}–${Math.min(
-                        currentPage * rowsPerPage,
-                        filteredCenters.length,
-                      )}`}
-                </span>{" "}
-                of <span className="font-semibold text-ink">{filteredCenters.length}</span> Rows
-              </span>
-
-              <div className="flex items-center gap-1.5">
-                <span className="text-ink-faint text-[11px]">Rows</span>
-                <select
-                  value={rowsPerPage}
-                  onChange={(e) => {
-                    setRowsPerPage(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  className="h-6 px-1.5 border border-line-strong rounded text-xs bg-surface text-ink-muted focus:outline-none focus:ring-1 focus:ring-[#2563eb]"
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Pagination buttons */}
-            <div className="flex items-center gap-1">
-              <button aria-label="Previous page"
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage <= 1}
-                className="w-7 h-7 flex items-center justify-center border border-line rounded text-ink-faint hover:text-ink-muted hover:bg-canvas disabled:opacity-40 disabled:pointer-events-none transition"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-
-              {Array.from({ length: totalPages }).map((_, i) => {
-                const pageNum = i + 1;
-                const isActive = pageNum === currentPage;
-                return (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    onClick={() => setCurrentPage(pageNum)}
-                    className={`w-7 h-7 flex items-center justify-center rounded text-xs font-semibold transition ${
-                      isActive
-                        ? "bg-[#2563eb] text-white shadow-2xs"
-                        : "border border-line text-ink-muted hover:bg-canvas"
-                    }`}
-                  >
-                    {pageNum}
-                  </button>
-                );
-              })}
-
-              <button aria-label="Next page"
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage >= totalPages}
-                className="w-7 h-7 flex items-center justify-center border border-line rounded text-ink-faint hover:text-ink-muted hover:bg-canvas disabled:opacity-40 disabled:pointer-events-none transition"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedCenters.length}
+            total={filteredCenters.length}
+            hasMore={paginatedCenters.length < filteredCenters.length}
+            onLoadMore={() => setCurrentPage((p) => p + 1)}
+            noun="centers"
+          />
         </div>
       </div>
 

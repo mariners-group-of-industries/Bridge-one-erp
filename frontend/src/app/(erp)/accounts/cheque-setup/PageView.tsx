@@ -8,8 +8,6 @@ import React, { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Eye,
   Pencil,
@@ -24,6 +22,7 @@ import { localToday } from "@/features/purchase/lib/client";
 import type { ChequeBookItem } from "@/features/accounts/types";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 type TabKey = "REGISTER" | "OUTGOING_REPORT" | "POST_DATE_REPORT" | "RECEIVE_REPORT";
 
@@ -76,7 +75,7 @@ export default function ChequeSetupPage() {
   const [searchQuery, setSearchQuery] = useState("");
 
   // Pagination states
-  const [rowsPerPage, setRowsPerPage] = useState<number>(50);
+  const [rowsPerPage] = useState<number>(50);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Modals
@@ -186,8 +185,8 @@ export default function ChequeSetupPage() {
 
   // Paginated books for Tab 1
   const paginatedBooks = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return filteredRegisterBooks.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredRegisterBooks.slice(0, currentPage * rowsPerPage);
   }, [filteredRegisterBooks, currentPage, rowsPerPage]);
 
   // Outgoing cheques matching filters
@@ -1230,7 +1229,7 @@ export default function ChequeSetupPage() {
                     paginatedBooks.map((b, idx) => (
                       <tr key={b.id} className="hover:bg-blue-50/30 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="px-3.5 py-2 font-medium text-ink-faint">
-                          {(currentPage - 1) * rowsPerPage + idx + 1}
+                          {idx + 1}
                         </td>
                         <td className="px-3 py-2 text-center">
                           <div className="row-actions flex items-center justify-center gap-1.5 text-ink-faint">
@@ -1274,57 +1273,14 @@ export default function ChequeSetupPage() {
             </div>
 
             {/* Pagination Footer (Matching Screenshot 1) */}
-            <div className="px-4 py-2 border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs text-ink-faint shrink-0">
-              <div className="flex items-center gap-2">
-                <span>
-                  Showing{" "}
-                  <strong className="text-ink font-semibold">
-                    {filteredRegisterBooks.length === 0
-                      ? "0–0"
-                      : `${(currentPage - 1) * rowsPerPage + 1}-${Math.min(
-                          currentPage * rowsPerPage,
-                          filteredRegisterBooks.length,
-                        )}`}
-                  </strong>{" "}
-                  of <strong className="text-ink font-semibold">{filteredRegisterBooks.length}</strong> Rows
-                </span>
-                <select
-                  value={rowsPerPage}
-                  onChange={(e) => {
-                    setRowsPerPage(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  className="border border-line-strong rounded px-2 py-0.5 text-xs bg-surface text-ink-muted focus:outline-none"
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <button aria-label="Previous page"
-                  type="button"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage <= 1}
-                  className="p-1 rounded hover:bg-control disabled:opacity-30 disabled:pointer-events-none text-ink-faint"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="w-6 h-6 flex items-center justify-center rounded bg-blue-600 text-white font-bold text-xs">
-                  {currentPage}
-                </span>
-                <button aria-label="Next page"
-                  type="button"
-                  onClick={() => setCurrentPage((p) => p + 1)}
-                  disabled={currentPage * rowsPerPage >= filteredRegisterBooks.length}
-                  className="p-1 rounded hover:bg-control disabled:opacity-30 disabled:pointer-events-none text-ink-faint"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+            <InfiniteScrollFooter
+              className="shrink-0"
+              shown={paginatedBooks.length}
+              total={filteredRegisterBooks.length}
+              hasMore={paginatedBooks.length < filteredRegisterBooks.length}
+              onLoadMore={() => setCurrentPage((p) => p + 1)}
+              noun="books"
+            />
           </div>
         )}
 

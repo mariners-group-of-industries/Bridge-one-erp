@@ -13,6 +13,7 @@ import { Card, ErrorState, LoadingState } from "@/components/ui/section";
 import { EmptyState } from "@/features/sales/components/EmptyState";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
+import { useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
@@ -272,17 +273,17 @@ function ReturnsTab({ market, today, search, onQuery }: { market: boolean; today
   const toQuery = (values: ListFilters): ReturnListQuery =>
     ({ ...Object.fromEntries(Object.entries(values).filter(([, value]) => value)), ...(market ? { kind: "MARKET" } : {}) }) as ReturnListQuery;
   const [query, setQuery] = useState<ReturnListQuery>(toQuery(initial));
-  const [paging, setPaging] = useState({ page: 1, pageSize: 50 });
   const [filterError, setFilterError] = useState<string>();
   const filtered: ReturnListQuery = { ...query, ...(search ? { search } : {}) };
-  const list = useResource(`returns:${JSON.stringify(filtered)}:${paging.page}:${paging.pageSize}`, () => fetchReturns({ ...filtered, ...paging }), { refreshOnFocus: true });
-  // Excel exports every matching return, not just this page.
+  // A new search or filter is a new key, so the list starts again from the top.
+  const list = useInfiniteRows(
+    `returns:${JSON.stringify(filtered)}`,
+    (page, pageSize) => fetchReturns({ ...filtered, page, pageSize }).then((result) => ({ rows: result.rows, total: result.totalCount })),
+    50,
+    { refreshOnFocus: true },
+  );
+  // Excel exports every matching return, not just the rows loaded so far.
   useReportQuery(filtered, onQuery);
-  const [searchedFor, setSearchedFor] = useState(search);
-  if (searchedFor !== search) {
-    setSearchedFor(search);
-    setPaging((current) => ({ ...current, page: 1 }));
-  }
 
   const field = (key: keyof ListFilters) => ({
     value: filters[key],
@@ -295,13 +296,11 @@ function ReturnsTab({ market, today, search, onQuery }: { market: boolean; today
     const parsed = returnListQuerySchema.safeParse(next);
     if (!parsed.success) return setFilterError(parsed.error.issues[0]?.message);
     setFilterError(undefined);
-    setPaging((current) => ({ ...current, page: 1 }));
     if (JSON.stringify(next) === JSON.stringify(query)) list.reload();
     else setQuery(next);
   }
 
   const data = list.data;
-  const offset = (paging.page - 1) * paging.pageSize;
   const status = (row: ReturnListRow) =>
     row.kind === "MARKET" && row.status === "SUBMITTED" ? (
       <span className={cn("font-medium", STAGE_TEXT[row.marketStage])}>{MARKET_STAGE_LABELS[row.marketStage]}</span>
@@ -309,7 +308,7 @@ function ReturnsTab({ market, today, search, onQuery }: { market: boolean; today
       <span className={cn("font-medium", STATUS_TEXT[row.status])}>{RETURN_STATUS_LABELS[row.status]}</span>
     );
 
-  const sl: Column<ReturnListRow> = { id: "sl", header: "SL", cell: (_row, index) => <span className="tabular-nums">{offset + index + 1}</span>, className: "w-10" };
+  const sl: Column<ReturnListRow> = { id: "sl", header: "SL", cell: (_row, index) => <span className="tabular-nums">{index + 1}</span>, className: "w-10" };
   const actions: Column<ReturnListRow> = {
     id: "actions",
     header: "Action",
@@ -439,13 +438,7 @@ function ReturnsTab({ market, today, search, onQuery }: { market: boolean; today
                     amount: formatAmount(-rows.reduce((sum, row) => sum + row.totalAmount, 0)),
                   }
             }
-            serverPage={{
-              page: paging.page,
-              pageSize: paging.pageSize,
-              total: data.totalCount,
-              sizes: RETURN_PAGE_SIZES,
-              onChange: (page, pageSize) => setPaging({ page, pageSize }),
-            }}
+            serverPage={{ total: data.total, hasMore: list.hasMore, loading: list.loadingMore, onLoadMore: list.loadMore }}
             emptyState={<EmptyState title="No Data Found" />}
           />
         </div>

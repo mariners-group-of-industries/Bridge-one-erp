@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, Printer, Search, X } from "lucide-react";
+import { Download, Printer, Search, X } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { useResource } from "@/hooks/use-resource";
 import { dmy, inventoryApi, monthAgo, today } from "@/features/inventory/services/inventory.api";
@@ -10,6 +10,7 @@ import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 // Item types are the ones Configuration › Item Profile saves items with.
 import { ITEM_TYPES } from "@/features/configuration/entity-master-data/item/schemas/item.schema";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 // ── Report views (iBOS "View By") ────────────────────────────────────────────
 
@@ -221,7 +222,6 @@ const fmt = (v: Cell, format: Format = "text") => {
 
 const field = "h-9 w-full rounded-md border border-line bg-surface px-2.5 text-[13px] text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:bg-control disabled:text-ink-faint";
 const labelCls = "mb-1 block text-xs font-medium text-ink-muted";
-const iconBtn = "inline-flex size-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted hover:bg-control disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20";
 const outlineBtn = "inline-flex h-9 items-center gap-1.5 rounded-md border border-blue-600 bg-surface px-3.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 dark:hover:bg-blue-500/10";
 
 export default function InventoryReportPage() {
@@ -241,7 +241,7 @@ export default function InventoryReportPage() {
   const [netWeight, setNetWeight] = useState(false);
   const [withoutZero, setWithoutZero] = useState(false);
   const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(50);
+  const [perPage] = useState(50);
 
   // Figures are loaded for the period and view applied with View.
   const [applied, setApplied] = useState({ from: fromDate, to: toDate, view: viewBy });
@@ -338,13 +338,12 @@ export default function InventoryReportPage() {
     return { rows, columns };
   }, [view, applied, detail, ledger.data, items, officeIds, warehouseIds, itemTypeSel, category, subCategory, minorCategory, warehouses, warehouseNames, withoutZero, usesLedger, search, netWeight, days]);
 
-  const pages = Math.max(1, Math.ceil(rows.length / perPage));
-  const current = Math.min(page, pages);
-  const shown = rows.slice((current - 1) * perPage, current * perPage);
+  // Infinite scroll: each "page" adds a batch below the rows already shown.
+  const shown = rows.slice(0, page * perPage);
   const totals = Object.fromEntries(columns.filter((c) => c.total).map((c) => [c.key, rows.reduce((t, r) => t + Number(r[c.key] ?? 0), 0)]));
   const firstTotal = columns.findIndex((c) => c.total);
 
-  // Subtotal rows for grouped views (within the shown page).
+  // Subtotal rows for grouped views (within the rows shown so far).
   const body: { row: Rec; subtotal?: string }[] = [];
   shown.forEach((row, i) => {
     body.push({ row });
@@ -554,7 +553,7 @@ export default function InventoryReportPage() {
                     </tr>
                   ) : (
                     <tr key={`r${i}`} className="align-top hover:bg-canvas">
-                      <td className="border-b border-line px-2.5 py-2 text-ink-muted">{(current - 1) * perPage + body.slice(0, i).filter((b) => !b.subtotal).length + 1}</td>
+                      <td className="border-b border-line px-2.5 py-2 text-ink-muted">{body.slice(0, i).filter((b) => !b.subtotal).length + 1}</td>
                       {columns.map((c) => (
                         <td key={c.key} className={`border-b border-l border-line px-2.5 py-2 ${isRight(c) ? "whitespace-nowrap text-right tabular-nums" : ""} ${c.key === "itemCode" ? "whitespace-nowrap font-mono text-xs" : ""}`}>
                           {fmt(row[c.key], c.format)}
@@ -578,27 +577,14 @@ export default function InventoryReportPage() {
             )}
           </table>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-4 border-t border-line px-3 py-2 text-xs text-ink-muted print:hidden shrink-0">
-          <label className="flex items-center gap-2">
-            Rows per page:
-            <select value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }} className="h-8 rounded-md border border-line bg-surface px-1.5 text-xs">
-              {[25, 50, 100, 200].map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <span>
-            {rows.length ? (current - 1) * perPage + 1 : 0}–{Math.min(current * perPage, rows.length)} of {rows.length}
-          </span>
-          <div className="flex gap-1">
-            <button type="button" aria-label="Previous page" disabled={current <= 1} onClick={() => setPage(current - 1)} className={iconBtn}>
-              <ChevronLeft className="size-4" />
-            </button>
-            <button type="button" aria-label="Next page" disabled={current >= pages} onClick={() => setPage(current + 1)} className={iconBtn}>
-              <ChevronRight className="size-4" />
-            </button>
-          </div>
-        </div>
+        <InfiniteScrollFooter
+          className="shrink-0 print:hidden"
+          shown={shown.length}
+          total={rows.length}
+          hasMore={shown.length < rows.length}
+          onLoadMore={() => setPage((p) => p + 1)}
+          noun="rows"
+        />
       </div>
     </div>
   );

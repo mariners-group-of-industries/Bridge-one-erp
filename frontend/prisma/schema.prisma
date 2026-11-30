@@ -1760,8 +1760,11 @@ model CustomerGroup {
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
   /// Set for a Sub Group (Customer Profile).
   parentId       String?  @db.Uuid
+  /// The Sales Setup node this group mirrors: a Division (Partner Group) or a Base (Sub Group).
+  salesTerritoryNodeId String? @unique @db.Uuid
 
   businessUnit      BusinessUnit    @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  salesTerritoryNode SalesTerritoryNode? @relation(fields: [salesTerritoryNodeId], references: [id], onDelete: SetNull)
   parent            CustomerGroup?  @relation("CustomerGroupTree", fields: [parentId], references: [id], onDelete: Cascade)
   children          CustomerGroup[] @relation("CustomerGroupTree")
   customers         Customer[]
@@ -2019,6 +2022,7 @@ model SalesTerritoryNode {
   rtmLayerTransfersIn  RtmLayerTransfer[] @relation("RtmLayerTransferDestination")
   rtmTourPlans         RtmTourPlan[]      @relation("RtmTourPlanPoint")
   rtmOutletAreas       RtmOutletArea[]    @relation("RtmOutletAreaNode")
+  customerGroup        CustomerGroup?
 
   @@unique([businessUnitId, code])
   @@index([parentId])

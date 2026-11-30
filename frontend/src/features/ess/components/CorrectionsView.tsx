@@ -16,7 +16,7 @@ import { ADJUSTABLE_STATUSES } from "@/features/hrm/attendance/types";
 import { essApi } from "../api";
 import { CORRECTION_TYPES, type CorrectionType, type EssCorrection, type EssEmployee } from "../types";
 import { DayStatusBadge, EssPage, RequestStatusBadge, fmtDate, fmtDateTime, localToday, usePaged } from "./ess-ui";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 /** The status each correction type usually asks for (the employee can change it). */
 const DEFAULT_STATUS: Record<CorrectionType, string> = { "Missing Check-In": "Present", "Missing Check-Out": "Present", "Incorrect Attendance": "Present", "Shift Mismatch": "Present", Other: "Present" };
@@ -44,7 +44,7 @@ function Corrections({ employee }: { employee: EssEmployee }) {
 
   const list = useResource("ess-corrections", essApi.corrections);
   const day = useResource(form.date ? `ess-day:${form.date}` : null, () => essApi.day(form.date));
-  const paged = usePaged(list.data ?? [], 10);
+  const paged = usePaged(list.data ?? []);
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   async function submit(event: FormEvent) {
@@ -216,7 +216,7 @@ function Corrections({ employee }: { employee: EssEmployee }) {
                 </tbody>
               </table>
             </div>
-            <Pagination className="px-4 py-3" page={paged.page} pageSize={paged.pageSize} totalRecords={paged.totalRecords} totalPages={paged.totalPages} pageSizes={[10, 25, 50]} onPageChange={paged.setPage} onPageSizeChange={paged.setPageSize} noun="requests" />
+            <InfiniteScrollFooter className="px-4 py-3" shown={paged.rows.length} total={paged.total} hasMore={paged.hasMore} onLoadMore={paged.loadMore} noun="requests" />
           </>
         )}
       </Panel>

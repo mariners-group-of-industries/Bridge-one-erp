@@ -68,8 +68,8 @@ export function CustomerViewDialog({ customer, options, onClose }: Props) {
             <Group title="Partner Details">
               <ReadValue label="Mobile Number" value={data.mobile} />
               <ReadValue label="Email" value={data.email} />
-              <ReadValue label="Partner Group" value={nameOf(options?.groups, data.groupId)} />
-              <ReadValue label="Sub Group" value={nameOf(options?.groups, data.subGroupId)} />
+              <ReadValue label="Partner Group" value={nameOf([...(options?.groups ?? []), ...(options?.otherGroups ?? [])], data.groupId)} />
+              <ReadValue label="Sub Group" value={nameOf([...(options?.groups ?? []), ...(options?.otherGroups ?? [])], data.subGroupId)} />
               <ReadValue label="Credit Days" value={data.creditDays} />
               <ReadValue label="Credit Limit" value={money(data.creditLimit)} />
               {options &&

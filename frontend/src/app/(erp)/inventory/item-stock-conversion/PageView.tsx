@@ -13,8 +13,6 @@ import {
   Copy,
   Printer,
   Eye,
-  ChevronLeft,
-  ChevronRight,
   X,
   FileSpreadsheet,
   CheckCircle2,
@@ -26,6 +24,7 @@ import {
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 // ============================================================================
 // TYPES
@@ -159,7 +158,7 @@ export default function ItemStockConversionPage() {
   const [onlyItem, setOnlyItem] = useState(false);
 
   // Pagination for List
-  const [rowsPerPage, setRowsPerPage] = useState(20);
+  const [rowsPerPage] = useState(20);
   const [page, setPage] = useState(1);
 
   // Dataset State
@@ -267,10 +266,9 @@ export default function ItemStockConversionPage() {
   }, [reportRecords]);
 
   // Paginated List
-  const totalPages = Math.ceil(filteredRecords.length / rowsPerPage) || 1;
   const paginatedRows = useMemo(() => {
-    const start = (page - 1) * rowsPerPage;
-    return filteredRecords.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredRecords.slice(0, page * rowsPerPage);
   }, [filteredRecords, page, rowsPerPage]);
 
   // Format Date for report display (DD-MM-YYYY)
@@ -606,7 +604,7 @@ export default function ItemStockConversionPage() {
                         className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors"
                       >
                         <td className="py-2 px-3 text-center text-ink-faint font-medium">
-                          {(page - 1) * rowsPerPage + idx + 1}
+                          {idx + 1}
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap text-ink-muted">
                           {formatReportDate(row.conversionDate)}
@@ -701,57 +699,14 @@ export default function ItemStockConversionPage() {
             </div>
 
             {/* Pagination footer */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-3 py-2.5 bg-canvas border-t border-line text-xs text-ink-muted shrink-0">
-              <div className="flex items-center gap-2">
-                <span>Rows per page:</span>
-                <select
-                  value={rowsPerPage}
-                  onChange={(e) => {
-                    setRowsPerPage(Number(e.target.value));
-                    setPage(1);
-                  }}
-                  className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-                <span className="ml-2">
-                  Showing{" "}
-                  <span className="font-semibold text-ink">
-                    {filteredRecords.length === 0 ? 0 : (page - 1) * rowsPerPage + 1}
-                  </span>{" "}
-                  -{" "}
-                  <span className="font-semibold text-ink">
-                    {Math.min(page * rowsPerPage, filteredRecords.length)}
-                  </span>{" "}
-                  of <span className="font-semibold text-ink">{filteredRecords.length}</span>
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="p-1 rounded border border-line-strong bg-surface hover:bg-control disabled:opacity-40 disabled:hover:bg-surface"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="px-2 text-xs font-medium">
-                  Page {page} of {totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="p-1 rounded border border-line-strong bg-surface hover:bg-control disabled:opacity-40 disabled:hover:bg-surface"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+            <InfiniteScrollFooter
+              className="shrink-0"
+              shown={paginatedRows.length}
+              total={filteredRecords.length}
+              hasMore={paginatedRows.length < filteredRecords.length}
+              onLoadMore={() => setPage((p) => p + 1)}
+              noun="conversions"
+            />
           </div>
         </div>
       )}
