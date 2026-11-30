@@ -60,6 +60,19 @@ type ColumnKey = (typeof COLUMNS)[number]["key"];
 const OLD_HEADERS: Record<string, ColumnKey> = { territory: "territory" };
 const normal = (value: string) => value.trim().toLowerCase().replace(/\s*\*$/, "");
 
+/**
+ * How names from the sheet are compared with names in the ERP: case, spacing
+ * and "&" vs "and" do not matter ("HO-Sales & Marketing" = "HO-Sales and Marketing").
+ */
+export function matchKey(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/\s*&\s*/g, " and ")
+    .replace(/\s*([-/,.()])\s*/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export async function customerImportTemplate(): Promise<Uint8Array> {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Customers", { views: [{ state: "frozen", ySplit: 1 }] });
@@ -116,7 +129,7 @@ export async function importCustomers(actor: Actor, bytes: Uint8Array): Promise<
   }
 
   const options = await getFormOptions(actor);
-  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const same = (a: string, b: string) => matchKey(a) === matchKey(b);
   const result: CustomerImportResult = { created: 0, errors: [] };
 
   // Partner groups and sub groups named in the file but not set up yet are created

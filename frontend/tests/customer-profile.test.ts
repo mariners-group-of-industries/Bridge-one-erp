@@ -259,7 +259,22 @@ describe("customer bulk upload", () => {
     expect(customer).toMatchObject({ name: "Imported", salesPersonName: "Amin Ali", territoryName: "Sadar" });
   });
 
-  it("creates missing partner groups and sub groups, and imports rows without a territory", async () => {
+  it("matches office names regardless of & / and, case and spacing", async () => {
+    await createOffice(adminActor, unitId, { ...officeInput, name: "HO-Sales and Marketing" });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await customerImportTemplate()).buffer as ArrayBuffer);
+    const sheet = workbook.getWorksheet("Customers")!;
+    const header = (sheet.getRow(1).values as string[]).slice(1);
+    const row = (values: Record<string, string>) => header.map((name) => values[name] ?? "");
+    sheet.addRow(row({ "Partner Name *": "Amp", "Office *": "HO-Sales & Marketing", "Mobile Number *": "016" }));
+    sheet.addRow(row({ "Partner Name *": "Spaced", "Office *": "ho - sales  AND marketing", "Mobile Number *": "017" }));
+
+    const result = await importCustomers(adminActor, new Uint8Array(await workbook.xlsx.writeBuffer()));
+    expect(result.errors).toEqual([]);
+    expect(result.created).toBe(2);
+  });
+
+    it("creates missing partner groups and sub groups, and imports rows without a territory", async () => {
     const existing = await createCustomerGroup(adminActor, { officeId, name: "Sylhet Region" });
     await createCustomerGroup(adminActor, { officeId, name: "Narshingdi", parentId: existing.id });
     const workbook = new ExcelJS.Workbook();
