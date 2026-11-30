@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useResource } from "@/hooks/use-resource";
 import { cn } from "@/lib/cn";
@@ -31,7 +31,7 @@ function Attendance() {
   const data = useResource(`ess-attendance:${key}`, () => essApi.attendance(query.mode === "month" ? { month: query.month || undefined, status: query.status } : { from: query.from, to: query.to, status: query.status }));
   // The picker shows the payroll month the server chose until one is picked.
   const pickedMonth = draft.mode === "month" ? draft.month || (query.mode === "month" && !query.month ? data.data?.month : undefined) || localToday().slice(0, 7) : "";
-  const paged = usePaged(data.data?.days ?? [], 15);
+  const paged = usePaged(data.data?.days ?? [], 31);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -40,7 +40,7 @@ function Attendance() {
       if (draft.to < draft.from) return setRangeError("To Date cannot be before From Date.");
     }
     setRangeError("");
-    paged.setPage(1);
+    paged.reset();
     setQuery(draft);
   }
 
@@ -164,7 +164,7 @@ function Attendance() {
                 <tbody>
                   {paged.rows.map((d, i) => (
                     <tr key={d.date} className={TABLE.row}>
-                      <td className={cn(TABLE.td, "text-ink-muted tabular-nums")}>{(paged.page - 1) * paged.pageSize + i + 1}</td>
+                      <td className={cn(TABLE.td, "text-ink-muted tabular-nums")}>{i + 1}</td>
                       <td className={cn(TABLE.td, "whitespace-nowrap tabular-nums")}>{fmtDate(d.date)}</td>
                       <td className={TABLE.td}>{d.day}</td>
                       <td className={cn(TABLE.td, "max-w-40 truncate")} title={d.holidayTitle ?? d.shift ?? undefined}>
@@ -197,7 +197,7 @@ function Attendance() {
                 </tbody>
               </table>
             </div>
-            <Pagination className="px-4 py-3" page={paged.page} pageSize={paged.pageSize} totalRecords={paged.totalRecords} totalPages={paged.totalPages} pageSizes={[15, 31, 62]} onPageChange={paged.setPage} onPageSizeChange={paged.setPageSize} noun="days" />
+            <InfiniteScrollFooter className="px-4 py-3" shown={paged.rows.length} total={paged.total} hasMore={paged.hasMore} onLoadMore={paged.loadMore} noun="days" />
           </>
         )}
       </Panel>

@@ -7,8 +7,6 @@ import React, { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Eye,
   FolderOpen,
@@ -34,6 +32,7 @@ function nextLeaf(book: { startChequeNumber: string; usedLeaves: number } | unde
 import type { ChequeIssueItem, ChequeStatus } from "@/features/accounts/types";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 export default function ChequeIssuePage() {
   const perms = useFeaturePermissions("/accounts/cheque-issue");
@@ -52,7 +51,7 @@ export default function ChequeIssuePage() {
   const [searchQuery, setSearchQuery] = useState("");
 
   // Pagination states
-  const [rowsPerPage, setRowsPerPage] = useState<number>(50);
+  const [rowsPerPage] = useState<number>(50);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Modal States
@@ -120,8 +119,8 @@ export default function ChequeIssuePage() {
 
   // Paginated records
   const paginatedCheques = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return filteredCheques.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredCheques.slice(0, currentPage * rowsPerPage);
   }, [filteredCheques, currentPage, rowsPerPage]);
 
   const handleBankSelect = (bankName: string) => {
@@ -518,7 +517,7 @@ export default function ChequeIssuePage() {
                   <tr key={c.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                     {/* SL */}
                     <td className="px-3.5 py-2.5 text-center text-ink-faint font-medium">
-                      {(currentPage - 1) * rowsPerPage + idx + 1}
+                      {idx + 1}
                     </td>
 
                     {/* Action */}
@@ -586,52 +585,14 @@ export default function ChequeIssuePage() {
         {/* 4. FOOTER PAGINATION (Matching Screenshot) */}
         {/* Showing 0–0 of 0 Rows [50 v] < [1] > */}
         {/* ------------------------------------------------------------- */}
-        <div className="px-4 py-2.5 border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs text-ink-faint shrink-0">
-          <div className="flex items-center gap-2">
-            <span>
-              Showing{" "}
-              <strong className="text-ink-muted font-semibold">
-                {filteredCheques.length === 0 ? "0–0" : `1–${filteredCheques.length}`}
-              </strong>{" "}
-              of <strong className="text-ink-muted font-semibold">{filteredCheques.length}</strong> Rows
-            </span>
-            <select
-              value={rowsPerPage}
-              onChange={(e) => {
-                setRowsPerPage(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              className="border border-line-strong rounded px-2 py-0.5 text-xs bg-surface text-ink-muted focus:outline-none"
-            >
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button aria-label="Previous page"
-              type="button"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage <= 1}
-              className="p-1 rounded hover:bg-control disabled:opacity-30 disabled:pointer-events-none text-ink-faint"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="w-6 h-6 flex items-center justify-center rounded bg-blue-600 text-white font-bold text-xs">
-              {currentPage}
-            </span>
-            <button aria-label="Next page"
-              type="button"
-              onClick={() => setCurrentPage((p) => p + 1)}
-              disabled={currentPage * rowsPerPage >= filteredCheques.length}
-              className="p-1 rounded hover:bg-control disabled:opacity-30 disabled:pointer-events-none text-ink-faint"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <InfiniteScrollFooter
+          className="shrink-0"
+          shown={paginatedCheques.length}
+          total={filteredCheques.length}
+          hasMore={paginatedCheques.length < filteredCheques.length}
+          onLoadMore={() => setCurrentPage((p) => p + 1)}
+          noun="cheques"
+        />
       </div>
 
 

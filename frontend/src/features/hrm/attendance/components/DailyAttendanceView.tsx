@@ -310,10 +310,6 @@ export function DailyAttendanceView({
         onEdit={canAdjust ? (rec) => setEditingRecord(rec) : undefined}
         onView={(rec) => setViewingRecord(rec)}
         onOpenCalendarInfo={handleOpenCalendarInfo}
-        pageSize={filters.pageSize}
-        onPageSizeChange={(size) => setFilters((prev) => ({ ...prev, pageSize: size }))}
-        page={filters.page}
-        onPageChange={(p) => setFilters((prev) => ({ ...prev, page: p }))}
       />
 
       {/* Manual Adjustment Modal */}

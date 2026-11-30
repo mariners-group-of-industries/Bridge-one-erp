@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Download, Eye, PackageCheck, Paperclip, Plus, PlusCircle, Printer, RotateCcw, Search, Truck, Upload, X } from "lucide-react";
+import { Ban, ChevronDown, ChevronUp, Download, Eye, PackageCheck, Paperclip, Plus, PlusCircle, Printer, RotateCcw, Search, Truck, Upload, X } from "lucide-react";
 import { ModalDialog } from "@/components/purchase/ModalDialog";
 import {
   PrintablePurchaseDoc,
@@ -25,6 +25,7 @@ import { usePurchasePermissions } from "@/features/purchase/lib/usePurchasePermi
 import type { GoodsReceipt, Item, Office, PurchaseOrder, Supplier, SupplierInvoiceItem, Warehouse } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { formatDate } from "@/lib/format";
+import { InfiniteScrollFooter, useGrowingList } from "@/components/ui/infinite-scroll";
 
 const parsePoTag = (notes: string | undefined, prefix: string): string => {
   if (!notes) return "";
@@ -141,117 +142,13 @@ function receiptStatus(g: Receipt) {
   }
 }
 
-function Pager({
-  total,
-  page,
-  size,
-  onPage,
-  onSize,
-}: {
-  total: number;
-  page: number;
-  size: number;
-  onPage: (p: number) => void;
-  onSize: (s: number) => void;
-}) {
-  const pages = Math.max(1, Math.ceil(total / size));
-  const current = Math.min(page, pages);
-  const from = total ? (current - 1) * size + 1 : 0;
-  const to = Math.min(total, current * size);
-
-  return (
-    <div className="px-3 py-2 border-t border-line bg-canvas flex flex-wrap items-center justify-between gap-2 text-xs text-ink-faint">
-      <div className="flex items-center gap-2">
-        <span>Rows per page:</span>
-        <select
-          value={size}
-          onChange={(e) => {
-            onSize(Number(e.target.value));
-            onPage(1);
-          }}
-          className="bg-surface border border-line-strong rounded px-1.5 py-0.5 text-xs text-ink-muted focus:outline-none"
-        >
-          {[10, 20, 50, 100].map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-        <span className="text-ink-faint">|</span>
-        <span>
-          Showing {from} to {to} of {total} records
-        </span>
-      </div>
-
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          disabled={current <= 1}
-          onClick={() => onPage(1)}
-          className="inline-flex size-6 items-center justify-center rounded hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent"
-          title="First Page"
-          aria-label="First Page"
-        >
-          <ChevronsLeft className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={current <= 1}
-          onClick={() => onPage(Math.max(1, current - 1))}
-          className="inline-flex size-6 items-center justify-center rounded hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent"
-          title="Previous Page"
-          aria-label="Previous Page"
-        >
-          <ChevronLeft className="w-3.5 h-3.5" />
-        </button>
-        <span className="px-2 font-medium text-ink-muted">
-          Page {current} of {pages}
-        </span>
-        <button
-          type="button"
-          disabled={current >= pages}
-          onClick={() => onPage(Math.min(pages, current + 1))}
-          className="inline-flex size-6 items-center justify-center rounded hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent"
-          title="Next Page"
-          aria-label="Next Page"
-        >
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={current >= pages}
-          onClick={() => onPage(pages)}
-          className="inline-flex size-6 items-center justify-center rounded hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent"
-          title="Last Page"
-          aria-label="Last Page"
-        >
-          <ChevronsRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
+/** Infinite scroll over a table's rows: more rows join as the user nears the bottom. */
 function usePaging<T>(rows: T[], defaultSize = 50) {
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState(defaultSize);
-  const pages = Math.max(1, Math.ceil(rows.length / size));
-  const current = Math.min(page, pages);
+  const growing = useGrowingList(rows, rows.length, defaultSize);
   return {
-    slice: rows.slice((current - 1) * size, current * size),
-    offset: (current - 1) * size,
-    pager: (
-      <Pager
-        total={rows.length}
-        page={current}
-        size={size}
-        onPage={setPage}
-        onSize={(s) => {
-          setSize(s);
-          setPage(1);
-        }}
-      />
-    ),
+    slice: growing.shown,
+    offset: 0,
+    pager: <InfiniteScrollFooter className="shrink-0" shown={growing.shown.length} total={growing.total} hasMore={growing.hasMore} onLoadMore={growing.loadMore} />,
   };
 }
 
@@ -831,7 +728,7 @@ export default function PurchaseReceivePage() {
                 </tbody>
               </table>
             </div>
-            <div className="shrink-0">{pendingPOsPage.pager}</div>
+            {pendingPOsPage.pager}
           </div>
         </div>
       )}
@@ -1012,7 +909,7 @@ export default function PurchaseReceivePage() {
                 </tbody>
               </table>
             </div>
-            <div className="shrink-0">{filteredGRNsPage.pager}</div>
+            {filteredGRNsPage.pager}
           </div>
         </div>
       )}

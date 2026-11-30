@@ -7,8 +7,6 @@ import React, { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   DollarSign,
   Eye,
@@ -26,6 +24,7 @@ import { localDaysFromToday, localToday } from "@/features/purchase/lib/client";
 import type { FundTransferRecord } from "@/features/accounts/types";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 /** What each stored status is called on screen (the server writes upper case). */
 const STATUS_TEXT: Record<string, { label: string; tone: string }> = {
@@ -81,7 +80,7 @@ export default function FundTransferPage() {
   const [toDate, setToDate] = useState(() => localToday());
 
   // Pagination
-  const [rowsPerPage, setRowsPerPage] = useState(50);
+  const [rowsPerPage] = useState(50);
   const [currentPage, setCurrentPage] = useState(1);
 
   // Modals
@@ -201,11 +200,9 @@ export default function FundTransferPage() {
   }, [transfers, activeTab, reqOfficeFilter, sendingOfficeFilter, search, fromDate, toDate]);
 
   // Paginated Slicing
-  const totalRows = filteredTransfers.length;
-  const totalPages = Math.ceil(totalRows / rowsPerPage) || 1;
   const paginatedTransfers = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return filteredTransfers.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredTransfers.slice(0, currentPage * rowsPerPage);
   }, [filteredTransfers, currentPage, rowsPerPage]);
 
   const handleCreateRequestSubmit = async (e?: React.FormEvent) => {
@@ -892,7 +889,7 @@ export default function FundTransferPage() {
                   </tr>
                 ) : (
                   paginatedTransfers.map((t, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -969,7 +966,7 @@ export default function FundTransferPage() {
                   </tr>
                 ) : (
                   paginatedTransfers.map((t, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -1056,7 +1053,7 @@ export default function FundTransferPage() {
                   </tr>
                 ) : (
                   paginatedTransfers.map((t, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -1120,7 +1117,7 @@ export default function FundTransferPage() {
                   </tr>
                 ) : (
                   paginatedTransfers.map((t, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -1178,7 +1175,7 @@ export default function FundTransferPage() {
                   </tr>
                 ) : (
                   paginatedTransfers.map((t, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -1204,47 +1201,14 @@ export default function FundTransferPage() {
         {/* ------------------------------------------------------------- */}
         {/* 5. TABLE FOOTER / PAGINATION (Matches Screenshots) */}
         {/* ------------------------------------------------------------- */}
-        <div className="p-3 border-t border-line bg-canvas/50 flex flex-col sm:flex-row items-center justify-end gap-4 text-xs text-ink-muted shrink-0">
-          <div className="flex items-center gap-2">
-            <span>Rows per page:</span>
-            <select
-              value={rowsPerPage}
-              onChange={(e) => {
-                setRowsPerPage(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              className="text-xs border border-line-strong rounded px-2 py-0.5 bg-surface text-ink-muted focus:outline-none"
-            >
-              <option value={10}>10</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span>
-              {totalRows === 0 ? "0-0 of 0" : `${(currentPage - 1) * rowsPerPage + 1}-${Math.min(currentPage * rowsPerPage, totalRows)} of ${totalRows}`}
-            </span>
-
-            <div className="flex items-center gap-1">
-              <button aria-label="Previous page"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage <= 1}
-                className="w-6 h-6 flex items-center justify-center rounded border border-line bg-surface hover:bg-control disabled:opacity-40 disabled:cursor-not-allowed text-ink-muted transition"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button aria-label="Next page"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage >= totalPages}
-                className="w-6 h-6 flex items-center justify-center rounded border border-line bg-surface hover:bg-control disabled:opacity-40 disabled:cursor-not-allowed text-ink-muted transition"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
+        <InfiniteScrollFooter
+          className="shrink-0"
+          shown={paginatedTransfers.length}
+          total={filteredTransfers.length}
+          hasMore={paginatedTransfers.length < filteredTransfers.length}
+          onLoadMore={() => setCurrentPage((p) => p + 1)}
+          noun="transfers"
+        />
       </div>
 
 

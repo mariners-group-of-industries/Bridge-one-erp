@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownNarrowWide, ArrowUpNarrowWide, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ArrowDownNarrowWide, ArrowUpNarrowWide, ChevronDown, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -8,6 +8,7 @@ import { formatDateTime, shortTimeAgo } from "@/lib/format";
 import { Button, buttonClasses } from "./button";
 import { DropdownMenu, type MenuItem } from "./dropdown-menu";
 import { CONTROL, Checkbox } from "./form-field";
+import { InfiniteScrollFooter, SCROLL_BATCH, useGrowingList } from "./infinite-scroll";
 import { EmptyState } from "./section";
 
 export interface Column<T> {
@@ -38,9 +39,9 @@ interface DataTableProps<T> {
   emptyState?: ReactNode;
   /** Total row under the table: content per column id, computed from the searched rows. */
   footer?: (rows: readonly T[]) => Partial<Record<string, ReactNode>>;
-  /** Rows are one page fetched by the server: show them all and page through the server instead. */
+  /** Rows are the pages fetched from the server so far: show them all and load the next page on scroll. */
   serverPage?: ServerPage;
-  /** Page the rows here with numbered pages ("Rows per page", "1–50 of N") instead of "Load more". */
+  /** Rows added per scroll step; the first entry is used (kept for callers that once chose page sizes). */
   pages?: readonly number[];
   /**
    * Report grid (Managerium-style lists): no selection column and no sort bar — a sortable
@@ -49,15 +50,14 @@ interface DataTableProps<T> {
   sheet?: boolean;
 }
 
+/** Server-side infinite scroll: `rows` holds every page loaded so far. */
 export interface ServerPage {
-  page: number;
-  pageSize: number;
   total: number;
-  sizes: readonly number[];
-  onChange: (page: number, pageSize: number) => void;
+  hasMore: boolean;
+  loading: boolean;
+  onLoadMore: () => void;
 }
 
-const PAGE_SIZES = [20, 100, 500] as const;
 const MODIFIED = "__modified";
 
 const HIDE: Record<NonNullable<Column<unknown>["hideBelow"]>, string> = {
@@ -68,7 +68,8 @@ const HIDE: Record<NonNullable<Column<unknown>["hideBelow"]>, string> = {
 
 /**
  * ERPNext list view body: search, sort, selection with bulk actions and
- * "load more" paging. Data is filtered client-side.
+ * infinite scroll (the next rows load as the user nears the bottom). Data is
+ * filtered client-side.
  */
 export function DataTable<T>({
   rows,
@@ -90,8 +91,6 @@ export function DataTable<T>({
   const sortable = useMemo(() => columns.filter((column) => column.sortValue), [columns]);
   const [sortBy, setSortBy] = useState<string>(modifiedAt ? MODIFIED : (sortable[0]?.id ?? ""));
   const [descending, setDescending] = useState(true);
-  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0]);
-  const [visible, setVisible] = useState<number>(PAGE_SIZES[0]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
 
   const filtered = useMemo(() => {
@@ -115,10 +114,8 @@ export function DataTable<T>({
     return matches;
   }, [rows, query, search, sortBy, descending, sortable, modifiedAt]);
 
-  const [clientPage, setClientPage] = useState({ page: 1, pageSize: pages?.[1] ?? pages?.[0] ?? 50 });
-  const lastPage = Math.max(1, Math.ceil(filtered.length / clientPage.pageSize));
-  const page = Math.min(clientPage.page, lastPage);
-  const shown = serverPage ? filtered : pages ? filtered.slice((page - 1) * clientPage.pageSize, page * clientPage.pageSize) : filtered.slice(0, visible);
+  const growing = useGrowingList(filtered, query, Math.max(pages?.[0] ?? SCROLL_BATCH, SCROLL_BATCH));
+  const shown = serverPage ? filtered : growing.shown;
   const footerCells = footer?.(filtered);
   const ids = new Set(rows.map(getRowId));
   const selectedRows = rows.filter((row) => selected.has(getRowId(row)));
@@ -168,10 +165,7 @@ export function DataTable<T>({
                 type="search"
                 value={query}
                 placeholder={search.placeholder}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setVisible(pageSize);
-                }}
+                onChange={(event) => setQuery(event.target.value)}
                 className={cn(CONTROL, "h-7 pl-7")}
               />
             </label>
@@ -338,68 +332,21 @@ export function DataTable<T>({
         </div>
       )}
 
-      {serverPage && <ServerPager {...serverPage} />}
-      {!serverPage && pages && filtered.length > 0 && (
-        <ServerPager page={page} pageSize={clientPage.pageSize} total={filtered.length} sizes={pages} onChange={(next, pageSize) => setClientPage({ page: next, pageSize })} />
+      {serverPage ? (
+        rows.length > 0 && (
+          <InfiniteScrollFooter
+            shown={rows.length}
+            total={serverPage.total}
+            hasMore={serverPage.hasMore}
+            loading={serverPage.loading}
+            onLoadMore={serverPage.onLoadMore}
+          />
+        )
+      ) : (
+        filtered.length > 0 && (
+          <InfiniteScrollFooter shown={shown.length} total={filtered.length} hasMore={growing.hasMore} onLoadMore={growing.loadMore} />
+        )
       )}
-      {!serverPage && !pages && filtered.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-line bg-canvas px-3 py-2">
-          <div role="group" aria-label="Rows per page" className="flex">
-            {PAGE_SIZES.map((size, index) => (
-              <Button
-                key={size}
-                size="sm"
-                aria-pressed={pageSize === size}
-                className={cn(
-                  index === 0 ? "rounded-r-none" : index === PAGE_SIZES.length - 1 ? "rounded-l-none" : "rounded-none",
-                  pageSize === size && "border-accent-line bg-accent-soft text-accent-strong",
-                )}
-                onClick={() => {
-                  setPageSize(size);
-                  setVisible(size);
-                }}
-              >
-                {size}
-              </Button>
-            ))}
-          </div>
-          {visible < filtered.length && (
-            <Button size="sm" className="ml-auto" onClick={() => setVisible((value) => value + pageSize)}>
-              Load more
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ServerPager({ page, pageSize, total, sizes, onChange }: ServerPage) {
-  const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const last = Math.min(page * pageSize, total);
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2 border-t border-line bg-canvas px-3 py-2 text-xs text-ink-muted">
-      <label className="flex items-center gap-2 whitespace-nowrap">
-        Rows per page:
-        <select value={pageSize} onChange={(event) => onChange(1, Number(event.target.value))} className={cn(CONTROL, "h-7 w-20")}>
-          {sizes.map((size) => (
-            <option key={size} value={size}>
-              {size}
-            </option>
-          ))}
-        </select>
-      </label>
-      <span className="tabular-nums">
-        {first}–{last} of {total}
-      </span>
-      <span className="flex gap-1">
-        <Button variant="ghost" size="icon" aria-label="Previous page" disabled={page <= 1} onClick={() => onChange(page - 1, pageSize)}>
-          <ChevronLeft />
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Next page" disabled={last >= total} onClick={() => onChange(page + 1, pageSize)}>
-          <ChevronRight />
-        </Button>
-      </span>
     </div>
   );
 }

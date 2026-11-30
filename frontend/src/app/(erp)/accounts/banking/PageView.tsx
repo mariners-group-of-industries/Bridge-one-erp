@@ -8,8 +8,6 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Download,
   Eye,
@@ -45,6 +43,7 @@ import type {
 } from "@/features/accounts/types";
 import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 export default function FinanceBankingPage() {
   const perms = useFeaturePermissions("/accounts/banking");
@@ -86,12 +85,12 @@ export default function FinanceBankingPage() {
   const [globalSearch, setGlobalSearch] = useState("");
 
   // Pagination states
-  const [rowsPerPage, setRowsPerPage] = useState<number>(50);
+  const [rowsPerPage] = useState<number>(50);
   const [page, setPage] = useState(1);
   /** The page shown for a list of n rows (kept in range when filters shrink the list). */
-  const pageFor = (n: number) => Math.min(page, Math.max(1, Math.ceil(n / rowsPerPage)));
-  const pageRows = <T,>(rows: T[]) => rows.slice((pageFor(rows.length) - 1) * rowsPerPage, pageFor(rows.length) * rowsPerPage);
-  const rangeText = (n: number) => (n ? `${(pageFor(n) - 1) * rowsPerPage + 1}–${Math.min(pageFor(n) * rowsPerPage, n)} of ${n}` : "0 of 0");
+  // Infinite scroll: each "page" adds a batch below the rows already shown.
+  const shownCount = (n: number) => Math.min(page * rowsPerPage, n);
+  const pageRows = <T,>(rows: T[]) => rows.slice(0, page * rowsPerPage);
 
   // -------------------------------------------------------------
   // TAB 1: REGULAR BANKING FILTER STATES
@@ -1825,7 +1824,7 @@ export default function FinanceBankingPage() {
                 ) : (
                   pageRows(filteredBankAccounts).map((b, idx) => (
                     <tr key={b.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
-                      <td className="px-3.5 py-2.5 text-center text-ink-faint font-medium">{(pageFor(filteredBankAccounts.length) - 1) * rowsPerPage + idx + 1}</td>
+                      <td className="px-3.5 py-2.5 text-center text-ink-faint font-medium">{idx + 1}</td>
                       <td className="px-3.5 py-2.5 font-semibold text-ink">{b.bankName}</td>
                       <td className="px-3.5 py-2.5 text-ink-muted">{b.branchName}</td>
                       <td className="px-3.5 py-2.5 text-ink-muted font-medium">{b.accountHolder}</td>
@@ -1866,48 +1865,15 @@ export default function FinanceBankingPage() {
             </table>
           </div>
 
-          {/* Footer Pagination */}
-          <div className="px-4 py-2.5 border-t border-line flex items-center justify-end gap-5 text-xs text-ink-faint shrink-0">
-            <div className="flex items-center gap-1.5">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage}
-                onChange={(e) => {
-                  setRowsPerPage(Number(e.target.value));
-                  setPage(1);
-                }}
-                className="border border-line rounded px-1.5 py-0.5 text-xs bg-surface focus:outline-none"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <span>
-              {rangeText(filteredBankAccounts.length)}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label="Previous page"
-                onClick={() => setPage(pageFor(filteredBankAccounts.length) - 1)}
-                disabled={pageFor(filteredBankAccounts.length) <= 1}
-                className="inline-flex size-7 items-center justify-center rounded hover:bg-control disabled:opacity-40"
-              >
-                <ChevronLeft className="w-4 h-4 text-ink-faint" />
-              </button>
-              <button
-                type="button"
-                aria-label="Next page"
-                onClick={() => setPage(pageFor(filteredBankAccounts.length) + 1)}
-                disabled={pageFor(filteredBankAccounts.length) * rowsPerPage >= filteredBankAccounts.length}
-                className="inline-flex size-7 items-center justify-center rounded hover:bg-control disabled:opacity-40"
-              >
-                <ChevronRight className="w-4 h-4 text-ink-faint" />
-              </button>
-            </div>
-          </div>
+          {/* Footer: infinite scroll */}
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={shownCount(filteredBankAccounts.length)}
+            total={filteredBankAccounts.length}
+            hasMore={shownCount(filteredBankAccounts.length) < filteredBankAccounts.length}
+            onLoadMore={() => setPage((p) => p + 1)}
+            noun="accounts"
+          />
         </div>
       )}
 
@@ -2296,7 +2262,7 @@ export default function FinanceBankingPage() {
                 <tbody className="divide-y divide-line text-ink-muted">
                   {pageRows(filteredFactoring).map((f, idx) => (
                     <tr key={f.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
-                      <td className="px-3.5 py-2.5 text-center text-ink-faint font-medium">{(pageFor(filteredFactoring.length) - 1) * rowsPerPage + idx + 1}</td>
+                      <td className="px-3.5 py-2.5 text-center text-ink-faint font-medium">{idx + 1}</td>
                       <td className="px-3.5 py-2.5 font-mono font-bold text-blue-600 dark:text-blue-400">
                         {f.billNumber || f.invoiceReference}
                       </td>
@@ -2333,47 +2299,15 @@ export default function FinanceBankingPage() {
             </div>
           )}
 
-          {/* Footer Pagination */}
-          <div className="px-4 py-2.5 border-t border-line flex items-center justify-end gap-5 text-xs text-ink-faint shrink-0">
-            <div className="flex items-center gap-1.5">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage}
-                onChange={(e) => {
-                  setRowsPerPage(Number(e.target.value));
-                  setPage(1);
-                }}
-                className="border border-line rounded px-1.5 py-0.5 text-xs bg-surface focus:outline-none"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-              </select>
-            </div>
-            <span>
-              {rangeText(filteredFactoring.length)}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label="Previous page"
-                onClick={() => setPage(pageFor(filteredFactoring.length) - 1)}
-                disabled={pageFor(filteredFactoring.length) <= 1}
-                className="inline-flex size-7 items-center justify-center rounded hover:bg-control disabled:opacity-40"
-              >
-                <ChevronLeft className="w-4 h-4 text-ink-faint" />
-              </button>
-              <button
-                type="button"
-                aria-label="Next page"
-                onClick={() => setPage(pageFor(filteredFactoring.length) + 1)}
-                disabled={pageFor(filteredFactoring.length) * rowsPerPage >= filteredFactoring.length}
-                className="inline-flex size-7 items-center justify-center rounded hover:bg-control disabled:opacity-40"
-              >
-                <ChevronRight className="w-4 h-4 text-ink-faint" />
-              </button>
-            </div>
-          </div>
+          {/* Footer: infinite scroll */}
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={shownCount(filteredFactoring.length)}
+            total={filteredFactoring.length}
+            hasMore={shownCount(filteredFactoring.length) < filteredFactoring.length}
+            onLoadMore={() => setPage((p) => p + 1)}
+            noun="records"
+          />
         </div>
       )}
 

@@ -11,8 +11,6 @@ import {
   Plus,
   Search,
   Download,
-  ChevronLeft,
-  ChevronRight,
   AlertTriangle,
   Upload,
 } from "lucide-react";
@@ -38,6 +36,7 @@ import {
   Office,
 } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 // ============================================================================
 // REALISTIC MOCK FALLBACK DATA MATCHING SCREENSHOT 1 (RECEIVED LIST - 30 ROWS)
@@ -114,9 +113,9 @@ export default function PurchaseReturnsPage() {
   const [filterToDate, setFilterToDate] = useState("");
 
   // Pagination states
-  const [receivedRowsPerPage, setReceivedRowsPerPage] = useState(50);
+  const [receivedRowsPerPage] = useState(50);
   const [receivedPage, setReceivedPage] = useState(1);
-  const [returnRowsPerPage, setReturnRowsPerPage] = useState(50);
+  const [returnRowsPerPage] = useState(50);
   const [returnPage, setReturnPage] = useState(1);
 
   // Modals state
@@ -335,10 +334,9 @@ export default function PurchaseReturnsPage() {
   }, [receivedList, searchTerm]);
 
   // Paginated Received List
-  const totalReceivedPages = Math.ceil(filteredReceived.length / receivedRowsPerPage) || 1;
   const paginatedReceived = useMemo(() => {
-    const start = (receivedPage - 1) * receivedRowsPerPage;
-    return filteredReceived.slice(start, start + receivedRowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredReceived.slice(0, receivedPage * receivedRowsPerPage);
   }, [filteredReceived, receivedPage, receivedRowsPerPage]);
 
   // Filtered Return List
@@ -363,10 +361,9 @@ export default function PurchaseReturnsPage() {
   }, [returnList, filterOffice, filterStatus, filterFromDate, filterToDate, searchTerm]);
 
   // Paginated Return List
-  const totalReturnPages = Math.ceil(filteredReturns.length / returnRowsPerPage) || 1;
   const paginatedReturns = useMemo(() => {
-    const start = (returnPage - 1) * returnRowsPerPage;
-    return filteredReturns.slice(start, start + returnRowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredReturns.slice(0, returnPage * returnRowsPerPage);
   }, [filteredReturns, returnPage, returnRowsPerPage]);
 
   // Export to CSV
@@ -510,7 +507,7 @@ export default function PurchaseReturnsPage() {
                   </tr>
                 ) : (
                   paginatedReceived.map((row, idx) => {
-                    const serialNo = (receivedPage - 1) * receivedRowsPerPage + idx + 1;
+                    const serialNo = idx + 1;
                     return (
                       <tr key={row.sl || idx} className="hover:bg-canvas/80 transition-colors">
                         <td className="p-2 border border-line-strong text-center font-mono text-ink-muted">
@@ -569,52 +566,14 @@ export default function PurchaseReturnsPage() {
           </div>
 
           {/* Pagination Footer matching Screenshot 1 */}
-          <div className="shrink-0 flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={receivedRowsPerPage}
-                onChange={(e) => {
-                  setReceivedRowsPerPage(Number(e.target.value));
-                  setReceivedPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>
-                {filteredReceived.length === 0
-                  ? "0-0 of 0"
-                  : `${(receivedPage - 1) * receivedRowsPerPage + 1}-${Math.min(
-                      receivedPage * receivedRowsPerPage,
-                      filteredReceived.length
-                    )} of ${filteredReceived.length}`}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={receivedPage <= 1}
-                  onClick={() => setReceivedPage((p) => Math.max(1, p - 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={receivedPage >= totalReceivedPages}
-                  onClick={() => setReceivedPage((p) => Math.min(totalReceivedPages, p + 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedReceived.length}
+            total={filteredReceived.length}
+            hasMore={paginatedReceived.length < filteredReceived.length}
+            onLoadMore={() => setReceivedPage((p) => p + 1)}
+            noun="receipts"
+          />
         </div>
       )}
 
@@ -719,7 +678,7 @@ export default function PurchaseReturnsPage() {
                   </tr>
                 ) : (
                   paginatedReturns.map((row, idx) => {
-                    const serialNo = (returnPage - 1) * returnRowsPerPage + idx + 1;
+                    const serialNo = idx + 1;
                     return (
                       <tr key={row.sl || idx} className="hover:bg-canvas/80 transition-colors">
                         <td className="p-2 border border-line-strong text-center font-mono text-ink-muted">
@@ -804,52 +763,14 @@ export default function PurchaseReturnsPage() {
           </div>
 
           {/* Pagination Footer matching Screenshot 2 */}
-          <div className="shrink-0 flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={returnRowsPerPage}
-                onChange={(e) => {
-                  setReturnRowsPerPage(Number(e.target.value));
-                  setReturnPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>
-                {filteredReturns.length === 0
-                  ? "0-0 of 0"
-                  : `${(returnPage - 1) * returnRowsPerPage + 1}-${Math.min(
-                      returnPage * returnRowsPerPage,
-                      filteredReturns.length
-                    )} of ${filteredReturns.length}`}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={returnPage <= 1}
-                  onClick={() => setReturnPage((p) => Math.max(1, p - 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={returnPage >= totalReturnPages}
-                  onClick={() => setReturnPage((p) => Math.min(totalReturnPages, p + 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedReturns.length}
+            total={filteredReturns.length}
+            hasMore={paginatedReturns.length < filteredReturns.length}
+            onLoadMore={() => setReturnPage((p) => p + 1)}
+            noun="returns"
+          />
         </div>
       )}
 

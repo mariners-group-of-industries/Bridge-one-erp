@@ -80,6 +80,8 @@ interface EmployeeTableProps {
   busy?: boolean;
   onAction: (action: EmployeeActionDefinition, employee: EmployeeActionTarget) => void;
   onRowClick: (row: EmployeeListRow) => void;
+  /** Rendered inside the scroll box after the table (the infinite-scroll sentinel). */
+  end?: ReactNode;
 }
 
 // Purchase-style grid: blue header band, borders on every cell (border-separate keeps them on sticky cells).
@@ -90,7 +92,7 @@ const TD = "border-r border-b border-grid-line px-2.5 py-2";
 const PIN_SL = "sticky left-0 z-[1] w-12";
 const PIN_ACTION = "sticky left-12 z-[1] w-56";
 
-export function EmployeeTable({ rows, firstSerial, busy, onAction, onRowClick }: EmployeeTableProps) {
+export function EmployeeTable({ rows, firstSerial, busy, onAction, onRowClick, end }: EmployeeTableProps) {
   return (
     <div
       className={cn("max-h-[min(70vh,52rem)] overflow-auto transition-opacity", busy && "opacity-60")}
@@ -147,6 +149,7 @@ export function EmployeeTable({ rows, firstSerial, busy, onAction, onRowClick }:
           ))}
         </tbody>
       </table>
+      {end}
     </div>
   );
 }

@@ -6,11 +6,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
-import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import { entityMasterDataBreadcrumbs } from "@/features/configuration/entity-master-data/breadcrumbs";
@@ -20,7 +19,6 @@ import { salesConfigPaths } from "../../paths";
 import { PRICE_TABS, slugFromTab, type PriceTab } from "../schemas/customer-price.schema";
 import { customerPriceApi } from "../services/customer-price.api";
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const BREADCRUMBS = entityMasterDataBreadcrumbs(salesConfigPaths.customerPriceSetup);
 const NONE = <span className="text-ink-faint">—</span>;
 const TABS = PRICE_TABS.map((tab) => ({ id: tab.id, label: tab.label }));
@@ -117,14 +115,10 @@ export function CustomerPriceListView({ initialTab }: { initialTab: PriceTab }) 
 
 // ─── Tables ───────────────────────────────────────────────────────────────────
 
-function usePaged<T>(key: string, load: (page: number, pageSize: number) => Promise<{ rows: T[]; total: number; page: number; pageSize: number }>) {
-  const [pageSize, setPageSize] = useState<number>(10);
-  const [paging, setPaging] = useState({ page: 1, key });
-  const page = paging.key === key ? paging.page : 1;
-  const list = useResource(`${key}&p=${page}&s=${pageSize}`, () => load(page, pageSize));
-  const [shown, setShown] = useState<typeof list.data>();
-  if (list.data && list.data !== shown) setShown(list.data);
-  return { list, shown, pageSize, setPageSize, goToPage: (next: number) => setPaging({ page: next, key }) };
+/** Infinite scroll over a server list; a new key starts again from the top. */
+function usePaged<T>(key: string, load: (page: number, pageSize: number) => Promise<{ rows: T[]; total: number }>) {
+  const list = useInfiniteRows(key, load);
+  return { list, shown: list.data };
 }
 
 function Toggle({ on, label, busy, onClick }: { on: boolean; label: string; busy: boolean; onClick: () => void }) {
@@ -162,24 +156,17 @@ function Grid({ headers, children }: { headers: string[]; children: ReactNode })
   );
 }
 
-function Footer({ shown, pageSize, setPageSize, goToPage, loading, noun }: { shown: { total: number; page: number; pageSize: number }; pageSize: number; setPageSize: (n: number) => void; goToPage: (n: number) => void; loading: boolean; noun: string }) {
+function Footer({ list, noun }: { list: { rows: readonly unknown[]; total: number; hasMore: boolean; loadingMore: boolean; loadMore: () => void }; noun: string }) {
   return (
-    <div className="border-t border-line bg-canvas px-5 py-2.5">
-      <Pagination
-        page={shown.page}
-        pageSize={pageSize}
-        totalRecords={shown.total}
-        totalPages={Math.max(1, Math.ceil(shown.total / shown.pageSize))}
-        pageSizes={PAGE_SIZES}
-        onPageChange={goToPage}
-        onPageSizeChange={(next) => {
-          setPageSize(next);
-          goToPage(1);
-        }}
-        disabled={loading}
-        noun={noun}
-      />
-    </div>
+    <InfiniteScrollFooter
+      className="px-5"
+      shown={list.rows.length}
+      total={list.total}
+      hasMore={list.hasMore}
+      loading={list.loadingMore}
+      onLoadMore={list.loadMore}
+      noun={noun}
+    />
   );
 }
 
@@ -210,17 +197,17 @@ function EditLink({ href, label }: { href: string; label: string }) {
 function CustomerTable({ search, refresh }: { search: string; refresh: number }) {
   const toast = useToast();
   const [bump, setBump] = useState(0);
-  const { list, shown, ...paging } = usePaged(`customer-prices?${search}&${refresh}&${bump}`, (page, pageSize) => customerPriceApi.listCustomer({ search, page, pageSize }));
+  const { list, shown } = usePaged(`customer-prices?${search}&${refresh}&${bump}`, (page, pageSize) => customerPriceApi.listCustomer({ search, page, pageSize }));
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  if (list.error) return <ErrorState message={list.error.message} onRetry={list.reload} />;
+  if (list.error && !shown) return <ErrorState message={list.error.message} onRetry={list.reload} />;
   if (!shown) return <LoadingState label="Loading customer prices…" />;
   if (shown.total === 0) return <Empty tab="customer" search={search} />;
-  const first = (shown.page - 1) * shown.pageSize + 1;
+  const first = 1;
 
   return (
     <>
-      <div className={cn("overflow-x-auto transition-opacity", list.loading && "opacity-60")}>
+      <div className="overflow-x-auto">
         <Grid headers={["SL", "Action", "Customer Code", "Customer Name", "Price Type", "Items", "Last Updated", "Status"]}>
           {shown.rows.map((row, index) => (
             <tr key={row.id}>
@@ -260,7 +247,7 @@ function CustomerTable({ search, refresh }: { search: string; refresh: number })
           ))}
         </Grid>
       </div>
-      <Footer shown={shown} {...paging} loading={list.loading} noun="setups" />
+      <Footer list={list} noun="setups" />
     </>
   );
 }
@@ -268,17 +255,17 @@ function CustomerTable({ search, refresh }: { search: string; refresh: number })
 function GroupTable({ search, refresh }: { search: string; refresh: number }) {
   const toast = useToast();
   const [bump, setBump] = useState(0);
-  const { list, shown, ...paging } = usePaged(`group-prices?${search}&${refresh}&${bump}`, (page, pageSize) => customerPriceApi.listGroup({ search, page, pageSize }));
+  const { list, shown } = usePaged(`group-prices?${search}&${refresh}&${bump}`, (page, pageSize) => customerPriceApi.listGroup({ search, page, pageSize }));
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  if (list.error) return <ErrorState message={list.error.message} onRetry={list.reload} />;
+  if (list.error && !shown) return <ErrorState message={list.error.message} onRetry={list.reload} />;
   if (!shown) return <LoadingState label="Loading customer group prices…" />;
   if (shown.total === 0) return <Empty tab="group" search={search} />;
-  const first = (shown.page - 1) * shown.pageSize + 1;
+  const first = 1;
 
   return (
     <>
-      <div className={cn("overflow-x-auto transition-opacity", list.loading && "opacity-60")}>
+      <div className="overflow-x-auto">
         <Grid headers={["SL", "Action", "Create Date", "Office", "Customer Group", "Price Type", "Circular/Notice", "Items", "Price Running"]}>
           {shown.rows.map((row, index) => (
             <tr key={row.id}>
@@ -328,7 +315,7 @@ function GroupTable({ search, refresh }: { search: string; refresh: number }) {
           ))}
         </Grid>
       </div>
-      <Footer shown={shown} {...paging} loading={list.loading} noun="setups" />
+      <Footer list={list} noun="setups" />
     </>
   );
 }

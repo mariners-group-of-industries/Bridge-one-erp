@@ -5,9 +5,8 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
-import { useResource } from "@/hooks/use-resource";
 import { apiRequest } from "@/lib/api/client";
 import { resolveBreadcrumbs } from "@/lib/navigation/registry";
 import { EmptyBlock, Input, Select, TABLE } from "@/features/configuration/entity-master-data/employee/components/kit";
@@ -18,7 +17,6 @@ import { PAYROLL_STATUSES, type PayrollBatchList, type PayrollBatchRow } from ".
 import { PayrollStatusBadge, bdt } from "./payroll-ui";
 
 const HEADERS = ["SL", "Action", "Payroll Ref.", "Office", "Month", "Year", "Payroll Date", "Employees", "Gross Salary", "Deductions", "Net Payable", "Status", "Approval Stage"];
-const PAGE_SIZES = [20, 50, 100] as const;
 
 function approvalStage(row: PayrollBatchRow) {
   if (row.status === "Under Processing") return row.approval.current ? `Stage ${row.approval.current.stageNo} of ${row.approval.stages}: ${row.approval.current.name}` : "Waiting for approval";
@@ -33,36 +31,34 @@ export function PayrollView() {
   const [applied, setApplied] = useState(filter);
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0]);
 
   // Search applies shortly after typing stops.
   useEffect(() => {
     const timer = setTimeout(() => {
       setSearch(searchText.trim());
-      setPage(1);
     }, 300);
     return () => clearTimeout(timer);
   }, [searchText]);
 
-  const query = new URLSearchParams({ year: applied.year, page: String(page), pageSize: String(pageSize) });
+  const query = new URLSearchParams({ year: applied.year });
   if (applied.month) query.set("month", applied.month);
   if (applied.officeId) query.set("officeId", applied.officeId);
   if (applied.status) query.set("status", applied.status);
   if (search) query.set("search", search);
-  const list = useResource(`hrm-payroll-batches?${query}`, () => apiRequest<PayrollBatchList>(`/api/hrm/payroll/batches?${query}`), { refreshOnFocus: true });
-
-  // Keep the last page of rows on screen while the next one loads.
-  const [shown, setShown] = useState<PayrollBatchList | null>(null);
-  if (list.data && list.data !== shown) setShown(list.data);
-  const data = list.data ?? shown;
+  // New filters or a new search are a new key, so the list starts again from the top.
+  const list = useInfiniteRows(
+    `hrm-payroll-batches?${query}`,
+    (page, pageSize) => apiRequest<PayrollBatchList>(`/api/hrm/payroll/batches?${query}&page=${page}&pageSize=${pageSize}`),
+    50,
+    { refreshOnFocus: true },
+  );
+  const data = list.data;
 
   const generateHref = `${hrmPaths.payrollGenerate}?${new URLSearchParams({ officeId: applied.officeId, month: applied.month || currentPeriod().month, year: applied.year })}`;
 
   function view(event: FormEvent) {
     event.preventDefault();
     setApplied(filter);
-    setPage(1);
   }
 
   return (
@@ -120,10 +116,10 @@ export function PayrollView() {
           ) : (
             <div className="flex flex-col gap-3">
               {list.error && <ErrorState message={list.error.message} onRetry={list.reload} />}
-              <Grid headers={HEADERS} loading={list.loading}>
+              <Grid headers={HEADERS}>
                 {data.rows.map((row, index) => (
                   <tr key={row.id} className={TABLE.row}>
-                    <td className={`${TABLE.td} text-right text-ink-faint tabular-nums`}>{(data.page - 1) * data.pageSize + index + 1}</td>
+                    <td className={`${TABLE.td} text-right text-ink-faint tabular-nums`}>{index + 1}</td>
                     <td className={`${TABLE.td} px-1 py-1 text-center`}>
                       <Link href={hrmPaths.payrollBatch(row.id)} className={buttonClasses("ghost", "icon", "hover:text-accent-strong")} title="Open payroll" aria-label={`Open payroll ${row.reference}`}>
                         <Eye />
@@ -151,18 +147,13 @@ export function PayrollView() {
                   </tr>
                 ))}
               </Grid>
-              <Pagination
-                page={data.page}
-                pageSize={data.pageSize}
-                totalRecords={data.total}
-                totalPages={Math.max(1, Math.ceil(data.total / data.pageSize))}
-                pageSizes={PAGE_SIZES}
-                onPageChange={setPage}
-                onPageSizeChange={(size) => {
-                  setPageSize(size);
-                  setPage(1);
-                }}
-                disabled={list.loading}
+              <InfiniteScrollFooter
+                className="border-t-0 bg-transparent"
+                shown={data.rows.length}
+                total={data.total}
+                hasMore={list.hasMore}
+                loading={list.loadingMore}
+                onLoadMore={list.loadMore}
                 noun="payrolls"
               />
             </div>

@@ -11,8 +11,6 @@ import { dmy, inReview, inventoryApi } from "@/features/inventory/services/inven
 import {
   Download,
   Plus,
-  ChevronLeft,
-  ChevronRight,
   X,
   Eye,
   Printer,
@@ -22,6 +20,7 @@ import {
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 // ============================================================================
 // TYPES
@@ -192,7 +191,7 @@ export default function TransferRequestPage() {
   const [listToDate, setListToDate] = useState(getDefaultTo());
   const [listStatus, setListStatus] = useState("Pending");
   const [listPerson, setListPerson] = useState("");
-  const [listRowsPerPage, setListRowsPerPage] = useState(50);
+  const [listRowsPerPage] = useState(50);
   const [listPage, setListPage] = useState(1);
   const [listPeriod, setListPeriod] = useState({ from: listFromDate, to: listToDate });
   const listDocs = useResource(`transfer-request-${listPeriod.from}-${listPeriod.to}`, () => inventoryApi.list("transfer-request", listPeriod));
@@ -220,7 +219,7 @@ export default function TransferRequestPage() {
   // ── REQUEST SUMMARY filters ──
   const [summaryFromDate, setSummaryFromDate] = useState(getDefaultFrom());
   const [summaryToDate, setSummaryToDate] = useState(getDefaultTo());
-  const [summaryRowsPerPage, setSummaryRowsPerPage] = useState(50);
+  const [summaryRowsPerPage] = useState(50);
   const [summaryPage, setSummaryPage] = useState(1);
   const [summaryPeriod, setSummaryPeriod] = useState({ from: summaryFromDate, to: summaryToDate });
   const summaryDocs = useResource(`transfer-request-summary-${summaryPeriod.from}-${summaryPeriod.to}`, () => inventoryApi.list("transfer-request", summaryPeriod));
@@ -286,10 +285,9 @@ export default function TransferRequestPage() {
     });
   }, [requestList, listStatus, listPerson, searchTerm]);
 
-  const totalListPages = Math.ceil(filteredList.length / listRowsPerPage) || 1;
   const paginatedList = useMemo(() => {
-    const start = (listPage - 1) * listRowsPerPage;
-    return filteredList.slice(start, start + listRowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredList.slice(0, listPage * listRowsPerPage);
   }, [filteredList, listPage, listRowsPerPage]);
 
   // ── Filtered SUMMARY ──
@@ -304,10 +302,9 @@ export default function TransferRequestPage() {
     );
   }, [summaryList, searchTerm]);
 
-  const totalSummaryPages = Math.ceil(filteredSummary.length / summaryRowsPerPage) || 1;
   const paginatedSummary = useMemo(() => {
-    const start = (summaryPage - 1) * summaryRowsPerPage;
-    return filteredSummary.slice(start, start + summaryRowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredSummary.slice(0, summaryPage * summaryRowsPerPage);
   }, [filteredSummary, summaryPage, summaryRowsPerPage]);
 
   // ── Export CSV ──
@@ -508,7 +505,7 @@ export default function TransferRequestPage() {
                   </tr>
                 ) : (
                   paginatedList.map((row, idx) => {
-                    const serialNo = (listPage - 1) * listRowsPerPage + idx + 1;
+                    const serialNo = idx + 1;
                     return (
                       <tr key={row.sl || idx} className="hover:bg-canvas/80 transition-colors">
                         <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
@@ -592,48 +589,14 @@ export default function TransferRequestPage() {
           </div>
 
           {/* Pagination */}
-          <div className="flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1 shrink-0">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={listRowsPerPage}
-                onChange={(e) => {
-                  setListRowsPerPage(Number(e.target.value));
-                  setListPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>
-                {filteredList.length === 0
-                  ? "0-0 of 0"
-                  : `${(listPage - 1) * listRowsPerPage + 1}-${Math.min(listPage * listRowsPerPage, filteredList.length)} of ${filteredList.length}`}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={listPage <= 1}
-                  onClick={() => setListPage((p) => Math.max(1, p - 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={listPage >= totalListPages}
-                  onClick={() => setListPage((p) => Math.min(totalListPages, p + 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedList.length}
+            total={filteredList.length}
+            hasMore={paginatedList.length < filteredList.length}
+            onLoadMore={() => setListPage((p) => p + 1)}
+            noun="requests"
+          />
         </div>
       )}
 
@@ -710,7 +673,7 @@ export default function TransferRequestPage() {
                   </tr>
                 ) : (
                   paginatedSummary.map((row, idx) => {
-                    const serialNo = (summaryPage - 1) * summaryRowsPerPage + idx + 1;
+                    const serialNo = idx + 1;
                     return (
                       <tr key={row.sl || idx} className="hover:bg-canvas/80 transition-colors">
                         <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
@@ -751,48 +714,14 @@ export default function TransferRequestPage() {
           </div>
 
           {/* Pagination */}
-          <div className="flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1 shrink-0">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={summaryRowsPerPage}
-                onChange={(e) => {
-                  setSummaryRowsPerPage(Number(e.target.value));
-                  setSummaryPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>
-                {filteredSummary.length === 0
-                  ? "0-0 of 0"
-                  : `${(summaryPage - 1) * summaryRowsPerPage + 1}-${Math.min(summaryPage * summaryRowsPerPage, filteredSummary.length)} of ${filteredSummary.length}`}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={summaryPage <= 1}
-                  onClick={() => setSummaryPage((p) => Math.max(1, p - 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={summaryPage >= totalSummaryPages}
-                  onClick={() => setSummaryPage((p) => Math.min(totalSummaryPages, p + 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedSummary.length}
+            total={filteredSummary.length}
+            hasMore={paginatedSummary.length < filteredSummary.length}
+            onLoadMore={() => setSummaryPage((p) => p + 1)}
+            noun="items"
+          />
         </div>
       )}
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useGrowingList } from "@/components/ui/infinite-scroll";
 import { Link2Off } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
@@ -185,22 +186,15 @@ export function MonthPicker({ value, onChange, idPrefix }: { value: string; onCh
   );
 }
 
-/** Client-side pages over an already-loaded list. */
-export function usePaged<T>(rows: readonly T[], initialSize = 15) {
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(initialSize);
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
-  const current = Math.min(page, totalPages);
+/** Infinite scroll over an already-loaded list; `reset()` goes back to the first batch. */
+export function usePaged<T>(rows: readonly T[], batch = 25) {
+  const [resetKey, setResetKey] = useState(0);
+  const growing = useGrowingList(rows, resetKey, batch);
   return {
-    rows: rows.slice((current - 1) * pageSize, current * pageSize),
-    page: current,
-    pageSize,
-    totalPages,
-    totalRecords: rows.length,
-    setPage,
-    setPageSize: (size: number) => {
-      setPageSize(size);
-      setPage(1);
-    },
+    rows: growing.shown,
+    total: growing.total,
+    hasMore: growing.hasMore,
+    loadMore: growing.loadMore,
+    reset: () => setResetKey((value) => value + 1),
   };
 }

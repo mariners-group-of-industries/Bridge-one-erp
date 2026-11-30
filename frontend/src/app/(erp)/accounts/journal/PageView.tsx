@@ -8,8 +8,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Eye,
   Paperclip,
@@ -32,6 +30,7 @@ import { useSession } from "@/lib/auth/session";
 import { Spinner } from "@/components/ui/spinner";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 const blankLine = (): JournalLineItem => ({
   id: `line-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -117,7 +116,7 @@ export default function AccountingJournalPage() {
   const [prepareBy, setPrepareBy] = useState<string>("ALL");
 
   // Pagination
-  const [rowsPerPage, setRowsPerPage] = useState<number>(50);
+  const [rowsPerPage] = useState<number>(50);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Modals
@@ -221,10 +220,9 @@ export default function AccountingJournalPage() {
 
   // Paginated Slicing
   const totalRows = tabVouchers.length;
-  const totalPages = Math.ceil(totalRows / rowsPerPage) || 1;
   const paginatedVouchers = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return tabVouchers.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return tabVouchers.slice(0, currentPage * rowsPerPage);
   }, [tabVouchers, currentPage, rowsPerPage]);
 
   const handleAddLine = () => {
@@ -1007,7 +1005,7 @@ export default function AccountingJournalPage() {
                   </tr>
                 ) : (
                   paginatedVouchers.map((v, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={v.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -1080,7 +1078,7 @@ export default function AccountingJournalPage() {
                   </tr>
                 ) : (
                   paginatedVouchers.map((v, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={v.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -1164,7 +1162,7 @@ export default function AccountingJournalPage() {
                   </tr>
                 ) : (
                   paginatedVouchers.map((v, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={v.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -1229,66 +1227,16 @@ export default function AccountingJournalPage() {
         </div>
 
         {/* ------------------------------------------------------------- */}
-        {/* 4. TABLE FOOTER / PAGINATION (Matches Screenshot) */}
+        {/* 4. TABLE FOOTER: infinite scroll */}
         {/* ------------------------------------------------------------- */}
-        <div className="p-3 border-t border-line bg-canvas/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-muted shrink-0">
-          <div className="flex items-center gap-2">
-            <span>
-              Showing {totalRows === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}–
-              {Math.min(currentPage * rowsPerPage, totalRows)} of {totalRows} Rows
-            </span>
-            <span className="text-ink-faint">|</span>
-            <div className="flex items-center gap-1.5">
-              <span>Rows</span>
-              <select
-                value={rowsPerPage}
-                onChange={(e) => {
-                  setRowsPerPage(Number(e.target.value));
-                  setCurrentPage(1);
-                }}
-                className="text-xs border border-line-strong rounded px-1.5 py-0.5 bg-surface text-ink-muted focus:outline-none"
-              >
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button aria-label="Previous page"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage <= 1}
-              className="w-7 h-7 flex items-center justify-center rounded border border-line bg-surface hover:bg-control disabled:opacity-40 disabled:cursor-not-allowed text-ink-muted transition-colors"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-              const p = i + 1;
-              return (
-                <button
-                  key={p}
-                  onClick={() => setCurrentPage(p)}
-                  className={`w-7 h-7 flex items-center justify-center rounded text-xs font-medium transition-colors ${
-                    currentPage === p
-                      ? "bg-blue-600 text-white font-semibold shadow-2xs"
-                      : "border border-line bg-surface hover:bg-control text-ink-muted"
-                  }`}
-                >
-                  {p}
-                </button>
-              );
-            })}
-            <button aria-label="Next page"
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage >= totalPages}
-              className="w-7 h-7 flex items-center justify-center rounded border border-line bg-surface hover:bg-control disabled:opacity-40 disabled:cursor-not-allowed text-ink-muted transition-colors"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+        <InfiniteScrollFooter
+          className="shrink-0"
+          shown={paginatedVouchers.length}
+          total={totalRows}
+          hasMore={paginatedVouchers.length < totalRows}
+          onLoadMore={() => setCurrentPage((p) => p + 1)}
+          noun="vouchers"
+        />
       </div>
 
       {/* ------------------------------------------------------------- */}

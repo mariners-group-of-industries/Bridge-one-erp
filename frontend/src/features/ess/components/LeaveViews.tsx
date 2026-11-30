@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { ConfirmDialog } from "@/components/ui/dialog";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
@@ -390,7 +390,7 @@ function History() {
   const data = useResource("ess-leave-history", () => essApi.leave(), { refreshOnFocus: true });
   const [status, setStatus] = useState("ALL");
   const rows = (data.data?.applications ?? []).filter((a) => status === "ALL" || a.status === status);
-  const paged = usePaged(rows, 10);
+  const paged = usePaged(rows);
   const cancel = useCancel(data.reload);
   return (
     <Panel
@@ -400,7 +400,7 @@ function History() {
           <label htmlFor="ess-leave-status" className="text-xs font-medium text-ink-muted">
             Status
           </label>
-          <select id="ess-leave-status" value={status} onChange={(e) => { setStatus(e.target.value); paged.setPage(1); }} className="h-8 rounded border border-line-strong bg-surface px-2 text-[12px] text-ink focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none">
+          <select id="ess-leave-status" value={status} onChange={(e) => { setStatus(e.target.value); paged.reset(); }} className="h-8 rounded border border-line-strong bg-surface px-2 text-[12px] text-ink focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none">
             {["ALL", "Pending", "Approved", "Rejected", "Cancelled"].map((s) => (
               <option key={s} value={s}>
                 {s === "ALL" ? "All" : s}
@@ -462,7 +462,7 @@ function History() {
               </tbody>
             </table>
           </div>
-          <Pagination className="px-4 py-3" page={paged.page} pageSize={paged.pageSize} totalRecords={paged.totalRecords} totalPages={paged.totalPages} pageSizes={[10, 25, 50]} onPageChange={paged.setPage} onPageSizeChange={paged.setPageSize} noun="applications" />
+          <InfiniteScrollFooter className="px-4 py-3" shown={paged.rows.length} total={paged.total} hasMore={paged.hasMore} onLoadMore={paged.loadMore} noun="applications" />
         </>
       )}
       {cancel.dialog}

@@ -14,6 +14,7 @@ import { Card, ErrorState, LoadingState } from "@/components/ui/section";
 import { EmptyState } from "@/features/sales/components/EmptyState";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
+import { useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
@@ -517,17 +518,17 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
   const toQuery = (values: ListFilters): DeliveryListQuery =>
     Object.fromEntries(Object.entries({ ...values, deleted: values.deleted ? "true" : "" }).filter(([, value]) => value)) as DeliveryListQuery;
   const [query, setQuery] = useState<DeliveryListQuery>(toQuery(initial));
-  const [paging, setPaging] = useState({ page: 1, pageSize: 50 });
   const [filterError, setFilterError] = useState<string>();
   const filtered: DeliveryListQuery = { ...query, ...(search ? { search } : {}) };
-  const list = useResource(`deliveries:${JSON.stringify(filtered)}:${paging.page}:${paging.pageSize}`, () => fetchDeliveries({ ...filtered, ...paging }), { refreshOnFocus: true });
-  // Excel exports every matching row, not just this page.
+  // A new search or filter is a new key, so the list starts again from the top.
+  const list = useInfiniteRows(
+    `deliveries:${JSON.stringify(filtered)}`,
+    (page, pageSize) => fetchDeliveries({ ...filtered, page, pageSize }).then((result) => ({ rows: result.rows, total: result.totalCount })),
+    50,
+    { refreshOnFocus: true },
+  );
+  // Excel exports every matching row, not just the rows loaded so far.
   useReportQuery(filtered, onQuery);
-  const [searchedFor, setSearchedFor] = useState(search);
-  if (searchedFor !== search) {
-    setSearchedFor(search);
-    setPaging((current) => ({ ...current, page: 1 }));
-  }
 
   const firstUnit = filterLists.lookups.data?.offices[0]?.businessUnitId;
   const customerUnit = filterLists.lookups.data?.offices.find((office) => office.id === filters.officeId)?.businessUnitId ?? firstUnit;
@@ -544,7 +545,6 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
     const parsed = deliveryListQuerySchema.safeParse(next);
     if (!parsed.success) return setFilterError(parsed.error.issues[0]?.message);
     setFilterError(undefined);
-    setPaging((current) => ({ ...current, page: 1 }));
     if (JSON.stringify(next) === JSON.stringify(query)) list.reload();
     else setQuery(next);
   }
@@ -560,9 +560,7 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
     { label: "Mushak 6.3", icon: <Printer />, href: paths.printDelivery(row.id, "mushak") },
     { label: "Sales Invoice", icon: <Printer />, href: paths.printDelivery(row.id, "invoice") },
   ];
-  const offset = (paging.page - 1) * paging.pageSize;
-
-  const sl: Column<DeliveryListRow> = { id: "sl", header: "SL", cell: (_row, index) => <span className="text-ink-faint tabular-nums">{offset + index + 1}</span>, className: "w-10" };
+  const sl: Column<DeliveryListRow> = { id: "sl", header: "SL", cell: (_row, index) => <span className="text-ink-faint tabular-nums">{index + 1}</span>, className: "w-10" };
   const actions: Column<DeliveryListRow> = {
     id: "actions",
     header: "Action",
@@ -738,13 +736,7 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
                   }
                 : { customer: "Total", amount: formatAmount(rows.reduce((sum, row) => sum + row.totalAmount, 0)) }
             }
-            serverPage={{
-              page: paging.page,
-              pageSize: paging.pageSize,
-              total: data.totalCount,
-              sizes: DELIVERY_PAGE_SIZES,
-              onChange: (page, pageSize) => setPaging({ page, pageSize }),
-            }}
+            serverPage={{ total: data.total, hasMore: list.hasMore, loading: list.loadingMore, onLoadMore: list.loadMore }}
             emptyState={<EmptyState title={tab === "exchanges" ? "No exchanges in this range" : "No deliveries in this range"} />}
           />
         </div>
