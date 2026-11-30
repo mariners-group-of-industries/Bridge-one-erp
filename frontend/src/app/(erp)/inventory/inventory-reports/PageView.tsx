@@ -403,7 +403,7 @@ const fmt = (v: Cell, format: Format = "text") => {
 
 const field =
   "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-control disabled:text-ink-faint";
-const labelCls = "mb-1 block text-[11px] font-semibold text-ink-muted leading-none";
+const labelCls = "mb-1 block text-[12px] font-semibold text-ink-muted leading-none";
 const outlineBtn =
   "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink shadow-2xs hover:bg-control focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500";
 
@@ -756,7 +756,7 @@ export default function InventoryReportPage() {
             filtersOpen ? "border-b border-line/70" : ""
           }`}
         >
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
             <span className="inline-flex items-center gap-1.5 font-semibold text-ink-muted mr-1">
               <SlidersHorizontal className="size-3.5" aria-hidden />
               Filter By
@@ -1041,7 +1041,7 @@ export default function InventoryReportPage() {
         <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="bg-[#edf3fb] dark:bg-blue-950/40 text-left text-[11.5px] font-semibold text-slate-700 dark:text-blue-100 border-b border-line">
+              <tr className="bg-[#edf3fb] dark:bg-blue-950/40 text-left text-[12.5px] font-semibold text-slate-700 dark:text-blue-100 border-b border-line">
                 <th className="px-2.5 py-2 border-r border-line/60 w-10 text-left whitespace-nowrap">
                   SL
                 </th>
@@ -1117,7 +1117,7 @@ export default function InventoryReportPage() {
                           key={c.key}
                           className={`px-2.5 py-1.5 border-r border-line/40 whitespace-nowrap ${
                             isRight(c) ? "text-right tabular-nums" : ""
-                          } ${c.key === "itemCode" ? "font-mono text-[11.5px] text-ink-muted" : ""}`}
+                          } ${c.key === "itemCode" ? "font-mono text-[12.5px] text-ink-muted" : ""}`}
                         >
                           {c.key === "itemName" ? (
                             <span className="inline-flex items-center gap-1.5 font-medium text-ink">
@@ -1277,7 +1277,7 @@ function ChipSelect({
         }`}
       >
         {value.length === 0 && showAllByDefault && !disabled && (
-          <span className="inline-flex items-center gap-1 rounded bg-control px-1.5 py-0.5 text-[11px] text-ink">
+          <span className="inline-flex items-center gap-1 rounded bg-control px-1.5 py-0.5 text-[12px] text-ink">
             <span>All</span>
             <button
               type="button"
@@ -1292,7 +1292,7 @@ function ChipSelect({
         {value.map((v) => (
           <span
             key={v}
-            className="inline-flex max-w-full items-center gap-1 rounded bg-control px-1.5 py-0.5 text-[11px] text-ink"
+            className="inline-flex max-w-full items-center gap-1 rounded bg-control px-1.5 py-0.5 text-[12px] text-ink"
           >
             <span className="truncate max-w-[110px]">{nameOf(v)}</span>
             <button

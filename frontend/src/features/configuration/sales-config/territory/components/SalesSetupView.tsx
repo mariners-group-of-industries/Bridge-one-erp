@@ -967,7 +967,7 @@ function LayerSetup({
                     <td className="px-2.5 py-2">
                       {layer.name}
                       {layer.isTerritory && (
-                        <span className="ml-2 rounded border border-accent-line bg-accent-soft px-1.5 text-[10px] font-semibold text-accent-strong uppercase dark:text-accent">
+                        <span className="ml-2 rounded border border-accent-line bg-accent-soft px-1.5 text-[11px] font-semibold text-accent-strong uppercase dark:text-accent">
                           Linked to Sales
                         </span>
                       )}

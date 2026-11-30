@@ -57,12 +57,16 @@ export const HOLD_REASON_LABELS: Record<HoldReason, string> = {
   APPROVAL_PIPELINE: "Approval pipeline",
 };
 
-export const ORDER_ACTIONS = ["submit", "approve", "reject", "cancel", "complete"] as const;
+/** `approve` clears the actor's own stage; `clear` approves every remaining stage (super approver); `review` only adds a note. */
+export const ORDER_ACTIONS = ["submit", "review", "approve", "clear", "reject", "reverse", "cancel", "complete"] as const;
 export type OrderAction = (typeof ORDER_ACTIONS)[number];
 export const ORDER_ACTION_LABELS: Record<OrderAction, string> = {
   submit: "Submit",
+  review: "Review",
   approve: "Approve",
+  clear: "Approve & Clear",
   reject: "Reject",
+  reverse: "Reverse",
   cancel: "Cancel Order",
   complete: "Close Order",
 };
@@ -164,7 +168,14 @@ export const orderListQuerySchema = z
     routeId: optionalUuid,
     sectionId: optionalUuid,
     salesPersonId: optionalUuid,
-    status: z.enum(ORDER_STATUSES).optional(),
+    /** One status, or several comma-separated ("APPROVED,PENDING_APPROVAL"), as the multi-select sends them. */
+    status: z
+      .string()
+      .trim()
+      .optional()
+      .refine((value) => !value || value.split(",").every((status) => (ORDER_STATUSES as readonly string[]).includes(status)), {
+        error: "Unknown order status.",
+      }),
     holdReason: z.enum(HOLD_REASONS).optional(),
     /** Delivery pending reason set on the Approved SO tab. */
     pendingReasonId: optionalUuid,
@@ -184,7 +195,54 @@ export const orderListQuerySchema = z
   });
 export type OrderListQuery = z.infer<typeof orderListQuerySchema>;
 
+/** Multilayer Approval › Sales Order: pending orders, optionally by SO date. */
+export const orderApprovalQuerySchema = z
+  .object({
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+    /** The browser's local date: balances are as of this day. */
+    today: z.iso.date(),
+  })
+  .refine((query) => !query.from || !query.to || query.from <= query.to, {
+    error: "From Date must be on or before To Date.",
+    path: ["to"],
+  });
+export type OrderApprovalQuery = z.infer<typeof orderApprovalQuerySchema>;
+
 // ─── DTOs ────────────────────────────────────────────────────────────────────
+
+/** One order waiting for approval, with the customer's credit position (Managerium's approval list). */
+export interface OrderApprovalRow {
+  id: string;
+  number: string;
+  orderDate: string;
+  /** When it was (last) sent for approval. */
+  requestDate: string | null;
+  /** Sales force of the order, else who entered it. */
+  requestBy: string | null;
+  /** The stage waiting now, e.g. "Stage 1 · RSM (Any person)"; null = single layer. */
+  stage: string | null;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  territory: string | null;
+  /** Deliveries − returns − collections (negative = paid ahead). */
+  ledgerBalance: number;
+  salesTotal: number;
+  creditLimit: number | null;
+  /** Delivered and not yet collected. */
+  outstanding: number;
+  holdReason: HoldReason | null;
+  /** Latest review note, if any. */
+  review: string | null;
+  updatedAt: string;
+}
+
+export interface OrderApprovalQueue {
+  rows: OrderApprovalRow[];
+  /** True when more orders are pending than listed. */
+  truncated: boolean;
+}
 
 export interface OrderListRow {
   id: string;

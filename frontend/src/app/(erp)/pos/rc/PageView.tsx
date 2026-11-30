@@ -1073,42 +1073,42 @@ export default function PosRecipeAndCostingPage() {
           {/* Quick Metrics Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 pt-3 text-xs">
             <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded border border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500 block text-[11px]">Cost / Serving</span>
+              <span className="text-slate-500 block text-[12px]">Cost / Serving</span>
               <span className="font-mono font-bold text-slate-900 dark:text-slate-100 text-sm">
                 {metrics.costPerServing.toFixed(2)} ৳
               </span>
             </div>
 
             <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded border border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500 block text-[11px]">Menu Price</span>
+              <span className="text-slate-500 block text-[12px]">Menu Price</span>
               <span className="font-mono font-bold text-blue-600 text-sm">
                 {recipe.actualMenuPrice.toFixed(2)} ৳
               </span>
             </div>
 
             <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded border border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500 block text-[11px]">Food Cost %</span>
+              <span className="text-slate-500 block text-[12px]">Food Cost %</span>
               <span className="font-mono font-bold text-amber-600 text-sm">
                 {(metrics.foodProductionCostRatio * 100).toFixed(1)}%
               </span>
             </div>
 
             <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded border border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500 block text-[11px]">Gross Profit</span>
+              <span className="text-slate-500 block text-[12px]">Gross Profit</span>
               <span className="font-mono font-bold text-emerald-600 text-sm">
                 {metrics.contributionPerServing.toFixed(2)} ৳
               </span>
             </div>
 
             <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded border border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500 block text-[11px]">Margin %</span>
+              <span className="text-slate-500 block text-[12px]">Margin %</span>
               <span className="font-mono font-bold text-emerald-600 text-sm">
                 {(metrics.contributionMarginPct * 100).toFixed(1)}%
               </span>
             </div>
 
             <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded border border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500 block text-[11px]">Target Margin</span>
+              <span className="text-slate-500 block text-[12px]">Target Margin</span>
               <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 text-sm">
                 {(recipe.desiredContributionMarginPct * 100).toFixed(0)}%
               </span>
@@ -1294,7 +1294,7 @@ export default function PosRecipeAndCostingPage() {
                   <td className="p-2.5 text-right font-mono text-blue-600 font-extrabold text-sm">
                     {metrics.totalIngredientBatchCost.toFixed(2)} ৳
                   </td>
-                  <td colSpan={3} className="p-2.5 text-slate-500 text-[11px]">
+                  <td colSpan={3} className="p-2.5 text-slate-500 text-[12px]">
                     Net Yield: {recipe.sellableBatchYield} {recipe.yieldUnit}
                   </td>
                 </tr>
@@ -1314,7 +1314,7 @@ export default function PosRecipeAndCostingPage() {
                 key={sIdx}
                 className="flex items-start gap-2.5 p-2.5 rounded bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800"
               >
-                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white font-mono text-[10px] font-bold">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white font-mono text-[11px] font-bold">
                   {sIdx + 1}
                 </span>
                 <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{step}</p>
@@ -1428,19 +1428,19 @@ export default function PosRecipeAndCostingPage() {
           {/* Quick Metrics Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-2xs">
-              <span className="text-slate-500 block text-[11px] font-semibold uppercase">Total Recipes</span>
+              <span className="text-slate-500 block text-[12px] font-semibold uppercase">Total Recipes</span>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-lg">
                 {computedRecipes.length}
               </span>
             </div>
             <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-2xs">
-              <span className="text-slate-500 block text-[11px] font-semibold uppercase">Master Ingredients</span>
+              <span className="text-slate-500 block text-[12px] font-semibold uppercase">Master Ingredients</span>
               <span className="font-bold text-blue-600 text-lg">
                 {ingredients.length} Items
               </span>
             </div>
             <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-2xs">
-              <span className="text-slate-500 block text-[11px] font-semibold uppercase">Avg Food Cost %</span>
+              <span className="text-slate-500 block text-[12px] font-semibold uppercase">Avg Food Cost %</span>
               <span className="font-mono font-bold text-amber-600 text-lg">
                 {(
                   (computedRecipes.reduce((s, c) => s + c.metrics.foodProductionCostRatio, 0) /
@@ -1450,7 +1450,7 @@ export default function PosRecipeAndCostingPage() {
               </span>
             </div>
             <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-2xs">
-              <span className="text-slate-500 block text-[11px] font-semibold uppercase">Avg Gross Margin %</span>
+              <span className="text-slate-500 block text-[12px] font-semibold uppercase">Avg Gross Margin %</span>
               <span className="font-mono font-bold text-emerald-600 text-lg">
                 {(
                   (computedRecipes.reduce((s, c) => s + c.metrics.contributionMarginPct, 0) /
@@ -1509,7 +1509,7 @@ export default function PosRecipeAndCostingPage() {
                     </td>
                     <td className="p-3 text-center">
                       <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold ${
                           metrics.priceDecision === "MEETS MARGIN"
                             ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
                             : "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
@@ -1663,14 +1663,14 @@ export default function PosRecipeAndCostingPage() {
                       <td className="p-3 text-slate-700 dark:text-slate-300">{item.preferredSupplier}</td>
                       <td className="p-3">
                         {item.allergensNote ? (
-                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                          <span className="inline-block px-2 py-0.5 rounded text-[12px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                             {item.allergensNote}
                           </span>
                         ) : (
                           <span className="text-slate-400">&mdash;</span>
                         )}
                       </td>
-                      <td className="p-3 text-center text-slate-400 text-[11px]">{item.rateUpdated}</td>
+                      <td className="p-3 text-center text-slate-400 text-[12px]">{item.rateUpdated}</td>
                     </tr>
                   );
                 })}

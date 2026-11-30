@@ -66,7 +66,7 @@ function Dashboard({ employee }: { employee: EssEmployee }) {
             <Panel title="Latest Payslip" actions={<Link href={essPaths.payslip(d.latestPayslip.id)} className="inline-flex min-h-6 min-w-6 items-center justify-center rounded px-1.5 text-xs font-medium text-accent-strong hover:underline focus-visible:outline-2 dark:text-accent">Open</Link>}>
               <p className="text-xs text-ink-muted">{monthTitle(d.latestPayslip.month)} · {d.latestPayslip.salaryType}</p>
               <p className="mt-1 text-xl font-bold text-ink tabular-nums">BDT {fmtMoney(d.latestPayslip.netPayable)}</p>
-              <p className="text-[11px] text-ink-faint">Net payable · paid {fmtDate(d.latestPayslip.payrollDate)}</p>
+              <p className="text-[12px] text-ink-faint">Net payable · paid {fmtDate(d.latestPayslip.payrollDate)}</p>
             </Panel>
           )}
           <Notices notices={d.notices} />
@@ -108,7 +108,7 @@ function Header({ employee }: { employee: EssEmployee }) {
 function Fact({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="text-[11px] font-medium text-ink-faint">{label}</dt>
+      <dt className="text-[12px] font-medium text-ink-faint">{label}</dt>
       <dd className="truncate text-[13px] font-medium text-ink tabular-nums">{value}</dd>
     </div>
   );
@@ -164,7 +164,7 @@ function LeaveSummary({ leave }: { leave: EssDashboard["leave"] }) {
                 <div className="h-1.5 overflow-hidden rounded-full bg-control" role="presentation">
                   <div className={cn("h-full rounded-full", used >= 1 ? "bg-danger" : used > 0.75 ? "bg-warning" : "bg-accent-strong dark:bg-accent")} style={{ width: `${Math.min(used, 1) * 100}%` }} />
                 </div>
-                <span className="text-[11px] text-ink-faint">
+                <span className="text-[12px] text-ink-faint">
                   {b.taken} taken{b.pending ? ` · ${b.pending} pending` : ""}
                   {b.carried ? ` · ${b.carried} carried forward` : ""}
                 </span>
@@ -175,7 +175,7 @@ function LeaveSummary({ leave }: { leave: EssDashboard["leave"] }) {
       )}
       {leave.upcoming.length > 0 && (
         <div className="mt-4 border-t border-line pt-3">
-          <h3 className="mb-2 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">Upcoming approved leave</h3>
+          <h3 className="mb-2 text-[12px] font-semibold tracking-wide text-ink-muted uppercase">Upcoming approved leave</h3>
           <ul className="flex flex-col gap-1.5 text-[13px]">
             {leave.upcoming.map((l) => (
               <li key={`${l.leaveType}-${l.fromDate}`} className="flex justify-between gap-2">
@@ -207,7 +207,7 @@ function QuickActions({ canApply }: { canApply: boolean }) {
       <ul className="grid grid-cols-2 gap-2">
         {ACTIONS.filter((a) => canApply || !a.needsActive).map(({ label, href, icon: Icon }) => (
           <li key={href}>
-            <Link href={href} className="flex min-h-11 items-center gap-2 rounded border border-line bg-canvas px-2.5 py-2 text-[12.5px] font-medium text-ink transition-colors hover:border-accent-line hover:bg-accent-soft focus-visible:outline-2">
+            <Link href={href} className="flex min-h-11 items-center gap-2 rounded border border-line bg-canvas px-2.5 py-2 text-[13.5px] font-medium text-ink transition-colors hover:border-accent-line hover:bg-accent-soft focus-visible:outline-2">
               <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded border border-line bg-surface text-accent-strong dark:text-accent [&_svg]:size-3.5">
                 <Icon />
               </span>
@@ -239,7 +239,7 @@ function Activities({ activities }: { activities: EssDashboard["activities"] }) 
                   <span className="block text-[13px] font-medium text-ink">{a.title}</span>
                   {a.detail && <span className="block truncate text-xs text-ink-muted">{a.detail}</span>}
                 </span>
-                <time dateTime={a.at} className="shrink-0 text-[11px] text-ink-faint">
+                <time dateTime={a.at} className="shrink-0 text-[12px] text-ink-faint">
                   {fmtDateTime(a.at)}
                 </time>
               </>

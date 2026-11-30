@@ -13,7 +13,13 @@ import type { ExportTable } from "../../lib/export-table";
 import { formatDay } from "../../lib/use-today";
 import { ANALYTICS, AREA_FILTER_LABELS, reportQuerySchema, type ReportKey, type ReportQuery } from "../schemas/report.schema";
 import { fetchReport } from "../services/report.api";
+import { CUSTOMER_SALES_KEY, CUSTOMER_SALES_LABEL, CustomerSalesPanel } from "./CustomerSalesView";
 import { ReportTable, reportExport, useReportExport } from "./ReportTable";
+
+/** Report Type choices, alphabetical as in Managerium (Customer Sales (Details) has its own view). */
+const REPORT_TYPES = [...ANALYTICS.map((report) => ({ value: report.key as string, label: report.label })), { value: CUSTOMER_SALES_KEY, label: CUSTOMER_SALES_LABEL }].sort((a, b) =>
+  a.label.localeCompare(b.label),
+);
 
 /** Sales Analytics tab: report type, office, dates and the sales area. */
 export function SalesAnalyticsPanel({ today, onExport }: { today: string; onExport: (table: ExportTable | null) => void }) {
@@ -42,7 +48,23 @@ export function SalesAnalyticsPanel({ today, onExport }: { today: string; onExpo
   const data = result.data;
   const shownOffice = query?.officeId ? (lookups.data?.offices.find((office) => office.id === query.officeId)?.name ?? "—") : "All";
   const period = query ? `From Date: ${formatDay(query.from ?? "")} To Date: ${formatDay(query.to ?? "")}` : "";
-  useReportExport(data && data.rows.length ? { title: `${data.title} — Office: ${shownOffice} — ${period}`, ...reportExport(data) } : null, onExport);
+  const customerSales = filters.report === CUSTOMER_SALES_KEY;
+  useReportExport(!customerSales && data && data.rows.length ? { title: `${data.title} — Office: ${shownOffice} — ${period}`, ...reportExport(data) } : null, onExport);
+
+  const reportSelect = (
+    <SelectField
+      label="Report Type"
+      required
+      options={[{ value: "", label: "Select Report Type" }, ...REPORT_TYPES]}
+      value={filters.report}
+      onChange={(event) => {
+        setFilters({ ...filters, report: event.target.value });
+        setFilterError(undefined);
+      }}
+    />
+  );
+  // Customer Sales (Details) has its own filters, grouped table and ledger drill-down.
+  if (customerSales) return <CustomerSalesPanel today={today} reportSelect={reportSelect} onExport={onExport} />;
 
   return (
     <>
@@ -50,7 +72,7 @@ export function SalesAnalyticsPanel({ today, onExport }: { today: string; onExpo
         {open && (
           <form onSubmit={view} className="flex flex-col gap-3 p-4">
             <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <SelectField label="Report Type" required options={[{ value: "", label: "Select Report Type" }, ...ANALYTICS.map((report) => ({ value: report.key, label: report.label }))]} {...field("report")} />
+              {reportSelect}
               <SelectField label="Office" required options={offices} {...field("officeId")} />
               <TextField label="From Date" type="date" required {...field("from")} />
               <TextField label="To Date" type="date" required {...field("to")} />

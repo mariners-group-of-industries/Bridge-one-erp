@@ -57,7 +57,8 @@ export const fetchPendingNotes = (orderId: string) => apiRequest<PendingNote[]>(
 export const addPendingNote = (orderId: string, reason: string) =>
   apiRequest<PendingNote[]>(`${BASE}/orders/${orderId}/pending-reason`, json("POST", { reason }));
 
-export const fetchVehicles = (businessUnitId: string) => apiRequest<VehicleOption[]>(`/api/sales/vehicles${query({ businessUnitId })}`);
+/** Active vehicles of one business unit, or of every unit in scope when none is given. */
+export const fetchVehicles = (businessUnitId?: string) => apiRequest<VehicleOption[]>(`/api/sales/vehicles${query({ businessUnitId })}`);
 export const createVehicle = (input: VehicleInput) => apiRequest<VehicleOption>("/api/sales/vehicles", json("POST", input));
 export const searchDrivers = (businessUnitId: string, search: string) =>
   apiRequest<DriverOption[]>(`/api/sales/drivers${query({ businessUnitId, search })}`);

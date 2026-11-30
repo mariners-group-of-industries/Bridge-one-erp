@@ -365,7 +365,7 @@ export default function CenterSetupPage() {
         <div className="flex flex-wrap items-end gap-3 text-xs">
           {/* Office */}
           <div className="w-44">
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">Office</label>
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">Office</label>
             <div className="relative">
               <select
                 value={selectedOffice}
@@ -385,7 +385,7 @@ export default function CenterSetupPage() {
 
           {/* Center Type */}
           <div className="w-44">
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">Center Type</label>
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">Center Type</label>
             <div className="relative">
               <select
                 value={selectedCenterType}
@@ -405,7 +405,7 @@ export default function CenterSetupPage() {
 
           {/* From Date */}
           <div className="w-36">
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">From Date</label>
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</label>
             <NativeDateInput
               type="date"
               value={fromDate}
@@ -416,7 +416,7 @@ export default function CenterSetupPage() {
 
           {/* To Date */}
           <div className="w-36">
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">To Date</label>
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">To Date</label>
             <NativeDateInput
               type="date"
               value={toDate}
@@ -447,7 +447,7 @@ export default function CenterSetupPage() {
             <table className="w-full text-left text-xs border-collapse">
               {/* Table Head */}
               <thead>
-                <tr className="bg-canvas border-b border-line text-[11px] font-semibold text-ink-muted">
+                <tr className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                   <th className="w-12 px-2.5 py-2.5 text-center border-r border-line">SL</th>
                   <th className="w-20 px-3 py-2.5 text-center border-r border-line">Action</th>
                   <th className="px-3.5 py-2.5 border-r border-line">Create Date</th>
@@ -516,11 +516,11 @@ export default function CenterSetupPage() {
                         <td className="px-3.5 py-2.5 border-r border-line/80 font-medium text-ink">
                           {c.name}
                         </td>
-                        <td className="px-3.5 py-2.5 border-r border-line/80 text-ink-faint text-[11px]">
+                        <td className="px-3.5 py-2.5 border-r border-line/80 text-ink-faint text-[12px]">
                           {c.description || "—"}
                         </td>
                         {/* Not recorded for cost centers yet. */}
-                        <td className="px-3.5 py-2.5 text-ink-faint text-[11px]">—</td>
+                        <td className="px-3.5 py-2.5 text-ink-faint text-[12px]">—</td>
                       </tr>
                     );
                   })
@@ -569,12 +569,12 @@ export default function CenterSetupPage() {
               ["Created", (viewTarget.createdAt || "").slice(0, 10) || "—"],
             ].map(([label, value]) => (
               <div key={label}>
-                <dt className="text-[11px] text-ink-faint">{label}</dt>
+                <dt className="text-[12px] text-ink-faint">{label}</dt>
                 <dd className="font-medium text-ink">{value}</dd>
               </div>
             ))}
             <div className="col-span-2">
-              <dt className="text-[11px] text-ink-faint">Description</dt>
+              <dt className="text-[12px] text-ink-faint">Description</dt>
               <dd className="font-medium text-ink">{viewTarget.description || "—"}</dd>
             </div>
           </dl>

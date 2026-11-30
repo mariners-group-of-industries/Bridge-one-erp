@@ -89,7 +89,7 @@ function Attendance() {
             <label htmlFor="ess-att-status" className="text-xs font-medium text-ink-muted">
               Status
             </label>
-            <select id="ess-att-status" value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })} className="h-8 rounded border border-line-strong bg-surface px-2 text-[12px] text-ink focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none">
+            <select id="ess-att-status" value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })} className="h-8 rounded border border-line-strong bg-surface px-2 text-[13px] text-ink focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none">
               {STATUSES.map((st) => (
                 <option key={st} value={st}>
                   {st === "ALL" ? "All statuses" : st}
@@ -178,10 +178,10 @@ function Attendance() {
                       <td className={cn(TABLE.td, "whitespace-nowrap tabular-nums")}>{fmtMinutes(d.workedMinutes)}</td>
                       <td className={cn(TABLE.td, "whitespace-nowrap")}>
                         <DayStatusBadge status={d.status} provisional={d.provisional} />
-                        {d.leaveType && <span className="ml-1 text-[11px] text-ink-muted">{d.leaveType}</span>}
-                        {d.correction === "Pending" && <span className="ml-1 text-[11px] text-warning">Correction pending</span>}
+                        {d.leaveType && <span className="ml-1 text-[12px] text-ink-muted">{d.leaveType}</span>}
+                        {d.correction === "Pending" && <span className="ml-1 text-[12px] text-warning">Correction pending</span>}
                       </td>
-                      <td className={cn(TABLE.td, "whitespace-nowrap text-[11px]", d.deduction?.includes("day") ? "text-danger" : "text-ink-muted")}>{d.deduction ?? "—"}</td>
+                      <td className={cn(TABLE.td, "whitespace-nowrap text-[12px]", d.deduction?.includes("day") ? "text-danger" : "text-ink-muted")}>{d.deduction ?? "—"}</td>
                       <td className={cn(TABLE.td, "whitespace-nowrap")}>
                         <div className="flex gap-1">
                           <Link href={`${essPaths.dailyAttendance}?date=${d.date}`} className={buttonClasses("ghost", "icon")} aria-label={`View ${fmtDate(d.date)} in detail`} title="View details">

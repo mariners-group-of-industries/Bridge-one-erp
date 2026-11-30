@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api/client";
 import { downloadFile } from "@/lib/download";
-import type { OrderAction, OrderAttachment, OrderDetail, OrderInput, OrderList, OrderListQuery } from "../schemas/order.schema";
+import type { OrderAction, OrderApprovalQuery, OrderApprovalQueue, OrderAttachment, OrderDetail, OrderInput, OrderList, OrderListQuery } from "../schemas/order.schema";
 
 const BASE = "/api/sales/orders";
 
@@ -11,6 +11,13 @@ export function fetchOrders(query: OrderListQuery): Promise<OrderList> {
 }
 
 export const fetchOrder = (id: string) => apiRequest<OrderDetail>(`${BASE}/${id}`);
+
+/** Orders waiting for approval (Multilayer Approval › Sales Order). */
+export function fetchOrderApprovalQueue(query: OrderApprovalQuery): Promise<OrderApprovalQueue> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
+  return apiRequest<OrderApprovalQueue>(`${BASE}/approval-queue?${params}`);
+}
 
 export const createOrder = (data: OrderInput) =>
   apiRequest<OrderDetail>(BASE, { method: "POST", body: JSON.stringify(data) });

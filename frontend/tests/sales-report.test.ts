@@ -7,6 +7,8 @@ import { createCustomer, createItem, createSalesPerson, createSetupRecord } from
 import { changeOrderStatus, createOrder } from "@/features/sales/orders/services/order.service";
 import { ANALYTICS, REPORTS } from "@/features/sales/reports/schemas/report.schema";
 import { getReport } from "@/features/sales/reports/services/report.service";
+import { customerSalesLedger, customerSalesReport, salesJournalDetail } from "@/features/sales/reports/services/customer-sales.service";
+import { postPendingDocuments } from "@/lib/accounting/posting.service";
 import { approveReturn, createReturn } from "@/features/sales/returns/services/return.service";
 import { adminActor, businessUnitInput, companyInput, officeInput, scopedActor } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb } from "./helpers/test-db";
@@ -184,5 +186,86 @@ describe("sales reports", () => {
     // October against September: chips fell from 500 to 100 sold.
     const comparison = await report("category-comparison", { from: "2026-10-01", to: "2026-10-14" });
     expect(row(comparison.rows, "name", "No category")).toMatchObject({ previous: 1500, current: -100 });
+  });
+
+  it("builds Customer Sales (Details) with opening, period and closing balances per sales area", async () => {
+    // Sales Setup tree: National › Division › Base (the territory layer customers are linked to).
+    const businessUnitId = (await prisma.customer.findUniqueOrThrow({ where: { id: arif } })).businessUnitId;
+    const layer = (level: number, code: string, name: string, isTerritory = false) => prisma.salesTerritoryLayer.create({ data: { businessUnitId, level, code, name, isTerritory } });
+    const [national, division, base] = [await layer(1, "NAT", "National"), await layer(2, "DIV", "Division"), await layer(3, "TER", "Base", true)];
+    const territory = await prisma.salesArea.create({ data: { businessUnitId, kind: "TERRITORY", name: "Madaripur Base" } });
+    const bangladesh = await prisma.salesTerritoryNode.create({ data: { businessUnitId, layerId: national.id, code: "NAT-1", name: "Bangladesh" } });
+    const dhaka = await prisma.salesTerritoryNode.create({ data: { businessUnitId, layerId: division.id, parentId: bangladesh.id, code: "DIV-1", name: "Dhaka" } });
+    await prisma.salesTerritoryNode.create({ data: { businessUnitId, layerId: base.id, parentId: dhaka.id, code: "TER-1", name: "Madaripur Base", salesAreaId: territory.id } });
+    await prisma.customer.update({ where: { id: arif }, data: { territoryId: territory.id } });
+
+    const october = await customerSalesReport(adminActor, { from: "2026-10-01", to: TODAY });
+    const rows = october.groups.flatMap((group) => group.rows);
+    // Arif: 1,500 sold in September (opening), 200 returned and 500 collected in October.
+    expect(rows.find((entry) => entry.name === "M/S Arif Enterprise")).toMatchObject({
+      opening: 1500,
+      sales: 0,
+      returnQty: 20,
+      returns: 200,
+      netSales: -200,
+      collection: 500,
+      adjustment: 0,
+      vatAit: 0,
+      closing: 800,
+      overdue: 800,
+      customerGroup: "Dhaka Region",
+      salesForce: "Md. Manik Miah",
+    });
+    expect(rows.find((entry) => entry.name === "M/S Rasel Enterprise")).toMatchObject({ opening: 0, salesQty: 20, sales: 100, collection: 100, closing: 0 });
+    expect(october.groups.map((group) => [group.path, group.rows.map((entry) => entry.name)])).toEqual([
+      [["Bangladesh", "Dhaka", "Madaripur Base"], ["M/S Arif Enterprise"]],
+      [["No Sales Territory"], ["M/S Rasel Enterprise"]],
+    ]);
+    // Filtering on a Division keeps the customers of every Base under it.
+    const inDhaka = await customerSalesReport(adminActor, { from: "2026-10-01", to: TODAY, areaId: dhaka.id });
+    expect(inDhaka.groups.flatMap((group) => group.rows.map((entry) => entry.name))).toEqual(["M/S Arif Enterprise"]);
+
+    const byGroup = await customerSalesReport(adminActor, { from: "2026-10-01", to: TODAY, groupWise: "true", customerId: arif });
+    expect(byGroup.groups).toMatchObject([{ path: ["Dhaka Region"], rows: [{ name: "M/S Arif Enterprise" }] }]);
+    // Nothing before the first sale: no rows.
+    expect((await customerSalesReport(adminActor, { from: "2026-01-01", to: "2026-01-31" })).groups).toEqual([]);
+    expect((await customerSalesReport(scopedActor([OTHER_COMPANY]), { from: "2026-10-01", to: TODAY })).groups).toEqual([]);
+    await expect(customerSalesReport(adminActor, { from: TODAY, to: "2026-10-01" })).rejects.toThrow();
+  });
+
+  it("drills Customer Sales (Details) into the customer's ledger and its posted journal vouchers", async () => {
+    const account = async (code: string, name: string, accountType: string, normalBalance: "DEBIT" | "CREDIT") =>
+      (await prisma.account.create({ data: { code, name, accountType, accountSubtype: name, normalBalance } })).id;
+    const roles = {
+      RECEIVABLE: await account("10201001", "Accounts receivable", "ASSET", "DEBIT"),
+      CASH: await account("10101001", "Cash in Hand", "ASSET", "DEBIT"),
+      BANK: await account("10101002", "Bank", "ASSET", "DEBIT"),
+      INVENTORY: await account("10301007", "Delivery in Transit", "ASSET", "DEBIT"),
+      VAT_PAYABLE: await account("20201001", "VAT Payable", "LIABILITY", "CREDIT"),
+      SALES_REVENUE: await account("60101001", "Sales revenue", "INCOME", "CREDIT"),
+      COGS: await account("70101001", "Cost of sales", "EXPENSE", "DEBIT"),
+    };
+    await prisma.postingAccount.createMany({ data: Object.entries(roles).map(([key, accountId]) => ({ key, accountId })) });
+    await postPendingDocuments("Distribution & Logistics");
+
+    const ledger = await customerSalesLedger(adminActor, { customerId: arif, from: "2026-09-01", to: TODAY });
+    expect(ledger.customer.name).toBe("M/S Arif Enterprise");
+    expect(ledger.entries.map((entry) => [entry.debit, entry.credit, entry.balance])).toEqual([
+      [1500, 0, 1500],
+      [0, 200, 1300],
+      [0, 500, 800],
+    ]);
+    expect(ledger).toMatchObject({ totalDebit: 1500, totalCredit: 700, balance: 800 });
+    const sale = ledger.entries[0];
+    expect(sale.voucherId).toBeTruthy();
+    expect(sale.contraAccounts).toContain("Sales revenue");
+    expect(sale.narration).toContain("Sales Invoice:");
+
+    const voucher = await salesJournalDetail(adminActor, sale.voucherId!);
+    expect(voucher).toMatchObject({ voucherNumber: sale.transactionNo, voucherType: "Sales (Auto)", totalDebit: voucher.totalCredit });
+    expect(voucher.lines.find((line) => line.accountName === "Accounts receivable")).toMatchObject({ debit: 1500, credit: 0 });
+    // Another company's user can open neither the ledger nor the voucher.
+    await expect(customerSalesLedger(scopedActor([OTHER_COMPANY]), { customerId: arif, from: "2026-09-01", to: TODAY })).rejects.toMatchObject({ status: 404 });
+    await expect(salesJournalDetail(scopedActor([OTHER_COMPANY]), sale.voucherId!)).rejects.toMatchObject({ status: 404 });
   });
 });

@@ -267,7 +267,7 @@ export default function PosReportsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-12 items-end gap-3">
           {/* View By Report Type */}
           <div className="sm:col-span-4 flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            <label className="text-[12px] font-semibold text-slate-600 dark:text-slate-300">
               View By
             </label>
             <div className="relative">
@@ -288,7 +288,7 @@ export default function PosReportsPage() {
 
           {/* From Date */}
           <div className="sm:col-span-2 flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            <label className="text-[12px] font-semibold text-slate-600 dark:text-slate-300">
               From Date
             </label>
             <div className="relative flex items-center">
@@ -304,7 +304,7 @@ export default function PosReportsPage() {
 
           {/* To Date */}
           <div className="sm:col-span-2 flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            <label className="text-[12px] font-semibold text-slate-600 dark:text-slate-300">
               To Date
             </label>
             <div className="relative flex items-center">
@@ -320,7 +320,7 @@ export default function PosReportsPage() {
 
           {/* Search Query */}
           <div className="sm:col-span-4 flex flex-col gap-1">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            <label className="text-[12px] font-semibold text-slate-600 dark:text-slate-300">
               Search Records
             </label>
             <div className="relative flex items-center">
@@ -340,25 +340,25 @@ export default function PosReportsPage() {
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
-          <p className="text-[11px] font-medium text-slate-500">Total Records</p>
+          <p className="text-[12px] font-medium text-slate-500">Total Records</p>
           <p className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">
             {filteredRows.length}
           </p>
         </div>
         <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
-          <p className="text-[11px] font-medium text-slate-500">Total Quantity</p>
+          <p className="text-[12px] font-medium text-slate-500">Total Quantity</p>
           <p className="text-lg font-bold text-blue-600 dark:text-blue-400 mt-0.5">
             {totalQty.toLocaleString()} units
           </p>
         </div>
         <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
-          <p className="text-[11px] font-medium text-slate-500">VAT & Discount</p>
+          <p className="text-[12px] font-medium text-slate-500">VAT & Discount</p>
           <p className="text-lg font-bold text-slate-800 dark:text-slate-200 mt-0.5">
             +{totalVat.toLocaleString()} / -{totalDiscount.toLocaleString()}
           </p>
         </div>
         <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
-          <p className="text-[11px] font-medium text-slate-500">Total Net Amount</p>
+          <p className="text-[12px] font-medium text-slate-500">Total Net Amount</p>
           <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
             {totalAmount.toLocaleString()} BDT
           </p>
@@ -422,7 +422,7 @@ export default function PosReportsPage() {
                   </td>
                   <td className="p-3 text-center">
                     <span
-                      className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                      className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${
                         row.status === "Completed" || row.status === "Normal" || row.status === "Reported" || row.status === "Balanced"
                           ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                           : row.status === "Low Stock"
@@ -448,7 +448,7 @@ export default function PosReportsPage() {
           {filteredRows.length > 0 && (
             <tfoot className="bg-slate-50 dark:bg-slate-800/90 font-bold text-slate-900 dark:text-slate-100 border-t border-slate-200 dark:border-slate-700">
               <tr>
-                <td colSpan={5} className="p-3 text-right uppercase text-[11px]">
+                <td colSpan={5} className="p-3 text-right uppercase text-[12px]">
                   Total:
                 </td>
                 <td className="p-3 text-right text-blue-600">{totalQty.toLocaleString()}</td>

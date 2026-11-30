@@ -200,7 +200,7 @@ function Dashboard({ today }: { today: string }) {
 
           {/* Quick Presets Pills */}
           <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[11px] font-medium text-ink-faint">Presets:</span>
+            <span className="mr-1 text-[12px] font-medium text-ink-faint">Presets:</span>
             {presets.map((preset) => {
               const active = form.from === preset.from && form.to === preset.to;
               return (
@@ -209,7 +209,7 @@ function Dashboard({ today }: { today: string }) {
                   type="button"
                   onClick={() => applyDateRange(preset.from, preset.to)}
                   className={cn(
-                    "rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors",
+                    "rounded-md px-2 py-0.5 text-[12px] font-medium transition-colors",
                     active
                       ? "bg-accent-soft text-accent-strong dark:text-accent font-semibold shadow-2xs border border-accent-line"
                       : "bg-control text-ink-muted hover:bg-hover hover:text-ink",
@@ -292,7 +292,7 @@ function Dashboard({ today }: { today: string }) {
         </form>
 
         {/* Applied filter badge banner */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2 text-[11px] text-ink-faint">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2 text-[12px] text-ink-faint">
           <div className="flex items-center gap-1.5">
             <CalendarDays className="size-3.5 text-accent-strong" />
             <span>

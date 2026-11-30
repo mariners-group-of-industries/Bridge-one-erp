@@ -450,7 +450,7 @@ export default function TransferReportPage() {
                       {open && nested && (
                         <tr>
                           <td colSpan={columns.length + 2} className="border-b border-line bg-canvas px-4 py-2">
-                            <table className="w-full text-[11px]">
+                            <table className="w-full text-[12px]">
                               <thead>
                                 <tr className="text-left text-ink-muted">
                                   {nestedCols.map((c) => <th key={c.key} className={`px-2 py-1 font-semibold ${c.kind ? "text-right" : ""}`}>{c.label}</th>)}

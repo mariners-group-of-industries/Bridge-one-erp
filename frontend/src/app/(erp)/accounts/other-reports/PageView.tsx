@@ -388,7 +388,7 @@ export default function OtherReportsPage() {
       {/* 2. Filters */}
       <div className="px-4 py-3 bg-surface border-b border-line/90 shadow-2xs space-y-3 shrink-0">
         <div>
-          <label htmlFor="report-view-by" className="block text-[11px] font-semibold text-ink-muted mb-1">
+          <label htmlFor="report-view-by" className="block text-[12px] font-semibold text-ink-muted mb-1">
             View By <span className="text-rose-500 font-bold">*</span>
           </label>
           <div className="relative w-80 max-w-full">
@@ -410,7 +410,7 @@ export default function OtherReportsPage() {
 
         <div className="flex flex-wrap items-end gap-5 text-xs">
           <div className="w-40">
-            <label htmlFor="report-from" className="block text-[11px] font-semibold text-ink-muted mb-1">From Date</label>
+            <label htmlFor="report-from" className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</label>
             <NativeDateInput
               id="report-from"
               type="date"
@@ -420,7 +420,7 @@ export default function OtherReportsPage() {
             />
           </div>
           <div className="w-40">
-            <label htmlFor="report-to" className="block text-[11px] font-semibold text-ink-muted mb-1">To Date</label>
+            <label htmlFor="report-to" className="block text-[12px] font-semibold text-ink-muted mb-1">To Date</label>
             <NativeDateInput
               id="report-to"
               type="date"
@@ -475,7 +475,7 @@ export default function OtherReportsPage() {
               </div>
               <div>
                 <h3 className="text-sm font-bold text-ink uppercase tracking-tight">{active.viewBy}</h3>
-                <p className="text-[11px] text-ink-faint">
+                <p className="text-[12px] text-ink-faint">
                   Period:{" "}
                   <span className="font-semibold text-ink-muted">
                     {active.fromDate} to {active.toDate}
@@ -498,7 +498,7 @@ export default function OtherReportsPage() {
           ) : (
             <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
               <table className="w-full text-left text-xs border border-line">
-                <thead className="bg-canvas border-b border-line text-[11px] font-semibold text-ink-muted">
+                <thead className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                   <tr>
                     <th className="px-2.5 py-2 text-center w-12 border-r border-line">SL</th>
                     {report.columns.map((c) => (
@@ -537,7 +537,7 @@ export default function OtherReportsPage() {
                 {report.rows.length > 0 && firstTotal >= 0 && (
                   <tfoot>
                     <tr className="bg-canvas font-bold border-t-2 border-line-strong text-ink">
-                      <td colSpan={firstTotal + 1} className="px-3 py-2.5 text-right uppercase text-[11px] tracking-wider">
+                      <td colSpan={firstTotal + 1} className="px-3 py-2.5 text-right uppercase text-[12px] tracking-wider">
                         Total:
                       </td>
                       {report.columns.slice(firstTotal).map((c, j) => {

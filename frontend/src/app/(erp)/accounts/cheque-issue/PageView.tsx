@@ -410,7 +410,7 @@ export default function ChequeIssuePage() {
       <div className="bg-surface border-t border-b border-line px-4 py-3 flex flex-wrap items-center gap-4 shadow-2xs shrink-0">
         {/* Bank Dropdown */}
         <div className="flex flex-col gap-1">
-          <label className="text-[11px] font-semibold text-ink-muted">
+          <label className="text-[12px] font-semibold text-ink-muted">
             <span className="text-red-500 mr-0.5">*</span>Bank
           </label>
           <select
@@ -432,7 +432,7 @@ export default function ChequeIssuePage() {
 
         {/* Transaction NO Dropdown */}
         <div className="flex flex-col gap-1">
-          <label className="text-[11px] font-semibold text-ink-muted">Transaction NO</label>
+          <label className="text-[12px] font-semibold text-ink-muted">Transaction NO</label>
           <select
             value={selectedTransactionNo}
             onChange={(e) => {
@@ -489,7 +489,7 @@ export default function ChequeIssuePage() {
       <div className="bg-surface border-t border-b border-line overflow-hidden shadow-2xs flex-1 min-h-0 flex flex-col print:block">
         <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
           <table className="w-full text-left text-xs">
-            <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[11px] font-bold text-ink uppercase tracking-wide">
+            <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[12px] font-bold text-ink uppercase tracking-wide">
               <tr>
                 <th className="px-3.5 py-2.5 w-12 text-center">SL</th>
                 <th className="px-3.5 py-2.5 text-center w-24">Action</th>
@@ -614,10 +614,10 @@ export default function ChequeIssuePage() {
               <div className="flex justify-between items-start border-b border-line pb-3 mb-4">
                 <div>
                   <h3 className="text-base font-black tracking-tight text-ink">{viewCheque.bankName}</h3>
-                  <p className="text-[11px] text-ink-faint font-medium">BridgeOne Corporate Account</p>
+                  <p className="text-[12px] text-ink-faint font-medium">BridgeOne Corporate Account</p>
                 </div>
                 <div className="text-right">
-                  <span className="text-[11px] text-ink-faint block">Date</span>
+                  <span className="text-[12px] text-ink-faint block">Date</span>
                   <span className="font-mono font-bold text-sm text-ink">{viewCheque.chequeDate}</span>
                 </div>
               </div>
@@ -626,7 +626,7 @@ export default function ChequeIssuePage() {
                 <div className="flex items-center gap-3 border-b border-line/90 pb-2">
                   <span className="text-ink-faint font-semibold w-16">Pay to:</span>
                   <span className="font-bold text-ink text-sm flex-1">{viewCheque.payeeName}</span>
-                  <span className="text-ink-faint font-medium text-[11px]">or Bearer</span>
+                  <span className="text-ink-faint font-medium text-[12px]">or Bearer</span>
                 </div>
 
                 <div className="flex items-center justify-between border-b border-line/90 pb-2">
@@ -641,7 +641,7 @@ export default function ChequeIssuePage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 pt-1 text-[11px] text-ink-faint">
+                <div className="flex items-center gap-3 pt-1 text-[12px] text-ink-faint">
                   <span>Purpose:</span>
                   <span className="font-medium text-ink-muted">{viewCheque.purpose}</span>
                 </div>
@@ -653,7 +653,7 @@ export default function ChequeIssuePage() {
                 </div>
                 <div className="text-center">
                   <div className="w-40 border-b border-line-strong mb-1" />
-                  <span className="text-[10px] text-ink-faint font-bold uppercase tracking-wider">
+                  <span className="text-[11px] text-ink-faint font-bold uppercase tracking-wider">
                     Authorised Signatory
                   </span>
                 </div>

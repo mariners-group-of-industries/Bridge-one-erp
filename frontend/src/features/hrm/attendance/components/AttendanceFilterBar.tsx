@@ -53,7 +53,7 @@ export function AttendanceFilterBar({
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-3 items-end">
         {/* From Date */}
         <div className="space-y-1">
-          <label className="text-[11px] font-semibold text-ink">From Date</label>
+          <label className="text-[12px] font-semibold text-ink">From Date</label>
           <div className="relative">
             <DateInput
               aria-label="From Date"
@@ -66,7 +66,7 @@ export function AttendanceFilterBar({
 
         {/* To Date */}
         <div className="space-y-1">
-          <label className="text-[11px] font-semibold text-ink">To Date</label>
+          <label className="text-[12px] font-semibold text-ink">To Date</label>
           <div className="relative">
             <DateInput
               aria-label="To Date"
@@ -79,7 +79,7 @@ export function AttendanceFilterBar({
 
         {/* View By */}
         <div className="space-y-1">
-          <label className="text-[11px] font-semibold text-ink">View By</label>
+          <label className="text-[12px] font-semibold text-ink">View By</label>
           <select
             value={filters.viewBy}
             onChange={(e) => onChange({ viewBy: e.target.value as any })}
@@ -94,7 +94,7 @@ export function AttendanceFilterBar({
 
         {/* Office */}
         <div className="space-y-1">
-          <label htmlFor="attendance-office" className="text-[11px] font-semibold text-ink">Office</label>
+          <label htmlFor="attendance-office" className="text-[12px] font-semibold text-ink">Office</label>
           <select
             id="attendance-office"
             value={filters.officeId}
@@ -114,7 +114,7 @@ export function AttendanceFilterBar({
         {/* Department / Section / Designation */}
         {ATTR_FILTERS.map((f) => (
           <div key={f.key} className="space-y-1">
-            <label htmlFor={`attendance-${f.key}`} className="text-[11px] font-semibold text-ink">{f.label}</label>
+            <label htmlFor={`attendance-${f.key}`} className="text-[12px] font-semibold text-ink">{f.label}</label>
             <select id={`attendance-${f.key}`} value={chosen(f.key) || "ALL"} onChange={(e) => setAttr(f.key, e.target.value)} className={CONTROL}>
               <option value="ALL">{f.all}</option>
               {attrOptions(f.key).map((value) => (
@@ -128,7 +128,7 @@ export function AttendanceFilterBar({
 
         {/* Employee */}
         <div className="space-y-1">
-          <label htmlFor="attendance-employee" className="text-[11px] font-semibold text-ink">Employee ({employeeOptions.length})</label>
+          <label htmlFor="attendance-employee" className="text-[12px] font-semibold text-ink">Employee ({employeeOptions.length})</label>
           <select
             id="attendance-employee"
             value={filters.employeeId}
@@ -146,7 +146,7 @@ export function AttendanceFilterBar({
 
         {/* Status */}
         <div className="space-y-1">
-          <label className="text-[11px] font-semibold text-ink">Status</label>
+          <label className="text-[12px] font-semibold text-ink">Status</label>
           <select
             value={filters.status}
             onChange={(e) => onChange({ status: e.target.value })}

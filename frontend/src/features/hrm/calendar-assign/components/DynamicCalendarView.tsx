@@ -431,13 +431,13 @@ export function DynamicCalendarView({
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-bold tracking-tight text-ink">Dynamic Calendar</h1>
                 {hasFiltered ? (
-                  <span className="text-[11px] font-medium bg-primary/10 text-primary border border-primary/20 rounded-full px-2 py-0.5">
+                  <span className="text-[12px] font-medium bg-primary/10 text-primary border border-primary/20 rounded-full px-2 py-0.5">
                     {filteredEmployees.length}
                     {totalCount > filteredEmployees.length ? ` of ${totalCount}` : ""}{" "}
                     Employees
                   </span>
                 ) : (
-                  <span className="text-[11px] font-medium bg-canvas text-ink-muted border border-line rounded-full px-2 py-0.5">
+                  <span className="text-[12px] font-medium bg-canvas text-ink-muted border border-line rounded-full px-2 py-0.5">
                     Filter Required
                   </span>
                 )}
@@ -450,11 +450,11 @@ export function DynamicCalendarView({
 
           <div className="flex items-center gap-2.5">
             {unsavedChanges > 0 && (
-              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-full px-2.5 py-0.5">
+              <span className="hidden sm:inline-flex items-center gap-1 text-[12px] font-medium text-amber-600 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-full px-2.5 py-0.5">
                 ● {unsavedChanges} pending changes
               </span>
             )}
-            {!canAssign && <span className="text-[11px] font-medium text-ink-muted">View only: you have no permission to assign calendars.</span>}
+            {!canAssign && <span className="text-[12px] font-medium text-ink-muted">View only: you have no permission to assign calendars.</span>}
             {canAssign && (
             <button
               type="button"
@@ -544,19 +544,19 @@ export function DynamicCalendarView({
 
             {/* Official Shifts Summary */}
             <div className="pt-5 border-t border-line/60">
-              <div className="text-[11px] font-semibold text-ink-faint uppercase tracking-wider mb-2.5">
+              <div className="text-[12px] font-semibold text-ink-faint uppercase tracking-wider mb-2.5">
                 Official Shift Calendars
               </div>
               <div className="flex flex-wrap justify-center gap-1.5">
                 {calendars.map((c) => (
                   <span
                     key={c.id}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[11px] font-medium ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[12px] font-medium ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}
                   >
                     <strong className="font-bold">{c.shortCode}</strong>
                     <span>{c.calendarName}</span>
                     {c.startTime !== "-" && (
-                      <span className="opacity-70 text-[10px]">({c.startTime})</span>
+                      <span className="opacity-70 text-[11px]">({c.startTime})</span>
                     )}
                   </span>
                 ))}

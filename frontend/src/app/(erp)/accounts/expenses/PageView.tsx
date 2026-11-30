@@ -479,7 +479,7 @@ export default function ExpenseAdvancePage() {
             <div className="p-3 border-b border-slate-100">
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Expense Category
                   </label>
                   <select
@@ -493,7 +493,7 @@ export default function ExpenseAdvancePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Expense Date
                   </label>
                   <NativeDateInput
@@ -504,7 +504,7 @@ export default function ExpenseAdvancePage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Office
                   </label>
                   <select
@@ -519,7 +519,7 @@ export default function ExpenseAdvancePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Employee
                   </label>
                   <select
@@ -537,7 +537,7 @@ export default function ExpenseAdvancePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Department
                   </label>
                   <select
@@ -552,7 +552,7 @@ export default function ExpenseAdvancePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Sales Order No
                   </label>
                   <select
@@ -570,7 +570,7 @@ export default function ExpenseAdvancePage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                 <div className="lg:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     {expHeader.category === "Partner/Supplier" ? <span className="text-red-500 font-bold mr-0.5">*</span> : null} Supplier/Principle
                   </label>
                   <select
@@ -585,7 +585,7 @@ export default function ExpenseAdvancePage() {
                   </select>
                 </div>
                 <div className="lg:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Description
                   </label>
                   <input
@@ -597,7 +597,7 @@ export default function ExpenseAdvancePage() {
                   />
                 </div>
                 <div className="lg:col-span-1">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Attachment
                   </label>
                   <div className="flex items-center gap-1.5">
@@ -635,7 +635,7 @@ export default function ExpenseAdvancePage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[11px]">
+                <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[12px]">
                   <th className="py-2.5 px-3 w-12 text-center">SL</th>
                   <th className="py-2.5 px-3 w-32">Date</th>
                   <th className="py-2.5 px-3 min-w-[240px]">Accounts Name (GL)</th>
@@ -651,7 +651,7 @@ export default function ExpenseAdvancePage() {
                   return (
                     <tr key={l.key} className="hover:bg-slate-50/50">
                       <td className="py-2 px-3 text-center">
-                        <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
+                        <span className="text-[11px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
                           {idx === 0 ? "New" : idx + 1}
                         </span>
                       </td>
@@ -795,7 +795,7 @@ export default function ExpenseAdvancePage() {
             <div className="p-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Advance Date
                   </label>
                   <NativeDateInput
@@ -806,7 +806,7 @@ export default function ExpenseAdvancePage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Employee
                   </label>
                   <select
@@ -821,7 +821,7 @@ export default function ExpenseAdvancePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Office
                   </label>
                   <select
@@ -836,7 +836,7 @@ export default function ExpenseAdvancePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Chart Of Accounts
                   </label>
                   <input
@@ -847,7 +847,7 @@ export default function ExpenseAdvancePage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Remarks
                   </label>
                   <input
@@ -859,7 +859,7 @@ export default function ExpenseAdvancePage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Amount
                   </label>
                   <input
@@ -1001,7 +1001,7 @@ export default function ExpenseAdvancePage() {
             <div className="space-y-2">
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Office</label>
+                  <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Office</label>
                   <select
                     value={selectedOffice}
                     onChange={(e) => setSelectedOffice(e.target.value)}
@@ -1015,7 +1015,7 @@ export default function ExpenseAdvancePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-faint mb-0.5">From</label>
+                  <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From</label>
                   <NativeDateInput
                     type="date"
                     value={fromDate}
@@ -1024,7 +1024,7 @@ export default function ExpenseAdvancePage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-faint mb-0.5">To</label>
+                  <label className="block text-[12px] font-medium text-ink-faint mb-0.5">To</label>
                   <NativeDateInput
                     type="date"
                     value={toDate}
@@ -1033,7 +1033,7 @@ export default function ExpenseAdvancePage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Filter By</label>
+                  <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Filter By</label>
                   <select
                     value={filterStatus}
                     onChange={(e) => setFilterStatus(e.target.value)}
@@ -1045,7 +1045,7 @@ export default function ExpenseAdvancePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Expense Type</label>
+                  <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Expense Type</label>
                   <select
                     value={filterExpenseType}
                     onChange={(e) => setFilterExpenseType(e.target.value)}
@@ -1064,7 +1064,7 @@ export default function ExpenseAdvancePage() {
               {/* Row 2 of Expense filter */}
               <div className="flex items-end gap-2.5 max-w-sm">
                 <div className="flex-1">
-                  <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Accounts Head</label>
+                  <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Accounts Head</label>
                   <select
                     value={filterAccountHead}
                     onChange={(e) => setFilterAccountHead(e.target.value)}
@@ -1095,7 +1095,7 @@ export default function ExpenseAdvancePage() {
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 items-end">
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Office</label>
+                  <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Office</label>
                   <select
                     value={selectedOffice}
                     onChange={(e) => setSelectedOffice(e.target.value)}
@@ -1109,7 +1109,7 @@ export default function ExpenseAdvancePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-faint mb-0.5">From</label>
+                  <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From</label>
                   <NativeDateInput
                     type="date"
                     value={fromDate}
@@ -1118,7 +1118,7 @@ export default function ExpenseAdvancePage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-faint mb-0.5">To</label>
+                  <label className="block text-[12px] font-medium text-ink-faint mb-0.5">To</label>
                   <NativeDateInput
                     type="date"
                     value={toDate}
@@ -1127,7 +1127,7 @@ export default function ExpenseAdvancePage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Filter By</label>
+                  <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Filter By</label>
                   <select
                     value={filterStatus}
                     onChange={(e) => setFilterStatus(e.target.value)}
@@ -1182,7 +1182,7 @@ export default function ExpenseAdvancePage() {
           {activeTab === "PROVISION" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 items-end">
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Office</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Office</label>
                 <select
                   value={selectedOffice}
                   onChange={(e) => setSelectedOffice(e.target.value)}
@@ -1196,7 +1196,7 @@ export default function ExpenseAdvancePage() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">From</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From</label>
                 <NativeDateInput
                   type="date"
                   value={fromDate}
@@ -1205,7 +1205,7 @@ export default function ExpenseAdvancePage() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">To</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">To</label>
                 <NativeDateInput
                   type="date"
                   value={toDate}
@@ -1231,7 +1231,7 @@ export default function ExpenseAdvancePage() {
           {activeTab === "PAID" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 items-end">
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Office</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Office</label>
                 <select
                   value={selectedOffice}
                   onChange={(e) => setSelectedOffice(e.target.value)}
@@ -1245,7 +1245,7 @@ export default function ExpenseAdvancePage() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">From</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From</label>
                 <NativeDateInput
                   type="date"
                   value={fromDate}
@@ -1254,7 +1254,7 @@ export default function ExpenseAdvancePage() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">To</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">To</label>
                 <NativeDateInput
                   type="date"
                   value={toDate}
@@ -1263,7 +1263,7 @@ export default function ExpenseAdvancePage() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Filter By</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Filter By</label>
                 <select
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
@@ -1323,7 +1323,7 @@ export default function ExpenseAdvancePage() {
           {activeTab === "EXPENSE" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-8 text-center">
                     <input
                       type="checkbox"
@@ -1385,15 +1385,15 @@ export default function ExpenseAdvancePage() {
                       </td>
                       <td className="py-2 px-3 text-center whitespace-nowrap">
                         {e.status === "APPROVED" ? (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                             Approved
                           </span>
                         ) : e.status === "PENDING" ? (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                             Pending
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
                             Paid
                           </span>
                         )}
@@ -1430,7 +1430,7 @@ export default function ExpenseAdvancePage() {
           {activeTab === "ADVANCE" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-24">Date</th>
                   <th className="py-2 px-3 w-32">Code</th>
@@ -1471,15 +1471,15 @@ export default function ExpenseAdvancePage() {
                       </td>
                       <td className="py-2 px-3 text-center whitespace-nowrap">
                         {a.status === "APPROVED" ? (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                             Approved
                           </span>
                         ) : a.status === "PENDING" ? (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                             Pending
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-control text-ink-muted border border-line">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-semibold bg-control text-ink-muted border border-line">
                             Settled
                           </span>
                         )}
@@ -1516,7 +1516,7 @@ export default function ExpenseAdvancePage() {
           {activeTab === "PROVISION" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-8 text-center">
                     <input
                       type="checkbox"
@@ -1578,11 +1578,11 @@ export default function ExpenseAdvancePage() {
                       </td>
                       <td className="py-2 px-3 text-center whitespace-nowrap">
                         {p.status === "POSTED" ? (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                             Posted
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+                          <span className="px-2 py-0.5 rounded text-[12px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                             Pending
                           </span>
                         )}
@@ -1619,7 +1619,7 @@ export default function ExpenseAdvancePage() {
           {activeTab === "PAID" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-28">Registration Date</th>
                   <th className="py-2 px-3 w-28">Transaction Date</th>
@@ -1661,7 +1661,7 @@ export default function ExpenseAdvancePage() {
                         {p.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="py-2 px-3 text-center whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                        <span className="px-2 py-0.5 rounded text-[12px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                           Paid
                         </span>
                       </td>

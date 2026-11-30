@@ -1,11 +1,11 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AppError, badRequest, conflict, notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, canOn, type Actor } from "@/lib/auth/actor";
-import { approvalNote, hasApprovalPipeline, recordApproval, recordRejection } from "@/lib/approval/engine";
+import { approvalNote, clearApproval, currentStages, hasApprovalPipeline, recordApproval, recordRejection, resetApproval } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { customerBalances } from "../../lib/receivables";
+import { customerBalances, customerLedger } from "../../lib/receivables";
 import { requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
 import { companyDocumentNumber } from "../../lib/sequence";
@@ -16,9 +16,11 @@ import { orderTotals } from "../lib/order-totals";
 import { packingOf } from "../lib/packing";
 import {
   orderActionSchema,
+  orderApprovalQuerySchema,
   orderInputSchema,
   orderUpdateSchema,
   type HoldReason,
+  type OrderApprovalQueue,
   type OrderDetail,
   type OrderList,
   type OrderListQuery,
@@ -49,7 +51,7 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
     ...(query.officeId ? { officeId: query.officeId } : {}),
     ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
     ...(query.customerId ? { customerId: query.customerId } : {}),
-    ...(query.status ? { status: query.status } : {}),
+    ...(query.status ? { status: { in: query.status.split(",") as OrderStatus[] } } : {}),
     ...(query.holdReason ? { holdReason: query.holdReason } : {}),
     ...(query.pendingReasonId ? { deliveryPendingReasonId: query.pendingReasonId } : {}),
     ...(query.createdBy ? { createdBy: query.createdBy } : {}),
@@ -148,6 +150,91 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
       paymentMethod: row.paymentMethod,
       updatedAt: row.updatedAt.toISOString(),
     })),
+  };
+}
+
+const APPROVAL_QUEUE_LIMIT = 500;
+const APPROVAL_ORDER_LABELS: Record<string, string> = { ANY: "Any person", SEQUENTIAL: "In order" };
+
+/**
+ * Multilayer Approval › Sales Order: orders waiting for approval (oldest first),
+ * with each customer's ledger balance, credit limit and outstanding as of today.
+ */
+export async function listApprovalQueue(actor: Actor, raw: unknown): Promise<OrderApprovalQueue> {
+  const query = orderApprovalQuerySchema.parse(raw);
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const records = await db().salesOrder.findMany({
+    where: {
+      businessUnitId: { in: unitIds },
+      status: "PENDING_APPROVAL",
+      ...(query.from || query.to
+        ? { orderDate: { ...(query.from ? { gte: toDbDate(query.from) } : {}), ...(query.to ? { lte: toDbDate(query.to) } : {}) } }
+        : {}),
+    },
+    select: {
+      id: true,
+      number: true,
+      businessUnitId: true,
+      orderDate: true,
+      submittedAt: true,
+      createdBy: true,
+      salesTotal: true,
+      holdReason: true,
+      updatedAt: true,
+      customerId: true,
+      salesPerson: { select: { name: true } },
+      customer: { select: { code: true, name: true, creditLimit: true, territory: { select: { name: true } } } },
+      // Latest (re-)request for approval and latest review note.
+      events: {
+        where: { action: { in: ["SUBMITTED_FOR_APPROVAL", "REVERSED", "REVIEWED"] } },
+        orderBy: { createdAt: "desc" },
+        select: { action: true, remarks: true, createdAt: true },
+      },
+    },
+    orderBy: [{ orderDate: "asc" }, { number: "asc" }],
+    take: APPROVAL_QUEUE_LIMIT + 1,
+  });
+  const truncated = records.length > APPROVAL_QUEUE_LIMIT;
+  const rows = records.slice(0, APPROVAL_QUEUE_LIMIT);
+
+  const customerIds = [...new Set(rows.map((row) => row.customerId))];
+  const businessUnitIds = [...new Set(rows.map((row) => row.businessUnitId))];
+  const asOf = toDbDate(query.today);
+  const [ledger, balances, stages, nameOf] = await Promise.all([
+    customerIds.length ? customerLedger({ businessUnitIds, asOf, customerIds }) : new Map<string, number>(),
+    customerIds.length ? customerBalances({ businessUnitIds, asOf, customerIds }) : new Map(),
+    currentStages(
+      "Sales Order",
+      rows.map((row) => ({ documentId: row.id, amount: num(row.salesTotal), businessUnitId: row.businessUnitId })),
+    ),
+    userNames(rows.map((row) => row.createdBy)),
+  ]);
+
+  return {
+    truncated,
+    rows: rows.map((row) => {
+      const stage = stages.get(row.id);
+      const requested = row.events.find((event) => event.action !== "REVIEWED");
+      return {
+        id: row.id,
+        number: row.number,
+        orderDate: fromDbDate(row.orderDate),
+        requestDate: (requested?.createdAt ?? row.submittedAt)?.toISOString() ?? null,
+        requestBy: row.salesPerson?.name ?? nameOf(row.createdBy),
+        stage: stage ? `Stage ${stage.stageNo}/${stage.stages} · ${stage.name} (${APPROVAL_ORDER_LABELS[stage.approvalOrder] ?? stage.approvalOrder})` : null,
+        customerId: row.customerId,
+        customerCode: row.customer.code,
+        customerName: row.customer.name,
+        territory: row.customer.territory?.name ?? null,
+        ledgerBalance: ledger.get(row.customerId) ?? 0,
+        salesTotal: num(row.salesTotal),
+        creditLimit: optNum(row.customer.creditLimit),
+        outstanding: balances.get(row.customerId)?.outstanding ?? 0,
+        holdReason: row.holdReason,
+        review: row.events.find((event) => event.action === "REVIEWED")?.remarks ?? null,
+        updatedAt: row.updatedAt.toISOString(),
+      };
+    }),
   };
 }
 
@@ -633,6 +720,26 @@ export async function changeOrderStatus(actor: Actor, id: string, raw: unknown):
       });
       break;
     }
+    case "clear": {
+      // Approve & clear: every remaining stage at once (super approver), or the last open stage.
+      requireApprover(actor);
+      const target = { feature: "Sales Order", documentId: id, businessUnitId: order.businessUnitId, amount: order.salesTotal.toNumber(), comment: remarks };
+      await db().$transaction(async (tx) => {
+        const { count } = await tx.salesOrder.updateMany({ where: { id, status: "PENDING_APPROVAL", updatedAt: new Date(version) }, data: { updatedBy: actor.id } });
+        if (count === 0) await staleOrWrongStatus(id, ["PENDING_APPROVAL"], "approved");
+        const gate = await clearApproval(tx, actor, target);
+        await tx.salesOrder.update({ where: { id }, data: { status: "APPROVED", holdReason: null, approvedAt: now } });
+        const note = gate.stages > 1 ? `All ${gate.stages} approval stages cleared.` : null;
+        await logEvent(tx, id, actor, "CLEARED", order.status, "APPROVED", [note, remarks].filter(Boolean).join(" ") || null);
+      });
+      break;
+    }
+    case "review":
+      // A reviewer's note; the order stays pending.
+      requireApprover(actor);
+      if (!remarks) throw badRequest("Enter the review note.");
+      await guarded(["PENDING_APPROVAL"], "reviewed", {}, [{ action: "REVIEWED", to: "PENDING_APPROVAL", remarks }]);
+      break;
     case "reject":
       requireApprover(actor);
       if (!remarks) throw badRequest("Enter why the order is rejected.");
@@ -644,6 +751,23 @@ export async function changeOrderStatus(actor: Actor, id: string, raw: unknown):
         (tx) => recordRejection(tx, actor, { feature: "Sales Order", documentId: id, businessUnitId: order.businessUnitId, comment: remarks }),
       );
       break;
+    case "reverse": {
+      // Managerium's Reverse: an approved, undelivered order goes back to Pending and is approved again.
+      requireApprover(actor);
+      if (order.lines.some((line) => line.deliveredQty.toNumber() > 0)) {
+        throw conflict("Part of this order is delivered, so it cannot be reversed.");
+      }
+      await guarded(
+        ["APPROVED"],
+        "reversed",
+        // Pending orders always carry a hold reason (DB check); a reversed one waits for approval again.
+        { status: "PENDING_APPROVAL", holdReason: "APPROVAL_PIPELINE", approvedAt: null },
+        [{ action: "REVERSED", to: "PENDING_APPROVAL", remarks: remarks ?? "Approval reversed." }],
+        // The approval pipeline (if any) starts over from its first stage.
+        (tx) => resetApproval(tx, "Sales Order", id),
+      );
+      break;
+    }
     case "cancel": {
       if (!remarks) throw badRequest("Enter why the order is cancelled.");
       if (order.lines.some((line) => line.deliveredQty.toNumber() > 0)) {

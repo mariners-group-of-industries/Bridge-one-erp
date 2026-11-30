@@ -359,7 +359,7 @@ function SalesForceTab({ query, refresh, actions }: { query: CustomerFilters; re
                 {group.salesPerson.phone && ` · ${group.salesPerson.phone}`}
               </span>
             )}
-            <span className="ml-auto rounded border border-accent-line bg-accent-soft px-1.5 text-[10px] font-semibold text-accent-strong tabular-nums dark:text-accent">
+            <span className="ml-auto rounded border border-accent-line bg-accent-soft px-1.5 text-[11px] font-semibold text-accent-strong tabular-nums dark:text-accent">
               {group.customers.length} customer{group.customers.length === 1 ? "" : "s"}
             </span>
           </header>
@@ -446,7 +446,7 @@ const COLUMN_DEFS: Record<ColumnId, { header: string; className?: string; cell: 
     cell: (row) => (
       <span
         className={cn(
-          "inline-flex h-5 items-center rounded border px-2 text-[10px] font-semibold tracking-wide uppercase",
+          "inline-flex h-5 items-center rounded border px-2 text-[11px] font-semibold tracking-wide uppercase",
           row.isForeign ? "border-warning/30 bg-warning/10 text-warning" : "border-accent-line bg-accent-soft text-accent-strong dark:text-accent",
         )}
       >

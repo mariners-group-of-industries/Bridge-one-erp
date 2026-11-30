@@ -16,7 +16,7 @@ export function PageHeader({ title, subtitle, breadcrumbs, actions }: PageHeader
     <div className="bg-surface p-3 rounded border border-line/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
       <div>
         {breadcrumbs && breadcrumbs.length > 0 && (
-          <nav className="flex items-center gap-1.5 text-[11px] text-ink-faint mb-0.5">
+          <nav className="flex items-center gap-1.5 text-[12px] text-ink-faint mb-0.5">
             <Link href="/purchase" className="hover:text-ink-muted transition">
               Purchase
             </Link>

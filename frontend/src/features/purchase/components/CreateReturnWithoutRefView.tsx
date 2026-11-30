@@ -328,7 +328,7 @@ export function CreateReturnWithoutRefView() {
 
               {/* Row 2: Remarks */}
               <div className="max-w-sm">
-                <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Remarks</label>
+                <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Remarks</label>
                 <input
                   type="text"
                   value={remarks}
@@ -363,7 +363,7 @@ export function CreateReturnWithoutRefView() {
                     <span className="text-red-500 font-bold mr-0.5">*</span>Select Item
                   </label>
                   {selectedItemStock !== null && (
-                    <span className="text-[10px] font-medium text-blue-600 dark:text-blue-400">Warehouse Stock: {selectedItemStock}</span>
+                    <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400">Warehouse Stock: {selectedItemStock}</span>
                   )}
                 </div>
                 <SearchableCombobox
@@ -428,7 +428,7 @@ export function CreateReturnWithoutRefView() {
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-blue-200 dark:border-blue-500/30 bg-grid-head text-[11px] font-semibold text-ink">
+                    <tr className="border-b border-blue-200 dark:border-blue-500/30 bg-grid-head text-[12px] font-semibold text-ink">
                       <th className="px-3 py-2">SL</th>
                       <th className="px-3 py-2">Item Code</th>
                       <th className="px-3 py-2">Item Name</th>

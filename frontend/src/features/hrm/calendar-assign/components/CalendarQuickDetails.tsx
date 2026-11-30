@@ -10,7 +10,7 @@ const shown = (value: string | number | null | undefined) => (value === null || 
  */
 export function CalendarQuickDetails({ calendar, compact = false }: { calendar: CalendarDefinition; compact?: boolean }) {
   if (calendar.startTime === "-" || !calendar.startTime) {
-    return <p className="text-[11px] text-ink-muted">{calendar.calendarName}: no shift timings (not a working day).</p>;
+    return <p className="text-[12px] text-ink-muted">{calendar.calendarName}: no shift timings (not a working day).</p>;
   }
   const items: [string, string][] = [
     ["Office", shown(calendar.office)],
@@ -28,8 +28,8 @@ export function CalendarQuickDetails({ calendar, compact = false }: { calendar: 
     <dl className={compact ? "grid grid-cols-2 gap-x-2 gap-y-1" : "grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4 lg:grid-cols-8"}>
       {list.map(([label, value]) => (
         <div key={label} className="min-w-0">
-          <dt className={compact ? "text-[9px] text-ink-faint" : "text-[11px] font-medium text-ink-muted"}>{label}</dt>
-          <dd className={`truncate font-mono font-semibold text-ink ${compact ? "text-[10px]" : "text-xs"} ${label === "Grace Time" ? "text-amber-700 dark:text-amber-400" : ""}`} title={value}>
+          <dt className={compact ? "text-[10px] text-ink-faint" : "text-[12px] font-medium text-ink-muted"}>{label}</dt>
+          <dd className={`truncate font-mono font-semibold text-ink ${compact ? "text-[11px]" : "text-xs"} ${label === "Grace Time" ? "text-amber-700 dark:text-amber-400" : ""}`} title={value}>
             {label === "Shift" && !compact && <Clock className="mr-1 inline size-3 align-[-2px] text-ink-faint" aria-hidden />}
             {value}
           </dd>

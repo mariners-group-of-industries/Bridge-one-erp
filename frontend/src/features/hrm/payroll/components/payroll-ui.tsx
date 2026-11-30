@@ -54,7 +54,7 @@ export function Callout({ tone, title, children, action }: { tone: "warning" | "
 function Stat({ label, value, strong }: { label: string; value: ReactNode; strong?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 bg-surface px-4 py-3">
-      <dt className="text-[11px] font-semibold tracking-wide text-ink-muted uppercase">{label}</dt>
+      <dt className="text-[12px] font-semibold tracking-wide text-ink-muted uppercase">{label}</dt>
       <dd className={cn("truncate text-sm font-semibold text-ink tabular-nums", strong && "text-base text-accent-strong dark:text-accent")}>{value}</dd>
     </div>
   );
@@ -230,7 +230,7 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="rounded border border-line">
-      <h3 className="border-b border-line bg-canvas px-3 py-1.5 text-[11px] font-bold tracking-wide text-ink-muted uppercase">{title}</h3>
+      <h3 className="border-b border-line bg-canvas px-3 py-1.5 text-[12px] font-bold tracking-wide text-ink-muted uppercase">{title}</h3>
       <div className="px-3 py-1">{children}</div>
     </section>
   );

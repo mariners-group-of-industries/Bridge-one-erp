@@ -55,7 +55,7 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-accent-line bg-surface px-2 sm:px-3">
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-line bg-surface px-2 shadow-xs sm:px-3">
       {/* Sidebar toggle */}
       <NavIconBtn
         aria-label={sidebarHidden ? "Show sidebar" : "Hide sidebar"}
@@ -101,7 +101,7 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
           >
             <Bell className="size-4" />
             {!!notifications.data?.unread && (
-              <span aria-hidden="true" className="absolute top-1.5 right-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-danger px-0.5 text-[9px] leading-none font-bold text-white sm:top-0.5 sm:right-0.5">
+              <span aria-hidden="true" className="absolute top-1.5 right-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-danger px-0.5 text-[10px] leading-none font-bold text-white sm:top-0.5 sm:right-0.5">
                 {notifications.data.unread > 9 ? "9+" : notifications.data.unread}
               </span>
             )}
@@ -134,7 +134,7 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
                         <span className="min-w-0 flex-1">
                           <span className={cn("block truncate text-[13px]", item.read ? "text-ink-muted" : "font-semibold text-ink")}>{item.title}</span>
                           {item.body && <span className="line-clamp-2 text-xs text-ink-faint">{item.body}</span>}
-                          <span className="text-[11px] text-ink-faint">{formatDateTime(item.createdAt)}</span>
+                          <span className="text-[12px] text-ink-faint">{formatDateTime(item.createdAt)}</span>
                         </span>
                       </Link>
                     </li>

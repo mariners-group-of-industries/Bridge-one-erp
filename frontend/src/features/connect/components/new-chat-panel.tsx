@@ -111,7 +111,7 @@ export function NewChatPanel({ currentUserId, onStarted }: NewChatPanelProps) {
       </div>
 
       {startError && (
-        <div role="alert" className="mx-2.5 mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+        <div role="alert" className="mx-2.5 mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[12px] text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
           <AlertCircle className="size-3.5 shrink-0 mt-px" />
           <span>{startError}</span>
         </div>
@@ -150,7 +150,7 @@ export function NewChatPanel({ currentUserId, onStarted }: NewChatPanelProps) {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-xs text-slate-900 dark:text-white truncate">{emp.name}</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate">
                     {emp.designation} • {emp.department}
                   </p>
                 </div>

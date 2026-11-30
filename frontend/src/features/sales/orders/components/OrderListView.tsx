@@ -1,13 +1,13 @@
 "use client";
 
-import { Download, Eye, History, Pencil, Plus, Printer, RefreshCw, Search } from "lucide-react";
+import { Download, Eye, Pencil, Plus, Printer, RefreshCw, RotateCcw, Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Dialog } from "@/components/ui/dialog";
-import { CONTROL, SelectField, TextField } from "@/components/ui/form-field";
+import { CONTROL, MultiSelectField, SelectField, TextField } from "@/components/ui/form-field";
 import { Card, ErrorState, LoadingState } from "@/components/ui/section";
 import { EmptyState } from "@/features/sales/components/EmptyState";
 import { Tabs } from "@/components/ui/tabs";
@@ -35,8 +35,7 @@ import {
   type OrderStatus,
   type OrderType,
 } from "../schemas/order.schema";
-import { downloadOrdersExcel, fetchOrder, fetchOrders, orderPdfUrl } from "../services/order.api";
-import { ApprovalTimeline } from "./OrderDetailView";
+import { changeOrderStatus, downloadOrdersExcel, fetchOrders, orderPdfUrl } from "../services/order.api";
 
 type Filters = Record<
   "officeId" | "territoryId" | "customerGroupId" | "salesPersonId" | "createdBy" | "status" | "pendingReasonId" | "from" | "to" | "paymentMethod" | "zoneId" | "routeId" | "sectionId",
@@ -112,9 +111,26 @@ function OrderList({ today }: { today: string }) {
   // The header search runs on the server across every matching order, with the filters.
   const effective: OrderListQuery = { ...query, ...(searched ? { search: searched } : {}) };
   const list = useResource(JSON.stringify(effective), () => fetchOrders(effective), { refreshOnFocus: true });
-  const [history, setHistory] = useState<OrderListRow | null>(null);
+  const [reversing, setReversing] = useState<OrderListRow | null>(null);
+  const [reverseBusy, setReverseBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const toast = useToast();
+
+  /** Managerium's Reverse: the approved order goes back to Pending. */
+  async function reverse() {
+    if (!reversing) return;
+    setReverseBusy(true);
+    try {
+      const updated = await changeOrderStatus(reversing.id, "reverse", reversing.updatedAt, today);
+      toast.success(`${updated.number}: ${ORDER_STATUS_LABELS[updated.status]}.`);
+      setReversing(null);
+      list.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setReverseBusy(false);
+    }
+  }
 
   function apply(values: Filters, type: OrderType) {
     const parsed = orderListQuerySchema.safeParse(toQuery(values, type));
@@ -173,9 +189,15 @@ function OrderList({ today }: { today: string }) {
               <Pencil />
             </span>
           )}
-          <Button variant="ghost" size="icon" aria-label={`History of ${row.number}`} title="History" onClick={() => setHistory(row)}>
-            <History />
-          </Button>
+          {row.status === "APPROVED" ? (
+            <Button variant="ghost" size="icon" aria-label={`Reverse ${row.number}`} title="Reverse (back to Pending)" onClick={() => setReversing(row)}>
+              <RotateCcw />
+            </Button>
+          ) : (
+            <span aria-hidden="true" title="Only approved orders can be reversed" className={buttonClasses("ghost", "icon") + " opacity-30"}>
+              <RotateCcw />
+            </span>
+          )}
           <a href={orderPdfUrl(row.id)} target="_blank" rel="noopener" aria-label={`Print ${row.number}`} title="Print (PDF)" className={buttonClasses("ghost", "icon")}>
             <Printer />
           </a>
@@ -269,7 +291,12 @@ function OrderList({ today }: { today: string }) {
             <SelectField label="Customer Group" options={[all, ...groups.map((group) => ({ value: group.id, label: group.name }))]} {...field("customerGroupId")} />
             <SelectField label="Sales Force" options={[all, ...persons.map((person) => ({ value: person.id, label: person.name }))]} {...field("salesPersonId")} />
             <SelectField label="Order By" hint="Who entered the order." options={[all, ...(list.data?.creators ?? []).map((user) => ({ value: user.id, label: user.name }))]} {...field("createdBy")} />
-            <SelectField label="Status" options={options(ORDER_STATUSES, ORDER_STATUS_LABELS)} {...field("status")} />
+            <MultiSelectField
+              label="Status"
+              options={ORDER_STATUSES.map((status) => ({ value: status, label: ORDER_STATUS_LABELS[status] }))}
+              value={filters.status ? filters.status.split(",") : []}
+              onChange={(statuses) => setFilters({ ...filters, status: statuses.join(",") })}
+            />
             <SelectField label="Pending Reason" options={[all, ...reasons.map((reason) => ({ value: reason.id, label: reason.name }))]} {...field("pendingReasonId")} />
             <TextField label="From Date" type="date" max={filters.to || undefined} {...field("from")} />
             <TextField label="To Date" type="date" min={filters.from || undefined} {...field("to")} />
@@ -334,23 +361,26 @@ function OrderList({ today }: { today: string }) {
           )}
         </Tabs>
       </Card>
-      <HistoryDialog row={history} onClose={() => setHistory(null)} />
+      <Dialog
+        open={reversing !== null}
+        onClose={reverseBusy ? () => undefined : () => setReversing(null)}
+        title="Are you sure you want to reverse this Order?"
+        footer={
+          <>
+            <Button onClick={() => setReversing(null)} disabled={reverseBusy}>
+              No
+            </Button>
+            <Button variant="primary" onClick={reverse} loading={reverseBusy}>
+              Yes
+            </Button>
+          </>
+        }
+      >
+        <p className="text-[13px] text-ink-muted">
+          Order Code : <span className="font-mono text-xs font-semibold text-ink">{reversing?.number}</span>
+        </p>
+        <p className="mt-2 text-xs text-ink-muted">The order goes back to Pending and must be approved again before delivery.</p>
+      </Dialog>
     </PageContainer>
-  );
-}
-
-/** Audit trail of one order (who created, submitted, approved … and when). */
-function HistoryDialog({ row, onClose }: { row: OrderListRow | null; onClose: () => void }) {
-  const order = useResource(row ? `order:${row.id}:${row.updatedAt}` : null, () => fetchOrder(row!.id));
-  return (
-    <Dialog open={row !== null} onClose={onClose} title={row ? `History · ${row.number}` : "History"} size="lg">
-      {order.error ? (
-        <ErrorState message={errorMessage(order.error)} onRetry={order.reload} />
-      ) : !order.data ? (
-        <LoadingState />
-      ) : (
-        <ApprovalTimeline order={order.data} />
-      )}
-    </Dialog>
   );
 }

@@ -131,10 +131,10 @@ export function BulkAssignToolbar({
       {selected && (
         <div className="basis-full border-t border-line pt-2.5" aria-live="polite">
           <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-ink">
-            <span className={`inline-flex min-w-[28px] items-center justify-center rounded border px-1.5 py-0.5 text-[11px] font-bold ${selected.badgeBg} ${selected.badgeText} ${selected.badgeBorder}`}>{selected.shortCode}</span>
+            <span className={`inline-flex min-w-[28px] items-center justify-center rounded border px-1.5 py-0.5 text-[12px] font-bold ${selected.badgeBg} ${selected.badgeText} ${selected.badgeBorder}`}>{selected.shortCode}</span>
             {selected.calendarName}
             {selected.office !== "All" && !officeNames.includes(selected.office) && (
-              <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+              <span className="text-[12px] font-medium text-amber-700 dark:text-amber-400">
                 {selected.office} calendar: no employee in view belongs to {selected.office}, so applying it assigns nobody.
               </span>
             )}

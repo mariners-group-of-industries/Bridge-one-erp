@@ -177,7 +177,7 @@ export default function PurchaseReportsPage() {
     const tone = statusTone(String(val));
     if (tone === "ok") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
           <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
           <span>{val}</span>
         </span>
@@ -185,7 +185,7 @@ export default function PurchaseReportsPage() {
     }
     if (tone === "wait") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
           <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
           <span>{val}</span>
         </span>
@@ -193,14 +193,14 @@ export default function PurchaseReportsPage() {
     }
     if (tone === "bad") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">
           <AlertCircle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
           <span>{val}</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-control text-ink-muted">
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-control text-ink-muted">
         {val}
       </span>
     );
@@ -237,9 +237,9 @@ export default function PurchaseReportsPage() {
                 </div>
                 <div className="text-center px-32 leading-snug">
                   {companyName && <h1 className="text-lg font-bold text-ink">{companyName}</h1>}
-                  {officeName && <p className="text-[11px] font-medium text-ink">{officeName}</p>}
-                  {address && <p className="text-[10.5px] text-ink">{address}</p>}
-                  {contactLine && <p className="text-[10.5px] text-ink">{contactLine}</p>}
+                  {officeName && <p className="text-[12px] font-medium text-ink">{officeName}</p>}
+                  {address && <p className="text-[11.5px] text-ink">{address}</p>}
+                  {contactLine && <p className="text-[11.5px] text-ink">{contactLine}</p>}
                 </div>
               </div>
               <div className="flex justify-center">
@@ -247,7 +247,7 @@ export default function PurchaseReportsPage() {
                   {currentReportMeta.label}
                 </div>
               </div>
-              <div className="border border-ink px-3 py-1.5 flex justify-between text-[10.5px]">
+              <div className="border border-ink px-3 py-1.5 flex justify-between text-[11.5px]">
                 <span>Period: {fromDate ? fmtPrintDate(fromDate) : "Start"} - {toDate ? fmtPrintDate(toDate) : "Today"}</span>
                 <span>Generated: {fmtPrintDate(new Date().toISOString())}</span>
               </div>
@@ -300,11 +300,11 @@ export default function PurchaseReportsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 print:hidden">
         <div className="bg-surface p-3 rounded border border-line/90 shadow-2xs flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold text-ink-faint uppercase tracking-wider block">Active Report</span>
+            <span className="text-[11px] font-bold text-ink-faint uppercase tracking-wider block">Active Report</span>
             <span className="text-xs font-bold text-ink line-clamp-1" title={currentReportMeta.label}>
               {currentReportMeta.label}
             </span>
-            <span className="text-[10px] text-sky-600 dark:text-sky-400 font-medium">9 Enterprise Ledgers</span>
+            <span className="text-[11px] text-sky-600 dark:text-sky-400 font-medium">9 Enterprise Ledgers</span>
           </div>
           <div className="w-9 h-9 rounded bg-sky-50 dark:bg-sky-500/10 border border-sky-100 dark:border-sky-500/30 flex items-center justify-center text-sky-600 dark:text-sky-400">
             <FileSpreadsheet className="w-4 h-4" />
@@ -313,11 +313,11 @@ export default function PurchaseReportsPage() {
 
         <div className="bg-surface p-3 rounded border border-line/90 shadow-2xs flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold text-ink-faint uppercase tracking-wider block">Total Ledger Entries</span>
+            <span className="text-[11px] font-bold text-ink-faint uppercase tracking-wider block">Total Ledger Entries</span>
             <span className="text-base font-extrabold text-ink font-mono">
               {isLoading ? "..." : reportData?.totalRecords ?? 0}
             </span>
-            <span className="text-[10px] text-ink-faint font-medium block">{isSummary ? "Summary rows" : "Matching documents"}</span>
+            <span className="text-[11px] text-ink-faint font-medium block">{isSummary ? "Summary rows" : "Matching documents"}</span>
           </div>
           <div className="w-9 h-9 rounded bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
             <Layers className="w-4 h-4" />
@@ -326,7 +326,7 @@ export default function PurchaseReportsPage() {
 
         <div className="bg-surface p-3 rounded border border-line/90 shadow-2xs flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold text-ink-faint uppercase tracking-wider block">
+            <span className="text-[11px] font-bold text-ink-faint uppercase tracking-wider block">
               {primaryFinancialTotal?.label || "Report Financial Volume"}
             </span>
             <span className="text-base font-extrabold text-sky-700 dark:text-sky-300 font-mono">
@@ -336,7 +336,7 @@ export default function PurchaseReportsPage() {
                 ? formatCurrency(primaryFinancialTotal.value)
                 : String(primaryFinancialTotal?.value ?? "0.00")}
             </span>
-            <span className="text-[10px] text-ink-faint font-medium block">Corporate Value</span>
+            <span className="text-[11px] text-ink-faint font-medium block">Corporate Value</span>
           </div>
           <div className="w-9 h-9 rounded bg-blue-50 dark:bg-blue-500/10 border border-blue-100 dark:border-blue-500/30 flex items-center justify-center text-blue-600 dark:text-blue-400">
             <DollarSign className="w-4 h-4" />
@@ -345,11 +345,11 @@ export default function PurchaseReportsPage() {
 
         <div className="bg-surface p-3 rounded border border-line/90 shadow-2xs flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold text-ink-faint uppercase tracking-wider block">Ledger Generation</span>
+            <span className="text-[11px] font-bold text-ink-faint uppercase tracking-wider block">Ledger Generation</span>
             <span className="text-xs font-semibold text-ink">
               {reportData?.generatedAt ? new Date(reportData.generatedAt).toLocaleDateString("en-GB") : new Date().toLocaleDateString("en-GB")}
             </span>
-            <span className="text-[10px] text-ink-faint block font-mono">
+            <span className="text-[11px] text-ink-faint block font-mono">
               {reportData?.generatedAt ? new Date(reportData.generatedAt).toLocaleTimeString("en-GB") : ""}
             </span>
           </div>
@@ -364,7 +364,7 @@ export default function PurchaseReportsPage() {
         {/* Quick Report Category Selector */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
           <div className="md:col-span-2">
-            <label className="block text-[11px] font-bold text-ink-muted mb-1 flex items-center gap-1.5">
+            <label className="block text-[12px] font-bold text-ink-muted mb-1 flex items-center gap-1.5">
               <FileSpreadsheet className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
               <span>Select Ledger / Report Dimension *</span>
             </label>
@@ -383,11 +383,11 @@ export default function PurchaseReportsPage() {
                 </optgroup>
               ))}
             </select>
-            <p className="text-[10px] text-ink-faint mt-0.5 italic">{currentReportMeta.desc}</p>
+            <p className="text-[11px] text-ink-faint mt-0.5 italic">{currentReportMeta.desc}</p>
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1 flex items-center gap-1">
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1 flex items-center gap-1">
               <Building className="w-3 h-3 text-ink-faint" />
               <span>Branch / Facility</span>
             </label>
@@ -406,7 +406,7 @@ export default function PurchaseReportsPage() {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1 flex items-center gap-1">
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1 flex items-center gap-1">
               <Package className="w-3 h-3 text-ink-faint" />
               <span>Supplier Partner</span>
             </label>
@@ -430,14 +430,14 @@ export default function PurchaseReportsPage() {
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1.5 text-xs text-ink-muted">
               <Calendar className="w-3.5 h-3.5 text-ink-faint" />
-              <span className="text-[11px] font-medium text-ink-faint">From:</span>
+              <span className="text-[12px] font-medium text-ink-faint">From:</span>
               <NativeDateInput
                 type="date"
                 value={fromDate}
                 onChange={(e) => setFromDate(e.target.value)}
                 className="border border-line-strong rounded px-2 py-1 bg-canvas text-xs outline-none"
               />
-              <span className="text-[11px] font-medium text-ink-faint">To:</span>
+              <span className="text-[12px] font-medium text-ink-faint">To:</span>
               <NativeDateInput
                 type="date"
                 value={toDate}
@@ -524,7 +524,7 @@ export default function PurchaseReportsPage() {
         <div className="bg-slate-900 text-white rounded p-3 flex flex-wrap items-center justify-between gap-4 text-xs shadow-xs">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span className="text-[11px] font-bold text-sky-400 uppercase tracking-wider">
+            <span className="text-[12px] font-bold text-sky-400 uppercase tracking-wider">
               {currentReportMeta.label} Summary Totals:
             </span>
           </div>
@@ -532,7 +532,7 @@ export default function PurchaseReportsPage() {
           <div className="flex flex-wrap items-center gap-6">
             {Object.entries(reportData.summary).map(([k, v]) => (
               <div key={k} className="flex items-center gap-2">
-                <span className="text-ink-faint text-[11px]">{k}:</span>
+                <span className="text-ink-faint text-[12px]">{k}:</span>
                 <span className="font-bold font-mono text-white text-xs">
                   {typeof v === "number" && isMoneySummary(k) ? formatCurrency(v) : String(v)}
                 </span>
@@ -551,7 +551,7 @@ export default function PurchaseReportsPage() {
                 {(reportData?.columns || []).map((col, idx) => (
                   <th
                     key={idx}
-                    className={`p-2 border border-line-strong whitespace-nowrap text-[11px] uppercase tracking-wider ${
+                    className={`p-2 border border-line-strong whitespace-nowrap text-[12px] uppercase tracking-wider ${
                       MONEY_COLUMNS.has(col) || QTY_COLUMNS.has(col)
                         ? "text-right"
                         : col.toLowerCase() === "sl"
@@ -579,7 +579,7 @@ export default function PurchaseReportsPage() {
                   <td colSpan={columnCount} className="text-center py-12 text-ink-faint">
                     <div className="max-w-xs mx-auto text-center space-y-1">
                       <p className="text-xs font-semibold text-ink-muted">No Records Found</p>
-                      <p className="text-[11px] text-ink-faint">No matching transactions found for the selected filter criteria.</p>
+                      <p className="text-[12px] text-ink-faint">No matching transactions found for the selected filter criteria.</p>
                     </div>
                   </td>
                 </tr>
@@ -671,7 +671,7 @@ export default function PurchaseReportsPage() {
           <span>
             Displaying <strong className="text-ink">{reportData?.rows?.length ?? 0}</strong> record(s) in this ledger view.
           </span>
-          <span className="text-[11px] text-ink-faint font-mono">
+          <span className="text-[12px] text-ink-faint font-mono">
             {isSummary ? "Grouped summary (cancelled documents excluded)" : ""}
           </span>
         </div>

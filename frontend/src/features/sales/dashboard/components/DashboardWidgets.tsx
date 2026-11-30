@@ -232,19 +232,19 @@ export function TargetWidget({ data }: { data: SalesDashboard["target"] }) {
             {/* Target Breakdown Stats */}
             <div className="grid w-full grid-cols-3 gap-2 text-center">
               <div className="rounded-md border border-line bg-canvas p-2.5">
-                <span className="block text-[11px] font-medium text-ink-muted">Achieved</span>
+                <span className="block text-[12px] font-medium text-ink-muted">Achieved</span>
                 <span className="block truncate text-xs font-bold text-success tabular-nums sm:text-sm">
                   ৳ {formatAmount(data.achieved)}
                 </span>
               </div>
               <div className="rounded-md border border-line bg-canvas p-2.5">
-                <span className="block text-[11px] font-medium text-ink-muted">Target</span>
+                <span className="block text-[12px] font-medium text-ink-muted">Target</span>
                 <span className="block truncate text-xs font-bold text-ink tabular-nums sm:text-sm">
                   ৳ {formatAmount(data.target)}
                 </span>
               </div>
               <div className="rounded-md border border-line bg-canvas p-2.5">
-                <span className="block text-[11px] font-medium text-ink-muted">Remaining</span>
+                <span className="block text-[12px] font-medium text-ink-muted">Remaining</span>
                 <span className="block truncate text-xs font-bold text-ink-muted tabular-nums sm:text-sm">
                   ৳ {formatAmount(remaining)}
                 </span>
@@ -279,12 +279,12 @@ export function TargetWidget({ data }: { data: SalesDashboard["target"] }) {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[10px] font-bold text-accent-strong">
+                            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold text-accent-strong">
                               {person.name.charAt(0).toUpperCase()}
                             </span>
                             <span className="truncate font-medium text-ink">{person.name}</span>
                             {person.designation && (
-                              <span className="text-[10px] text-ink-faint">({person.designation})</span>
+                              <span className="text-[11px] text-ink-faint">({person.designation})</span>
                             )}
                           </div>
                           <span
@@ -300,7 +300,7 @@ export function TargetWidget({ data }: { data: SalesDashboard["target"] }) {
                             {personPct}%
                           </span>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-ink-faint">
+                        <div className="flex items-center justify-between text-[12px] text-ink-faint">
                           <span>
                             Achieved: <span className="font-semibold text-ink">৳ {formatAmount(person.achieved)}</span>
                           </span>
@@ -408,7 +408,7 @@ export function OverdueWidget({ data, className }: { data: SalesDashboard; class
                       <tr key={row.customerId} className="hover:bg-control/50 transition-colors">
                         <td className="px-3 py-2 font-medium text-ink">
                           <div className="flex items-center gap-2">
-                            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-danger/10 text-[10px] font-bold text-danger">
+                            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-danger/10 text-[11px] font-bold text-danger">
                               {i + 1}
                             </span>
                             <span className="truncate max-w-[180px] sm:max-w-[240px]">{row.name}</span>
@@ -426,7 +426,7 @@ export function OverdueWidget({ data, className }: { data: SalesDashboard; class
                         <td className="px-2 py-2 text-center">
                           <Link
                             href={paths.collectByInvoice(row.customerId)}
-                            className={buttonClasses("secondary", "sm", "h-6 px-2 text-[11px]")}
+                            className={buttonClasses("secondary", "sm", "h-6 px-2 text-[12px]")}
                             title={`Collect payment from ${row.name}`}
                           >
                             Collect
@@ -475,7 +475,7 @@ export function OverdueWidget({ data, className }: { data: SalesDashboard; class
                       <tr key={row.customerId} className="hover:bg-control/50 transition-colors">
                         <td className="px-3 py-2 font-medium text-ink">
                           <div className="flex items-center gap-2">
-                            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-warning/10 text-[10px] font-bold text-warning">
+                            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-warning/10 text-[11px] font-bold text-warning">
                               {i + 1}
                             </span>
                             <span className="truncate max-w-[200px] sm:max-w-[280px]">{row.name}</span>
@@ -490,7 +490,7 @@ export function OverdueWidget({ data, className }: { data: SalesDashboard; class
                         <td className="px-2 py-2 text-center">
                           <Link
                             href={paths.collectByInvoice(row.customerId)}
-                            className={buttonClasses("secondary", "sm", "h-6 px-2 text-[11px]")}
+                            className={buttonClasses("secondary", "sm", "h-6 px-2 text-[12px]")}
                             title={`Collect payment from ${row.name}`}
                           >
                             Collect
@@ -674,7 +674,7 @@ export function RankedWidget({
                     return (
                       <div className="rounded border border-line bg-surface p-2 shadow-md text-xs">
                         <p className="font-semibold text-ink">{item.fullName}</p>
-                        {item.detail && <p className="text-[11px] text-ink-faint mb-1">{item.detail}</p>}
+                        {item.detail && <p className="text-[12px] text-ink-faint mb-1">{item.detail}</p>}
                         <div className="flex items-center gap-2 text-ink-muted">
                           <span>Amount:</span>
                           <strong className="text-success tabular-nums">৳ {formatAmount(item.amount)}</strong>
@@ -727,7 +727,7 @@ export function RankedWidget({
                         {row.name}
                       </span>
                       {row.detail && (
-                        <span className="truncate text-[10px] text-ink-faint">
+                        <span className="truncate text-[11px] text-ink-faint">
                           {row.detail}
                         </span>
                       )}
@@ -738,7 +738,7 @@ export function RankedWidget({
                     <span className="text-xs font-bold text-success tabular-nums sm:text-sm">
                       ৳ {formatAmount(row.amount)}
                     </span>
-                    <span className="text-[10px] text-ink-faint tabular-nums">
+                    <span className="text-[11px] text-ink-faint tabular-nums">
                       {formatQty(row.qty)} {kind === "item" ? "Units" : "Qty"}
                     </span>
                   </div>

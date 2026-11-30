@@ -375,6 +375,8 @@ export async function listDeliveries(actor: Actor, raw: unknown): Promise<Delive
         deliveryDate: true,
         salesOrderId: true,
         vehicleNo: true,
+        contactPerson: true,
+        buyerMobile: true,
         refProjectOutlet: true,
         shippingAddress: true,
         refCustomerPo: true,
@@ -420,6 +422,8 @@ export async function listDeliveries(actor: Actor, raw: unknown): Promise<Delive
       officeName: row.office?.name ?? null,
       salesPersonName: row.salesPerson?.name ?? null,
       vehicleNo: row.vehicleNo,
+      // "Contact To" as on the challan: the contact person, else the buyer's mobile.
+      contactPerson: row.contactPerson || row.buyerMobile || null,
       customerGroup: row.customer.customerGroup?.name ?? null,
       customerCode: row.customer.code,
       customerName: row.customer.name,
