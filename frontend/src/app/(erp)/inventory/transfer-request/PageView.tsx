@@ -170,7 +170,7 @@ function statusBadge(status: TransferRequestRow["status"]) {
   };
   return (
     <span
-      className={`inline-block px-2 py-0.5 text-[10px] font-semibold rounded border ${map[status] || "bg-canvas text-ink-muted border-line"}`}
+      className={`inline-block px-2 py-0.5 text-[11px] font-semibold rounded border ${map[status] || "bg-canvas text-ink-muted border-line"}`}
     >
       {status}
     </span>
@@ -377,7 +377,7 @@ export default function TransferRequestPage() {
           <div className="bg-canvas/60 p-3 rounded border border-line grid grid-cols-2 sm:grid-cols-6 gap-3 items-end text-xs shrink-0">
             {/* From Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 From Date
               </label>
               <NativeDateInput
@@ -390,7 +390,7 @@ export default function TransferRequestPage() {
 
             {/* To Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 To Date
               </label>
               <NativeDateInput
@@ -403,7 +403,7 @@ export default function TransferRequestPage() {
 
             {/* Status */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 Status
               </label>
               <div className="relative">
@@ -432,7 +432,7 @@ export default function TransferRequestPage() {
 
             {/* Person */}
             <div className="col-span-2">
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 Requesting Person
               </label>
               <div className="relative">
@@ -493,7 +493,7 @@ export default function TransferRequestPage() {
                   <th className="px-2.5 py-2 border-b border-line">Request To</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {paginatedList.length === 0 ? (
                   <tr>
                     <td colSpan={15} className="p-12 text-center text-ink-faint">
@@ -519,7 +519,7 @@ export default function TransferRequestPage() {
                                   type="button"
                                   disabled={(busyId === row.id) || !perms.approve}
                                   onClick={() => review(row, "approve")}
-                                  className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-semibold disabled:opacity-50"
+                                  className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-50"
                                 >
                                   Approve
                                 </button>
@@ -527,7 +527,7 @@ export default function TransferRequestPage() {
                                   type="button"
                                   disabled={(busyId === row.id) || !perms.approve}
                                   onClick={() => review(row, "reject")}
-                                  className="px-1.5 py-0.5 rounded border border-red-300 dark:border-red-500/30 text-red-600 dark:text-red-400 text-[10px] font-semibold disabled:opacity-50"
+                                  className="px-1.5 py-0.5 rounded border border-red-300 dark:border-red-500/30 text-red-600 dark:text-red-400 text-[11px] font-semibold disabled:opacity-50"
                                 >
                                   Reject
                                 </button>
@@ -609,7 +609,7 @@ export default function TransferRequestPage() {
           <div className="bg-canvas/60 p-3 rounded border border-line grid grid-cols-2 sm:grid-cols-4 gap-3 items-end text-xs shrink-0">
             {/* From Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 From Date
               </label>
               <NativeDateInput
@@ -622,7 +622,7 @@ export default function TransferRequestPage() {
 
             {/* To Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 To Date
               </label>
               <NativeDateInput
@@ -661,7 +661,7 @@ export default function TransferRequestPage() {
                   <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {paginatedSummary.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="p-12 text-center text-ink-faint">
@@ -734,7 +734,7 @@ export default function TransferRequestPage() {
           <div className="bg-canvas/60 p-3 rounded border border-line grid grid-cols-2 sm:grid-cols-7 gap-3 items-end text-xs shrink-0">
             {/* Office */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 Office
               </label>
               <select
@@ -755,7 +755,7 @@ export default function TransferRequestPage() {
 
             {/* Warehouse */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 Warehouse
               </label>
               <select
@@ -774,7 +774,7 @@ export default function TransferRequestPage() {
 
             {/* From Request Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 From Request Date
               </label>
               <NativeDateInput
@@ -787,7 +787,7 @@ export default function TransferRequestPage() {
 
             {/* To Request Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 To Request Date
               </label>
               <NativeDateInput
@@ -800,7 +800,7 @@ export default function TransferRequestPage() {
 
             {/* From Exp. Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 From Exp. Date
               </label>
               <NativeDateInput
@@ -813,7 +813,7 @@ export default function TransferRequestPage() {
 
             {/* To Exp. Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                 To Exp. Date
               </label>
               <NativeDateInput
@@ -856,7 +856,7 @@ export default function TransferRequestPage() {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line text-[11px] text-ink">
+                <tbody className="divide-y divide-line text-[12px] text-ink">
                   {detailList.length === 0 ? (
                     <>
                       <tr>

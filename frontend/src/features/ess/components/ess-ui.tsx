@@ -137,7 +137,7 @@ export function StatTile({ label, value, note, tone = "neutral", href }: { label
       <span aria-hidden="true" className={cn("absolute inset-y-3 left-0 w-0.5 rounded-r", bar)} />
       <span className="text-xs font-medium text-ink-muted">{label}</span>
       <span className="text-xl font-bold tracking-tight text-ink tabular-nums">{value}</span>
-      {note && <span className="text-[11px] text-ink-faint">{note}</span>}
+      {note && <span className="text-[12px] text-ink-faint">{note}</span>}
     </>
   );
   const cls = "relative flex min-w-0 flex-col gap-0.5 rounded border border-line bg-surface px-4 py-3 shadow-xs";
@@ -155,7 +155,7 @@ export function MonthPicker({ value, onChange, idPrefix }: { value: string; onCh
   const year = Number(value.slice(0, 4));
   const years = Array.from({ length: 6 }, (_, i) => String(new Date().getFullYear() + 1 - i));
   if (!years.includes(String(year))) years.push(String(year));
-  const select = "h-8 rounded border border-line-strong bg-surface px-2 text-[12px] text-ink focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none";
+  const select = "h-8 rounded border border-line-strong bg-surface px-2 text-[13px] text-ink focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none";
   return (
     <div className="flex flex-wrap items-end gap-2">
       <div className="flex flex-col gap-1">

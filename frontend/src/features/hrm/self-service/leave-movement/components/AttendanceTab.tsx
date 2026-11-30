@@ -121,7 +121,7 @@ export function AttendanceTab({ options }: { options: LeaveMovementOptions }) {
               </Field>
               <Field label="Current Attendance">
                 {() => (
-                  <div className="flex h-8 items-center text-[12px] text-ink" aria-live="polite">
+                  <div className="flex h-8 items-center text-[13px] text-ink" aria-live="polite">
                     {!current ? (
                       <span className="text-ink-faint">Choose a day</span>
                     ) : current.loading ? (

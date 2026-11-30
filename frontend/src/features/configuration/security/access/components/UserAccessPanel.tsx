@@ -221,7 +221,7 @@ function Editor({ saved, userId, onSaved }: { saved: UserAccessDto; userId: stri
                         />
                         <span className="flex min-w-0 flex-col gap-0.5">
                           <span className="text-sm font-medium text-ink">{g.name}</span>
-                          <span className="font-mono text-[11px] text-ink-faint">{g.code}</span>
+                          <span className="font-mono text-[12px] text-ink-faint">{g.code}</span>
                           <span className="flex flex-wrap gap-1">
                             {g.status === "INACTIVE" && <Indicator color="gray">Inactive — grants nothing</Indicator>}
                             {g.fullAccess && <Indicator color="orange">Full access</Indicator>}

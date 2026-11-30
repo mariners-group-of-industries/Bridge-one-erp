@@ -92,7 +92,7 @@ export function NotificationsView() {
                         </span>
                         {n.body && <span className="block text-xs text-ink-muted">{n.body}</span>}
                       </span>
-                      <time dateTime={n.createdAt} className="shrink-0 text-[11px] text-ink-faint">
+                      <time dateTime={n.createdAt} className="shrink-0 text-[12px] text-ink-faint">
                         {fmtDateTime(n.createdAt)}
                       </time>
                     </>
@@ -129,7 +129,7 @@ export function NotificationsView() {
                     {n.priority !== "Normal" && <Badge variant={n.priority === "Urgent" ? "danger" : "warning"}>{n.priority}</Badge>}
                   </p>
                   <p className="text-[13px] whitespace-pre-line text-ink">{n.message}</p>
-                  <p className="text-[11px] text-ink-faint">
+                  <p className="text-[12px] text-ink-faint">
                     Published {fmtDate(n.publishedOn)}
                     {n.expiresOn ? ` · until ${fmtDate(n.expiresOn)}` : ""}
                   </p>

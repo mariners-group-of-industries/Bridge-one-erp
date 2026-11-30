@@ -68,7 +68,7 @@ export function CalendarFilterSection({
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {/* Office */}
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-ink">Office</label>
+              <label className="text-[12px] font-semibold text-ink">Office</label>
               <select
                 value={filter.office}
                 onChange={(e) => onChange({ office: e.target.value, employeeId: "" })}
@@ -85,7 +85,7 @@ export function CalendarFilterSection({
 
             {/* Department */}
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-ink">Department</label>
+              <label className="text-[12px] font-semibold text-ink">Department</label>
               <select
                 value={filter.department}
                 onChange={(e) => onChange({ department: e.target.value, employeeId: "" })}
@@ -102,7 +102,7 @@ export function CalendarFilterSection({
 
             {/* Department Section */}
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-ink">Department Section</label>
+              <label className="text-[12px] font-semibold text-ink">Department Section</label>
               <select
                 value={filter.departmentSection}
                 onChange={(e) => onChange({ departmentSection: e.target.value, employeeId: "" })}
@@ -119,7 +119,7 @@ export function CalendarFilterSection({
 
             {/* Designation */}
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-ink">Designation</label>
+              <label className="text-[12px] font-semibold text-ink">Designation</label>
               <select
                 value={filter.designation}
                 onChange={(e) => onChange({ designation: e.target.value, employeeId: "" })}
@@ -136,7 +136,7 @@ export function CalendarFilterSection({
 
             {/* Employee Search / Select */}
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-ink">Employee</label>
+              <label className="text-[12px] font-semibold text-ink">Employee</label>
               <select
                 value={filter.employeeId}
                 onChange={(e) => onChange({ employeeId: e.target.value })}
@@ -153,7 +153,7 @@ export function CalendarFilterSection({
 
             {/* * From Date */}
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-ink flex items-center gap-1">
+              <label className="text-[12px] font-semibold text-ink flex items-center gap-1">
                 <span className="text-danger font-bold">*</span> From Date
               </label>
               <div className="relative">
@@ -172,7 +172,7 @@ export function CalendarFilterSection({
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end pt-1">
             {/* * To Date */}
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-ink flex items-center gap-1">
+              <label className="text-[12px] font-semibold text-ink flex items-center gap-1">
                 <span className="text-danger font-bold">*</span> To Date
               </label>
               <div className="relative">

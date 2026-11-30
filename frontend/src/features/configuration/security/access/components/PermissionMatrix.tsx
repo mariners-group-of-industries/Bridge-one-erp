@@ -181,7 +181,7 @@ export function PermissionMatrix(props: Props) {
           title={`${text} — click: Inherit → Allow → Deny`}
           onClick={() => cycleOverride(f, a)}
           className={cn(
-            "inline-flex size-6 items-center justify-center rounded border text-[11px] font-bold transition-colors disabled:cursor-not-allowed [&_svg]:size-3.5",
+            "inline-flex size-6 items-center justify-center rounded border text-[12px] font-bold transition-colors disabled:cursor-not-allowed [&_svg]:size-3.5",
             o === "ALLOW" && "border-success/40 bg-success/10 text-success",
             o === "DENY" && "border-danger/40 bg-danger/10 text-danger",
             !o && (inherited ? "border-line bg-control text-ink-muted" : "border-line bg-surface text-ink-faint"),
@@ -278,13 +278,13 @@ export function PermissionMatrix(props: Props) {
 
       {/* The grid scrolls inside this box (both ways), so the action header and the Module / Page column stay fixed. */}
       <div className="max-h-[calc(100dvh-13rem)] min-h-80 overflow-auto rounded border border-grid-line">
-        <table className="w-full min-w-max border-collapse text-[12px]">
-          <thead className="text-[11px] tracking-wide text-grid-head-ink uppercase">
+        <table className="w-full min-w-max border-collapse text-[13px]">
+          <thead className="text-[12px] tracking-wide text-grid-head-ink uppercase">
             <tr>
               <th scope="col" className={cn(HEAD_CELL, "left-0 z-30 min-w-64 px-2.5 text-left")}>
                 <span className="flex flex-col gap-1">
                   <span>Module / Page</span>
-                  {props.mode === "grant" && <span className="text-[10px] font-medium tracking-normal normal-case opacity-80">Tick a column to select it on every page</span>}
+                  {props.mode === "grant" && <span className="text-[11px] font-medium tracking-normal normal-case opacity-80">Tick a column to select it on every page</span>}
                 </span>
               </th>
               {columns.map((a) => {
@@ -347,7 +347,7 @@ export function PermissionMatrix(props: Props) {
                 <Fragment key={m.id}>
                   <tr className="border-t border-grid-line bg-control/60">
                     <th scope="rowgroup" className="sticky left-0 z-10 bg-control px-2.5 py-1.5 text-left">
-                      <button type="button" onClick={() => toggleModule(m.id)} aria-expanded={open} className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-ink">
+                      <button type="button" onClick={() => toggleModule(m.id)} aria-expanded={open} className="inline-flex items-center gap-1.5 text-[13.5px] font-bold text-ink">
                         {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                         {m.label}
                         <span className="font-normal text-ink-faint">
@@ -355,7 +355,7 @@ export function PermissionMatrix(props: Props) {
                         </span>
                       </button>
                       {props.mode === "override" && !readOnly && (
-                        <button type="button" onClick={() => resetModule(m.features)} className="ml-3 text-[11px] font-normal text-accent-strong hover:underline dark:text-accent">
+                        <button type="button" onClick={() => resetModule(m.features)} className="ml-3 text-[12px] font-normal text-accent-strong hover:underline dark:text-accent">
                           Reset to inherit
                         </button>
                       )}
@@ -393,7 +393,7 @@ export function PermissionMatrix(props: Props) {
                       <Fragment key={`${m.id}:${sub ?? ""}`}>
                         {sub && (
                           <tr className="border-t border-grid-line">
-                            <th scope="rowgroup" colSpan={columns.length + 2} className="sticky left-0 bg-surface py-1 pl-8 text-left text-[11px] font-semibold tracking-wide text-accent-strong uppercase dark:text-accent">
+                            <th scope="rowgroup" colSpan={columns.length + 2} className="sticky left-0 bg-surface py-1 pl-8 text-left text-[12px] font-semibold tracking-wide text-accent-strong uppercase dark:text-accent">
                               {sub}
                             </th>
                           </tr>

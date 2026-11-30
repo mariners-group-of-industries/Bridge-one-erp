@@ -171,29 +171,29 @@ export function MyDashboardView() {
         <div className="rounded-xl border border-line bg-surface p-4 space-y-1">
           <span className="text-xs text-ink-muted font-medium">Assigned Tasks</span>
           <div className="text-2xl font-bold text-ink">{myTasks.length}</div>
-          <span className="text-[11px] text-blue-600 font-medium">Active &amp; Completed</span>
+          <span className="text-[12px] text-blue-600 font-medium">Active &amp; Completed</span>
         </div>
         <div className="rounded-xl border border-line bg-surface p-4 space-y-1">
           <span className="text-xs text-ink-muted font-medium">Pending / In Progress</span>
           <div className="text-2xl font-bold text-amber-600">{myActiveCount}</div>
-          <span className="text-[11px] text-ink-muted">{mySubmittedCount} awaiting supervisor verification</span>
+          <span className="text-[12px] text-ink-muted">{mySubmittedCount} awaiting supervisor verification</span>
         </div>
         <div className="rounded-xl border border-line bg-surface p-4 space-y-1">
           <span className="text-xs text-ink-muted font-medium">Verified Completed</span>
           <div className="text-2xl font-bold text-emerald-600">{myVerifiedCount}</div>
-          <span className="text-[11px] text-emerald-600 font-medium">Supervisor approved</span>
+          <span className="text-[12px] text-emerald-600 font-medium">Supervisor approved</span>
         </div>
         <div className="rounded-xl border border-line bg-surface p-4 space-y-1">
           <span className="text-xs text-ink-muted font-medium">Overdue / Delayed</span>
           <div className="text-2xl font-bold text-rose-600">{myOverdueCount}</div>
-          <span className="text-[11px] text-rose-600 font-medium">Requires immediate update</span>
+          <span className="text-[12px] text-rose-600 font-medium">Requires immediate update</span>
         </div>
         <div className="rounded-xl border border-blue-500/30 bg-blue-600/5 p-4 space-y-1">
           <span className="text-xs text-blue-700 dark:text-blue-300 font-bold">My 100-Point KPI Score</span>
           <div className="text-2xl font-extrabold text-blue-600 dark:text-blue-400">
             {myKpi ? `${myKpi.totalKpiScore} / 100` : "92.0 / 100"}
           </div>
-          <span className="text-[11px] font-semibold text-emerald-600 block">
+          <span className="text-[12px] font-semibold text-emerald-600 block">
             {myKpi?.grade || "A+ (Exemplary)"}
           </span>
         </div>
@@ -780,7 +780,7 @@ export function AssignTaskView() {
                 <span>No (Self-Complete)</span>
               </label>
             </div>
-            <p className="text-[11px] text-ink-muted">
+            <p className="text-[12px] text-ink-muted">
               When &ldquo;Yes&rdquo;, staff submission enters <strong>Submitted for Approval</strong> until Supervisor verifies.
             </p>
           </fieldset>
@@ -1028,19 +1028,19 @@ export function TeamTasksView() {
               <div className="grid grid-cols-4 gap-2 text-center text-xs">
                 <div className="rounded bg-control/40 p-1.5">
                   <div className="font-bold text-ink">{member.totalTasks}</div>
-                  <div className="text-[10px] text-ink-muted">Total</div>
+                  <div className="text-[11px] text-ink-muted">Total</div>
                 </div>
                 <div className="rounded bg-emerald-500/10 p-1.5">
                   <div className="font-bold text-emerald-600">{member.verifiedCompletedTasks}</div>
-                  <div className="text-[10px] text-ink-muted">Verified</div>
+                  <div className="text-[11px] text-ink-muted">Verified</div>
                 </div>
                 <div className="rounded bg-amber-500/10 p-1.5">
                   <div className="font-bold text-amber-600">{member.submittedTasks}</div>
-                  <div className="text-[10px] text-ink-muted">Review</div>
+                  <div className="text-[11px] text-ink-muted">Review</div>
                 </div>
                 <div className="rounded bg-rose-500/10 p-1.5">
                   <div className="font-bold text-rose-600">{member.overdueTasks}</div>
-                  <div className="text-[10px] text-ink-muted">Overdue</div>
+                  <div className="text-[11px] text-ink-muted">Overdue</div>
                 </div>
               </div>
 
@@ -1102,7 +1102,7 @@ export function TeamTasksView() {
                   </th>
                   <td className="p-3 max-w-xs">
                     <div className="font-bold text-ink truncate">{t.title}</div>
-                    <div className="text-[11px] text-ink-muted truncate">{t.projectName}</div>
+                    <div className="text-[12px] text-ink-muted truncate">{t.projectName}</div>
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <span className="font-semibold text-ink">{t.companyName}</span>
@@ -1110,7 +1110,7 @@ export function TeamTasksView() {
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <div className="font-semibold text-ink">{t.assignedToName}</div>
-                    <div className="text-[11px] text-ink-muted">Reports to: {t.reportingToName}</div>
+                    <div className="text-[12px] text-ink-muted">Reports to: {t.reportingToName}</div>
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <PriorityBadge priority={t.priority} />
@@ -1432,15 +1432,15 @@ export function AllTasksView() {
                   </th>
                   <td className="p-3 whitespace-nowrap">
                     <div className="font-bold text-ink">{t.companyName}</div>
-                    <div className="text-[11px] text-ink-muted">{t.department}</div>
+                    <div className="text-[12px] text-ink-muted">{t.department}</div>
                   </td>
                   <td className="p-3 max-w-xs">
                     <div className="font-bold text-ink truncate">{t.title}</div>
-                    <div className="text-[11px] text-ink-muted truncate">{t.projectName}</div>
+                    <div className="text-[12px] text-ink-muted truncate">{t.projectName}</div>
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <div className="font-semibold text-ink">{t.assignedToName}</div>
-                    <div className="text-[11px] text-ink-muted">Sup: {t.reportingToName}</div>
+                    <div className="text-[12px] text-ink-muted">Sup: {t.reportingToName}</div>
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <PriorityBadge priority={t.priority} showWeight />
@@ -1461,7 +1461,7 @@ export function AllTasksView() {
                     <button
                       type="button"
                       onClick={() => openGovernanceModal(t)}
-                      className="h-7 px-2.5 rounded border border-line bg-control/50 hover:bg-control text-[11px] font-semibold text-ink cursor-pointer"
+                      className="h-7 px-2.5 rounded border border-line bg-control/50 hover:bg-control text-[12px] font-semibold text-ink cursor-pointer"
                     >
                       Reassign / Deadline
                     </button>

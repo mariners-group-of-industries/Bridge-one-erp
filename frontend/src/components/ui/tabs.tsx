@@ -87,7 +87,7 @@ export function Tabs<T extends string>({
               {tab.badge !== undefined && (
                 <span
                   className={cn(
-                    "rounded px-1.5 text-[10px]",
+                    "rounded px-1.5 text-[11px]",
                     selected ? "bg-accent-soft text-accent-strong dark:text-accent" : "bg-control text-ink-muted",
                   )}
                 >

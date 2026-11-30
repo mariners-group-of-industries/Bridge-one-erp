@@ -915,7 +915,7 @@ function PosSetupContent() {
                   </td>
                   <td className="p-3 text-center">
                     <span
-                      className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                      className={`inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold ${
                         row.status === "Active"
                           ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
                           : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
@@ -985,7 +985,7 @@ function PosSetupContent() {
                 <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200 tracking-wide uppercase">
                   {floorName}
                 </h2>
-                <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-300 px-2.5 py-0.5 rounded-full">
+                <span className="text-[12px] font-semibold text-blue-700 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-300 px-2.5 py-0.5 rounded-full">
                   {floorTables.length} tables
                 </span>
               </div>
@@ -1002,11 +1002,11 @@ function PosSetupContent() {
                     }`}
                   >
                     {/* Top Row: Clickable Status badge & Toggle Switches */}
-                    <div className="w-full flex items-center justify-between text-[11px]">
+                    <div className="w-full flex items-center justify-between text-[12px]">
                       <button
                         type="button"
                         onClick={() => cycleTableStatus(t.id)}
-                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[12px] font-semibold border transition cursor-pointer ${
                           t.status === "Available"
                             ? "border-emerald-400 text-emerald-700 dark:text-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/40 hover:bg-emerald-100"
                             : t.status === "Occupied"
@@ -1109,7 +1109,7 @@ function PosSetupContent() {
                       <div className="text-xs font-black text-slate-900 dark:text-slate-100 tracking-wider">
                         {t.tableName}
                       </div>
-                      <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wide mt-0.5">
+                      <div className="text-[11px] uppercase font-bold text-slate-400 tracking-wide mt-0.5">
                         {t.capacity} PERSONS
                       </div>
                     </div>

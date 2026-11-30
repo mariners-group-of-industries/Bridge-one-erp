@@ -571,7 +571,7 @@ export default function AccountingJournalPage() {
                         className="text-xs file:mr-2 file:h-8 file:rounded file:border file:border-slate-300 file:bg-white file:px-2.5 file:text-xs file:font-medium file:text-slate-700"
                       />
                       {attachment && (
-                        <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-1 text-[11px] text-slate-700">
+                        <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-1 text-[12px] text-slate-700">
                           {attachment.name}
                           <button type="button" onClick={() => setAttachment(null)} className="text-rose-500 font-bold">
                             ×
@@ -602,7 +602,7 @@ export default function AccountingJournalPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-blue-200 bg-[#e6f2fb] text-[11px] font-semibold text-slate-800">
+                  <tr className="border-b border-blue-200 bg-[#e6f2fb] text-[12px] font-semibold text-slate-800">
                     <th className="p-2.5 w-72">Chart Of Account</th>
                     <th className="p-2.5 min-w-[260px]">Customer/Supplier/Employee</th>
                     <th className="p-2.5 w-32 text-right">Debit</th>
@@ -728,11 +728,11 @@ export default function AccountingJournalPage() {
                     </td>
                     <td colSpan={2} className="p-2.5">
                       {!isBalanced ? (
-                        <span className="text-[11px] text-rose-600 font-medium">
+                        <span className="text-[12px] text-rose-600 font-medium">
                           Difference: ৳{Math.abs(totalDebit - totalCredit).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </span>
                       ) : (
-                        <span className="text-[11px] text-emerald-600 font-medium">Balanced ✓</span>
+                        <span className="text-[12px] text-emerald-600 font-medium">Balanced ✓</span>
                       )}
                     </td>
                   </tr>
@@ -858,7 +858,7 @@ export default function AccountingJournalPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 lg:grid-cols-6 gap-2.5 items-end">
             {/* Office Filter */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-0.5">Office</label>
+              <label className="block text-[12px] font-medium text-ink-muted mb-0.5">Office</label>
               <select
                 value={selectedOffice}
                 onChange={(e) => {
@@ -877,7 +877,7 @@ export default function AccountingJournalPage() {
 
             {/* Transaction Type Filter */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-0.5">Transaction Type</label>
+              <label className="block text-[12px] font-medium text-ink-muted mb-0.5">Transaction Type</label>
               <select
                 value={selectedTransType}
                 onChange={(e) => {
@@ -898,7 +898,7 @@ export default function AccountingJournalPage() {
             {/* Status Filter (Only on Voucher Repository) */}
             {activeTab === "VOUCHER_REPOSITORY" && (
               <div>
-                <label className="block text-[11px] font-medium text-ink-muted mb-0.5">Status</label>
+                <label className="block text-[12px] font-medium text-ink-muted mb-0.5">Status</label>
                 <select
                   value={repoStatus}
                   onChange={(e) => {
@@ -917,7 +917,7 @@ export default function AccountingJournalPage() {
 
             {/* From Date */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-0.5">From Date</label>
+              <label className="block text-[12px] font-medium text-ink-muted mb-0.5">From Date</label>
               <div className="relative">
                 <NativeDateInput
                   type="date"
@@ -930,7 +930,7 @@ export default function AccountingJournalPage() {
 
             {/* To Date */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-0.5">To Date</label>
+              <label className="block text-[12px] font-medium text-ink-muted mb-0.5">To Date</label>
               <div className="relative">
                 <NativeDateInput
                   type="date"
@@ -944,7 +944,7 @@ export default function AccountingJournalPage() {
             {/* Prepare By (Only on Voucher Repository) */}
             {activeTab === "VOUCHER_REPOSITORY" && (
               <div>
-                <label className="block text-[11px] font-medium text-ink-muted mb-0.5">Prepare By</label>
+                <label className="block text-[12px] font-medium text-ink-muted mb-0.5">Prepare By</label>
                 <select
                   value={prepareBy}
                   onChange={(e) => {
@@ -984,7 +984,7 @@ export default function AccountingJournalPage() {
           {activeTab === "ACCOUNTING_JOURNAL" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-12 text-center">SL</th>
                   <th className="py-2 px-3 text-center w-20">Action</th>
                   <th className="py-2 px-3 w-24">Create Date</th>
@@ -1028,7 +1028,7 @@ export default function AccountingJournalPage() {
                           </div>
                         </td>
                         <td className="py-2 px-3 text-ink-muted whitespace-nowrap">{v.createDate || v.transactionDate.split(" - ")[0]}</td>
-                        <td className="py-2 px-3 text-ink-muted whitespace-nowrap font-mono text-[11px]">{v.transactionDate}</td>
+                        <td className="py-2 px-3 text-ink-muted whitespace-nowrap font-mono text-[12px]">{v.transactionDate}</td>
                         <td className="py-2 px-3">
                           <button
                             onClick={() => setViewingVoucher(v)}
@@ -1057,7 +1057,7 @@ export default function AccountingJournalPage() {
           {activeTab === "PENDING_VOUCHER" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-12 text-center">SL</th>
                   <th className="py-2 px-3 text-center w-24">Action</th>
                   <th className="py-2 px-3 w-28">Date</th>
@@ -1119,11 +1119,11 @@ export default function AccountingJournalPage() {
                         </td>
                         <td className="py-2 px-3 text-center whitespace-nowrap">
                           {v.status === "PENDING" ? (
-                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30">
+                            <span className="px-2 py-0.5 rounded text-[12px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30">
                               Pending
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold text-ink-muted bg-control border border-line">
+                            <span className="px-2 py-0.5 rounded text-[12px] font-semibold text-ink-muted bg-control border border-line">
                               In Progress
                             </span>
                           )}
@@ -1140,7 +1140,7 @@ export default function AccountingJournalPage() {
           {activeTab === "VOUCHER_REPOSITORY" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-12 text-center">SL</th>
                   <th className="py-2 px-3 text-center w-24">Action</th>
                   <th className="py-2 px-3 w-28">Date</th>
@@ -1204,15 +1204,15 @@ export default function AccountingJournalPage() {
                         </td>
                         <td className="py-2 px-3 text-center whitespace-nowrap">
                           {v.status === "APPROVED" || v.status === "POSTED" ? (
-                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30">
+                            <span className="px-2 py-0.5 rounded text-[12px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30">
                               Approved
                             </span>
                           ) : v.status === "PENDING" ? (
-                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30">
+                            <span className="px-2 py-0.5 rounded text-[12px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30">
                               Pending
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold text-ink-muted bg-control border border-line">
+                            <span className="px-2 py-0.5 rounded text-[12px] font-semibold text-ink-muted bg-control border border-line">
                               In Progress
                             </span>
                           )}
@@ -1392,7 +1392,7 @@ export default function AccountingJournalPage() {
                 />
                 {attachmentBusy && <Spinner className="size-3.5" />}
                 {attachment && (
-                  <span className="inline-flex items-center gap-1 rounded bg-control px-2 py-1 text-[11px] text-ink-muted">
+                  <span className="inline-flex items-center gap-1 rounded bg-control px-2 py-1 text-[12px] text-ink-muted">
                     {attachment.name}
                     <button type="button" onClick={() => setAttachment(null)} aria-label="Remove attachment" className="inline-flex size-6 items-center justify-center rounded hover:text-rose-600 dark:hover:text-rose-400">
                       ×
@@ -1400,7 +1400,7 @@ export default function AccountingJournalPage() {
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-[11px] text-ink-faint">PDF, PNG, JPEG or WebP, up to 5 MB.</p>
+              <p className="mt-1 text-[12px] text-ink-faint">PDF, PNG, JPEG or WebP, up to 5 MB.</p>
             </div>
           </div>
 
@@ -1421,7 +1421,7 @@ export default function AccountingJournalPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="bg-canvas border-b border-line text-ink-muted font-semibold uppercase text-[11px]">
+                  <tr className="bg-canvas border-b border-line text-ink-muted font-semibold uppercase text-[12px]">
                     <th className="p-2 w-72">GL Account</th>
                     <th className="p-2 min-w-[260px]">Customer/Supplier/Employee</th>
                     <th className="p-2 w-32 text-right">Debit (৳)</th>
@@ -1539,11 +1539,11 @@ export default function AccountingJournalPage() {
                     <td className="p-2 text-right font-mono text-ink">৳{totalCredit.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
                     <td colSpan={2} className="p-2 text-left">
                       {isBalanced ? (
-                        <span className="text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold flex items-center gap-1">
+                        <span className="text-emerald-700 dark:text-emerald-300 text-[12px] font-semibold flex items-center gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5" /> Balanced
                         </span>
                       ) : (
-                        <span className="text-rose-700 dark:text-rose-300 text-[11px] font-semibold flex items-center gap-1">
+                        <span className="text-rose-700 dark:text-rose-300 text-[12px] font-semibold flex items-center gap-1">
                           <AlertCircle className="w-3.5 h-3.5" /> Unbalanced (Diff: ৳{Math.abs(totalDebit - totalCredit).toLocaleString()})
                         </span>
                       )}
@@ -1590,14 +1590,14 @@ export default function AccountingJournalPage() {
               <div className="flex justify-between items-start">
                 <div>
                   <h4 className="font-bold text-sm text-ink">BridgeOne Industrial ERP</h4>
-                  <p className="text-ink-faint text-[11px]">{viewingVoucher.officeName}</p>
-                  <p className="text-ink-faint text-[11px]">Type: {transTypeLabel(viewingVoucher.transType, viewingVoucher.journalType)}</p>
+                  <p className="text-ink-faint text-[12px]">{viewingVoucher.officeName}</p>
+                  <p className="text-ink-faint text-[12px]">Type: {transTypeLabel(viewingVoucher.transType, viewingVoucher.journalType)}</p>
                 </div>
                 <div className="text-right">
                   <span className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 block">{viewingVoucher.voucherNumber}</span>
-                  <span className="text-ink-faint text-[11px]">Date: {viewingVoucher.createDate || viewingVoucher.transactionDate}</span>
+                  <span className="text-ink-faint text-[12px]">Date: {viewingVoucher.createDate || viewingVoucher.transactionDate}</span>
                   <span className="block mt-1">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300">
+                    <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300">
                       {viewingVoucher.status}
                     </span>
                   </span>
@@ -1612,7 +1612,7 @@ export default function AccountingJournalPage() {
             <div className="border border-line rounded overflow-hidden">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="bg-control text-ink-muted uppercase font-semibold text-[11px]">
+                  <tr className="bg-control text-ink-muted uppercase font-semibold text-[12px]">
                     <th className="p-2">Account Code & Name</th>
                     <th className="p-2 text-right">Debit (৳)</th>
                     <th className="p-2 text-right">Credit (৳)</th>
@@ -1651,7 +1651,7 @@ export default function AccountingJournalPage() {
             </div>
 
             {/* Signatures */}
-            <div className="grid grid-cols-3 gap-4 pt-6 text-center text-[11px] text-ink-muted">
+            <div className="grid grid-cols-3 gap-4 pt-6 text-center text-[12px] text-ink-muted">
               <div className="border-t border-line-strong pt-1">
                 <p className="font-semibold">{viewingVoucher.preparedBy || viewingVoucher.createdBy}</p>
                 <p className="text-ink-faint">Prepared By</p>
@@ -1704,7 +1704,7 @@ export default function AccountingJournalPage() {
               <strong className="text-blue-600 dark:text-blue-400">{approveConfirmTarget.voucherNumber}</strong> for amount{" "}
               <strong>৳{(approveConfirmTarget.amount || approveConfirmTarget.totalDebit).toLocaleString()}</strong>?
             </p>
-            <p className="text-ink-faint text-[11px]">
+            <p className="text-ink-faint text-[12px]">
               Upon approval, the voucher will post directly to the General Ledger and move to Accounting Journal.
             </p>
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">

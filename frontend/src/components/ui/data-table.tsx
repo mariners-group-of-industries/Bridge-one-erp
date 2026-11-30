@@ -208,8 +208,8 @@ export function DataTable<T>({
         )
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-[12px]">
-            <thead className={cn("bg-grid-head text-grid-head-ink", sheet ? "text-xs" : "text-[11px] tracking-wide uppercase")}>
+          <table className="w-full border-collapse text-left text-[13px]">
+            <thead className={cn("bg-grid-head text-grid-head-ink", sheet ? "text-xs" : "text-[12px] tracking-wide uppercase")}>
               <tr className={sheet ? "border-y border-grid-head-line" : "border-b-2 border-grid-head-rule"}>
                 {!sheet && (
                   <th scope="col" className="w-10 border-r border-grid-head-line px-2.5 py-2">

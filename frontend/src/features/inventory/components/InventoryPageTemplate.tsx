@@ -119,7 +119,7 @@ export function InventoryPageTemplate({
       <div className="rounded-xl border border-line/80 dark:border-slate-800 bg-surface dark:bg-slate-900 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-canvas dark:bg-slate-800/60 border-b border-line/80 dark:border-slate-800 text-ink-faint dark:text-slate-400 font-semibold uppercase tracking-wider text-[11px]">
+            <thead className="bg-canvas dark:bg-slate-800/60 border-b border-line/80 dark:border-slate-800 text-ink-faint dark:text-slate-400 font-semibold uppercase tracking-wider text-[12px]">
               <tr>
                 {tableColumns.map((col, idx) => (
                   <th key={idx} className="px-4 py-3">

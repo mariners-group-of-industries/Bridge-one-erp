@@ -1891,7 +1891,7 @@ export default function BrgConnectChatPage() {
             </div>
 
             {/* Filter Tabs */}
-            <div className="flex items-center gap-1 border-b border-line/60 pb-1 text-[11px] font-medium">
+            <div className="flex items-center gap-1 border-b border-line/60 pb-1 text-[12px] font-medium">
               {(["all", "direct", "group", "unread"] as const).map((tab) => (
                 <button
                   key={tab}
@@ -1918,7 +1918,7 @@ export default function BrgConnectChatPage() {
                 </div>
                 <div className="space-y-1">
                   <p className="text-xs font-semibold text-ink">No conversations yet</p>
-                  <p className="text-[11px] text-ink-muted">
+                  <p className="text-[12px] text-ink-muted">
                     Start a direct message with a team member or create a channel.
                   </p>
                 </div>
@@ -1926,14 +1926,14 @@ export default function BrgConnectChatPage() {
                   <button
                     type="button"
                     onClick={() => setIsNewChatOpen(true)}
-                    className="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition cursor-pointer"
+                    className="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-semibold transition cursor-pointer"
                   >
                     + Direct Chat
                   </button>
                   <button
                     type="button"
                     onClick={() => setIsNewGroupOpen(true)}
-                    className="px-2.5 py-1 rounded border border-line bg-surface hover:bg-control text-ink text-[11px] font-medium transition cursor-pointer"
+                    className="px-2.5 py-1 rounded border border-line bg-surface hover:bg-control text-ink text-[12px] font-medium transition cursor-pointer"
                   >
                     + Channel
                   </button>
@@ -1978,12 +1978,12 @@ export default function BrgConnectChatPage() {
                         <span className={`text-xs truncate ${isActive ? "font-bold text-ink" : "font-medium text-ink"}`}>
                           {c.name}
                         </span>
-                        <span className="text-[10px] text-ink-muted shrink-0 ml-1">
+                        <span className="text-[11px] text-ink-muted shrink-0 ml-1">
                           {formatMessageTime(c.lastMessage?.createdAt)}
                         </span>
                       </div>
 
-                      <p className="text-[11px] text-ink-muted truncate mt-0.5 flex items-center gap-1">
+                      <p className="text-[12px] text-ink-muted truncate mt-0.5 flex items-center gap-1">
                         {c.lastMessage && c.lastMessage.senderId === authUser?.id && (
                           <span className="shrink-0 inline-flex items-center">
                             {c.lastMessage.status === "seen" ? (
@@ -2071,11 +2071,11 @@ export default function BrgConnectChatPage() {
                       {activeConv.isMuted && <BellOff className="size-3 text-ink-muted" />}
                     </div>
                     {activeConv.type === "group" ? (
-                      <span className="text-[11px] text-ink-muted block truncate">
+                      <span className="text-[12px] text-ink-muted block truncate">
                         {activeConv.description || "Team Channel"}
                       </span>
                     ) : (
-                      <div className="flex items-center gap-1.5 text-[11px] leading-tight">
+                      <div className="flex items-center gap-1.5 text-[12px] leading-tight">
                         {isPeerOnline(activeConv) ? (
                           <span className="flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
                             <span className="relative flex size-2">
@@ -2140,7 +2140,7 @@ export default function BrgConnectChatPage() {
                 {activeMessages.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-12 text-center space-y-2 text-ink-muted">
                     <p className="text-xs font-semibold text-ink">No messages yet in this conversation</p>
-                    <p className="text-[11px]">Type a message below to start collaborating.</p>
+                    <p className="text-[12px]">Type a message below to start collaborating.</p>
                   </div>
                 ) : (
                   activeMessages.map((msg) => {
@@ -2152,7 +2152,7 @@ export default function BrgConnectChatPage() {
                       >
                         {!isMe && (
                           <div
-                            className={`size-7 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5 ${getAvatarBg(
+                            className={`size-7 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 mt-0.5 ${getAvatarBg(
                               msg.senderName
                             )}`}
                           >
@@ -2162,7 +2162,7 @@ export default function BrgConnectChatPage() {
 
                         <div className={`max-w-[70%] space-y-1 ${isMe ? "items-end" : "items-start"}`}>
                           {!isMe && activeConv.type === "group" && (
-                            <span className="text-[11px] font-bold text-ink-muted block pl-1">
+                            <span className="text-[12px] font-bold text-ink-muted block pl-1">
                               {msg.senderName}
                             </span>
                           )}
@@ -2177,7 +2177,7 @@ export default function BrgConnectChatPage() {
                             {/* Quoted Reply */}
                             {msg.replyTo && (
                               <div
-                                className={`mb-2 p-2 rounded text-[11px] border-l-2 ${
+                                className={`mb-2 p-2 rounded text-[12px] border-l-2 ${
                                   isMe
                                     ? "bg-blue-700/60 border-white/60 text-white/90"
                                     : "bg-control/60 border-blue-500 text-ink-muted"
@@ -2199,14 +2199,14 @@ export default function BrgConnectChatPage() {
                                   <button
                                     type="button"
                                     onClick={() => setEditingMessageId(null)}
-                                    className="px-2 py-0.5 rounded bg-control text-ink text-[11px] cursor-pointer"
+                                    className="px-2 py-0.5 rounded bg-control text-ink text-[12px] cursor-pointer"
                                   >
                                     Cancel
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => handleSaveEdit(msg.id)}
-                                    className="px-2 py-0.5 rounded bg-blue-600 text-white text-[11px] font-semibold cursor-pointer"
+                                    className="px-2 py-0.5 rounded bg-blue-600 text-white text-[12px] font-semibold cursor-pointer"
                                   >
                                     Save
                                   </button>
@@ -2228,18 +2228,18 @@ export default function BrgConnectChatPage() {
                                 <div className="flex items-center justify-between mb-1.5">
                                   <div className="flex items-center gap-1.5">
                                     <Briefcase className="size-3.5 text-amber-400" />
-                                    <span className="font-mono font-bold text-[11px] tracking-wide">
+                                    <span className="font-mono font-bold text-[12px] tracking-wide">
                                       {msg.erpRecord.code}
                                     </span>
                                   </div>
-                                  <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-surface/20">
+                                  <span className="text-[11px] font-semibold uppercase px-1.5 py-0.5 rounded bg-surface/20">
                                     {msg.erpRecord.status}
                                   </span>
                                 </div>
 
                                 <div className="font-medium text-xs mb-1">{msg.erpRecord.title}</div>
                                 {msg.erpRecord.subtitle && (
-                                  <div className="text-[11px] opacity-85">{msg.erpRecord.subtitle}</div>
+                                  <div className="text-[12px] opacity-85">{msg.erpRecord.subtitle}</div>
                                 )}
                                 {msg.erpRecord.amount && (
                                   <div className="font-mono font-bold text-xs mt-1 text-emerald-300">
@@ -2248,10 +2248,10 @@ export default function BrgConnectChatPage() {
                                 )}
 
                                 <div className="mt-2.5 pt-2 border-t border-white/20 flex items-center justify-between">
-                                  <span className="text-[10px] opacity-75">Live ERP Record</span>
+                                  <span className="text-[11px] opacity-75">Live ERP Record</span>
                                   <Link
                                     href={msg.erpRecord.link}
-                                    className="inline-flex items-center gap-1 text-[11px] font-semibold underline underline-offset-2 hover:opacity-85"
+                                    className="inline-flex items-center gap-1 text-[12px] font-semibold underline underline-offset-2 hover:opacity-85"
                                   >
                                     <span>Open Record</span>
                                     <ExternalLink className="size-3" />
@@ -2323,7 +2323,7 @@ export default function BrgConnectChatPage() {
                                       className="w-full max-h-64 rounded-t-lg bg-black object-contain"
                                     />
                                     <div
-                                      className={`px-2.5 py-1.5 flex items-center justify-between text-[11px] ${
+                                      className={`px-2.5 py-1.5 flex items-center justify-between text-[12px] ${
                                         isMe ? "bg-blue-800/80 text-white" : "bg-control/70 text-ink"
                                       }`}
                                     >
@@ -2331,7 +2331,7 @@ export default function BrgConnectChatPage() {
                                         {att.name}
                                       </span>
                                       <div className="flex items-center gap-2 shrink-0">
-                                        <span className="opacity-75 text-[10px]">
+                                        <span className="opacity-75 text-[11px]">
                                           {(att.sizeBytes / (1024 * 1024)).toFixed(1)} MB
                                         </span>
                                         <a
@@ -2362,7 +2362,7 @@ export default function BrgConnectChatPage() {
                                       />
                                     </a>
                                     <div
-                                      className={`px-2 py-1 flex items-center justify-between text-[10px] ${
+                                      className={`px-2 py-1 flex items-center justify-between text-[11px] ${
                                         isMe ? "bg-blue-800/60 text-white" : "bg-control/50 text-ink-muted"
                                       }`}
                                     >
@@ -2386,8 +2386,8 @@ export default function BrgConnectChatPage() {
                                 >
                                   <FileText className="size-4 shrink-0" />
                                   <div className="flex-1 min-w-0">
-                                    <span className="block truncate font-medium text-[11px]">{att.name}</span>
-                                    <span className="text-[10px] opacity-75">
+                                    <span className="block truncate font-medium text-[12px]">{att.name}</span>
+                                    <span className="text-[11px] opacity-75">
                                       {(att.sizeBytes / 1024 / 1024).toFixed(2)} MB
                                     </span>
                                   </div>
@@ -2418,7 +2418,7 @@ export default function BrgConnectChatPage() {
                             )}
 
                             <div
-                              className={`flex items-center justify-end gap-1 text-[10px] mt-1 ${
+                              className={`flex items-center justify-end gap-1 text-[11px] mt-1 ${
                                 isMe ? "text-blue-100" : "text-ink-muted"
                               }`}
                             >
@@ -2533,7 +2533,7 @@ export default function BrgConnectChatPage() {
                 {/* Staged File Attachments Preview (Bulk Upload Support) */}
                 {stagedAttachments.length > 0 && (
                   <div className="bg-control/70 border border-line rounded-lg p-2.5 mb-2 text-xs space-y-2 animate-in fade-in slide-in-from-bottom-2">
-                    <div className="flex items-center justify-between text-ink-muted text-[11px] font-medium border-b border-line/60 pb-1.5">
+                    <div className="flex items-center justify-between text-ink-muted text-[12px] font-medium border-b border-line/60 pb-1.5">
                       <div className="flex items-center gap-1.5">
                         <Paperclip className="size-3.5 text-blue-600" />
                         <span className="font-semibold text-ink">
@@ -2582,10 +2582,10 @@ export default function BrgConnectChatPage() {
                             </div>
                           )}
                           <div className="min-w-0 flex-1">
-                            <span className="font-medium text-ink truncate block text-[11px]" title={att.name}>
+                            <span className="font-medium text-ink truncate block text-[12px]" title={att.name}>
                               {att.name}
                             </span>
-                            <span className="text-[10px] text-ink-muted block">
+                            <span className="text-[11px] text-ink-muted block">
                               {(att.sizeBytes / (1024 * 1024)).toFixed(2)} MB
                             </span>
                           </div>
@@ -2853,7 +2853,7 @@ export default function BrgConnectChatPage() {
               <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <div
-                    className={`size-7 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${getAvatarBg(
+                    className={`size-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${getAvatarBg(
                       activeConv?.name || "Colleague"
                     )}`}
                   >
@@ -2863,7 +2863,7 @@ export default function BrgConnectChatPage() {
                     <h4 className="font-semibold text-xs text-white truncate max-w-[140px]">
                       {activeConv?.name || "Colleague"}
                     </h4>
-                    <p className="text-[10px] text-emerald-400 font-medium">
+                    <p className="text-[11px] text-emerald-400 font-medium">
                       {activeCall.status === "ringing" ? "Ringing..." : formatTime(activeCall.durationSec)}
                     </p>
                   </div>
@@ -2891,7 +2891,7 @@ export default function BrgConnectChatPage() {
                     aria-label="Minimize Call"
                   >
                     <Minimize2 className="size-4" />
-                    <span className="text-[11px] font-medium hidden sm:inline">Minimize</span>
+                    <span className="text-[12px] font-medium hidden sm:inline">Minimize</span>
                   </button>
                 </div>
 
@@ -2942,14 +2942,14 @@ export default function BrgConnectChatPage() {
                     className={`w-full h-full object-cover ${activeCall.isCameraOff ? "hidden" : "block"}`}
                   />
                   {activeCall.isCameraOff && (
-                    <div className="w-full h-full flex items-center justify-center text-[9px] text-slate-400">
+                    <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400">
                       Off
                     </div>
                   )}
                 </div>
 
                 {activeCall.isScreenSharing && (
-                  <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-semibold flex items-center gap-1">
+                  <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold flex items-center gap-1">
                     <Monitor className="size-2.5" />
                     <span>Sharing</span>
                   </span>
@@ -3180,15 +3180,15 @@ export default function BrgConnectChatPage() {
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="font-mono font-bold text-xs text-blue-600">{card.code}</span>
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-surface border border-line uppercase">
+                        <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-surface border border-line uppercase">
                           {card.status}
                         </span>
-                        <span className="text-[10px] text-ink-muted uppercase">
+                        <span className="text-[11px] text-ink-muted uppercase">
                           {card.type === "PURCHASE_ORDER" ? "PO" : "Requisition"}
                         </span>
                       </div>
                       <span className="block font-medium text-xs text-ink truncate">{card.title}</span>
-                      {card.subtitle && <span className="block text-[11px] text-ink-muted truncate">{card.subtitle}</span>}
+                      {card.subtitle && <span className="block text-[12px] text-ink-muted truncate">{card.subtitle}</span>}
                     </div>
                     {card.amount && (
                       <span className="font-mono font-bold text-xs text-emerald-600 shrink-0 ml-2">
@@ -3281,7 +3281,7 @@ export default function BrgConnectChatPage() {
                     className="flex items-center gap-3 p-2.5 rounded-lg border border-line bg-control/20 hover:bg-control transition cursor-pointer"
                   >
                     <div
-                      className={`size-8 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 ${getAvatarBg(
+                      className={`size-8 rounded-full flex items-center justify-center font-bold text-[12px] shrink-0 ${getAvatarBg(
                         emp.name
                       )}`}
                     >
@@ -3289,12 +3289,12 @@ export default function BrgConnectChatPage() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <span className="block font-medium text-xs text-ink truncate">{emp.name}</span>
-                      <span className="text-[11px] text-ink-muted truncate block">
+                      <span className="text-[12px] text-ink-muted truncate block">
                         {emp.designation} • {emp.department}
                       </span>
                     </div>
                     {onlineUserIds.has(emp.id) ? (
-                      <span className="flex items-center gap-1 text-[10px] text-emerald-600 font-medium">
+                      <span className="flex items-center gap-1 text-[11px] text-emerald-600 font-medium">
                         <span className="size-2 rounded-full bg-emerald-500 animate-pulse"></span>
                         Online
                       </span>

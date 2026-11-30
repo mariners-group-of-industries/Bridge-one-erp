@@ -136,13 +136,13 @@ export function DynamicCalendarGrid({
             title={`${c.calendarName} (${c.startTime} - ${c.endTime}) - Office: ${c.office}`}
           >
             <span
-              className={`inline-flex items-center justify-center size-5 rounded text-[10px] font-bold border ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}
+              className={`inline-flex items-center justify-center size-5 rounded text-[11px] font-bold border ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}
             >
               {c.shortCode}
             </span>
-            <span className="text-[11px] font-medium text-ink">{c.calendarName}</span>
+            <span className="text-[12px] font-medium text-ink">{c.calendarName}</span>
             {c.startTime !== "-" && (
-              <span className="text-[10px] text-ink-faint">
+              <span className="text-[11px] text-ink-faint">
                 ({c.startTime.replace(" AM", "a").replace(" PM", "p")} - {c.endTime.replace(" AM", "a").replace(" PM", "p")})
               </span>
             )}
@@ -216,7 +216,7 @@ export function DynamicCalendarGrid({
                   }`}
                 >
                   <div className="flex flex-col items-center justify-center leading-tight">
-                    <span className="text-[10px] uppercase font-bold tracking-tight">
+                    <span className="text-[11px] uppercase font-bold tracking-tight">
                       {date.dayName}
                     </span>
                     <span className="text-xs font-extrabold">{date.dayNum}</span>
@@ -242,7 +242,7 @@ export function DynamicCalendarGrid({
                       ref={popoverRef}
                       className="absolute left-1/2 top-full -translate-x-1/2 mt-1 z-50 w-44 rounded-md border border-line bg-surface p-1.5 shadow-xl text-left"
                     >
-                      <div className="px-2 py-1 text-[10px] font-bold text-ink-muted border-b border-line mb-1">
+                      <div className="px-2 py-1 text-[11px] font-bold text-ink-muted border-b border-line mb-1">
                         Assign {date.dateStr} to all:
                       </div>
                       <div className="max-h-48 overflow-y-auto space-y-0.5">
@@ -258,7 +258,7 @@ export function DynamicCalendarGrid({
                             title={c.office === "All" ? c.calendarName : `${c.calendarName} (${c.office} only)`}
                           >
                             <span
-                              className={`h-4 min-w-4 shrink-0 px-0.5 rounded text-[9px] font-bold flex items-center justify-center border ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}
+                              className={`h-4 min-w-4 shrink-0 px-0.5 rounded text-[10px] font-bold flex items-center justify-center border ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}
                             >
                               {c.shortCode}
                             </span>
@@ -339,7 +339,7 @@ export function DynamicCalendarGrid({
                         aria-expanded={rowMenu?.employeeId === emp.id}
                         aria-label={`Assign one shift to all dates for ${emp.name}`}
                         title={`Assign one shift to all dates for ${emp.name}`}
-                        className={`inline-flex h-6 items-center gap-0.5 rounded border px-1.5 text-[11px] font-semibold transition-colors ${
+                        className={`inline-flex h-6 items-center gap-0.5 rounded border px-1.5 text-[12px] font-semibold transition-colors ${
                           rowMenu?.employeeId === emp.id
                             ? "border-primary bg-primary text-white"
                             : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
@@ -353,16 +353,16 @@ export function DynamicCalendarGrid({
                     </td>
 
                     {/* SL # */}
-                    <td className="sticky left-[116px] z-20 bg-surface px-2 py-2 text-center text-ink-muted font-mono text-[11px] border-r border-grid-line">
+                    <td className="sticky left-[116px] z-20 bg-surface px-2 py-2 text-center text-ink-muted font-mono text-[12px] border-r border-grid-line">
                       {index + 1}
                     </td>
 
                     {/* Employee Code & Attendance ID */}
                     <td className="sticky left-[164px] z-20 bg-surface px-3 py-2 border-r border-grid-line whitespace-nowrap">
-                      <div className="font-semibold text-ink font-mono text-[11px]">
+                      <div className="font-semibold text-ink font-mono text-[12px]">
                         {emp.employeeCode}
                       </div>
-                      <div className="text-[10px] text-ink-faint font-mono">
+                      <div className="text-[11px] text-ink-faint font-mono">
                         {emp.attendanceId}
                       </div>
                     </td>
@@ -372,7 +372,7 @@ export function DynamicCalendarGrid({
                       <div className="font-semibold text-ink truncate max-w-[170px]" title={emp.name}>
                         {emp.name}
                       </div>
-                      <div className="text-[10px] text-ink-faint truncate max-w-[170px]">
+                      <div className="text-[11px] text-ink-faint truncate max-w-[170px]">
                         {emp.department}
                       </div>
                     </td>
@@ -382,7 +382,7 @@ export function DynamicCalendarGrid({
                       <div className="font-medium text-ink truncate max-w-[180px]">
                         {emp.designation}
                       </div>
-                      <div className="text-[10px] text-ink-muted truncate max-w-[180px]">
+                      <div className="text-[11px] text-ink-muted truncate max-w-[180px]">
                         {emp.officeName}
                       </div>
                     </td>
@@ -427,7 +427,7 @@ export function DynamicCalendarGrid({
                           >
                             {code ? (
                               <span
-                                className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1 rounded text-[11px] font-extrabold border shadow-2xs ${
+                                className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1 rounded text-[12px] font-extrabold border shadow-2xs ${
                                   cal
                                     ? `${cal.badgeBg} ${cal.badgeText} ${cal.badgeBorder}`
                                     : "bg-control text-ink border-line"
@@ -449,10 +449,10 @@ export function DynamicCalendarGrid({
                               className="absolute left-1/2 top-full -translate-x-1/2 mt-1 z-50 w-52 rounded-lg border border-line bg-surface p-2 shadow-2xl text-left"
                             >
                               <div className="flex items-center justify-between border-b border-line pb-1.5 mb-1.5">
-                                <span className="text-[10px] font-bold text-ink">
+                                <span className="text-[11px] font-bold text-ink">
                                   {date.dateStr}
                                 </span>
-                                <span className="text-[9px] text-ink-muted">
+                                <span className="text-[10px] text-ink-muted">
                                   Pick Shift:
                                 </span>
                               </div>
@@ -493,12 +493,12 @@ export function DynamicCalendarGrid({
                     })}
 
                     {/* Summary Work Days */}
-                    <td className="px-2 py-2 text-center font-bold text-primary border-r border-grid-line bg-surface font-mono text-[11px]">
+                    <td className="px-2 py-2 text-center font-bold text-primary border-r border-grid-line bg-surface font-mono text-[12px]">
                       {workCount}
                     </td>
 
                     {/* Summary Off Days */}
-                    <td className="px-2 py-2 text-center font-bold text-danger bg-surface font-mono text-[11px]">
+                    <td className="px-2 py-2 text-center font-bold text-danger bg-surface font-mono text-[12px]">
                       {offCount}
                     </td>
                   </tr>
@@ -552,12 +552,12 @@ export function DynamicCalendarGrid({
           className="z-[60] w-60 rounded-lg border border-line bg-surface p-2 text-left shadow-2xl"
         >
           <div className="mb-1.5 border-b border-line pb-1.5">
-            <div className="text-[11px] font-bold text-ink truncate">{rowMenuEmployee.name}</div>
-            <div className="text-[10px] text-ink-muted">
+            <div className="text-[12px] font-bold text-ink truncate">{rowMenuEmployee.name}</div>
+            <div className="text-[11px] text-ink-muted">
               Assign one shift to every date ({dates[0]?.dateStr ?? ""} – {dates[dates.length - 1]?.dateStr ?? ""})
             </div>
           </div>
-          <label className="flex cursor-pointer items-center gap-1.5 px-1 py-1 text-[11px] text-ink">
+          <label className="flex cursor-pointer items-center gap-1.5 px-1 py-1 text-[12px] text-ink">
             <input
               type="checkbox"
               checked={rowSkipWeekends}
@@ -578,11 +578,11 @@ export function DynamicCalendarGrid({
                 }}
                 className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-xs text-ink hover:bg-hover"
               >
-                <span className={`flex h-5 min-w-[26px] items-center justify-center rounded border px-1 text-[10px] font-bold ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}>
+                <span className={`flex h-5 min-w-[26px] items-center justify-center rounded border px-1 text-[11px] font-bold ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}>
                   {c.shortCode}
                 </span>
                 <span className="truncate">{c.calendarName}</span>
-                {c.startTime !== "-" && <span className="ml-auto shrink-0 text-[10px] text-ink-faint">{c.startTime}</span>}
+                {c.startTime !== "-" && <span className="ml-auto shrink-0 text-[11px] text-ink-faint">{c.startTime}</span>}
               </button>
             ))}
           </div>
@@ -609,12 +609,12 @@ export function DynamicCalendarGrid({
             {totalCount !== undefined ? ` of ${totalCount}` : ""} employees
           </span>
           {hasMore && (
-            <span className="text-[11px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">
+            <span className="text-[12px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">
               Scroll down table to load more
             </span>
           )}
           {!hasMore && employees.length > 0 && (
-            <span className="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full font-medium">
+            <span className="text-[12px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full font-medium">
               All {employees.length} employees loaded
             </span>
           )}

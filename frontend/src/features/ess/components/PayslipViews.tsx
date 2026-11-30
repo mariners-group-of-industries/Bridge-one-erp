@@ -52,7 +52,7 @@ function Payslips() {
                   <td className={cn(TABLE.td, "text-right text-danger tabular-nums")}>{fmtMoney(p.deductions)}</td>
                   <td className={cn(TABLE.td, "text-right font-semibold tabular-nums")}>{fmtMoney(p.netPayable)}</td>
                   <td className={TABLE.td}>
-                    <span className="inline-flex items-center rounded border border-success/30 bg-success/10 px-1.5 py-0.5 text-[10px] font-semibold text-success">Published</span>
+                    <span className="inline-flex items-center rounded border border-success/30 bg-success/10 px-1.5 py-0.5 text-[11px] font-semibold text-success">Published</span>
                   </td>
                   <td className={TABLE.td}>
                     <Link href={essPaths.payslip(p.id)} className={buttonClasses("ghost", "icon")} aria-label={`Open payslip for ${monthTitle(p.month)}`} title="View payslip">
@@ -94,7 +94,7 @@ export function PayslipView({ id }: { id: string }) {
 function Lines({ title, rows, total, totalLabel, negative }: { title: string; rows: { label: string; amount: number }[]; total: number; totalLabel: string; negative?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col">
-      <h3 className="border-b border-line pb-1.5 text-[11px] font-bold tracking-wide text-ink-muted uppercase">{title}</h3>
+      <h3 className="border-b border-line pb-1.5 text-[12px] font-bold tracking-wide text-ink-muted uppercase">{title}</h3>
       <dl className="flex flex-col">
         {rows.length === 0 ? (
           <p className="py-2 text-[13px] text-ink-faint">None</p>
@@ -150,7 +150,7 @@ function Payslip({ id }: { id: string }) {
           <span className="text-sm font-semibold text-ink">Net Payable</span>
           <span className="text-2xl font-bold text-ink tabular-nums">BDT {fmtMoney(p.netPayable)}</span>
         </div>
-        <p className="mt-3 text-[11px] text-ink-faint">Earned gross includes salary prorated to the days employed in the period plus allowances and additions. Figures are as approved in payroll {p.reference}.</p>
+        <p className="mt-3 text-[12px] text-ink-faint">Earned gross includes salary prorated to the days employed in the period plus allowances and additions. Figures are as approved in payroll {p.reference}.</p>
       </Panel>
     </article>
   );

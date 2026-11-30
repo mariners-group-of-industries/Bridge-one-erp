@@ -22,7 +22,7 @@ function AvatarFallback({ className, ...props }: React.ComponentProps<typeof Ava
   return (
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
-      className={cn("bg-accent-soft text-accent-strong dark:text-accent flex size-full items-center justify-center rounded-full text-[10px] font-semibold", className)}
+      className={cn("bg-accent-soft text-accent-strong dark:text-accent flex size-full items-center justify-center rounded-full text-[11px] font-semibold", className)}
       {...props}
     />
   );

@@ -756,7 +756,7 @@ function CreatePurchaseOrderForm({
             <div className="mb-3 grid grid-cols-1 gap-3 rounded border border-blue-100 dark:border-blue-500/30 bg-blue-50/40 dark:bg-blue-500/10 p-2.5 sm:grid-cols-3">
               {createFromSalesOrder && (
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-blue-800 dark:text-blue-300">Sales Order</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-blue-800 dark:text-blue-300">Sales Order</label>
                   <SearchableCombobox
                     value={selectedSalesOrderId}
                     onChange={handleLoadSalesOrder}
@@ -771,7 +771,7 @@ function CreatePurchaseOrderForm({
               )}
               {createFromProject && (
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-blue-800 dark:text-blue-300">Project / Cost Center</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-blue-800 dark:text-blue-300">Project / Cost Center</label>
                   <select
                     value={selectedProject}
                     onChange={(e) => setSelectedProject(e.target.value)}
@@ -788,7 +788,7 @@ function CreatePurchaseOrderForm({
               )}
               {createFromRequisition && (
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-blue-800 dark:text-blue-300">Approved Requisition</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-blue-800 dark:text-blue-300">Approved Requisition</label>
                   <SearchableCombobox
                     value={selectedRequisitionId}
                     onChange={handleLoadRequisition}
@@ -858,7 +858,7 @@ function CreatePurchaseOrderForm({
                     <button
                       type="button"
                       onClick={() => setIsAddSupplierOpen(true)}
-                      className="inline-flex items-center gap-0.5 min-h-6 -my-0.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
+                      className="inline-flex items-center gap-0.5 min-h-6 -my-0.5 text-[12px] font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
                     >
                       <Plus className="h-3 w-3" /> ADD NEW
                     </button>
@@ -878,7 +878,7 @@ function CreatePurchaseOrderForm({
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Shipping Address</label>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Shipping Address</label>
               <input
                 type="text"
                 value={shippingAddress}
@@ -889,7 +889,7 @@ function CreatePurchaseOrderForm({
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Urgency</label>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Urgency</label>
               <select value={urgency} onChange={(e) => setUrgency(e.target.value)} className={inputCls}>
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
@@ -899,7 +899,7 @@ function CreatePurchaseOrderForm({
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Estimated Time of Arrival</label>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Estimated Time of Arrival</label>
               <input
                 type="text"
                 readOnly
@@ -909,7 +909,7 @@ function CreatePurchaseOrderForm({
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Expected Receive Date</label>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Expected Receive Date</label>
               <NativeDateInput
                 type="date"
                 value={expectedReceiveDate}
@@ -921,7 +921,7 @@ function CreatePurchaseOrderForm({
             {viewDetails && (
               <>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Payment Days After Receive</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Payment Days After Receive</label>
                   <input
                     type="number"
                     min="0"
@@ -933,7 +933,7 @@ function CreatePurchaseOrderForm({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Shipment Document Number</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Shipment Document Number</label>
                   <input
                     type="text"
                     value={shipmentDocumentNumber}
@@ -944,7 +944,7 @@ function CreatePurchaseOrderForm({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Sales Invoice Number</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Sales Invoice Number</label>
                   <input
                     type="text"
                     value={salesInvoiceNumber}
@@ -955,7 +955,7 @@ function CreatePurchaseOrderForm({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">VAT Challan Number</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">VAT Challan Number</label>
                   <input
                     type="text"
                     value={vatChallanNumber}
@@ -966,12 +966,12 @@ function CreatePurchaseOrderForm({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Challan Date</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Challan Date</label>
                   <NativeDateInput type="date" value={challanDate} onChange={(e) => setChallanDate(e.target.value)} className={inputCls} />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Delivery Number</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Delivery Number</label>
                   <input
                     type="text"
                     value={deliveryNumber}
@@ -982,7 +982,7 @@ function CreatePurchaseOrderForm({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Remarks</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Remarks</label>
                   <input
                     type="text"
                     value={remarks}
@@ -1003,7 +1003,7 @@ function CreatePurchaseOrderForm({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Reference Number</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Reference Number</label>
                   <input
                     type="text"
                     value={referenceNumber}
@@ -1014,7 +1014,7 @@ function CreatePurchaseOrderForm({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Reference Date</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Reference Date</label>
                   <NativeDateInput
                     type="date"
                     value={referenceDate}
@@ -1048,7 +1048,7 @@ function CreatePurchaseOrderForm({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Attachment</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Attachment</label>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1078,7 +1078,7 @@ function CreatePurchaseOrderForm({
             <button
               type="button"
               onClick={() => setViewDetails((v) => !v)}
-              className="inline-flex items-center gap-1 min-h-6 text-[11px] font-semibold text-ink-muted hover:text-blue-600 dark:hover:text-blue-400"
+              className="inline-flex items-center gap-1 min-h-6 text-[12px] font-semibold text-ink-muted hover:text-blue-600 dark:hover:text-blue-400"
             >
               <span>View Details</span>
               {viewDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -1103,7 +1103,7 @@ function CreatePurchaseOrderForm({
           <div className="p-4 space-y-3.5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Category</label>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Category</label>
               <select
                 value={categoryFilter}
                 onChange={(e) => {
@@ -1122,7 +1122,7 @@ function CreatePurchaseOrderForm({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Sub Category</label>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Sub Category</label>
               <select
                 value={subCategoryFilter}
                 onChange={(e) => {
@@ -1140,7 +1140,7 @@ function CreatePurchaseOrderForm({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Minor Category</label>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Minor Category</label>
               <select
                 value={minorCategoryFilter}
                 onChange={(e) => setMinorCategoryFilter(e.target.value)}
@@ -1224,7 +1224,7 @@ function CreatePurchaseOrderForm({
             </div>
 
             <div className="lg:col-span-2">
-              <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Total Amount</label>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Total Amount</label>
               <input
                 type="number"
                 step="0.01"
@@ -1239,7 +1239,7 @@ function CreatePurchaseOrderForm({
 
             <div className="lg:col-span-2">
               <div className="mb-1 flex items-center justify-between">
-                <label className="text-[11px] font-semibold text-ink-muted">VAT(%)</label>
+                <label className="text-[12px] font-semibold text-ink-muted">VAT(%)</label>
                 <input
                   type="checkbox"
                   checked={lineVatEnabled}
@@ -1264,7 +1264,7 @@ function CreatePurchaseOrderForm({
 
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <div className="min-w-[180px] flex-1">
-              <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Brand</label>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Brand</label>
               <input
                 type="text"
                 value={lineBrand}
@@ -1274,7 +1274,7 @@ function CreatePurchaseOrderForm({
               />
             </div>
             <div className="min-w-[220px] flex-1">
-              <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Specification</label>
+              <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Specification</label>
               <input
                 type="text"
                 value={lineSpecification}
@@ -1355,7 +1355,7 @@ function CreatePurchaseOrderForm({
                               value={distVatPct}
                               onChange={(e) => setDistVatPct(e.target.value)}
                               placeholder="Distribution VAT"
-                              className="h-6 w-24 rounded border border-line-strong bg-surface px-1.5 text-[11px] font-normal text-ink placeholder:text-ink-faint focus:border-blue-500 focus:outline-none"
+                              className="h-6 w-24 rounded border border-line-strong bg-surface px-1.5 text-[12px] font-normal text-ink placeholder:text-ink-faint focus:border-blue-500 focus:outline-none"
                             />
                             <button
                               type="button"
@@ -1446,7 +1446,7 @@ function CreatePurchaseOrderForm({
                                 min="0"
                                 value={row.quantity}
                                 onChange={(e) => updateLine(row.key, { quantity: Number(e.target.value) || 0 })}
-                                className="h-7 w-24 rounded border border-line-strong bg-surface px-1.5 text-right font-mono text-[11px] text-ink focus:border-blue-500 focus:outline-none"
+                                className="h-7 w-24 rounded border border-line-strong bg-surface px-1.5 text-right font-mono text-[12px] text-ink focus:border-blue-500 focus:outline-none"
                               />
                             </td>
                             <td className="text-right font-mono text-ink-muted">{fmtNum(row.restQty ?? row.quantity)}</td>
@@ -1458,7 +1458,7 @@ function CreatePurchaseOrderForm({
                                 min="0"
                                 value={row.unitPrice}
                                 onChange={(e) => updateLine(row.key, { unitPrice: Number(e.target.value) || 0 })}
-                                className="h-7 w-24 rounded border border-line-strong bg-surface px-1.5 text-right font-mono text-[11px] text-ink focus:border-blue-500 focus:outline-none"
+                                className="h-7 w-24 rounded border border-line-strong bg-surface px-1.5 text-right font-mono text-[12px] text-ink focus:border-blue-500 focus:outline-none"
                               />
                             </td>
                             <td className="whitespace-nowrap">
@@ -1470,9 +1470,9 @@ function CreatePurchaseOrderForm({
                                   max="100"
                                   value={row.taxPercentage}
                                   onChange={(e) => updateLine(row.key, { taxPercentage: Number(e.target.value) || 0 })}
-                                  className="h-7 w-16 rounded border border-line-strong bg-surface px-1.5 text-right font-mono text-[11px] text-ink focus:border-blue-500 focus:outline-none"
+                                  className="h-7 w-16 rounded border border-line-strong bg-surface px-1.5 text-right font-mono text-[12px] text-ink focus:border-blue-500 focus:outline-none"
                                 />
-                                <span className="text-[11px] text-ink-muted">(%)</span>
+                                <span className="text-[12px] text-ink-muted">(%)</span>
                               </div>
                             </td>
                             <td>
@@ -1481,7 +1481,7 @@ function CreatePurchaseOrderForm({
                                 value={row.brand}
                                 onChange={(e) => updateLine(row.key, { brand: e.target.value })}
                                 placeholder="Brand"
-                                className="h-7 w-24 rounded border border-line bg-surface px-1.5 text-[11px] text-ink focus:border-blue-500 focus:outline-none"
+                                className="h-7 w-24 rounded border border-line bg-surface px-1.5 text-[12px] text-ink focus:border-blue-500 focus:outline-none"
                               />
                             </td>
                             <td>
@@ -1490,7 +1490,7 @@ function CreatePurchaseOrderForm({
                                 value={row.specification}
                                 onChange={(e) => updateLine(row.key, { specification: e.target.value })}
                                 placeholder="Spec"
-                                className="h-7 w-28 rounded border border-line bg-surface px-1.5 text-[11px] text-ink focus:border-blue-500 focus:outline-none"
+                                className="h-7 w-28 rounded border border-line bg-surface px-1.5 text-[12px] text-ink focus:border-blue-500 focus:outline-none"
                               />
                             </td>
                             <td className="text-right font-mono text-ink whitespace-nowrap">{fmtNum(itemTotal)}</td>

@@ -379,7 +379,7 @@ export function BillPaymentView() {
             <div className="shrink-0 bg-surface border border-line rounded px-4 py-3 text-xs space-y-2.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-muted mb-1">
+                  <label className="block text-[12px] font-medium text-ink-muted mb-1">
                     Payment Type<span className="text-danger">*</span>
                   </label>
                   <select
@@ -394,7 +394,7 @@ export function BillPaymentView() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-muted mb-1">Date</label>
+                  <label className="block text-[12px] font-medium text-ink-muted mb-1">Date</label>
                   <input
                     type="date"
                     value={paymentDate}
@@ -404,7 +404,7 @@ export function BillPaymentView() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-muted mb-1">
+                  <label className="block text-[12px] font-medium text-ink-muted mb-1">
                     Office<span className="text-danger">*</span>
                   </label>
                   <select
@@ -422,7 +422,7 @@ export function BillPaymentView() {
                 </div>
 
                 <div className="flex items-center h-8 text-ink-muted">
-                  <span className="inline-flex items-center gap-1 text-[11px]">
+                  <span className="inline-flex items-center gap-1 text-[12px]">
                     <Paperclip className="w-3.5 h-3.5" />
                     Attachment
                   </span>
@@ -431,7 +431,7 @@ export function BillPaymentView() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-muted mb-1">
+                  <label className="block text-[12px] font-medium text-ink-muted mb-1">
                     {paymentType === "CASH" ? "Cash Type" : "Bank Account"}
                     <span className="text-danger">*</span>
                   </label>
@@ -456,7 +456,7 @@ export function BillPaymentView() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-muted mb-1">Adjustment GL</label>
+                  <label className="block text-[12px] font-medium text-ink-muted mb-1">Adjustment GL</label>
                   <SearchableCombobox
                     value={adjustmentGlId}
                     onChange={setAdjustmentGlId}
@@ -466,7 +466,7 @@ export function BillPaymentView() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-muted mb-1">
+                  <label className="block text-[12px] font-medium text-ink-muted mb-1">
                     {paymentType === "CHEQUE" ? "Cheque / Money Receipt No*" : "Money Receipt No"}
                   </label>
                   <input
@@ -479,7 +479,7 @@ export function BillPaymentView() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-ink-muted mb-1">Remarks</label>
+                  <label className="block text-[12px] font-medium text-ink-muted mb-1">Remarks</label>
                   <input
                     type="text"
                     value={remarks}
@@ -495,7 +495,7 @@ export function BillPaymentView() {
             <div className="flex-1 min-h-0 bg-surface border border-line rounded flex flex-col overflow-hidden">
               <div className="shrink-0 p-3 border-b border-line flex flex-wrap items-end gap-3 text-xs bg-canvas/30">
                 <div className="w-44">
-                  <label className="block text-[11px] font-medium text-ink-muted mb-1">Employee Name</label>
+                  <label className="block text-[12px] font-medium text-ink-muted mb-1">Employee Name</label>
                   <SearchableCombobox
                     value={employeeId}
                     onChange={setEmployeeId}
@@ -508,7 +508,7 @@ export function BillPaymentView() {
                 </div>
 
                 <div className="w-36">
-                  <label className="block text-[11px] font-medium text-ink-muted mb-1">Payment Amount</label>
+                  <label className="block text-[12px] font-medium text-ink-muted mb-1">Payment Amount</label>
                   <input
                     type="number"
                     min="0"
@@ -560,7 +560,7 @@ export function BillPaymentView() {
                 </label>
 
                 <div className="w-44">
-                  <label className="block text-[11px] font-medium text-ink-muted mb-1">Debit Account (GL)</label>
+                  <label className="block text-[12px] font-medium text-ink-muted mb-1">Debit Account (GL)</label>
                   <SearchableCombobox
                     value={debitAccountId}
                     onChange={setDebitAccountId}
@@ -570,7 +570,7 @@ export function BillPaymentView() {
                 </div>
 
                 <div className="w-32">
-                  <label className="block text-[11px] font-medium text-ink-muted mb-1">Additional Amount</label>
+                  <label className="block text-[12px] font-medium text-ink-muted mb-1">Additional Amount</label>
                   <input
                     type="number"
                     min="0"
@@ -585,7 +585,7 @@ export function BillPaymentView() {
 
               {/* Scrollable GRN/Invoice Table */}
               <div className="flex-1 min-h-0 overflow-auto">
-                <table className="w-full border-collapse text-left text-[11px]">
+                <table className="w-full border-collapse text-left text-[12px]">
                   <thead className="sticky top-0 z-10 bg-sky-100/90 dark:bg-sky-950/90 text-ink font-semibold">
                     <tr>
                       <th className="p-2 border border-line-strong w-10 text-center">SL</th>

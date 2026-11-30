@@ -26,7 +26,7 @@ export function Indicator({
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center rounded border px-2 text-[10px] font-semibold tracking-wide whitespace-nowrap uppercase",
+        "inline-flex h-5 items-center rounded border px-2 text-[11px] font-semibold tracking-wide whitespace-nowrap uppercase",
         COLORS[color],
         className,
       )}

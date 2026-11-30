@@ -20,7 +20,7 @@ export function useInventoryOffices(): string[] {
 export function OfficeFilter({ value, onChange, offices }: { value: OfficeChoice; onChange: (value: OfficeChoice) => void; offices: string[] }) {
   return (
     <div>
-      <label className="mb-0.5 block text-[11px] font-medium text-ink-muted">Office</label>
+      <label className="mb-0.5 block text-[12px] font-medium text-ink-muted">Office</label>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}

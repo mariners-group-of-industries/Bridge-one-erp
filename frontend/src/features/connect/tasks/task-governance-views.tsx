@@ -224,23 +224,23 @@ export function PendingOverdueView() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
           <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30 p-3">
             <div className="font-bold text-amber-900 dark:text-amber-200">2 Hours Before Deadline</div>
-            <div className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5">Automatic Employee Reminder</div>
+            <div className="text-[12px] text-amber-800 dark:text-amber-300 mt-0.5">Automatic Employee Reminder</div>
           </div>
           <div className="rounded-lg border border-orange-300 dark:border-orange-800 bg-orange-50/60 dark:bg-orange-950/30 p-3">
             <div className="font-bold text-orange-900 dark:text-orange-200">Deadline Passed</div>
-            <div className="text-[11px] text-orange-800 dark:text-orange-300 mt-0.5">Automatic Overdue Flag</div>
+            <div className="text-[12px] text-orange-800 dark:text-orange-300 mt-0.5">Automatic Overdue Flag</div>
           </div>
           <div className="rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/30 p-3">
             <div className="font-bold text-rose-900 dark:text-rose-200">1 Hour Overdue</div>
-            <div className="text-[11px] text-rose-800 dark:text-rose-300 mt-0.5">Department Head Alert</div>
+            <div className="text-[12px] text-rose-800 dark:text-rose-300 mt-0.5">Department Head Alert</div>
           </div>
           <div className="rounded-lg border border-red-400 dark:border-red-800 bg-red-100/60 dark:bg-red-950/50 p-3">
             <div className="font-bold text-red-900 dark:text-red-200">24 Hours Overdue</div>
-            <div className="text-[11px] text-red-800 dark:text-red-300 mt-0.5">Central Monitoring Officer Alert</div>
+            <div className="text-[12px] text-red-800 dark:text-red-300 mt-0.5">Central Monitoring Officer Alert</div>
           </div>
           <div className="rounded-lg border border-red-700 bg-red-600 text-white p-3">
             <div className="font-bold">Critical Task Overdue</div>
-            <div className="text-[11px] opacity-90 mt-0.5">Direct MD / Management Alert</div>
+            <div className="text-[12px] opacity-90 mt-0.5">Direct MD / Management Alert</div>
           </div>
         </div>
       </div>
@@ -362,7 +362,7 @@ export function PendingOverdueView() {
                 </div>
                 <div className="flex items-center gap-2">
                   {task.blockerVerified ? (
-                    <span className="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold text-[11px]">
+                    <span className="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold text-[12px]">
                       ✓ Verified Blocker (KPI Protected)
                     </span>
                   ) : (
@@ -684,7 +684,7 @@ export function TaskApprovalView() {
                 {t.assignedToName} · {t.companyName} ({t.department})
               </div>
               {t.supervisorFeedback && (
-                <div className="text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 p-2 rounded">
+                <div className="text-[12px] text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 p-2 rounded">
                   &ldquo;{t.supervisorFeedback}&rdquo;
                 </div>
               )}
@@ -949,7 +949,7 @@ export function RecurringTasksView() {
                 <strong className="text-ink">{tpl.company_name}</strong> · {tpl.department} · Assigned to{" "}
                 <strong className="text-ink">{tpl.assigned_to_name}</strong>
               </div>
-              <div className="text-[11px] text-blue-600 font-medium">
+              <div className="text-[12px] text-blue-600 font-medium">
                 Schedule: {tpl.schedule_label}
               </div>
             </div>
@@ -1020,22 +1020,22 @@ export function EmployeePerformanceView() {
             <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-2.5">
               <div className="font-extrabold text-base text-blue-600">40%</div>
               <div className="font-bold text-ink">Deadline Compliance</div>
-              <div className="text-[11px] text-ink-muted">On-time task completion</div>
+              <div className="text-[12px] text-ink-muted">On-time task completion</div>
             </div>
             <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-2.5">
               <div className="font-extrabold text-base text-emerald-600">30%</div>
               <div className="font-bold text-ink">Quality &amp; Approval</div>
-              <div className="text-[11px] text-ink-muted">Supervisor 1–5★ &amp; zero rework</div>
+              <div className="text-[12px] text-ink-muted">Supervisor 1–5★ &amp; zero rework</div>
             </div>
             <div className="rounded-lg border border-purple-500/20 bg-purple-500/5 p-2.5">
               <div className="font-extrabold text-base text-purple-600">20%</div>
               <div className="font-bold text-ink">Task Importance</div>
-              <div className="text-[11px] text-ink-muted">Priority-weighted delivery</div>
+              <div className="text-[12px] text-ink-muted">Priority-weighted delivery</div>
             </div>
             <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-2.5">
               <div className="font-extrabold text-base text-amber-600">10%</div>
               <div className="font-bold text-ink">Timely Reporting</div>
-              <div className="text-[11px] text-ink-muted">Daily updates &amp; reports</div>
+              <div className="text-[12px] text-ink-muted">Daily updates &amp; reports</div>
             </div>
           </div>
         </div>
@@ -1048,7 +1048,7 @@ export function EmployeePerformanceView() {
             <span className="px-2 py-0.5 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 font-bold">Medium = 1.5x</span>
             <span className="px-2 py-0.5 rounded bg-slate-500/15 text-slate-700 dark:text-slate-300 font-bold">Low = 1.0x</span>
           </div>
-          <p className="text-[11px] text-ink-muted leading-relaxed pt-1">
+          <p className="text-[12px] text-ink-muted leading-relaxed pt-1">
             ✓ <strong>Leave &amp; External Blocker Protection:</strong> Approved HRM Leave days and tasks with a Supervisor-Verified Inter-Departmental Blocker never reduce an employee&apos;s KPI score.
           </p>
         </div>
@@ -1115,18 +1115,18 @@ export function EmployeePerformanceView() {
                       </span>
                       <div>
                         <div className="font-bold text-ink">{s.employeeName}</div>
-                        <div className="text-[11px] text-ink-muted font-normal">{s.designation}</div>
+                        <div className="text-[12px] text-ink-muted font-normal">{s.designation}</div>
                       </div>
                     </div>
                   </th>
                   <td className="p-3 whitespace-nowrap">
                     <div className="font-semibold text-ink">{s.companyName}</div>
-                    <div className="text-[11px] text-ink-muted">{s.department}</div>
+                    <div className="text-[12px] text-ink-muted">{s.department}</div>
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <span className="font-bold text-emerald-600">{s.verifiedCompletedTasks}</span> / {s.totalTasks}
                     {s.verifiedBlockerExcusedCount > 0 && (
-                      <span className="block text-[10px] text-blue-600 font-semibold">
+                      <span className="block text-[11px] text-blue-600 font-semibold">
                         ✓ {s.verifiedBlockerExcusedCount} Blocker Excused
                       </span>
                     )}
@@ -1134,11 +1134,11 @@ export function EmployeePerformanceView() {
                   <td className="p-3 font-mono font-bold text-ink">{s.deadlineComplianceScore}</td>
                   <td className="p-3 font-mono font-bold text-ink">
                     {s.qualityApprovalScore}{" "}
-                    <span className="text-[11px] text-amber-600">({s.averageQualityRating}★)</span>
+                    <span className="text-[12px] text-amber-600">({s.averageQualityRating}★)</span>
                   </td>
                   <td className="p-3 font-mono font-bold text-ink">
                     {s.taskImportanceScore}{" "}
-                    <span className="text-[10px] text-ink-muted">
+                    <span className="text-[11px] text-ink-muted">
                       ({s.weightedPointsEarned}/{s.weightedPointsPossible}w)
                     </span>
                   </td>
@@ -1152,7 +1152,7 @@ export function EmployeePerformanceView() {
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <div className="font-bold text-ink">{s.grade}</div>
-                    <div className="text-[11px] text-emerald-600 font-semibold">{s.recommendation}</div>
+                    <div className="text-[12px] text-emerald-600 font-semibold">{s.recommendation}</div>
                   </td>
                 </tr>
               ))}
@@ -1319,22 +1319,22 @@ export function ManagementDashboardView() {
           <div className="rounded-xl border border-line bg-control/20 p-3.5">
             <div className="text-xs text-ink-muted font-medium">Total Tasks</div>
             <div className="text-2xl font-extrabold text-ink mt-0.5">{totalTasks}</div>
-            <div className="text-[11px] text-ink-muted">{selectedCompany}</div>
+            <div className="text-[12px] text-ink-muted">{selectedCompany}</div>
           </div>
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
             <div className="text-xs text-emerald-700 dark:text-emerald-300 font-semibold">Completed</div>
             <div className="text-2xl font-extrabold text-emerald-600 mt-0.5">{completedTasks}</div>
-            <div className="text-[11px] text-emerald-600">Supervisor Verified</div>
+            <div className="text-[12px] text-emerald-600">Supervisor Verified</div>
           </div>
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5">
             <div className="text-xs text-amber-700 dark:text-amber-300 font-semibold">Pending / Active</div>
             <div className="text-2xl font-extrabold text-amber-600 mt-0.5">{pendingActive}</div>
-            <div className="text-[11px] text-amber-600">In execution or review</div>
+            <div className="text-[12px] text-amber-600">In execution or review</div>
           </div>
           <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3.5">
             <div className="text-xs text-rose-700 dark:text-rose-300 font-semibold">Overdue</div>
             <div className="text-2xl font-extrabold text-rose-600 mt-0.5">{overdueTasks}</div>
-            <div className="text-[11px] text-rose-600">SLA breached</div>
+            <div className="text-[12px] text-rose-600">SLA breached</div>
           </div>
           <div className="rounded-xl border border-blue-500/30 bg-blue-600/10 p-3.5">
             <div className="text-xs text-blue-700 dark:text-blue-300 font-bold">Completion Rate</div>
@@ -1375,7 +1375,7 @@ export function ManagementDashboardView() {
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-line pb-2.5">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">
                     Golden Report #1
                   </span>
                   <h3 className="text-sm font-bold text-ink flex items-center gap-1.5">
@@ -1413,7 +1413,7 @@ export function ManagementDashboardView() {
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-line pb-2.5">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600">
                     Golden Report #2
                   </span>
                   <h3 className="text-sm font-bold text-ink flex items-center gap-1.5">
@@ -1437,7 +1437,7 @@ export function ManagementDashboardView() {
                       <PriorityBadge priority={t.priority} />
                     </div>
                     <div className="font-bold text-ink">{t.title}</div>
-                    <div className="text-[11px] text-ink-muted">
+                    <div className="text-[12px] text-ink-muted">
                       <strong>{t.companyName}</strong> ({t.department}) · {t.assignedToName}
                     </div>
                     <div className="flex items-center justify-between pt-1">
@@ -1462,7 +1462,7 @@ export function ManagementDashboardView() {
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-line pb-2.5">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600">
                     Golden Report #3
                   </span>
                   <h3 className="text-sm font-bold text-ink flex items-center gap-1.5">
@@ -1493,7 +1493,7 @@ export function ManagementDashboardView() {
                         </span>
                       </div>
                       <div className="font-bold text-ink">{t.title}</div>
-                      <div className="text-rose-700 dark:text-rose-300 bg-rose-500/10 p-2 rounded text-[11px]">
+                      <div className="text-rose-700 dark:text-rose-300 bg-rose-500/10 p-2 rounded text-[12px]">
                         <strong>Blocker / Decision Needed:</strong>{" "}
                         {t.blockerReason || "Escalated for MD authorization."}
                       </div>
@@ -1663,7 +1663,7 @@ export function TaskSettingsView() {
             <div className="font-bold text-ink">
               Section 9 — Central Monitoring Officer (CMO) Governance Guardrails
             </div>
-            <p className="text-[11px] text-ink-muted">
+            <p className="text-[12px] text-ink-muted">
               By default, the Central Monitoring Officer can view all tasks, send follow-up reminders, and escalate to MD, but cannot approve completion or alter deadlines.
             </p>
             <label className="flex items-center gap-2 text-ink cursor-pointer">
@@ -1770,7 +1770,7 @@ export function TaskSettingsView() {
                     {log.task_code}
                   </th>
                   <td className="p-3 whitespace-nowrap">
-                    <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 font-bold text-[11px]">
+                    <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 font-bold text-[12px]">
                       {log.audit_action}
                     </span>
                   </td>

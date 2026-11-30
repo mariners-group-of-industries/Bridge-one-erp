@@ -165,23 +165,23 @@ export default function BrgConnectCallsPage() {
       {/* KPI Stats Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3.5 rounded-xl border border-line bg-surface">
-          <span className="text-[11px] text-ink-muted block">Total Calls</span>
+          <span className="text-[12px] text-ink-muted block">Total Calls</span>
           <span className="text-xl font-bold font-mono text-ink mt-1 block">{callLogs.length}</span>
         </div>
         <div className="p-3.5 rounded-xl border border-line bg-surface">
-          <span className="text-[11px] text-ink-muted block">Total Talk Time</span>
+          <span className="text-[12px] text-ink-muted block">Total Talk Time</span>
           <span className="text-xl font-bold font-mono text-blue-600 mt-1 block">
             {Math.floor(callLogs.reduce((acc, c) => acc + c.durationSec, 0) / 60)}m {callLogs.reduce((acc, c) => acc + c.durationSec, 0) % 60}s
           </span>
         </div>
         <div className="p-3.5 rounded-xl border border-line bg-surface">
-          <span className="text-[11px] text-ink-muted block">Completed Rate</span>
+          <span className="text-[12px] text-ink-muted block">Completed Rate</span>
           <span className="text-xl font-bold font-mono text-emerald-600 mt-1 block">
             {callLogs.length === 0 ? "0%" : `${Math.round((callLogs.filter((c) => c.direction !== "missed").length / Math.max(1, callLogs.length)) * 100)}%`}
           </span>
         </div>
         <div className="p-3.5 rounded-xl border border-line bg-surface">
-          <span className="text-[11px] text-ink-muted block">Missed Calls</span>
+          <span className="text-[12px] text-ink-muted block">Missed Calls</span>
           <span className="text-xl font-bold font-mono text-rose-500 mt-1 block">
             {callLogs.filter((c) => c.direction === "missed").length}
           </span>
@@ -269,7 +269,7 @@ export default function BrgConnectCallsPage() {
                       <td className="p-3">
                         <div className="flex items-center gap-2.5">
                           <div
-                            className={`size-7 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 ${getAvatarBg(
+                            className={`size-7 rounded-full flex items-center justify-center font-bold text-[12px] shrink-0 ${getAvatarBg(
                               log.userName
                             )}`}
                           >
@@ -279,7 +279,7 @@ export default function BrgConnectCallsPage() {
                             <span className={`block font-semibold ${isMissed ? "text-rose-600" : "text-ink"}`}>
                               {log.userName}
                             </span>
-                            <span className="text-[10px] text-ink-muted capitalize">
+                            <span className="text-[11px] text-ink-muted capitalize">
                               {log.type} Call ({log.direction})
                             </span>
                           </div>
@@ -291,14 +291,14 @@ export default function BrgConnectCallsPage() {
                         {formatDuration(log.durationSec)}
                       </td>
                       <td className="p-3 text-center">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 border border-emerald-500/20">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 border border-emerald-500/20">
                           {log.quality} (Coturn P2P)
                         </span>
                       </td>
                       <td className="p-3 text-center">
                         <Link
                           href="/connect"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-control hover:bg-control/80 text-ink font-semibold text-[11px] transition"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-control hover:bg-control/80 text-ink font-semibold text-[12px] transition"
                         >
                           <Phone className="size-3 text-emerald-600" />
                           <span>Call Back</span>

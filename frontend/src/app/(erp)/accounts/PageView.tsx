@@ -141,7 +141,7 @@ export default function AccountsDashboardPage() {
         className="flex flex-wrap items-end gap-3"
       >
         <div className="w-56">
-          <label className="block text-[11px] text-ink-faint font-medium mb-1">
+          <label className="block text-[12px] text-ink-faint font-medium mb-1">
             Office
           </label>
           <select
@@ -159,7 +159,7 @@ export default function AccountsDashboardPage() {
         </div>
 
         <div className="w-44">
-          <label className="block text-[11px] text-ink-faint font-medium mb-1">
+          <label className="block text-[12px] text-ink-faint font-medium mb-1">
             From Date
           </label>
           <NativeDateInput
@@ -171,7 +171,7 @@ export default function AccountsDashboardPage() {
         </div>
 
         <div className="w-44">
-          <label className="block text-[11px] text-ink-faint font-medium mb-1">
+          <label className="block text-[12px] text-ink-faint font-medium mb-1">
             To Date
           </label>
           <NativeDateInput
@@ -203,7 +203,7 @@ export default function AccountsDashboardPage() {
               <h2 className="text-sm font-semibold text-ink leading-tight">
                 Account Balance
               </h2>
-              <p className="text-[11px] text-ink-faint">As on Till Date</p>
+              <p className="text-[12px] text-ink-faint">As on Till Date</p>
             </div>
           </div>
 
@@ -212,7 +212,7 @@ export default function AccountsDashboardPage() {
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.accountBalance.accountsPayable)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">
+              <div className="text-[12px] text-ink-faint mt-1">
                 Accounts Payable
               </div>
             </div>
@@ -220,7 +220,7 @@ export default function AccountsDashboardPage() {
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.accountBalance.accountsReceivable)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">
+              <div className="text-[12px] text-ink-faint mt-1">
                 Accounts Receivable
               </div>
             </div>
@@ -237,7 +237,7 @@ export default function AccountsDashboardPage() {
               <h2 className="text-sm font-semibold text-ink leading-tight">
                 Income &amp; Expense
               </h2>
-              <p className="text-[11px] text-ink-faint">
+              <p className="text-[12px] text-ink-faint">
                 {data?.filters.fromDate || fromDate} to {data?.filters.toDate || toDate}
               </p>
             </div>
@@ -248,25 +248,25 @@ export default function AccountsDashboardPage() {
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.incomeAndExpense.cashInHand)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">Cash In Hand</div>
+              <div className="text-[12px] text-ink-faint mt-1">Cash In Hand</div>
             </div>
             <div className="bg-canvas rounded-md px-3.5 py-3.5">
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.incomeAndExpense.income)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">Income</div>
+              <div className="text-[12px] text-ink-faint mt-1">Income</div>
             </div>
             <div className="bg-canvas rounded-md px-3.5 py-3.5">
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.incomeAndExpense.cashAtBank)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">Cash At Bank</div>
+              <div className="text-[12px] text-ink-faint mt-1">Cash At Bank</div>
             </div>
             <div className="bg-canvas rounded-md px-3.5 py-3.5">
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.incomeAndExpense.totalExpense)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">Total Expense</div>
+              <div className="text-[12px] text-ink-faint mt-1">Total Expense</div>
             </div>
           </div>
         </div>
@@ -284,7 +284,7 @@ export default function AccountsDashboardPage() {
               <h2 className="text-sm font-semibold text-ink leading-tight">
                 Cash &amp; Equivalent
               </h2>
-              <p className="text-[11px] text-ink-faint">As on Till Date</p>
+              <p className="text-[12px] text-ink-faint">As on Till Date</p>
             </div>
           </div>
 
@@ -293,13 +293,13 @@ export default function AccountsDashboardPage() {
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.cashAndEquivalent.cashInHand)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">Cash In Hand</div>
+              <div className="text-[12px] text-ink-faint mt-1">Cash In Hand</div>
             </div>
             <div className="bg-canvas rounded-md px-4 py-3.5">
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.cashAndEquivalent.cashAtBank)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">Cash At Bank</div>
+              <div className="text-[12px] text-ink-faint mt-1">Cash At Bank</div>
             </div>
           </div>
         </div>
@@ -314,7 +314,7 @@ export default function AccountsDashboardPage() {
               <h2 className="text-sm font-semibold text-ink leading-tight">
                 Cashflow
               </h2>
-              <p className="text-[11px] text-ink-faint">
+              <p className="text-[12px] text-ink-faint">
                 {data?.filters.fromDate || fromDate} to {data?.filters.toDate || toDate}
               </p>
             </div>
@@ -325,25 +325,25 @@ export default function AccountsDashboardPage() {
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.cashflow.opening)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">Opening</div>
+              <div className="text-[12px] text-ink-faint mt-1">Opening</div>
             </div>
             <div className="bg-canvas rounded-md px-3.5 py-3.5">
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.cashflow.closing)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">Closing</div>
+              <div className="text-[12px] text-ink-faint mt-1">Closing</div>
             </div>
             <div className="bg-canvas rounded-md px-3.5 py-3.5">
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.cashflow.receive)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">Receive</div>
+              <div className="text-[12px] text-ink-faint mt-1">Receive</div>
             </div>
             <div className="bg-canvas rounded-md px-3.5 py-3.5">
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.cashflow.payments)}
               </div>
-              <div className="text-[11px] text-ink-faint mt-1">Payments</div>
+              <div className="text-[12px] text-ink-faint mt-1">Payments</div>
             </div>
           </div>
         </div>
@@ -361,14 +361,14 @@ export default function AccountsDashboardPage() {
               <h2 className="text-sm font-semibold text-ink leading-tight">
                 Financial Ratio Analysis
               </h2>
-              <p className="text-[11px] text-ink-faint">{fmtDmy(toDate)}</p>
+              <p className="text-[12px] text-ink-faint">{fmtDmy(toDate)}</p>
             </div>
           </div>
 
           <div className="border border-line rounded overflow-hidden">
             <div className="max-h-[340px] overflow-y-auto">
               <table className="w-full text-left border-collapse text-xs">
-                <thead className="sticky top-0 bg-grid-head text-ink text-[11px] font-bold border-b border-line">
+                <thead className="sticky top-0 bg-grid-head text-ink text-[12px] font-bold border-b border-line">
                   <tr>
                     <th className="px-2.5 py-2 w-14 border-r border-line/80">SL</th>
                     <th className="px-2.5 py-2 border-r border-line/80">Ratio Name</th>
@@ -486,7 +486,7 @@ export default function AccountsDashboardPage() {
             </ResponsiveContainer>
           </div>
 
-          <div className="flex items-center justify-center gap-6 pt-2 text-[11px] text-ink-faint">
+          <div className="flex items-center justify-center gap-6 pt-2 text-[12px] text-ink-faint">
             <div className="flex items-center gap-1.5">
               <span className="w-3 h-2.5 rounded-2xs inline-block bg-[#f48fb1]" />
               <span>Income</span>

@@ -569,7 +569,7 @@ export default function PurchaseReceivePage() {
           <div className="shrink-0 py-1.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-2">
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Office</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Office</span>
                 <select value={poOfficeFilter} onChange={(e) => setPoOfficeFilter(e.target.value)} className={inputCls}>
                   <option value="ALL">All Offices</option>
                   {offices.map((o) => (
@@ -580,7 +580,7 @@ export default function PurchaseReceivePage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Supplier</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Supplier</span>
                 <select value={poSupplierFilter} onChange={(e) => setPoSupplierFilter(e.target.value)} className={inputCls}>
                   <option value="ALL">All Suppliers</option>
                   {suppliers.map((s) => (
@@ -591,7 +591,7 @@ export default function PurchaseReceivePage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Status</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Status</span>
                 <select value={poStatusFilter} onChange={(e) => setPoStatusFilter(e.target.value)} className={inputCls}>
                   <option value="ALL">All Status</option>
                   <option value="APPROVED">Approved</option>
@@ -599,15 +599,15 @@ export default function PurchaseReceivePage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">From Date</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</span>
                 <NativeDateInput type="date" value={poFromDate} onChange={(e) => setPoFromDate(e.target.value)} className={inputCls} />
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">To Date</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">To Date</span>
                 <NativeDateInput type="date" value={poToDate} onChange={(e) => setPoToDate(e.target.value)} className={inputCls} />
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Exp. Receive Date</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Exp. Receive Date</span>
                 <NativeDateInput type="date" value={poExpDate} onChange={(e) => setPoExpDate(e.target.value)} className={inputCls} />
               </label>
             </div>
@@ -672,7 +672,7 @@ export default function PurchaseReceivePage() {
                       const docs = poDocFields(po);
                       return (
                         <tr key={po.id}>
-                          <td className="text-center font-mono text-[11px] text-ink-faint">{pendingPOsPage.offset + idx + 1}</td>
+                          <td className="text-center font-mono text-[12px] text-ink-faint">{pendingPOsPage.offset + idx + 1}</td>
                           <td className="text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-0.5">
                               <button
@@ -697,9 +697,9 @@ export default function PurchaseReceivePage() {
                               </button>
                             </div>
                           </td>
-                          <td className="whitespace-nowrap font-mono text-[11px] text-center">{tableDate(po.orderDate)}</td>
-                          <td className={`whitespace-nowrap font-mono text-[11px] text-center ${overdue ? "text-rose-600 dark:text-rose-400 font-semibold" : ""}`}>{tableDate(po.expectedDeliveryDate)}</td>
-                          <td className="font-mono text-[11px] text-ink-faint text-center">{po.requisitionNumber || "—"}</td>
+                          <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(po.orderDate)}</td>
+                          <td className={`whitespace-nowrap font-mono text-[12px] text-center ${overdue ? "text-rose-600 dark:text-rose-400 font-semibold" : ""}`}>{tableDate(po.expectedDeliveryDate)}</td>
+                          <td className="font-mono text-[12px] text-ink-faint text-center">{po.requisitionNumber || "—"}</td>
                           <td className="whitespace-nowrap">
                             <button
                               type="button"
@@ -712,14 +712,14 @@ export default function PurchaseReceivePage() {
                           </td>
                           <td className="font-medium text-ink leading-tight">{po.supplierName}</td>
                           <td className="leading-tight">{po.officeName}</td>
-                          <td className="text-ink-faint font-mono text-[11px] text-center">{docs.shipmentDocumentNumber || "—"}</td>
-                          <td className="text-ink-faint font-mono text-[11px] text-center">{docs.shipmentDocumentNumber || "—"}</td>
-                          <td className="text-ink-faint font-mono text-[11px] text-center">{docs.vatChallanNumber || "—"}</td>
-                          <td className="text-ink-faint font-mono text-[11px] text-center">{docs.supplierInvoiceNumber || "—"}</td>
-                          <td className="text-ink-faint font-mono text-[11px] text-center">{docs.deliveryNumber || "—"}</td>
-                          <td className="text-ink-muted text-[11px] leading-tight">{po.createdBy}</td>
-                          <td className="text-ink-muted text-[11px] text-center whitespace-nowrap">{formatEta(po.expectedDeliveryDate)}</td>
-                          <td className={`text-center text-[11px] font-semibold whitespace-nowrap ${po.status === "PARTIALLY_RECEIVED" ? "text-purple-700 dark:text-purple-300" : "text-sky-700 dark:text-sky-300"}`}>
+                          <td className="text-ink-faint font-mono text-[12px] text-center">{docs.shipmentDocumentNumber || "—"}</td>
+                          <td className="text-ink-faint font-mono text-[12px] text-center">{docs.shipmentDocumentNumber || "—"}</td>
+                          <td className="text-ink-faint font-mono text-[12px] text-center">{docs.vatChallanNumber || "—"}</td>
+                          <td className="text-ink-faint font-mono text-[12px] text-center">{docs.supplierInvoiceNumber || "—"}</td>
+                          <td className="text-ink-faint font-mono text-[12px] text-center">{docs.deliveryNumber || "—"}</td>
+                          <td className="text-ink-muted text-[12px] leading-tight">{po.createdBy}</td>
+                          <td className="text-ink-muted text-[12px] text-center whitespace-nowrap">{formatEta(po.expectedDeliveryDate)}</td>
+                          <td className={`text-center text-[12px] font-semibold whitespace-nowrap ${po.status === "PARTIALLY_RECEIVED" ? "text-purple-700 dark:text-purple-300" : "text-sky-700 dark:text-sky-300"}`}>
                             {po.status === "PARTIALLY_RECEIVED" ? "Partially Received" : "Approved"}
                           </td>
                         </tr>
@@ -740,7 +740,7 @@ export default function PurchaseReceivePage() {
           <div className="shrink-0 py-1.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Office</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Office</span>
                 <select value={recOfficeFilter} onChange={(e) => setRecOfficeFilter(e.target.value)} className={inputCls}>
                   <option value="ALL">All</option>
                   {offices.map((o) => (
@@ -751,7 +751,7 @@ export default function PurchaseReceivePage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">GRN Type</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">GRN Type</span>
                 <select value={grnTypeFilter} onChange={(e) => setGrnTypeFilter(e.target.value)} className={inputCls}>
                   <option value="ALL">All</option>
                   <option value="PO">Local PO</option>
@@ -759,7 +759,7 @@ export default function PurchaseReceivePage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">LC NO</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">LC NO</span>
                 <select value={lcNoFilter} onChange={(e) => setLcNoFilter(e.target.value)} className={inputCls}>
                   <option value="ALL">LC NO</option>
                   {lcNumbers.map((lc) => (
@@ -770,7 +770,7 @@ export default function PurchaseReceivePage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Item type</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Item type</span>
                 <select value={itemTypeFilter} onChange={(e) => setItemTypeFilter(e.target.value)} className={inputCls}>
                   <option value="ALL">Select Item Type</option>
                   {itemTypes.map((t) => (
@@ -781,11 +781,11 @@ export default function PurchaseReceivePage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">From Date</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</span>
                 <NativeDateInput type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={inputCls} />
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">To Date</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">To Date</span>
                 <NativeDateInput type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={inputCls} />
               </label>
             </div>
@@ -849,7 +849,7 @@ export default function PurchaseReceivePage() {
                       const pendingAmt = pendingByGrnId.get(g.id) ?? (g.status === "CANCELLED" ? 0 : g.totalReceivedAmount);
                       return (
                         <tr key={g.id}>
-                          <td className="text-center font-mono text-[11px] text-ink-faint">{filteredGRNsPage.offset + idx + 1}</td>
+                          <td className="text-center font-mono text-[12px] text-ink-faint">{filteredGRNsPage.offset + idx + 1}</td>
                           <td className="text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-0.5">
                               <button type="button" onClick={() => setViewGRN(g)} className={iconBtn} title="View" aria-label={`View ${g.grnNumber}`}>
@@ -883,26 +883,26 @@ export default function PurchaseReceivePage() {
                               </button>
                             </div>
                           </td>
-                          <td className="whitespace-nowrap font-mono text-[11px] text-center">{tableDate(g.receiptDate)}</td>
+                          <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(g.receiptDate)}</td>
                           <td className="leading-tight">{g.officeName}</td>
-                          <td className="font-mono text-[11px] whitespace-nowrap">{g.poNumber === "DIRECT-PO" ? "Direct" : g.poNumber}</td>
+                          <td className="font-mono text-[12px] whitespace-nowrap">{g.poNumber === "DIRECT-PO" ? "Direct" : g.poNumber}</td>
                           <td className="whitespace-nowrap">
                             <button type="button" onClick={() => setViewGRN(g)} className="inline-flex items-center gap-1.5 font-mono text-sky-700 dark:text-sky-300 font-semibold hover:underline">
                               <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                               <span>{g.grnNumber}</span>
                             </button>
                           </td>
-                          <td className="font-mono text-[11px] whitespace-nowrap text-ink-muted">{g.challanNumber || "—"}</td>
-                          <td className="font-mono text-[11px] text-ink-faint text-center">{g.shipmentDocumentNumber || "—"}</td>
-                          <td className="font-mono text-[11px] text-ink-faint text-center">{g.vatChallanNumber || "—"}</td>
-                          <td className="font-mono text-[11px] text-ink-faint text-center">{g.supplierInvoiceNumber || "—"}</td>
-                          <td className="font-mono text-[11px] text-ink-faint text-center">{g.gatePassNumber || "—"}</td>
+                          <td className="font-mono text-[12px] whitespace-nowrap text-ink-muted">{g.challanNumber || "—"}</td>
+                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.shipmentDocumentNumber || "—"}</td>
+                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.vatChallanNumber || "—"}</td>
+                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.supplierInvoiceNumber || "—"}</td>
+                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.gatePassNumber || "—"}</td>
                           <td className="leading-tight">{g.warehouseName}</td>
                           <td className="font-medium text-ink leading-tight">{g.supplierName}</td>
-                          <td className="text-right font-mono text-[11px] whitespace-nowrap">{qtyFmt(totalQty)}</td>
+                          <td className="text-right font-mono text-[12px] whitespace-nowrap">{qtyFmt(totalQty)}</td>
                           <td className="text-right font-mono font-semibold text-ink whitespace-nowrap">{formatCurrency(g.totalReceivedAmount)}</td>
                           <td className="text-right font-mono font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">{formatCurrency(pendingAmt)}</td>
-                          <td className="text-ink-muted text-[11px] leading-tight">{g.preparedBy}</td>
+                          <td className="text-ink-muted text-[12px] leading-tight">{g.preparedBy}</td>
                         </tr>
                       );
                     })
@@ -1063,7 +1063,7 @@ export default function PurchaseReceivePage() {
                         }}
                       />
                       {receiveForm.attachmentNames.length > 0 && (
-                        <span className="text-[11px] truncate max-w-[110px]">{receiveForm.attachmentNames.length} file(s)</span>
+                        <span className="text-[12px] truncate max-w-[110px]">{receiveForm.attachmentNames.length} file(s)</span>
                       )}
                     </label>
                   </div>
@@ -1108,7 +1108,7 @@ export default function PurchaseReceivePage() {
                             <td className="font-mono whitespace-nowrap">{l.itemCode}</td>
                             <td>
                               <BatchItemMark itemId={l.itemId} />{l.itemName}
-                              {err && <div className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold">{err}</div>}
+                              {err && <div className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold">{err}</div>}
                             </td>
                             <td className="text-right font-mono">{fmtNum(l.orderedQuantity)}</td>
                             <td className="text-right font-mono text-ink-faint">-</td>
@@ -1128,7 +1128,7 @@ export default function PurchaseReceivePage() {
                                 aria-label={`Receive quantity for ${l.itemName}`}
                                 value={l.received}
                                 onChange={(e) => patchReceiveLine(idx, { received: Number(e.target.value) })}
-                                className="h-7 w-full rounded border border-line-strong bg-surface px-1.5 text-right font-mono text-[11px] text-ink focus:border-blue-500 focus:outline-none"
+                                className="h-7 w-full rounded border border-line-strong bg-surface px-1.5 text-right font-mono text-[12px] text-ink focus:border-blue-500 focus:outline-none"
                               />
                             </td>
                             <td className="text-center">
@@ -1139,7 +1139,7 @@ export default function PurchaseReceivePage() {
                                   step="any"
                                   value={l.freeQty}
                                   onChange={(e) => patchReceiveLine(idx, { freeQty: Number(e.target.value) || 0 })}
-                                  className="h-7 w-16 rounded border border-line-strong bg-surface px-1 text-right font-mono text-[11px] text-ink focus:border-blue-500 focus:outline-none"
+                                  className="h-7 w-16 rounded border border-line-strong bg-surface px-1 text-right font-mono text-[12px] text-ink focus:border-blue-500 focus:outline-none"
                                 />
                               ) : (
                                 <button

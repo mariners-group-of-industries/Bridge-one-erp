@@ -768,7 +768,7 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
                       <li key={`${file.name}-${index}`} className="flex items-center gap-2 px-3 py-1.5 text-xs">
                         <Paperclip aria-hidden="true" className="size-3.5 text-ink-faint" />
                         <span className="min-w-0 flex-1 truncate text-ink">{file.name}</span>
-                        <span className="rounded border border-warning/30 bg-warning/10 px-1.5 text-[10px] font-semibold text-warning uppercase">Not uploaded</span>
+                        <span className="rounded border border-warning/30 bg-warning/10 px-1.5 text-[11px] font-semibold text-warning uppercase">Not uploaded</span>
                         <span className="text-ink-faint tabular-nums">{formatSize(file.size)}</span>
                         <Button variant="ghost" size="icon" className="hover:text-danger" aria-label={`Remove ${file.name}`} onClick={() => setQueued((current) => current.filter((_, i) => i !== index))}>
                           <X />
@@ -917,7 +917,7 @@ function ShippingPanel({
       description="Delivery outlets for this customer. The first row is the default address in Sales."
       actions={
         rows.length > 0 && (
-          <span className="rounded border border-accent-line bg-accent-soft px-1.5 text-[10px] font-semibold text-accent-strong tabular-nums dark:text-accent">
+          <span className="rounded border border-accent-line bg-accent-soft px-1.5 text-[11px] font-semibold text-accent-strong tabular-nums dark:text-accent">
             {rows.length} in list
           </span>
         )

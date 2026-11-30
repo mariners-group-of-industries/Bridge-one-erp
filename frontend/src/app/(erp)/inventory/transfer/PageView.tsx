@@ -405,7 +405,7 @@ export default function TransferPage() {
           <div className="py-1.5 space-y-2.5 text-xs shrink-0">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Office</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Office</label>
                 <select
                   value={fromOffice}
                   onChange={(e) => { setFromOffice(e.target.value); setFromWarehouse(""); }}
@@ -420,7 +420,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Warehouse</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Warehouse</label>
                 <select
                   value={fromWarehouse}
                   onChange={(e) => setFromWarehouse(e.target.value)}
@@ -436,7 +436,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">To Office</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">To Office</label>
                 <select
                   value={toOffice}
                   onChange={(e) => { setToOffice(e.target.value); setToWarehouse(""); }}
@@ -451,7 +451,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">Requesting/Receive Warehouse</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">Requesting/Receive Warehouse</label>
                 <select
                   value={toWarehouse}
                   onChange={(e) => setToWarehouse(e.target.value)}
@@ -470,7 +470,7 @@ export default function TransferPage() {
             {/* Filter row 2 */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">Request To</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">Request To</label>
                 <input
                   type="text"
                   placeholder="Select/Search Request To (min 3 letters)"
@@ -481,7 +481,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">From Date</label>
+                <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">From Date</label>
                 <NativeDateInput
                   type="date"
                   value={fromDate}
@@ -491,7 +491,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">To Date</label>
+                <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">To Date</label>
                 <NativeDateInput
                   type="date"
                   value={toDate}
@@ -535,7 +535,7 @@ export default function TransferPage() {
                     <th className="px-2.5 py-2 border-b border-line w-28 text-center">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line text-[11px] text-ink">
+                <tbody className="divide-y divide-line text-[12px] text-ink">
                   {approvedRequests.map((r, i) => (
                     <tr key={r.id} className="hover:bg-canvas/80">
                       <td className="px-2.5 py-2 border-b border-line text-center font-mono">{i + 1}</td>
@@ -550,7 +550,7 @@ export default function TransferPage() {
                         <button title={!perms.create ? needsPermission("create") : undefined} disabled={!perms.create}
                           type="button"
                           onClick={() => openTransfer(r.id)}
-                          className="px-2 py-0.5 rounded bg-[#1976d2] text-white text-[10px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="px-2 py-0.5 rounded bg-[#1976d2] text-white text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           Transfer Out
                         </button>
@@ -573,7 +573,7 @@ export default function TransferPage() {
           <div className="py-1.5 space-y-2.5 text-xs shrink-0">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Office</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Office</label>
                 <select
                   value={fromOffice}
                   onChange={(e) => { setFromOffice(e.target.value); setFromWarehouse(""); }}
@@ -588,7 +588,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Warehouse</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Warehouse</label>
                 <select
                   value={fromWarehouse}
                   onChange={(e) => setFromWarehouse(e.target.value)}
@@ -604,7 +604,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">To Office</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">To Office</label>
                 <select
                   value={toOffice}
                   onChange={(e) => { setToOffice(e.target.value); setToWarehouse(""); }}
@@ -619,7 +619,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">Requesting/Receive Warehouse</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">Requesting/Receive Warehouse</label>
                 <select
                   value={toWarehouse}
                   onChange={(e) => setToWarehouse(e.target.value)}
@@ -638,7 +638,7 @@ export default function TransferPage() {
             {/* Filter row 2 */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">Request To</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">Request To</label>
                 <input
                   type="text"
                   placeholder="Select/Search Request To (min 3 letters)"
@@ -649,7 +649,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">From Date</label>
+                <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">From Date</label>
                 <NativeDateInput
                   type="date"
                   value={fromDate}
@@ -659,7 +659,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">To Date</label>
+                <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">To Date</label>
                 <NativeDateInput
                   type="date"
                   value={toDate}
@@ -702,7 +702,7 @@ export default function TransferPage() {
                   <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {filteredTransferOut.map((row) => (
                   <tr key={row.id} className="hover:bg-canvas/80 transition-colors">
                     <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
@@ -771,7 +771,7 @@ export default function TransferPage() {
           <div className="py-1.5 space-y-2.5 text-xs shrink-0">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Office</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Office</label>
                 <select
                   value={fromOffice}
                   onChange={(e) => { setFromOffice(e.target.value); setFromWarehouse(""); }}
@@ -786,7 +786,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Warehouse</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Warehouse</label>
                 <select
                   value={fromWarehouse}
                   onChange={(e) => setFromWarehouse(e.target.value)}
@@ -802,7 +802,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">To Office</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">To Office</label>
                 <select
                   value={toOffice}
                   onChange={(e) => { setToOffice(e.target.value); setToWarehouse(""); }}
@@ -817,7 +817,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">Requesting/Receive Warehouse</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">Requesting/Receive Warehouse</label>
                 <select
                   value={toWarehouse}
                   onChange={(e) => setToWarehouse(e.target.value)}
@@ -836,7 +836,7 @@ export default function TransferPage() {
             {/* Filter row 2 */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">Request To</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">Request To</label>
                 <input
                   type="text"
                   placeholder="Select/Search Request To (min 3 letters)"
@@ -847,7 +847,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">From Date</label>
+                <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">From Date</label>
                 <NativeDateInput
                   type="date"
                   value={fromDate}
@@ -857,7 +857,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">To Date</label>
+                <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">To Date</label>
                 <NativeDateInput
                   type="date"
                   value={toDate}
@@ -900,7 +900,7 @@ export default function TransferPage() {
                   <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {filteredInTransit.map((row) => (
                   <tr key={row.id} className="hover:bg-canvas/80 transition-colors">
                     <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
@@ -950,7 +950,7 @@ export default function TransferPage() {
                         <button title={!perms.edit ? needsPermission("edit") : undefined} disabled={!perms.edit}
                           type="button"
                           onClick={() => setReceiveTarget(docs.find((d) => d.id === row.id) ?? null)}
-                          className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           Receive
                         </button>
@@ -975,7 +975,7 @@ export default function TransferPage() {
           {/* Date range filter */}
           <div className="bg-canvas/60 p-3 rounded border border-line grid grid-cols-1 sm:grid-cols-4 gap-3 items-end text-xs shrink-0">
             <div>
-              <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">From Date</label>
+              <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">From Date</label>
               <NativeDateInput
                 type="date"
                 value={fromDate}
@@ -985,7 +985,7 @@ export default function TransferPage() {
             </div>
 
             <div>
-              <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">To Date</label>
+              <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">To Date</label>
               <NativeDateInput
                 type="date"
                 value={toDate}
@@ -1023,7 +1023,7 @@ export default function TransferPage() {
                   <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {filteredReturn.map((row) => (
                   <tr key={row.id} className="hover:bg-canvas/80 transition-colors">
                     <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
@@ -1054,7 +1054,7 @@ export default function TransferPage() {
                       {row.returnQty.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-center">
-                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]">
+                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[12px]">
                         {row.status}
                       </span>
                     </td>
@@ -1080,7 +1080,7 @@ export default function TransferPage() {
           <div className="py-1.5 space-y-2.5 text-xs shrink-0">
             <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Office</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Office</label>
                 <select
                   value={fromOffice}
                   onChange={(e) => { setFromOffice(e.target.value); setFromWarehouse(""); }}
@@ -1095,7 +1095,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Warehouse</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Warehouse</label>
                 <select
                   value={fromWarehouse}
                   onChange={(e) => setFromWarehouse(e.target.value)}
@@ -1111,7 +1111,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">To Office</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">To Office</label>
                 <select
                   value={toOffice}
                   onChange={(e) => { setToOffice(e.target.value); setToWarehouse(""); }}
@@ -1126,7 +1126,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">Requesting/Receive Warehouse</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">Requesting/Receive Warehouse</label>
                 <select
                   value={toWarehouse}
                   onChange={(e) => setToWarehouse(e.target.value)}
@@ -1142,7 +1142,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">Request To</label>
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">Request To</label>
                 <input
                   type="text"
                   placeholder="Select/Search Request To (min 3 letters)"
@@ -1153,7 +1153,7 @@ export default function TransferPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">From Date</label>
+                <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">From Date</label>
                 <NativeDateInput
                   type="date"
                   value={fromDate}
@@ -1165,7 +1165,7 @@ export default function TransferPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
               <div>
-                <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">To Date</label>
+                <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">To Date</label>
                 <NativeDateInput
                   type="date"
                   value={toDate}
@@ -1206,7 +1206,7 @@ export default function TransferPage() {
                   <th className="px-2.5 py-2 border-b border-line w-16 text-center">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {filteredReceived.map((row) => (
                   <tr key={row.id} className="hover:bg-canvas/80 transition-colors">
                     <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">

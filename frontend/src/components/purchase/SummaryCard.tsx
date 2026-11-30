@@ -52,7 +52,7 @@ export function SummaryCard({
       )}
     >
       <div className="flex items-center justify-between gap-2 mb-1.5">
-        <span className="text-[11px] font-semibold text-ink-faint uppercase tracking-wider truncate">
+        <span className="text-[12px] font-semibold text-ink-faint uppercase tracking-wider truncate">
           {title}
         </span>
         {Icon && (
@@ -64,12 +64,12 @@ export function SummaryCard({
       <div className="flex items-baseline justify-between gap-2">
         <div className="text-xl font-bold text-ink tracking-tight">{value}</div>
         {badge && (
-          <span className="text-[10px] font-medium bg-control text-ink-muted px-1.5 py-0.5 rounded">
+          <span className="text-[11px] font-medium bg-control text-ink-muted px-1.5 py-0.5 rounded">
             {badge}
           </span>
         )}
       </div>
-      {subtitle && <p className="text-[11px] text-ink-faint mt-1 truncate">{subtitle}</p>}
+      {subtitle && <p className="text-[12px] text-ink-faint mt-1 truncate">{subtitle}</p>}
     </div>
   );
 }

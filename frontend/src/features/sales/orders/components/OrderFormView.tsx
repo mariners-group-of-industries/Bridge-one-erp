@@ -894,7 +894,7 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
                   <Paperclip aria-hidden="true" />
                   <span className="sr-only">Attach files</span>
                   {attachmentCount > 0 && (
-                    <span className="absolute -top-1 -right-1 rounded-full bg-accent px-1 text-[10px] leading-4 text-primary-fg">{attachmentCount}</span>
+                    <span className="absolute -top-1 -right-1 rounded-full bg-accent px-1 text-[11px] leading-4 text-primary-fg">{attachmentCount}</span>
                   )}
                   <input
                     type="file"

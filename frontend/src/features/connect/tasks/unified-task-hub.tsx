@@ -383,7 +383,7 @@ export function UnifiedTaskHub() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-line">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-600/10 text-blue-600 dark:text-blue-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-600/10 text-blue-600 dark:text-blue-400">
               BRG Connect
             </span>
             <span className="text-xs text-ink-muted">Central Task Engine</span>
@@ -451,7 +451,7 @@ export function UnifiedTaskHub() {
             <div className="size-2 rounded-full bg-blue-500" />
           </div>
           <div className="text-2xl font-bold tracking-tight text-ink">{summary.pendingActiveTasks}</div>
-          <div className="text-[11px] text-ink-muted">Across all teams</div>
+          <div className="text-[12px] text-ink-muted">Across all teams</div>
         </div>
 
         <div className="rounded-xl border border-line bg-surface p-4 shadow-2xs space-y-1">
@@ -460,7 +460,7 @@ export function UnifiedTaskHub() {
             <div className="size-2 rounded-full bg-amber-500" />
           </div>
           <div className="text-2xl font-bold tracking-tight text-amber-600">{summary.submittedForApprovalTasks}</div>
-          <div className="text-[11px] text-ink-muted">Pending supervisor sign-off</div>
+          <div className="text-[12px] text-ink-muted">Pending supervisor sign-off</div>
         </div>
 
         <div className="rounded-xl border border-line bg-surface p-4 shadow-2xs space-y-1">
@@ -469,7 +469,7 @@ export function UnifiedTaskHub() {
             <div className="size-2 rounded-full bg-rose-500" />
           </div>
           <div className="text-2xl font-bold tracking-tight text-rose-600">{summary.overdueTasks}</div>
-          <div className="text-[11px] text-ink-muted">SLA breach or delay</div>
+          <div className="text-[12px] text-ink-muted">SLA breach or delay</div>
         </div>
 
         <div className="rounded-xl border border-line bg-surface p-4 shadow-2xs space-y-1">
@@ -478,7 +478,7 @@ export function UnifiedTaskHub() {
             <div className="size-2 rounded-full bg-emerald-500" />
           </div>
           <div className="text-2xl font-bold tracking-tight text-emerald-600">{summary.completedTasks}</div>
-          <div className="text-[11px] text-ink-muted">{summary.completionRatePercent}% completion rate</div>
+          <div className="text-[12px] text-ink-muted">{summary.completionRatePercent}% completion rate</div>
         </div>
 
         <div className="rounded-xl border border-line bg-surface p-4 shadow-2xs space-y-1">
@@ -489,7 +489,7 @@ export function UnifiedTaskHub() {
           <div className="text-2xl font-bold tracking-tight text-blue-600 dark:text-blue-400">
             {myKpi?.totalKpiScore || 92}%
           </div>
-          <div className="text-[11px] font-medium text-emerald-600">{myKpi?.grade || "A+ (Exemplary)"}</div>
+          <div className="text-[12px] font-medium text-emerald-600">{myKpi?.grade || "A+ (Exemplary)"}</div>
         </div>
       </div>
 
@@ -524,7 +524,7 @@ export function UnifiedTaskHub() {
           >
             <ListChecks className="size-4 shrink-0" />
             <span>My Tasks</span>
-            <span className="rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold px-1.5 py-0.2">
+            <span className="rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-bold px-1.5 py-0.2">
               {myTasks.length}
             </span>
           </button>
@@ -540,7 +540,7 @@ export function UnifiedTaskHub() {
           >
             <Users className="size-4 shrink-0" />
             <span>All &amp; Team Tasks</span>
-            <span className="rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold px-1.5 py-0.2">
+            <span className="rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-bold px-1.5 py-0.2">
               {tasks.length}
             </span>
           </button>
@@ -557,7 +557,7 @@ export function UnifiedTaskHub() {
             <ShieldCheck className="size-4 shrink-0" />
             <span>Approvals &amp; Overdue</span>
             {submittedQueue.length + overdueAndBlocked.length > 0 && (
-              <span className="rounded-full bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.2">
+              <span className="rounded-full bg-amber-500 text-white text-[11px] font-bold px-1.5 py-0.2">
                 {submittedQueue.length + overdueAndBlocked.length}
               </span>
             )}
@@ -711,7 +711,7 @@ export function UnifiedTaskHub() {
                         </td>
                         <td className="p-3 max-w-xs">
                           <div className="font-bold text-ink truncate">{t.title}</div>
-                          <div className="text-[11px] text-ink-muted truncate">{t.projectName}</div>
+                          <div className="text-[12px] text-ink-muted truncate">{t.projectName}</div>
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <span className="font-semibold text-ink">{t.companyName}</span>
@@ -719,7 +719,7 @@ export function UnifiedTaskHub() {
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <div className="font-semibold text-ink">{t.assignedToName}</div>
-                          <div className="text-[11px] text-ink-muted">Sup: {t.reportingToName}</div>
+                          <div className="text-[12px] text-ink-muted">Sup: {t.reportingToName}</div>
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <PriorityBadge priority={t.priority} />
@@ -1008,7 +1008,7 @@ export function UnifiedTaskHub() {
                     goldenCompletedToday.map((t) => (
                       <div key={t.id} className="p-2.5 rounded-lg bg-control/30 text-xs space-y-1">
                         <div className="font-bold text-ink truncate">{t.title}</div>
-                        <div className="flex items-center justify-between text-[11px] text-ink-muted">
+                        <div className="flex items-center justify-between text-[12px] text-ink-muted">
                           <span>{t.assignedToName} ({t.companyName})</span>
                           <span className="text-emerald-600 font-semibold">100% Verified</span>
                         </div>
@@ -1036,7 +1036,7 @@ export function UnifiedTaskHub() {
                     goldenCriticalOverdue.map((t) => (
                       <div key={t.id} className="p-2.5 rounded-lg bg-rose-500/5 border border-rose-500/20 text-xs space-y-1">
                         <div className="font-bold text-ink truncate">{t.title}</div>
-                        <div className="flex items-center justify-between text-[11px]">
+                        <div className="flex items-center justify-between text-[12px]">
                           <span className="text-ink-muted">{t.assignedToName} · {t.department}</span>
                           <span className="text-rose-600 font-bold">{t.overdueHours}h overdue</span>
                         </div>
@@ -1065,7 +1065,7 @@ export function UnifiedTaskHub() {
                       <div key={t.id} className="p-2.5 rounded-lg bg-blue-500/5 border border-blue-500/20 text-xs space-y-2">
                         <div>
                           <div className="font-bold text-ink">{t.title}</div>
-                          <div className="text-[11px] text-ink-muted mt-0.5">
+                          <div className="text-[12px] text-ink-muted mt-0.5">
                             Blocker: {t.blockerReason || "Requires MD Decision"}
                           </div>
                         </div>
@@ -1075,13 +1075,13 @@ export function UnifiedTaskHub() {
                             placeholder="Directive notes..."
                             value={mdDirectives[t.id] || ""}
                             onChange={(e) => setMdDirectives((prev) => ({ ...prev, [t.id]: e.target.value }))}
-                            className="h-7 px-2 text-[11px] rounded border border-line bg-surface flex-1 text-ink"
+                            className="h-7 px-2 text-[12px] rounded border border-line bg-surface flex-1 text-ink"
                           />
                           <button
                             type="button"
                             disabled={busyTaskId === t.id}
                             onClick={() => handleIssueMdDirective(t)}
-                            className="h-7 px-2.5 rounded bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] cursor-pointer shrink-0"
+                            className="h-7 px-2.5 rounded bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] cursor-pointer shrink-0"
                           >
                             Unblock
                           </button>
@@ -1145,7 +1145,7 @@ export function UnifiedTaskHub() {
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <span
-                            className={`px-2 py-0.5 rounded font-bold text-[11px] ${
+                            className={`px-2 py-0.5 rounded font-bold text-[12px] ${
                               kpi.grade.startsWith("A")
                                 ? "bg-emerald-500/10 text-emerald-600"
                                 : "bg-amber-500/10 text-amber-600"
@@ -1344,7 +1344,7 @@ export function UnifiedTaskHub() {
               <div className="rounded-lg bg-control/30 p-2.5 flex items-center justify-between">
                 <div>
                   <div className="font-bold text-ink">Verification Required</div>
-                  <div className="text-[11px] text-ink-muted">Task only completes after Supervisor approval and deliverable check.</div>
+                  <div className="text-[12px] text-ink-muted">Task only completes after Supervisor approval and deliverable check.</div>
                 </div>
                 <input
                   type="checkbox"

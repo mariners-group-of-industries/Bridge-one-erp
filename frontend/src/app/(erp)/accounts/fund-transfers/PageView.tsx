@@ -318,7 +318,7 @@ export default function FundTransferPage() {
             <div className="p-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Request Date
                   </label>
                   <NativeDateInput
@@ -329,7 +329,7 @@ export default function FundTransferPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Req./Receiving Office
                   </label>
                   <select
@@ -343,7 +343,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Req./Receive Type
                   </label>
                   <select
@@ -356,7 +356,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Select Cash/Bank
                   </label>
                   <select
@@ -374,7 +374,7 @@ export default function FundTransferPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Responsible Person
                   </label>
                   <select
@@ -389,7 +389,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Expected Date
                   </label>
                   <NativeDateInput
@@ -400,7 +400,7 @@ export default function FundTransferPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Request Amount
                   </label>
                   <input
@@ -414,7 +414,7 @@ export default function FundTransferPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Remarks
                   </label>
                   <input
@@ -491,7 +491,7 @@ export default function FundTransferPage() {
             <div className="p-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Transfer Date
                   </label>
                   <NativeDateInput
@@ -502,7 +502,7 @@ export default function FundTransferPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Transfer Type
                   </label>
                   <select
@@ -514,7 +514,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> From Office
                   </label>
                   <select
@@ -528,7 +528,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> From Cash/Bank Account
                   </label>
                   <select
@@ -546,7 +546,7 @@ export default function FundTransferPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> To Office
                   </label>
                   <select
@@ -560,7 +560,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> To Cash/Bank Account
                   </label>
                   <select
@@ -575,7 +575,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Transfer Amount
                   </label>
                   <input
@@ -589,7 +589,7 @@ export default function FundTransferPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Remarks
                   </label>
                   <input
@@ -740,7 +740,7 @@ export default function FundTransferPage() {
           {(activeTab === "REQUEST" || activeTab === "IN_TRANSIT" || activeTab === "RETURN") && (
             <div className="flex items-end gap-2.5 max-w-sm">
               <div className="flex-1">
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Req./Receive Office</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Req./Receive Office</label>
                 <select
                   value={reqOfficeFilter}
                   onChange={(e) => setReqOfficeFilter(e.target.value)}
@@ -768,7 +768,7 @@ export default function FundTransferPage() {
           {activeTab === "OUT" && (
             <div className="flex items-end gap-2.5 max-w-sm">
               <div className="flex-1">
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">From/Sending Office</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From/Sending Office</label>
                 <select
                   value={sendingOfficeFilter}
                   onChange={(e) => setSendingOfficeFilter(e.target.value)}
@@ -796,7 +796,7 @@ export default function FundTransferPage() {
           {activeTab === "IN_RECEIVED" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 items-end">
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">From/Sending Office</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From/Sending Office</label>
                 <select
                   value={sendingOfficeFilter}
                   onChange={(e) => setSendingOfficeFilter(e.target.value)}
@@ -811,7 +811,7 @@ export default function FundTransferPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Req./Receive Office</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Req./Receive Office</label>
                 <select
                   value={reqOfficeFilter}
                   onChange={(e) => setReqOfficeFilter(e.target.value)}
@@ -826,7 +826,7 @@ export default function FundTransferPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">From Date</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From Date</label>
                 <NativeDateInput
                   type="date"
                   value={fromDate}
@@ -835,7 +835,7 @@ export default function FundTransferPage() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">To Date</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">To Date</label>
                 <NativeDateInput
                   type="date"
                   value={toDate}
@@ -866,7 +866,7 @@ export default function FundTransferPage() {
           {activeTab === "REQUEST" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-24">Request Date</th>
                   <th className="py-2 px-3 w-24">Expect Date</th>
@@ -944,7 +944,7 @@ export default function FundTransferPage() {
           {activeTab === "OUT" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-24">Date</th>
                   <th className="py-2 px-3 w-24">Req Code</th>
@@ -1030,7 +1030,7 @@ export default function FundTransferPage() {
           {activeTab === "IN_TRANSIT" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-28">Pay Date</th>
                   <th className="py-2 px-3 w-24">Req Code</th>
@@ -1093,7 +1093,7 @@ export default function FundTransferPage() {
           {activeTab === "IN_RECEIVED" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-24">Receive Date</th>
                   <th className="py-2 px-3 w-20">Req Code</th>
@@ -1154,7 +1154,7 @@ export default function FundTransferPage() {
           {activeTab === "RETURN" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-28">Date</th>
                   <th className="py-2 px-3 w-32">Return Code</th>

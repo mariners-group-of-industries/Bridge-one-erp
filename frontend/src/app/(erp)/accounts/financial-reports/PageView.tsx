@@ -406,7 +406,7 @@ export default function FinancialReportsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-2.5 text-xs">
           {/* Report Type */}
           <div>
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">
               Report Type
             </label>
             <div className="relative">
@@ -427,7 +427,7 @@ export default function FinancialReportsPage() {
 
           {/* Office */}
           <div>
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">Office</label>
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">Office</label>
             <div className="relative">
               <select
                 value={selectedOffice}
@@ -447,7 +447,7 @@ export default function FinancialReportsPage() {
 
           {/* Ledger Type with Red Asterisk */}
           <div>
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">
               <span className="text-rose-500 font-bold">* </span>Ledger Type
             </label>
             <div className="relative">
@@ -471,7 +471,7 @@ export default function FinancialReportsPage() {
 
           {/* Chart Of Account */}
           <div>
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">
               Chart Of Account
             </label>
             <div className="relative">
@@ -494,7 +494,7 @@ export default function FinancialReportsPage() {
 
           {/* From Date */}
           <div>
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">From Date</label>
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</label>
             <NativeDateInput
               type="date"
               value={fromDate}
@@ -505,7 +505,7 @@ export default function FinancialReportsPage() {
 
           {/* To Date */}
           <div>
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">To Date</label>
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">To Date</label>
             <NativeDateInput
               type="date"
               value={toDate}
@@ -569,7 +569,7 @@ export default function FinancialReportsPage() {
                   <h3 className="text-sm font-bold text-ink uppercase tracking-tight">
                     {activeReport.reportType === "Ledger" ? `Ledger — ${activeReport.ledgerType}` : activeReport.reportType}
                   </h3>
-                  <p className="text-[11px] text-ink-faint">
+                  <p className="text-[12px] text-ink-faint">
                     Period: <span className="font-medium text-ink-muted">{activeReport.fromDate} to {activeReport.toDate}</span> • Office:{" "}
                     <span className="font-medium text-ink-muted">{activeReport.office}</span>
                     {activeReport.reportType === "Ledger" && (currentAccount || choiceLabel) && (
@@ -604,7 +604,7 @@ export default function FinancialReportsPage() {
             {activeReport.reportType === "Ledger" && (
               <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
                 <table className="w-full text-left text-xs border border-line">
-                  <thead className="bg-canvas border-b border-line text-[11px] font-semibold text-ink-muted">
+                  <thead className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                     <tr>
                       <th className="px-2.5 py-2 text-center w-12 border-r border-line">SL</th>
                       <th className="px-3 py-2 border-r border-line w-24">Date</th>
@@ -621,7 +621,7 @@ export default function FinancialReportsPage() {
                   <tbody className="divide-y divide-line">
                     {partyLedger && partyLedger.opening !== 0 && (
                       <tr className="bg-canvas/70">
-                        <td colSpan={activeReport.officeWise ? 7 : 6} className="px-3 py-2 text-right text-[11px] font-semibold uppercase text-ink-muted">
+                        <td colSpan={activeReport.officeWise ? 7 : 6} className="px-3 py-2 text-right text-[12px] font-semibold uppercase text-ink-muted">
                           Opening balance
                         </td>
                         <td className="px-3 py-2 text-right font-bold text-ink whitespace-nowrap">{formatAmount(partyLedger.opening)}</td>
@@ -648,10 +648,10 @@ export default function FinancialReportsPage() {
                           </td>
                           <td className="px-3 py-2 border-r border-line/70">
                             <div className="font-medium text-ink">{entry.particulars}</div>
-                            {entry.detail && <div className="text-[10px] text-ink-faint font-mono">{entry.detail}</div>}
+                            {entry.detail && <div className="text-[11px] text-ink-faint font-mono">{entry.detail}</div>}
                           </td>
                           {activeReport.officeWise && (
-                            <td className="px-3 py-2 text-ink-muted border-r border-line/70 text-[11px]">
+                            <td className="px-3 py-2 text-ink-muted border-r border-line/70 text-[12px]">
                               {entry.officeName}
                             </td>
                           )}
@@ -673,7 +673,7 @@ export default function FinancialReportsPage() {
                       <tr className="bg-canvas font-bold border-t-2 border-line-strong text-ink">
                         <td
                           colSpan={activeReport.officeWise ? 5 : 4}
-                          className="px-3 py-2.5 text-right uppercase text-[11px] tracking-wider"
+                          className="px-3 py-2.5 text-right uppercase text-[12px] tracking-wider"
                         >
                           Period Totals:
                         </td>
@@ -697,7 +697,7 @@ export default function FinancialReportsPage() {
             {activeReport.reportType === "Trial Balance" && (
               <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
                 <table className="w-full text-left text-xs border border-line">
-                  <thead className="bg-canvas border-b border-line text-[11px] font-semibold text-ink-muted">
+                  <thead className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                     <tr>
                       <th className="px-3 py-2 w-28 border-r border-line">Account Code</th>
                       <th className="px-3 py-2 border-r border-line">Account Head</th>
@@ -715,7 +715,7 @@ export default function FinancialReportsPage() {
                         <td className="px-3 py-2 font-medium text-ink border-r border-line/70">
                           {row.name}
                         </td>
-                        <td className="px-3 py-2 text-ink-faint border-r border-line/70 text-[11px]">
+                        <td className="px-3 py-2 text-ink-faint border-r border-line/70 text-[12px]">
                           {row.type}
                         </td>
                         <td className="px-3 py-2 text-right font-medium text-ink border-r border-line/70">
@@ -729,7 +729,7 @@ export default function FinancialReportsPage() {
                   </tbody>
                   <tfoot>
                     <tr className="bg-canvas font-bold border-t-2 border-line-strong text-ink">
-                      <td colSpan={3} className="px-3 py-2.5 text-right uppercase text-[11px]">
+                      <td colSpan={3} className="px-3 py-2.5 text-right uppercase text-[12px]">
                         Total:
                       </td>
                       <td className="px-3 py-2.5 text-right border-r border-line">

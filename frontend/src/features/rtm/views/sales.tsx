@@ -72,7 +72,7 @@ const outletColumn = <T extends OutletRef>(header: string): Column<T> => ({
   cell: (r) => (
     <span className="flex flex-col">
       <span className="font-semibold text-ink">{r.outletName}</span>
-      <span className="font-mono text-[11px] text-ink-faint">{r.outletCode}</span>
+      <span className="font-mono text-[12px] text-ink-faint">{r.outletCode}</span>
     </span>
   ),
   sortValue: (r) => r.outletName,
@@ -194,7 +194,7 @@ function LinesTable({ lines, delivered }: { lines: (DocLine & { deliveredQty?: n
           {lines.map((l, i) => (
             <tr key={i} className="border-t border-line">
               <td className="px-2.5 py-1.5">
-                {l.itemName} <span className="font-mono text-[11px] text-ink-faint">{l.itemCode}</span>
+                {l.itemName} <span className="font-mono text-[12px] text-ink-faint">{l.itemCode}</span>
               </td>
               <td className="px-2.5 py-1.5 text-right tabular-nums">{qty(l.qty)} {l.uom}</td>
               {delivered && <td className="px-2.5 py-1.5 text-right tabular-nums">{qty(l.deliveredQty)}</td>}

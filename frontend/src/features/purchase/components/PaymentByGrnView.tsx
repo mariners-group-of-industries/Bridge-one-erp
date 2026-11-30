@@ -360,7 +360,7 @@ export function PaymentByGrnView() {
                 )}
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Adjustment Name</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Adjustment Name</label>
                   <select value={adjustmentName} onChange={(e) => setAdjustmentName(e.target.value)} className={inputCls}>
                     <option value="">Adjustment Name</option>
                     {adjustmentAccounts.map((acc) => (
@@ -372,7 +372,7 @@ export function PaymentByGrnView() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">
                     {paymentMode === "CASH" ? "Money Receipt No" : "Cheque / Instrument No"}
                   </label>
                   <input
@@ -385,7 +385,7 @@ export function PaymentByGrnView() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Remarks</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Remarks</label>
                   <input
                     type="text"
                     value={remarks}
@@ -416,7 +416,7 @@ export function PaymentByGrnView() {
             {/* Row 3: Supplier | GRN * <due> | All | Payment Amount | Add */}
             <div className="grid grid-cols-1 items-end gap-3 lg:grid-cols-12">
               <div className="lg:col-span-3">
-                <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Supplier</label>
+                <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Supplier</label>
                 <SearchableCombobox
                   value={selectedSupplierId}
                   onChange={handleSelectSupplier}
@@ -437,7 +437,7 @@ export function PaymentByGrnView() {
                       {(selectedGrn?.dueAmount ?? 0).toFixed(2)}
                     </span>
                   </label>
-                  <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-ink-muted">
+                  <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-ink-muted">
                     <span>All</span>
                     <input
                       type="checkbox"
@@ -500,7 +500,7 @@ export function PaymentByGrnView() {
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-blue-200 dark:border-blue-500/30 bg-grid-head text-[11px] font-semibold text-ink">
+                      <tr className="border-b border-blue-200 dark:border-blue-500/30 bg-grid-head text-[12px] font-semibold text-ink">
                         <th className="px-3 py-2">SL</th>
                         <th className="px-3 py-2">Supplier Name</th>
                         <th className="px-3 py-2">GRN Number</th>
