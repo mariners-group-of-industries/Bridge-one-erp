@@ -9,7 +9,7 @@ import { saveCompany } from "@/features/configuration/business-config/company-pr
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import type { PipelineInput } from "@/features/configuration/security/approval/schemas/approval.schema";
 import { createPipeline } from "@/features/configuration/security/approval/server/approval.service";
-import { approvalTrail, decideWithPipeline, recordApproval, recordRejection } from "@/lib/approval/engine";
+import { approvalTrail, clearApproval, decideWithPipeline, recordApproval, recordRejection } from "@/lib/approval/engine";
 import { AppError } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
@@ -150,6 +150,30 @@ describe("multilayer approval engine", () => {
       recordApproval(tx, as(financeA), { feature: FEATURE, documentId: "emp-doc-1", businessUnitId: unitId }),
     );
     expect(res).toMatchObject({ final: true, stage: { stageNo: 1, done: true } });
+  });
+
+  it("clearApproval: master / super approver clear every stage even when a stage's employees have no login; others are refused", async () => {
+    const office = await createOffice(adminActor, unitId, officeInput);
+    // An RSM employee with no user login and no unique name match.
+    const rsm = await testPrisma().employee.create({ data: { officeId: office.id, employeeCode: "RSM-1", name: "RSM Md. Imran Ahmed", joiningDate: new Date("2024-01-01"), userId: null } });
+    await createPipeline(
+      adminActor,
+      pipeline({
+        stages: [
+          { name: "RSM", approvalOrder: "ANY", requiredCount: 1, approvers: [{ userType: "EMPLOYEE", businessUnitId: "", approverId: rsm.id, authorizationType: "APPROVAL" }] },
+          { name: "Finance", approvalOrder: "ANY", requiredCount: 1, approvers: [approver(financeA)] },
+        ],
+      }),
+    );
+    const clear = (actor: Actor, documentId: string) => testPrisma().$transaction((tx) => clearApproval(tx, actor, { feature: FEATURE, documentId, businessUnitId: unitId }));
+
+    // A normal approver still gets the "no user login" error, for Stage and Clear alike.
+    await expect(approve(as(financeA), "so-1")).rejects.toThrow(/no approver with a user login \(RSM Md\. Imran Ahmed\)/);
+    await expect(clear(as(financeA), "so-1")).rejects.toThrow(/no approver with a user login/);
+    // The super approver and the master account clear both stages at once.
+    expect(await clear(as(superId), "so-1")).toMatchObject({ final: true, stages: 2 });
+    expect((await approvalTrail(FEATURE, "so-1")).map((s) => s.status)).toEqual(["APPROVED", "APPROVED"]);
+    expect(await clear({ ...adminActor, id: managerId, isMaster: true }, "so-2")).toMatchObject({ final: true, stages: 2 });
   });
 });
 

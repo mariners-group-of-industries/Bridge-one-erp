@@ -307,7 +307,10 @@ describe("sales delivery", () => {
 
   it("filters the delivery list and tracks pending reasons", async () => {
     await opening(noodlesId, 1000);
-    await createDelivery(adminActor, forOrder([{ orderLineId: noodlesLine, qty: 10 }], { vehicleNo: "DHAKA METRO DA-12-0407" }));
+    await createDelivery(adminActor, forOrder([{ orderLineId: noodlesLine, qty: 10 }], { vehicleNo: "DHAKA METRO DA-12-0407", contactPerson: "Uzzal Miah" }));
+    // The Vehicle No dropdown sends the full number; Contact To comes back on the row.
+    const [listed] = (await listDeliveries(adminActor, { vehicleNo: "DHAKA METRO DA-12-0407" })).rows;
+    expect(listed).toMatchObject({ vehicleNo: "DHAKA METRO DA-12-0407", contactPerson: "Uzzal Miah" });
     expect((await listDeliveries(adminActor, { vehicleNo: "da-12" })).totalCount).toBe(1);
     expect((await listDeliveries(adminActor, { vehicleNo: "XX" })).totalCount).toBe(0);
     expect((await listDeliveries(adminActor, { confirmation: "CONFIRMED" })).totalCount).toBe(0);

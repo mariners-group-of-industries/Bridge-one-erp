@@ -1,7 +1,11 @@
 "use client";
 
+import { ChevronDown, X } from "lucide-react";
 import {
+  useEffect,
   useId,
+  useRef,
+  useState,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -142,6 +146,130 @@ export function SelectField({
             </option>
           ))}
         </select>
+      )}
+    </FieldShell>
+  );
+}
+
+/**
+ * Several values from a short list (Managerium's chip select): the chosen ones
+ * show as chips, each removable; the dropdown lists every option with a checkbox.
+ * Empty = no filter ("All").
+ */
+export function MultiSelectField({
+  label,
+  hint,
+  className,
+  options,
+  value,
+  onChange,
+  placeholder = "All",
+}: {
+  label: string;
+  hint?: string;
+  className?: string;
+  options: readonly { value: string; label: string }[];
+  value: readonly string[];
+  onChange: (value: string[]) => void;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const chosen = options.filter((option) => value.includes(option.value));
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  // Keep the options' order, whatever order they were picked in.
+  const toggle = (picked: string) =>
+    onChange(options.map((option) => option.value).filter((v) => (v === picked ? !value.includes(v) : value.includes(v))));
+
+  return (
+    <FieldShell label={label} hint={hint} className={className}>
+      {({ id, describedBy }) => (
+        <div
+          ref={rootRef}
+          className="relative"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && open) {
+              event.stopPropagation();
+              setOpen(false);
+            }
+          }}
+        >
+          <div className={cn(CONTROL, "flex min-h-8 items-center gap-1 py-0.5 pr-1", open && "border-accent ring-1 ring-accent")}>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+              {chosen.length === 0 ? (
+                <span className="text-ink-faint">{placeholder}</span>
+              ) : (
+                chosen.map((option) => (
+                  <span key={option.value} className="inline-flex items-center rounded border border-line bg-control pl-1.5 text-[11px] font-medium text-ink">
+                    {option.label}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${option.label}`}
+                      onClick={() => toggle(option.value)}
+                      className="-my-1 inline-flex size-6 items-center justify-center rounded text-ink-muted hover:text-danger focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none"
+                    >
+                      <X aria-hidden="true" className="size-3" />
+                    </button>
+                  </span>
+                ))
+              )}
+            </div>
+            {chosen.length > 0 && (
+              <button
+                type="button"
+                aria-label={`Clear ${label}`}
+                onClick={() => onChange([])}
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded text-ink-faint hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none"
+              >
+                <X aria-hidden="true" className="size-3.5" />
+              </button>
+            )}
+            <button
+              id={id}
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={open}
+              aria-controls={listId}
+              aria-describedby={describedBy}
+              aria-label={`${label}: ${chosen.length ? chosen.map((option) => option.label).join(", ") : placeholder}`}
+              onClick={() => setOpen((was) => !was)}
+              className="inline-flex size-6 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none"
+            >
+              <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", open && "rotate-180")} />
+            </button>
+          </div>
+          {open && (
+            <ul
+              id={listId}
+              role="listbox"
+              aria-multiselectable="true"
+              aria-label={label}
+              className="absolute top-full right-0 left-0 z-30 mt-1 max-h-64 overflow-y-auto rounded border border-line bg-surface py-1 shadow-xs"
+            >
+              {options.map((option) => {
+                const selected = value.includes(option.value);
+                return (
+                  <li key={option.value} role="option" aria-selected={selected}>
+                    <label className="flex min-h-8 cursor-pointer items-center gap-2 px-2.5 text-[12px] text-ink hover:bg-canvas">
+                      <Checkbox tone="accent" checked={selected} onChange={() => toggle(option.value)} />
+                      {option.label}
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       )}
     </FieldShell>
   );

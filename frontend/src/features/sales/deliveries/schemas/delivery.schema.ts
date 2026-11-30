@@ -346,6 +346,8 @@ export interface DeliveryListRow {
   officeName: string | null;
   salesPersonName: string | null;
   vehicleNo: string | null;
+  /** "Contact To": the delivery's contact person (else the buyer's mobile). */
+  contactPerson: string | null;
   customerGroup: string | null;
   customerCode: string;
   customerName: string;

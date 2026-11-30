@@ -10,7 +10,7 @@ import { actOnOrder, createOrder as createProductionOrder, getOrder as getProduc
 import { createMaster } from "@/features/production/work-centers/services/work-center.service";
 import { stockLevels } from "@/features/sales/deliveries/services/stock.service";
 import { createCustomer, createSalesPerson } from "@/features/sales/masters/services/masters.service";
-import { changeOrderStatus, createOrder as createSalesOrder, getOrder as getSalesOrder } from "@/features/sales/orders/services/order.service";
+import { changeOrderStatus, createOrder as createSalesOrder, getOrder as getSalesOrder, listApprovalQueue } from "@/features/sales/orders/services/order.service";
 import { createDelivery } from "@/features/sales/deliveries/services/delivery.service";
 import { approveReturn, createReturn, getReturn, updateReturn } from "@/features/sales/returns/services/return.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
@@ -272,6 +272,47 @@ describe("Multilayer approval A to Z", () => {
     expect((await act("C", "approve")).status).toBe("APPROVED");
     ids.salesOrder = order.id;
     ids.salesOrderLine = order.lines[0].id;
+  });
+
+  it("09b. Sales order approval page: queue with stage, Review note, Stage, Clear (super approver only skips stages), Reverse", async () => {
+    const newOrder = () =>
+      createSalesOrder(adminActor, {
+        officeId: ids.officeId, customerId: ids.customer, salesPersonId: ids.salesPerson, orderType: "SALES", paymentMethod: "CREDIT",
+        orderDate: "2026-11-06", expectedDeliveryDate: "2026-11-07", priceIncludesVat: false, isForeign: false, paymentTermDays: 7,
+        dueLimit: 0, discountAmount: 0, deliveryCharge: 0, unloadingCharge: 0,
+        lines: [{ itemId: ids.bonRuti, qty: 10, unitPrice: 25, discountPercent: 0, vatPercent: 0, aitPercent: 0 }],
+      });
+    const act = async (key: string, id: string, action: "submit" | "review" | "approve" | "clear" | "reverse", remarks?: string) =>
+      changeOrderStatus(key === "admin" ? adminActor : as(key), id, { action, version: (await getSalesOrder(adminActor, id)).updatedAt, today: "2026-11-06", remarks });
+    const queueRow = async (id: string) => (await listApprovalQueue(adminActor, { today: "2026-11-06" })).rows.find((row) => row.id === id);
+
+    const first = await newOrder();
+    await act("admin", first.id, "submit");
+    expect(await queueRow(first.id)).toMatchObject({ number: first.number, requestBy: "Md. Manik Miah", stage: "Stage 1/2 · Sales (Any person)", salesTotal: 250, review: null });
+
+    // Review: a note only, the order stays pending at the same stage.
+    await expect(act("A", first.id, "review"), "a review needs a note").rejects.toThrow();
+    expect((await act("A", first.id, "review", "Check the rate")).status).toBe("PENDING_APPROVAL");
+    expect(await queueRow(first.id)).toMatchObject({ review: "Check the rate", stage: "Stage 1/2 · Sales (Any person)" });
+
+    // Clear by a stage approver while two stages are open: refused.
+    await expect(act("A", first.id, "clear")).rejects.toMatchObject({ status: 403 });
+    // Stage: A approves stage 1; then C may clear, since only the last stage is left.
+    expect((await act("A", first.id, "approve")).status).toBe("PENDING_APPROVAL");
+    expect((await queueRow(first.id))?.stage).toBe("Stage 2/2 · Accounts (Any person)");
+    const cleared = await act("C", first.id, "clear");
+    expect(cleared.status).toBe("APPROVED");
+    expect(cleared.events.at(-1)?.action).toBe("CLEARED");
+    expect(await queueRow(first.id)).toBeUndefined();
+
+    // The super approver clears every stage at once; Reverse sends it back to stage 1.
+    const second = await newOrder();
+    await act("admin", second.id, "submit");
+    expect((await act("S", second.id, "clear")).status).toBe("APPROVED");
+    expect(await trailStatus("Sales Order", second.id)).toEqual(["APPROVED", "APPROVED"]);
+    expect((await act("admin", second.id, "reverse")).status).toBe("PENDING_APPROVAL");
+    expect(await trailStatus("Sales Order", second.id)).toEqual([]);
+    expect((await queueRow(second.id))?.stage).toBe("Stage 1/2 · Sales (Any person)");
   });
 
   it("10. Sales return: stock comes back only after stage 2; editing it after stage 1 starts approval again", async () => {

@@ -1,6 +1,5 @@
 import ExcelJS from "exceljs";
 import type { Actor } from "@/lib/auth/actor";
-import { addPageFooters, pdfWriter } from "@/lib/pdf";
 import { amountInWords } from "../../lib/amount-in-words";
 import { altQty } from "../lib/order-totals";
 import { ORDER_STATUS_LABELS, ORDER_TYPE_LABELS, PAYMENT_METHOD_LABELS, orderListQuerySchema, type OrderDetail } from "../schemas/order.schema";
@@ -9,7 +8,6 @@ import { getOrder, listOrders } from "./order.service";
 export const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 const money = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const qty = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 3 });
 const day = (value: string | null) => (value ? value.split("-").reverse().join("-") : "");
 const remainingQty = (order: OrderDetail) => order.lines.reduce((sum, line) => sum + line.qty - line.deliveredQty, 0);
 
@@ -27,77 +25,8 @@ function summary(order: OrderDetail): [string, string][] {
   return rows;
 }
 
-/** The sales order as an A4 landscape PDF to print or send. */
-export async function orderPdf(actor: Actor, id: string): Promise<{ number: string; bytes: Uint8Array }> {
-  const order = await getOrder(actor, id);
-  const { doc, pdf } = await pdfWriter(true);
-  pdf.title(`${order.companyName} - Sales Order`);
-  pdf.heading(`SO No. ${order.number}`, `Total ${money(order.salesTotal)}`);
-  pdf.pairs([
-    ["Office", order.officeName],
-    ["SO Date", day(order.orderDate)],
-    ["Exp. Delivery Date", day(order.expectedDeliveryDate)],
-    ["Status", ORDER_STATUS_LABELS[order.status]],
-    ["Customer", `${order.customerCode} - ${order.customerName}`],
-    ["Customer Group", order.customerGroup ?? "-"],
-    ["Base", order.territory ?? "-"],
-    ["Sales Force", order.salesPersonName ?? "-"],
-    ["Billing Address", order.billingAddress ?? "-"],
-    ["Shipping Address", order.shippingAddress ?? "-"],
-    ["Customer PO/Ref.", [order.refCustomerPo, day(order.refCustomerPoDate)].filter(Boolean).join(", ") || "-"],
-    ["Project/Outlet/Ref.", order.refProjectOutlet ?? "-"],
-    ["Type / Payment", `${ORDER_TYPE_LABELS[order.orderType]} / ${PAYMENT_METHOD_LABELS[order.paymentMethod]}`],
-    ["VAT/SD/AIT", order.priceIncludesVat ? "Inclusive" : "Exclusive"],
-  ]);
-
-  pdf.heading("Item List");
-  const blank = (label: string, value: string) => ["", "", label, "", "", "", "", "", "", "", "", value];
-  pdf.table(
-    [
-      { header: "SL", width: 3, align: "right" },
-      { header: "Code", width: 9 },
-      { header: "Name", width: 24 },
-      { header: "UOM", width: 5 },
-      { header: "Quantity", width: 8, align: "right" },
-      { header: "Alt. Qty", width: 8, align: "right" },
-      { header: "Rem. Qty", width: 8, align: "right" },
-      { header: "Price", width: 8, align: "right" },
-      { header: "Disc %", width: 5, align: "right" },
-      { header: "VAT %", width: 5, align: "right" },
-      { header: "AIT %", width: 5, align: "right" },
-      { header: "Total", width: 10, align: "right" },
-    ],
-    order.lines.map((line) => {
-      const alt = altQty(line.qty, line.altUomFactor);
-      return [
-        String(line.lineNo),
-        line.itemCode,
-        line.itemName,
-        line.uom,
-        qty(line.qty),
-        alt === null ? "" : `${qty(alt)} ${line.altUom ?? ""}`,
-        qty(line.qty - line.deliveredQty),
-        money(line.unitPrice),
-        String(line.discountPercent),
-        String(line.vatPercent),
-        String(line.aitPercent),
-        money(line.lineTotal),
-      ];
-    }),
-    [
-      ["", "", "Total", "", qty(order.totalQty), "", qty(remainingQty(order)), "", "", "", "", money(order.itemsTotal)],
-      ...summary(order).map(([label, value]) => blank(label, value)),
-    ],
-  );
-  pdf.text(`Amount in words: ${amountInWords(order.salesTotal)}`);
-  if (order.remarks) pdf.text(`Remarks: ${order.remarks}`);
-  if (order.terms) {
-    pdf.heading("Terms & Conditions");
-    for (const line of order.terms.split("\n").filter(Boolean)) pdf.text(line);
-  }
-  await addPageFooters(doc, `${order.number} · ${ORDER_STATUS_LABELS[order.status]}`);
-  return { number: order.number, bytes: await doc.save() };
-}
+/** The sales order PDF (letterhead layout) lives in its own module. */
+export { orderPdf } from "./order-pdf";
 
 const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
 
