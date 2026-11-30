@@ -76,7 +76,7 @@ export function Dialog({
               {title}
             </h2>
           )}
-          {description && <div className="text-[11px] text-ink-faint">{description}</div>}
+          {description && <div className="text-[12px] text-ink-faint">{description}</div>}
         </div>
         <Button variant="ghost" size="icon" aria-label="Close" onClick={handleClose}>
           <X className="size-4" />

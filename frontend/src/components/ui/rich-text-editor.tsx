@@ -118,7 +118,7 @@ export function RichTextEditor({ label, value, onChange, placeholder, error, cla
       <div className={cn("overflow-hidden rounded-md border border-line bg-surface", error && "border-danger")}>
         {editor && <Toolbar editor={editor} />}
         <EditorContent editor={editor} />
-        <div className="flex justify-end gap-3 border-t border-line px-3 py-1 text-[11px] text-ink-faint tabular-nums">
+        <div className="flex justify-end gap-3 border-t border-line px-3 py-1 text-[12px] text-ink-faint tabular-nums">
           <span>{counts?.words ?? 0} words</span>
           <span>{counts?.characters ?? 0} characters</span>
         </div>

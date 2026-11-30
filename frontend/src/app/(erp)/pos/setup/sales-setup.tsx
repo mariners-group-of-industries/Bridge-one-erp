@@ -624,7 +624,7 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
                     </td>
                     <td className="p-3 text-center">
                       <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold ${
                           row.status === "Approved"
                             ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
                             : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
@@ -1088,7 +1088,7 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
                       ৳{item.salesPrice.toFixed(2)}
                     </td>
                     <td className="p-3 text-center">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                         {item.status}
                       </span>
                     </td>
@@ -1307,7 +1307,7 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
                       {row.effectiveDate}
                     </td>
                     <td className="p-3 text-center">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                         {row.status}
                       </span>
                     </td>
@@ -1620,7 +1620,7 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
                     <td className="p-3 text-right font-mono font-bold text-blue-600">৳{t.targetAmount.toLocaleString()}</td>
                     <td className="p-3 font-mono text-slate-700 dark:text-slate-300">{t.fromDate} to {t.toDate}</td>
                     <td className="p-3 text-center">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                         {t.status}
                       </span>
                     </td>
@@ -1887,7 +1887,7 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
                     <td className="p-3 text-slate-700 dark:text-slate-300">{p.rulesOn}</td>
                     <td className="p-3 font-bold text-slate-900 dark:text-slate-100">{p.rulesName}</td>
                     <td className="p-3 text-center">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                         {p.status}
                       </span>
                     </td>

@@ -139,7 +139,7 @@ export default function PosDashboardPage() {
       <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-2xs">
         <div className="grid grid-cols-1 sm:grid-cols-12 items-end gap-3">
           <div className="sm:col-span-5 flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <label className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
               From Date
             </label>
             <div className="relative flex items-center">
@@ -154,7 +154,7 @@ export default function PosDashboardPage() {
           </div>
 
           <div className="sm:col-span-5 flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <label className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
               To Date
             </label>
             <div className="relative flex items-center">
@@ -198,13 +198,13 @@ export default function PosDashboardPage() {
                 <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
                   Counter Wise Sales
                 </h3>
-                <span className="text-[10px] text-slate-400">Terminal performance overview</span>
+                <span className="text-[11px] text-slate-400">Terminal performance overview</span>
               </div>
               <div className="inline-flex rounded overflow-hidden border border-[#0d6efd]">
                 <button
                   type="button"
                   onClick={() => setCounterMode("freq")}
-                  className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                  className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                     counterMode === "freq"
                       ? "bg-[#0d6efd] text-white"
                       : "bg-white dark:bg-slate-900 text-[#0d6efd]"
@@ -215,7 +215,7 @@ export default function PosDashboardPage() {
                 <button
                   type="button"
                   onClick={() => setCounterMode("val")}
-                  className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                  className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                     counterMode === "val"
                       ? "bg-[#0d6efd] text-white"
                       : "bg-white dark:bg-slate-900 text-[#0d6efd]"
@@ -234,10 +234,10 @@ export default function PosDashboardPage() {
                     : Math.round((c.freq / totalCounterFreq) * 100);
                 return (
                   <div key={c.code} className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-[12px]">
                       <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200">
                         <span>{c.name}</span>
-                        <span className="text-[10px] font-normal text-slate-400">({c.floor})</span>
+                        <span className="text-[11px] font-normal text-slate-400">({c.floor})</span>
                       </div>
                       <span className="font-bold text-slate-700 dark:text-slate-300">
                         {counterMode === "val"
@@ -257,7 +257,7 @@ export default function PosDashboardPage() {
             </div>
           </div>
 
-          <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[12px] text-slate-500 dark:text-slate-400">
             <span>Total Across {COUNTER_STATS.length} Counters</span>
             <span className="font-bold text-slate-900 dark:text-slate-100">
               {counterMode === "val"
@@ -275,13 +275,13 @@ export default function PosDashboardPage() {
                 <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
                   Payment Method Wise Sales
                 </h3>
-                <span className="text-[10px] text-slate-400">Tender breakdown</span>
+                <span className="text-[11px] text-slate-400">Tender breakdown</span>
               </div>
               <div className="inline-flex rounded overflow-hidden border border-[#0d6efd]">
                 <button
                   type="button"
                   onClick={() => setPaymentMode("freq")}
-                  className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                  className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                     paymentMode === "freq"
                       ? "bg-[#0d6efd] text-white"
                       : "bg-white dark:bg-slate-900 text-[#0d6efd]"
@@ -292,7 +292,7 @@ export default function PosDashboardPage() {
                 <button
                   type="button"
                   onClick={() => setPaymentMode("val")}
-                  className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                  className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                     paymentMode === "val"
                       ? "bg-[#0d6efd] text-white"
                       : "bg-white dark:bg-slate-900 text-[#0d6efd]"
@@ -311,7 +311,7 @@ export default function PosDashboardPage() {
                     : Math.round((p.freq / totalPaymentFreq) * 100);
                 return (
                   <div key={p.name} className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-[12px]">
                       <span className="font-semibold text-slate-800 dark:text-slate-200">
                         {p.name}
                       </span>
@@ -333,7 +333,7 @@ export default function PosDashboardPage() {
             </div>
           </div>
 
-          <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[12px] text-slate-500 dark:text-slate-400">
             <span>Total Collected</span>
             <span className="font-bold text-slate-900 dark:text-slate-100">
               {paymentMode === "val"
@@ -360,18 +360,18 @@ export default function PosDashboardPage() {
               </button>
             </div>
 
-            <ul className="space-y-3.5 text-[11px] text-slate-700 dark:text-slate-300 pl-3 list-disc">
+            <ul className="space-y-3.5 text-[12px] text-slate-700 dark:text-slate-300 pl-3 list-disc">
               <li>
                 <div className="font-semibold text-slate-800 dark:text-slate-100">
                   Total POS Invoices
                 </div>
-                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 pl-2 mt-0.5">
+                <div className="text-[11.5px] text-slate-500 dark:text-slate-400 pl-2 mt-0.5">
                   Total Number :{" "}
                   <span className="font-semibold text-slate-800 dark:text-slate-200">
                     {summary.invoices}
                   </span>
                 </div>
-                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 pl-2">
+                <div className="text-[11.5px] text-slate-500 dark:text-slate-400 pl-2">
                   Total Amount :{" "}
                   <span className="font-semibold text-slate-800 dark:text-slate-200">
                     {money(summary.gross)}
@@ -382,13 +382,13 @@ export default function PosDashboardPage() {
                 <div className="font-semibold text-slate-800 dark:text-slate-100">
                   VAT & Discount Summary
                 </div>
-                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 pl-2 mt-0.5">
+                <div className="text-[11.5px] text-slate-500 dark:text-slate-400 pl-2 mt-0.5">
                   Total VAT :{" "}
                   <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                     +{money(summary.vat)}
                   </span>
                 </div>
-                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 pl-2">
+                <div className="text-[11.5px] text-slate-500 dark:text-slate-400 pl-2">
                   Total Discount :{" "}
                   <span className="font-semibold text-rose-500 dark:text-rose-400">
                     -{money(summary.discount)}
@@ -415,12 +415,12 @@ export default function PosDashboardPage() {
               <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
                 POS Sales Revenue
               </h3>
-              <span className="inline-flex items-center gap-1 rounded bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1 rounded bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                 <TrendingUp className="size-3" />
                 {money((data?.monthly ?? []).reduce((t, m) => t + m.sales, 0))} in {periodYear}
               </span>
             </div>
-            <span className="text-[10px] text-slate-400">
+            <span className="text-[11px] text-slate-400">
               {periodUnit === "Quarter" ? "Quarterly breakdown" : "Monthly revenue trend"} ({periodYear})
             </span>
           </div>
@@ -430,7 +430,7 @@ export default function PosDashboardPage() {
               <select
                 value={periodUnit}
                 onChange={(e) => setPeriodUnit(e.target.value as "Month" | "Quarter")}
-                className="appearance-none bg-transparent pr-4 text-[11px] text-slate-600 dark:text-slate-300 focus:outline-none cursor-pointer"
+                className="appearance-none bg-transparent pr-4 text-[12px] text-slate-600 dark:text-slate-300 focus:outline-none cursor-pointer"
               >
                 <option value="Month">Month</option>
                 <option value="Quarter">Quarter</option>
@@ -442,7 +442,7 @@ export default function PosDashboardPage() {
               <select
                 value={periodYear}
                 onChange={(e) => setPeriodYear(e.target.value)}
-                className="appearance-none bg-transparent pr-4 text-[11px] text-slate-600 dark:text-slate-300 focus:outline-none cursor-pointer"
+                className="appearance-none bg-transparent pr-4 text-[12px] text-slate-600 dark:text-slate-300 focus:outline-none cursor-pointer"
               >
                 {YEARS.map((y) => (
                   <option key={y} value={y}>
@@ -511,7 +511,7 @@ export default function PosDashboardPage() {
               <button
                 type="button"
                 onClick={() => setItemMode("freq")}
-                className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                   itemMode === "freq"
                     ? "bg-[#0d6efd] text-white"
                     : "bg-white dark:bg-slate-900 text-[#0d6efd]"
@@ -522,7 +522,7 @@ export default function PosDashboardPage() {
               <button
                 type="button"
                 onClick={() => setItemMode("val")}
-                className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                   itemMode === "val"
                     ? "bg-[#0d6efd] text-white"
                     : "bg-white dark:bg-slate-900 text-[#0d6efd]"
@@ -542,14 +542,14 @@ export default function PosDashboardPage() {
               return (
                 <div key={item.rank} className="py-2 flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300">
                       {item.rank}
                     </span>
                     <div className="min-w-0">
                       <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
                         {item.name}
                       </p>
-                      <p className="text-[10px] text-slate-400 truncate">{item.category}</p>
+                      <p className="text-[11px] text-slate-400 truncate">{item.category}</p>
                     </div>
                   </div>
 
@@ -583,7 +583,7 @@ export default function PosDashboardPage() {
               <button
                 type="button"
                 onClick={() => setCustomerMode("freq")}
-                className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                   customerMode === "freq"
                     ? "bg-[#0d6efd] text-white"
                     : "bg-white dark:bg-slate-900 text-[#0d6efd]"
@@ -594,7 +594,7 @@ export default function PosDashboardPage() {
               <button
                 type="button"
                 onClick={() => setCustomerMode("val")}
-                className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                   customerMode === "val"
                     ? "bg-[#0d6efd] text-white"
                     : "bg-white dark:bg-slate-900 text-[#0d6efd]"
@@ -614,7 +614,7 @@ export default function PosDashboardPage() {
               return (
                 <div key={cust.rank} className="py-2 flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300">
                       {cust.rank}
                     </span>
                     <div className="min-w-0">
@@ -623,7 +623,7 @@ export default function PosDashboardPage() {
                           {cust.name}
                         </p>
                         <span
-                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
                             cust.tier === "Platinum"
                               ? "bg-purple-50 text-purple-700 border-purple-200"
                               : cust.tier === "Gold"
@@ -634,7 +634,7 @@ export default function PosDashboardPage() {
                           {cust.tier}
                         </span>
                       </div>
-                      <p className="text-[10px] text-slate-400 truncate">{cust.mobile}</p>
+                      <p className="text-[11px] text-slate-400 truncate">{cust.mobile}</p>
                     </div>
                   </div>
 

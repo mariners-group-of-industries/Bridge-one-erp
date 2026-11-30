@@ -150,7 +150,7 @@ export function StatusBadge({ status }: { status: TaskStatus }) {
   const item = map[status] || map.NOT_STARTED;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-tight shadow-2xs ${item.cls}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-semibold tracking-tight shadow-2xs ${item.cls}`}
     >
       <span className={`size-1.5 rounded-full shrink-0 ${item.dot}`} />
       <span>{item.label}</span>
@@ -188,11 +188,11 @@ export function PriorityBadge({ priority, showWeight = false }: { priority: Task
   const item = map[priority] || map.MEDIUM;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-wide ${item.cls}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[12px] font-semibold tracking-wide ${item.cls}`}
     >
       <span className={`size-1.5 rounded-full shrink-0 ${item.dot}`} />
       <span>{item.label}</span>
-      {showWeight && <span className="opacity-75 font-normal text-[10px]">({item.weight})</span>}
+      {showWeight && <span className="opacity-75 font-normal text-[11px]">({item.weight})</span>}
     </span>
   );
 }
@@ -227,7 +227,7 @@ export function EscalationBadge({ stage, overdueHours }: { stage: EscalationStag
   const item = map[stage];
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${item.cls}`}
+      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-medium ${item.cls}`}
     >
       <AlertTriangle className="size-3 shrink-0" />
       <span>{item.label}</span>
@@ -308,7 +308,7 @@ export function TaskModuleHeader({
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 rounded bg-blue-600/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 font-bold uppercase tracking-wider text-[10px]">
+            <span className="inline-flex items-center gap-1 rounded bg-blue-600/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 font-bold uppercase tracking-wider text-[11px]">
               BridgeOne ERP · Version 1.0
             </span>
             <span className="text-ink-muted">Central Task Management, Monitoring &amp; Employee Performance System</span>
@@ -541,11 +541,11 @@ export function InteractiveEmployeeTaskCard({
             TASK #{task.taskCode}
           </span>
           <PriorityBadge priority={task.priority} showWeight />
-          <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-control/40 text-ink border border-line/60">
+          <span className="text-[12px] font-medium px-2 py-0.5 rounded-md bg-control/40 text-ink border border-line/60">
             {task.companyName} · {task.department}
           </span>
           {task.recurringType !== "ONE_TIME" && (
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20">
+            <span className="text-[12px] font-medium px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20">
               ↻ {task.recurringType}
             </span>
           )}
@@ -627,7 +627,7 @@ export function InteractiveEmployeeTaskCard({
                   key={pct}
                   type="button"
                   onClick={() => setProgress(pct)}
-                  className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition cursor-pointer ${
+                  className={`px-2 py-0.5 rounded text-[12px] font-semibold border transition cursor-pointer ${
                     progress === pct
                       ? "bg-blue-600 text-white border-blue-600 shadow-2xs"
                       : "bg-control/60 text-ink-muted border-line/70 hover:text-ink hover:bg-control"
@@ -707,13 +707,13 @@ export function InteractiveEmployeeTaskCard({
                 <AlertTriangle className="size-4" />
                 Inter-Departmental Blocker &amp; Escalation Details
               </span>
-              <span className="text-[11px] text-rose-600 dark:text-rose-400">
+              <span className="text-[12px] text-rose-600 dark:text-rose-400">
                 Verified blockers protect employee KPI from overdue penalty
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label htmlFor={`${formId}-block-dept`} className="block text-[11px] font-semibold text-ink mb-1">
+                <label htmlFor={`${formId}-block-dept`} className="block text-[12px] font-semibold text-ink mb-1">
                   Blocked By Department
                 </label>
                 <select
@@ -733,7 +733,7 @@ export function InteractiveEmployeeTaskCard({
                 </select>
               </div>
               <div>
-                <label htmlFor={`${formId}-block-person`} className="block text-[11px] font-semibold text-ink mb-1">
+                <label htmlFor={`${formId}-block-person`} className="block text-[12px] font-semibold text-ink mb-1">
                   Dependency Contact / Person
                 </label>
                 <input
@@ -760,7 +760,7 @@ export function InteractiveEmployeeTaskCard({
               </div>
             </div>
             <div>
-              <label htmlFor={`${formId}-block-reason`} className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor={`${formId}-block-reason`} className="block text-[12px] font-semibold text-ink mb-1">
                 Exact Reason Task is Blocked / Support Needed
               </label>
               <input
@@ -786,7 +786,7 @@ export function InteractiveEmployeeTaskCard({
               <button
                 type="button"
                 onClick={handleCopySampleUpdate}
-                className="text-[11px] font-semibold text-blue-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="text-[12px] font-semibold text-blue-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
                 <Sparkles className="size-3" />
                 <span>Copy Sample Update</span>
@@ -821,7 +821,7 @@ export function InteractiveEmployeeTaskCard({
                 onChange={handleFileChange}
                 className="sr-only"
               />
-              <div className="truncate text-[11px] text-ink-muted">
+              <div className="truncate text-[12px] text-ink-muted">
                 {evidenceName ? (
                   <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                     ✓ Attached: {evidenceName}
@@ -918,7 +918,7 @@ export function InteractiveEmployeeTaskCard({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label htmlFor={`${formId}-ext-date`} className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor={`${formId}-ext-date`} className="block text-[12px] font-semibold text-ink mb-1">
                 Proposed New Deadline
               </label>
               <NativeDateInput
@@ -931,7 +931,7 @@ export function InteractiveEmployeeTaskCard({
               />
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor={`${formId}-ext-reason`} className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor={`${formId}-ext-reason`} className="block text-[12px] font-semibold text-ink mb-1">
                 Justification for Extension
               </label>
               <input

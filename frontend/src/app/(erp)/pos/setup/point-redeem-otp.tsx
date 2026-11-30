@@ -285,7 +285,7 @@ export function PointRedeemOtpSection({ onBack }: PointRedeemOtpSectionProps) {
                 </td>
                 <td className="p-3 text-center">
                   <span
-                    className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                    className={`inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold ${
                       row.status === "Active"
                         ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
                         : row.status === "Used"

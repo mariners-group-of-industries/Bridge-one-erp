@@ -221,7 +221,7 @@ export default function StoreIssuePage() {
           {/* Filters */}
           <div className="flex flex-wrap items-end gap-3 text-xs py-1.5 shrink-0">
             <div>
-              <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">From Date</label>
+              <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">From Date</label>
               <NativeDateInput
                 type="date"
                 placeholder="mm/dd/yyyy"
@@ -232,7 +232,7 @@ export default function StoreIssuePage() {
             </div>
 
             <div>
-              <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">To Date</label>
+              <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">To Date</label>
               <NativeDateInput
                 type="date"
                 placeholder="mm/dd/yyyy"
@@ -267,7 +267,7 @@ export default function StoreIssuePage() {
                   <th className="px-2.5 py-2 border-b border-line w-28 text-center">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {paginatedApproved.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="p-12 text-center text-ink-faint">
@@ -299,7 +299,7 @@ export default function StoreIssuePage() {
                         {row.remarks}
                       </td>
                       <td className="px-2.5 py-2 border-b border-line text-center">
-                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]">
+                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[12px]">
                           {row.status}
                         </span>
                       </td>
@@ -308,7 +308,7 @@ export default function StoreIssuePage() {
                           <button title={!perms.create ? needsPermission("create") : undefined} disabled={!perms.create}
                             type="button"
                             onClick={() => setActiveRequisitionForIssue(row)}
-                            className="h-6 px-2.5 bg-[#2563eb] hover:bg-blue-700 text-white text-[11px] font-semibold rounded flex items-center gap-1 shadow-2xs transition disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="h-6 px-2.5 bg-[#2563eb] hover:bg-blue-700 text-white text-[12px] font-semibold rounded flex items-center gap-1 shadow-2xs transition disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             <Plus className="w-3 h-3" />
                             <span>Issue</span>
@@ -349,7 +349,7 @@ export default function StoreIssuePage() {
           {/* Filters */}
           <div className="flex flex-wrap items-end gap-3 text-xs py-1.5 shrink-0">
             <div>
-              <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">From Date</label>
+              <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">From Date</label>
               <NativeDateInput
                 type="date"
                 placeholder="mm/dd/yyyy"
@@ -360,7 +360,7 @@ export default function StoreIssuePage() {
             </div>
 
             <div>
-              <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">To Date</label>
+              <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">To Date</label>
               <NativeDateInput
                 type="date"
                 placeholder="mm/dd/yyyy"
@@ -371,7 +371,7 @@ export default function StoreIssuePage() {
             </div>
 
             <div className="min-w-[160px]">
-              <label className="block text-[11px] text-ink-muted mb-0.5 font-medium">User Type</label>
+              <label className="block text-[12px] text-ink-muted mb-0.5 font-medium">User Type</label>
               <select
                 value={issueUserType}
                 onChange={(e) => setIssueUserType(e.target.value)}
@@ -410,7 +410,7 @@ export default function StoreIssuePage() {
                   <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {paginatedIssued.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="p-12 text-center text-ink-faint">
@@ -672,7 +672,7 @@ function IssueFromRequisitionModal({
           {/* Issue Controls */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded border border-line bg-surface p-3 items-end">
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">Issue Date</label>
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">Issue Date</label>
               <NativeDateInput
                 type="date"
                 value={issueDate}
@@ -681,7 +681,7 @@ function IssueFromRequisitionModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">Issue Type</label>
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">Issue Type</label>
               <select
                 value={issueType}
                 onChange={(e) => setIssueType(e.target.value)}
@@ -693,7 +693,7 @@ function IssueFromRequisitionModal({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">Receive By</label>
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">Receive By</label>
               <select
                 value={receiveBy}
                 onChange={(e) => setReceiveBy(e.target.value)}
@@ -708,7 +708,7 @@ function IssueFromRequisitionModal({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">Attachment</label>
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">Attachment</label>
               <label className="inline-flex h-8 items-center gap-1.5 cursor-pointer text-ink-muted hover:text-ink">
                 <Paperclip className="w-4 h-4" />
                 <input
@@ -716,7 +716,7 @@ function IssueFromRequisitionModal({
                   className="hidden"
                   onChange={(e) => setAttachmentName(e.target.files?.[0]?.name ?? "")}
                 />
-                {attachmentName && <span className="text-[11px] truncate max-w-[130px]">{attachmentName}</span>}
+                {attachmentName && <span className="text-[12px] truncate max-w-[130px]">{attachmentName}</span>}
               </label>
             </div>
           </div>
@@ -785,7 +785,7 @@ function IssueFromRequisitionModal({
                           value={qtys[l.id] ?? ""}
                           onChange={(e) => setQtys((prev) => ({ ...prev, [l.id]: e.target.value }))}
                           placeholder="Issue Quantity"
-                          className="h-7 w-full rounded border border-line-strong bg-surface px-2 text-right font-mono text-[11px] text-ink placeholder:text-left placeholder:text-ink-faint focus:border-blue-500 focus:outline-none"
+                          className="h-7 w-full rounded border border-line-strong bg-surface px-2 text-right font-mono text-[12px] text-ink placeholder:text-left placeholder:text-ink-faint focus:border-blue-500 focus:outline-none"
                         />
                       </td>
                     </tr>

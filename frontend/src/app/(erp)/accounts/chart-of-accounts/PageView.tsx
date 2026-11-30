@@ -817,7 +817,7 @@ export default function ChartOfAccountsPage() {
                   });
                 }
               }}
-              className="h-7 px-2.5 text-[11px] font-medium bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 rounded hover:bg-amber-100 dark:hover:bg-amber-500/15 transition cursor-pointer"
+              className="h-7 px-2.5 text-[12px] font-medium bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 rounded hover:bg-amber-100 dark:hover:bg-amber-500/15 transition cursor-pointer"
             >
               Initialize Standard Hierarchy
             </button>) : null)
@@ -921,7 +921,7 @@ export default function ChartOfAccountsPage() {
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-[11px] font-semibold hover:underline cursor-pointer"
+            className="text-[12px] font-semibold hover:underline cursor-pointer"
           >
             Dismiss
           </button>
@@ -971,7 +971,7 @@ export default function ChartOfAccountsPage() {
       {activeTab === "TABLE" && (
         <div className="px-4 space-y-3 flex-1 min-h-0 flex flex-col print:block">
           <div className="w-64 print:hidden shrink-0">
-            <label className="block text-[11px] text-ink-faint font-medium mb-1">
+            <label className="block text-[12px] text-ink-faint font-medium mb-1">
               Status
             </label>
             <select
@@ -987,7 +987,7 @@ export default function ChartOfAccountsPage() {
 
           <div className="border border-line rounded flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
             <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-grid-head border-b border-line text-[11px] font-bold text-ink">
+              <thead className="bg-grid-head border-b border-line text-[12px] font-bold text-ink">
                 <tr>
                   <th className="px-3 py-2 w-12 border-r border-line text-center">SL</th>
                   <th className="px-3 py-2 w-28 border-r border-line">Code</th>
@@ -1025,7 +1025,7 @@ export default function ChartOfAccountsPage() {
                         key={acc.id}
                         className="hover:bg-blue-50/30 dark:hover:bg-blue-500/10 transition-colors"
                       >
-                        <td className="px-3 py-2 text-center text-ink-faint border-r border-line text-[11px] tabular-nums">
+                        <td className="px-3 py-2 text-center text-ink-faint border-r border-line text-[12px] tabular-nums">
                           {index + 1}
                         </td>
 
@@ -1153,14 +1153,14 @@ export default function ChartOfAccountsPage() {
             <button
               type="button"
               onClick={expandAll}
-              className="px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:text-ink bg-control rounded transition cursor-pointer"
+              className="px-2.5 py-1 text-[12px] font-medium text-ink-muted hover:text-ink bg-control rounded transition cursor-pointer"
             >
               Expand All
             </button>
             <button
               type="button"
               onClick={collapseAll}
-              className="px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:text-ink bg-control rounded transition cursor-pointer"
+              className="px-2.5 py-1 text-[12px] font-medium text-ink-muted hover:text-ink bg-control rounded transition cursor-pointer"
             >
               Collapse All
             </button>
@@ -1185,7 +1185,7 @@ export default function ChartOfAccountsPage() {
           <div className="flex flex-wrap items-end gap-3 text-xs shrink-0">
             {/* Employee Autocomplete Filter */}
             <div className="w-72 relative">
-              <label className="block text-[11px] text-ink-faint font-medium mb-1">
+              <label className="block text-[12px] text-ink-faint font-medium mb-1">
                 Employee
               </label>
               <div className="relative">
@@ -1217,7 +1217,7 @@ export default function ChartOfAccountsPage() {
                       className="w-full text-left px-3 py-1.5 text-xs hover:bg-blue-50 dark:hover:bg-blue-500/10 flex items-center justify-between cursor-pointer"
                     >
                       <span className="font-medium text-ink">{emp.name}</span>
-                      <span className="text-[10px] text-ink-faint font-mono">
+                      <span className="text-[11px] text-ink-faint font-mono">
                         {emp.employeeCode}
                       </span>
                     </button>
@@ -1228,7 +1228,7 @@ export default function ChartOfAccountsPage() {
 
             {/* Voucher Type Filter */}
             <div className="w-60">
-              <label className="block text-[11px] text-ink-faint font-medium mb-1">
+              <label className="block text-[12px] text-ink-faint font-medium mb-1">
                 Voucher Type
               </label>
               <select
@@ -1248,7 +1248,7 @@ export default function ChartOfAccountsPage() {
 
             {/* Account Head Filter */}
             <div className="w-64">
-              <label className="block text-[11px] text-ink-faint font-medium mb-1">
+              <label className="block text-[12px] text-ink-faint font-medium mb-1">
                 Account Head
               </label>
               <select
@@ -1287,7 +1287,7 @@ export default function ChartOfAccountsPage() {
           {/* Permissions Table matching Screenshot 4 */}
           <div className="border border-line rounded flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
             <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-grid-head border-b border-line text-[11px] font-bold text-ink">
+              <thead className="bg-grid-head border-b border-line text-[12px] font-bold text-ink">
                 <tr>
                   <th className="px-3 py-2 w-16 border-r border-line text-center">SL</th>
                   <th className="px-4 py-2 border-r border-line">Employee Name</th>
@@ -1311,12 +1311,12 @@ export default function ChartOfAccountsPage() {
                       </td>
                       <td className="px-4 py-2 font-medium text-ink border-r border-line">
                         {perm.employeeName}
-                        <span className="text-[10px] text-ink-faint block font-mono">
+                        <span className="text-[11px] text-ink-faint block font-mono">
                           {perm.employeeId}
                         </span>
                       </td>
                       <td className="px-4 py-2 text-ink-muted border-r border-line">
-                        <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[11px] font-semibold">
+                        <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[12px] font-semibold">
                           {perm.voucherType}
                         </span>
                       </td>
@@ -1408,7 +1408,7 @@ export default function ChartOfAccountsPage() {
             <form onSubmit={handleSaveAccount} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Account Code *
                   </label>
                   <input
@@ -1422,7 +1422,7 @@ export default function ChartOfAccountsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Account Type *
                   </label>
                   <select
@@ -1447,7 +1447,7 @@ export default function ChartOfAccountsPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
+                <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                   Description *
                 </label>
                 <input
@@ -1462,7 +1462,7 @@ export default function ChartOfAccountsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Parent Account
                   </label>
                   <select
@@ -1482,7 +1482,7 @@ export default function ChartOfAccountsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Classification Pillar *
                   </label>
                   <select
@@ -1503,7 +1503,7 @@ export default function ChartOfAccountsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Opening Balance
                   </label>
                   <input
@@ -1518,7 +1518,7 @@ export default function ChartOfAccountsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Normal Balance
                   </label>
                   <select
@@ -1568,14 +1568,14 @@ export default function ChartOfAccountsPage() {
                 <p className="text-xs font-semibold text-ink">
                   {uploadFileName || "Click to choose Excel (.xlsx) or CSV file"}
                 </p>
-                <p className="text-[11px] text-ink-faint mt-1">
+                <p className="text-[12px] text-ink-faint mt-1">
                   Columns: Code, Description, Parent Code, Account Type (Group/Class/Category/GL), Opening Balance
                 </p>
               </div>
 
               {parsedUploadRows.length > 0 && (
                 <div className="border border-line rounded max-h-40 overflow-y-auto">
-                  <table className="w-full text-left text-[11px] border-collapse">
+                  <table className="w-full text-left text-[12px] border-collapse">
                     <thead className="bg-canvas border-b border-line font-semibold">
                       <tr>
                         <th className="px-2 py-1">Code</th>
@@ -1648,7 +1648,7 @@ export default function ChartOfAccountsPage() {
           {/* Single Horizontal Row: Employee* | Voucher Type* | Account Head* | Add */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
             <div className="sm:col-span-4 relative">
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Employee <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
@@ -1682,7 +1682,7 @@ export default function ChartOfAccountsPage() {
                       className="w-full text-left px-2.5 py-1.5 text-xs hover:bg-blue-50 dark:hover:bg-blue-500/10 flex items-center justify-between cursor-pointer"
                     >
                       <span className="font-medium text-ink">{emp.name}</span>
-                      <span className="text-[10px] text-ink-faint font-mono">
+                      <span className="text-[11px] text-ink-faint font-mono">
                         {emp.employeeCode}
                       </span>
                     </button>
@@ -1692,7 +1692,7 @@ export default function ChartOfAccountsPage() {
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Voucher Type <span className="text-rose-500">*</span>
               </label>
               <select
@@ -1711,7 +1711,7 @@ export default function ChartOfAccountsPage() {
             </div>
 
             <div className="sm:col-span-4">
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Account Head <span className="text-rose-500">*</span>
               </label>
               <select
@@ -1745,7 +1745,7 @@ export default function ChartOfAccountsPage() {
           {stagedPermissions.length > 0 && (
             <div className="border border-line rounded overflow-hidden">
               <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-grid-head text-[11px] font-bold text-ink">
+                <thead className="bg-grid-head text-[12px] font-bold text-ink">
                   <tr>
                     <th className="px-3 py-1.5 w-12 text-center border-r border-line">SL</th>
                     <th className="px-3 py-1.5 border-r border-line">Employee Name</th>
@@ -1831,7 +1831,7 @@ export default function ChartOfAccountsPage() {
 
             <div className="border border-line rounded overflow-hidden max-h-80 overflow-y-auto">
               <table className="w-full text-left border-collapse text-xs">
-                <thead className="bg-grid-head text-[11px] font-bold text-ink sticky top-0">
+                <thead className="bg-grid-head text-[12px] font-bold text-ink sticky top-0">
                   <tr>
                     <th className="px-2.5 py-1.5 border-r border-line">Date</th>
                     <th className="px-2.5 py-1.5 border-r border-line">Voucher No</th>

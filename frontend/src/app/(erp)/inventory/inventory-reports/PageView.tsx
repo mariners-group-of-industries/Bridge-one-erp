@@ -616,9 +616,9 @@ function ChipSelect({
         {label}
       </label>
       <div className={`flex min-h-9 flex-wrap items-center gap-1 rounded-md border border-line px-1.5 py-1 focus-within:ring-2 focus-within:ring-blue-500/20 ${disabled ? "cursor-not-allowed bg-control opacity-60" : "bg-surface"}`}>
-        {value.length === 0 && !disabled && <span className="rounded bg-control px-1.5 py-0.5 text-[11px] text-ink-muted">All</span>}
+        {value.length === 0 && !disabled && <span className="rounded bg-control px-1.5 py-0.5 text-[12px] text-ink-muted">All</span>}
         {value.map((v) => (
-          <span key={v} className="inline-flex max-w-full items-center gap-0.5 rounded bg-control py-0.5 pl-1.5 text-[11px] text-ink">
+          <span key={v} className="inline-flex max-w-full items-center gap-0.5 rounded bg-control py-0.5 pl-1.5 text-[12px] text-ink">
             <span className="truncate">{nameOf(v)}</span>
             <button type="button" aria-label={`Remove ${nameOf(v)}`} onClick={() => onChange(value.filter((x) => x !== v))} className="inline-flex size-5 items-center justify-center rounded text-ink-muted hover:text-ink">
               <X className="size-3" />

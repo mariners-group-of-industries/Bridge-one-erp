@@ -522,7 +522,7 @@ export default function PurchaseOrdersPage() {
           <div className="shrink-0 py-1.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Office</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Office</span>
                 <select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)} className={inputCls}>
                   <option value="ALL">All Offices</option>
                   {offices.map((o) => (
@@ -533,7 +533,7 @@ export default function PurchaseOrdersPage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Filter By</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Filter By</span>
                 <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputCls}>
                   <option value="ALL">All Statuses</option>
                   <option value="PENDING_APPROVAL">Pending Approval</option>
@@ -545,7 +545,7 @@ export default function PurchaseOrdersPage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Created By</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Created By</span>
                 <select value={createdByFilter} onChange={(e) => setCreatedByFilter(e.target.value)} className={inputCls}>
                   <option value="ALL">Anyone</option>
                   {creators.map((c) => (
@@ -556,7 +556,7 @@ export default function PurchaseOrdersPage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Select Supplier</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Select Supplier</span>
                 <select value={supplierFilter} onChange={(e) => setSupplierFilter(e.target.value)} className={inputCls}>
                   <option value="ALL">Select/Search Supplier (All)</option>
                   {suppliers.map((s) => (
@@ -567,11 +567,11 @@ export default function PurchaseOrdersPage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">From Date</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</span>
                 <NativeDateInput type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={inputCls} />
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">To Date</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">To Date</span>
                 <NativeDateInput type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={inputCls} />
               </label>
             </div>
@@ -635,7 +635,7 @@ export default function PurchaseOrdersPage() {
                       const reviewComment = row.approvalHistory?.[row.approvalHistory.length - 1]?.comments;
                       return (
                         <tr key={row.id}>
-                          <td className="text-center font-mono text-[11px] text-ink-faint">{ordersPage.offset + idx + 1}</td>
+                          <td className="text-center font-mono text-[12px] text-ink-faint">{ordersPage.offset + idx + 1}</td>
                           <td className="text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-0.5">
                               <button type="button" onClick={() => setPrintPO(row)} className={iconBtn} title="Print" aria-label="Print purchase order">
@@ -695,22 +695,22 @@ export default function PurchaseOrdersPage() {
                               )}
                             </div>
                           </td>
-                          <td className="whitespace-nowrap font-mono text-[11px] text-center">{tableDate(row.orderDate)}</td>
-                          <td className="whitespace-nowrap font-mono text-[11px] text-center">{tableDate(row.expectedDeliveryDate)}</td>
-                          <td className="text-ink-faint font-mono text-[11px] text-center">{row.referenceNumber || "—"}</td>
+                          <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(row.orderDate)}</td>
+                          <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(row.expectedDeliveryDate)}</td>
+                          <td className="text-ink-faint font-mono text-[12px] text-center">{row.referenceNumber || "—"}</td>
                           <td className="whitespace-nowrap">
                             <button type="button" onClick={() => setViewPO(row)} className="font-mono text-sky-700 dark:text-sky-300 font-semibold hover:underline">
                               {row.poNumber}
                             </button>
                           </td>
                           <td className="leading-tight">{row.officeName}</td>
-                          <td className="text-ink-faint text-[11px]">{row.projectCostCenter || "—"}</td>
+                          <td className="text-ink-faint text-[12px]">{row.projectCostCenter || "—"}</td>
                           <td className="font-medium text-ink leading-tight">{row.supplierName}</td>
-                          <td className="text-ink-muted text-[11px] leading-tight">{row.createdBy}</td>
+                          <td className="text-ink-muted text-[12px] leading-tight">{row.createdBy}</td>
                           <td className="text-right font-mono font-semibold text-ink whitespace-nowrap">{formatCurrency(row.totalAmount)}</td>
-                          <td className="text-ink-muted text-[11px] text-center whitespace-nowrap">{formatEta(row.expectedDeliveryDate)}</td>
-                          <td className={`text-center text-[11px] font-semibold whitespace-nowrap ${st.cls}`}>{st.text}</td>
-                          <td className="text-ink-faint text-[11px] max-w-[120px] truncate" title={reviewComment || ""}>{reviewComment || "—"}</td>
+                          <td className="text-ink-muted text-[12px] text-center whitespace-nowrap">{formatEta(row.expectedDeliveryDate)}</td>
+                          <td className={`text-center text-[12px] font-semibold whitespace-nowrap ${st.cls}`}>{st.text}</td>
+                          <td className="text-ink-faint text-[12px] max-w-[120px] truncate" title={reviewComment || ""}>{reviewComment || "—"}</td>
                         </tr>
                       );
                     })
@@ -727,10 +727,10 @@ export default function PurchaseOrdersPage() {
       {activeTab === "REQUISITION_SUMMARY" && (
         <div className="flex-1 min-h-0 flex flex-col space-y-2">
           <div className="shrink-0 py-1.5">
-            <p className="text-[11px] text-ink-faint mb-2">Items on approved requisitions that are not ordered yet, with the current stock.</p>
+            <p className="text-[12px] text-ink-faint mb-2">Items on approved requisitions that are not ordered yet, with the current stock.</p>
             <div className="flex flex-wrap items-end gap-3.5">
               <label className="block w-48">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Office</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Office</span>
                 <select value={sumOffice} onChange={(e) => setSumOffice(e.target.value)} className={inputCls}>
                   <option value="ALL">All Offices</option>
                   {offices.map((o) => (
@@ -741,11 +741,11 @@ export default function PurchaseOrdersPage() {
                 </select>
               </label>
               <label className="block w-44">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">From Date</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</span>
                 <NativeDateInput type="date" value={sumFrom} onChange={(e) => setSumFrom(e.target.value)} className={inputCls} />
               </label>
               <label className="block w-44">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">To Date</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">To Date</span>
                 <NativeDateInput type="date" value={sumTo} onChange={(e) => setSumTo(e.target.value)} className={inputCls} />
               </label>
               <button type="button" onClick={() => queryClient.invalidateQueries({ queryKey: ["requisitionSummary"] })} disabled={summaryLoading} className={btnPrimary}>
@@ -807,7 +807,7 @@ export default function PurchaseOrdersPage() {
           <div className="shrink-0 py-1.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Office</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Office</span>
                 <select
                   value={pmOffice}
                   onChange={(e) => {
@@ -825,7 +825,7 @@ export default function PurchaseOrdersPage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Warehouse</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Warehouse</span>
                 <select
                   value={pmWarehouse}
                   onChange={(e) => setPmWarehouse(e.target.value)}
@@ -843,7 +843,7 @@ export default function PurchaseOrdersPage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Buyer Name</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Buyer Name</span>
                 <input
                   type="text"
                   value={pmBuyerName}
@@ -853,7 +853,7 @@ export default function PurchaseOrdersPage() {
                 />
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Buyer Office</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Buyer Office</span>
                 <select value={pmBuyerOffice} onChange={(e) => setPmBuyerOffice(e.target.value)} className={inputCls}>
                   <option value="ALL">All Buyer Offices</option>
                   {offices.map((o) => (
@@ -864,7 +864,7 @@ export default function PurchaseOrdersPage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">Req Type</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">Req Type</span>
                 <select value={pmReqType} onChange={(e) => setPmReqType(e.target.value)} className={inputCls}>
                   <option value="ALL">All Types</option>
                   <option value="LOCAL">Local</option>
@@ -874,11 +874,11 @@ export default function PurchaseOrdersPage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">From Date</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</span>
                 <NativeDateInput type="date" value={pmFrom} onChange={(e) => setPmFrom(e.target.value)} className={inputCls} />
               </label>
               <label className="block">
-                <span className="block text-[11px] font-semibold text-ink-muted mb-1">To Date</span>
+                <span className="block text-[12px] font-semibold text-ink-muted mb-1">To Date</span>
                 <NativeDateInput type="date" value={pmTo} onChange={(e) => setPmTo(e.target.value)} className={inputCls} />
               </label>
             </div>
@@ -985,7 +985,7 @@ export default function PurchaseOrdersPage() {
                         <td className="text-right font-mono font-bold text-ink">{formatCurrency(row.totalEstimatedAmount)}</td>
                         <td>{row.createdBy}</td>
                         <td className="text-ink-muted">{row.remarks || "—"}</td>
-                        <td className="text-center text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">{row.status === "APPROVED" ? "Approved" : row.status}</td>
+                        <td className="text-center text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">{row.status === "APPROVED" ? "Approved" : row.status}</td>
                       </tr>
                     ))
                   )}
@@ -1102,7 +1102,7 @@ export default function PurchaseOrdersPage() {
               </div>
               <div className="border border-line rounded overflow-x-auto">
                 <table className="w-full min-w-[760px] text-left text-xs">
-                  <thead className="bg-control text-ink-muted font-semibold text-[11px]">
+                  <thead className="bg-control text-ink-muted font-semibold text-[12px]">
                     <tr>
                       <th className="p-2">Item *</th>
                       <th className="p-2 w-14">UoM</th>
@@ -1358,12 +1358,12 @@ export default function PurchaseOrdersPage() {
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-3 bg-canvas p-3 rounded border border-line">
               <div>
-                <span className="text-[10px] text-ink-faint font-bold block uppercase">Requested By</span>
+                <span className="text-[11px] text-ink-faint font-bold block uppercase">Requested By</span>
                 <p className="font-bold text-ink text-sm">{viewReq.requesterName}</p>
                 <p className="text-ink-muted">{officeName(viewReq.officeId)} · {warehouseName(viewReq.warehouseId)}</p>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint font-bold block uppercase">Dates & Budget</span>
+                <span className="text-[11px] text-ink-faint font-bold block uppercase">Dates & Budget</span>
                 <p className="text-ink-muted">{viewReq.requestDate} → needed by {viewReq.requiredDeliveryDate}</p>
                 <p className="font-bold font-mono text-emerald-700 dark:text-emerald-300">{formatCurrency(viewReq.totalEstimatedAmount)}</p>
               </div>

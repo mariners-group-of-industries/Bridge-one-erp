@@ -218,7 +218,7 @@ export function AuditLogView() {
 function Detail({ label: title, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] font-semibold tracking-wider text-ink-faint uppercase">{title}</dt>
+      <dt className="text-[12px] font-semibold tracking-wider text-ink-faint uppercase">{title}</dt>
       <dd className="text-sm break-words text-ink">{children}</dd>
     </div>
   );

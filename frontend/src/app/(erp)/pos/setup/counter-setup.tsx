@@ -1436,7 +1436,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
                       <td className="p-3 font-medium text-slate-900 dark:text-slate-100">{n.noteName}</td>
                       <td className="p-3 font-mono font-bold text-blue-600">{n.noteValue}</td>
                       <td className="p-3 text-center">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                           {n.status}
                         </span>
                       </td>
@@ -1466,7 +1466,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
         <div className="space-y-4">
           {/* Sub Navigation Bar for Sequence Setup (Images 2 & 4) */}
           <div className="border-b border-slate-200 dark:border-slate-800">
-            <nav className="flex items-center gap-6 -mb-px overflow-x-auto text-[11px] font-bold tracking-wide">
+            <nav className="flex items-center gap-6 -mb-px overflow-x-auto text-[12px] font-bold tracking-wide">
               {SEQUENCE_SUB_TABS.map((tab) => (
                 <button
                   key={tab.id}
@@ -1608,7 +1608,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
                     <td className="p-3 font-mono text-slate-700 dark:text-slate-300">{s.fromDateTime}</td>
                     <td className="p-3 font-mono text-slate-700 dark:text-slate-300">{s.toDateTime}</td>
                     <td className="p-3 text-center">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                         {s.status}
                       </span>
                     </td>

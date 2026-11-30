@@ -206,7 +206,7 @@ export function AttendanceTable({
                     </td>
 
                     {/* SL */}
-                    <td className="px-2 py-2 text-center text-ink font-mono text-[11px] border-r border-grid-line">
+                    <td className="px-2 py-2 text-center text-ink font-mono text-[12px] border-r border-grid-line">
                       {r.sl}
                     </td>
 
@@ -236,7 +236,7 @@ export function AttendanceTable({
                     </td>
 
                     {/* Employee Code */}
-                    <td className="px-3 py-2 font-mono text-[11px] text-ink border-r border-grid-line">
+                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
                       {r.employeeCode}
                     </td>
 
@@ -261,7 +261,7 @@ export function AttendanceTable({
                     </td>
 
                     {/* Date */}
-                    <td className="px-3 py-2 font-mono text-[11px] text-ink border-r border-grid-line">
+                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
                       {isoToDmy(r.date)}
                     </td>
 
@@ -282,12 +282,12 @@ export function AttendanceTable({
                     </td>
 
                     {/* In-Time */}
-                    <td className="px-3 py-2 font-mono text-[11px] text-ink border-r border-grid-line">
+                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
                       {r.inTime || ""}
                     </td>
 
                     {/* Out-Time */}
-                    <td className="px-3 py-2 font-mono text-[11px] text-ink border-r border-grid-line">
+                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
                       {r.outTime || ""}
                     </td>
 
@@ -324,7 +324,7 @@ export function AttendanceTable({
                     </td>
 
                     {/* Last Action Time */}
-                    <td className="px-3 py-2 text-ink-faint font-mono text-[10px]">
+                    <td className="px-3 py-2 text-ink-faint font-mono text-[11px]">
                       {r.lastActionTime || ""}
                     </td>
                   </tr>

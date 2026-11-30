@@ -134,7 +134,7 @@ function CompanyProfileForm({
             >
               {section.label}
               {section.id === "business-units" && unitCount !== undefined && (
-                <span className="rounded-full bg-accent-strong px-1.5 text-[10px] leading-4 text-white">{unitCount}</span>
+                <span className="rounded-full bg-accent-strong px-1.5 text-[11px] leading-4 text-white">{unitCount}</span>
               )}
             </a>
           ))}

@@ -896,7 +896,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                                 className="px-3 py-1.5 text-xs hover:bg-blue-50 dark:hover:bg-slate-700 cursor-pointer flex items-center justify-between border-b border-line dark:border-slate-700/50"
                               >
                                 <span className="font-medium text-ink dark:text-slate-100">{emp.name}</span>
-                                <span className="text-[10px] text-ink-faint">{emp.department || emp.designation}</span>
+                                <span className="text-[11px] text-ink-faint">{emp.department || emp.designation}</span>
                               </div>
                             ))
                           ) : (
@@ -1086,7 +1086,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                   </button>
                 </div>
                 {attachedFiles.length > 0 && (
-                  <div className="mt-1 flex items-center gap-2 text-[10px] text-blue-600 dark:text-blue-400">
+                  <div className="mt-1 flex items-center gap-2 text-[11px] text-blue-600 dark:text-blue-400">
                     <span>📎 {attachedFiles.length} file(s) attached:</span>
                     <span className="truncate max-w-xs">{attachedFiles.map((f) => f.name).join(", ")}</span>
                     <button
@@ -1121,7 +1121,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
         {/* ── SALES ORDER MULTI-SELECT STRIP (ONLY WHEN CREATE FROM SALES ORDER IS CHECKED) ── */}
         {createFromSalesOrder && (
           <div className="pt-2">
-            <label className="block text-[11px] font-medium text-ink-muted dark:text-slate-300 mb-1">
+            <label className="block text-[12px] font-medium text-ink-muted dark:text-slate-300 mb-1">
               Select Sales Orders (Multiple) <span className="text-red-500">*</span>
             </label>
             <div className="flex items-center gap-2 max-w-xl">
@@ -1135,7 +1135,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                     return (
                       <span
                         key={soId}
-                        className="inline-flex items-center gap-1 bg-control dark:bg-slate-700 text-ink dark:text-slate-200 px-2 py-0.5 rounded text-[11px] font-mono border border-line dark:border-slate-600"
+                        className="inline-flex items-center gap-1 bg-control dark:bg-slate-700 text-ink dark:text-slate-200 px-2 py-0.5 rounded text-[12px] font-mono border border-line dark:border-slate-600"
                       >
                         <span>{so?.number || soId}</span>
                         <span
@@ -1220,10 +1220,10 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                                   />
                                   <div>
                                     <div className="font-semibold text-ink dark:text-slate-100">{so.number}</div>
-                                    <div className="text-[10px] text-ink-faint">{so.customerName} ({so.orderDate})</div>
+                                    <div className="text-[11px] text-ink-faint">{so.customerName} ({so.orderDate})</div>
                                   </div>
                                 </div>
-                                <span className="text-[10px] text-blue-600 dark:text-blue-400 font-mono">
+                                <span className="text-[11px] text-blue-600 dark:text-blue-400 font-mono">
                                   {so.lines.length} lines
                                 </span>
                               </div>
@@ -1251,7 +1251,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
           <div className="mt-4 pt-2">
             <div className="overflow-x-auto rounded border border-line dark:border-slate-800">
               <table className="w-full text-left text-xs text-ink-muted dark:text-slate-300 border-collapse">
-                <thead className="bg-grid-head dark:bg-slate-800 text-[11px] font-semibold text-ink-muted dark:text-slate-200 border-b border-line dark:border-slate-700">
+                <thead className="bg-grid-head dark:bg-slate-800 text-[12px] font-semibold text-ink-muted dark:text-slate-200 border-b border-line dark:border-slate-700">
                   <tr>
                     <th className="py-2.5 px-3 w-36 font-semibold">Code</th>
                     <th className="py-2.5 px-3 font-semibold">Item Name & Details</th>
@@ -1276,7 +1276,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                         {/* Line Items */}
                         {group.lines.map((line) => (
                           <tr key={line.id} className="hover:bg-canvas/60 dark:hover:bg-slate-800/40 transition">
-                            <td className="py-2 px-3 text-ink-muted dark:text-slate-300 font-mono text-[11px]">
+                            <td className="py-2 px-3 text-ink-muted dark:text-slate-300 font-mono text-[12px]">
                               {line.itemCode}
                             </td>
                             <td className="py-2 px-3 text-ink dark:text-slate-200 font-medium">
@@ -1469,8 +1469,8 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
               {/* Item Selector Combobox with Checkbox */}
               <div className="md:col-span-3 relative">
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-[11px] font-medium text-ink-muted dark:text-slate-300">Item</label>
-                  <label className="flex items-center gap-1 text-[10px] text-ink-faint cursor-pointer">
+                  <label className="text-[12px] font-medium text-ink-muted dark:text-slate-300">Item</label>
+                  <label className="flex items-center gap-1 text-[11px] text-ink-faint cursor-pointer">
                     <input
                       type="checkbox"
                       checked={itemCheckbox}
@@ -1516,7 +1516,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                             >
                               <div>
                                 <div className="font-semibold text-ink dark:text-slate-100">{it.name}</div>
-                                <div className="text-[10px] text-ink-faint">
+                                <div className="text-[11px] text-ink-faint">
                                   Code: {it.code} | UOM: {it.uom} | Cat: {it.category}
                                 </div>
                               </div>
@@ -1539,7 +1539,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
               {/* Req. Qty */}
               <div className="md:col-span-2">
                 <div className="flex items-center gap-1 mb-1">
-                  <label className="text-[11px] font-medium text-ink-muted dark:text-slate-300">Req. Qty</label>
+                  <label className="text-[12px] font-medium text-ink-muted dark:text-slate-300">Req. Qty</label>
                   <span title="Quantity requested for this requisition line">
                     <Info className="w-3 h-3 text-ink-faint inline" />
                   </span>
@@ -1557,7 +1557,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
 
               {/* Last Cost */}
               <div className="md:col-span-2">
-                <label className="block text-[11px] font-medium text-ink-muted dark:text-slate-300 mb-1">
+                <label className="block text-[12px] font-medium text-ink-muted dark:text-slate-300 mb-1">
                   Last Cost
                 </label>
                 <input
@@ -1571,7 +1571,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
 
               {/* Average Cost */}
               <div className="md:col-span-2">
-                <label className="block text-[11px] font-medium text-ink-muted dark:text-slate-300 mb-1">
+                <label className="block text-[12px] font-medium text-ink-muted dark:text-slate-300 mb-1">
                   Average Cost
                 </label>
                 <input
@@ -1585,7 +1585,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
 
               {/* Description */}
               <div className="md:col-span-3">
-                <label className="block text-[11px] font-medium text-ink-muted dark:text-slate-300 mb-1">
+                <label className="block text-[12px] font-medium text-ink-muted dark:text-slate-300 mb-1">
                   Description
                 </label>
                 <input
@@ -1640,7 +1640,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
             <div className="mt-4 pt-3 border-t border-line dark:border-slate-800">
               <div className="overflow-x-auto rounded border border-line dark:border-slate-800">
                 <table className="w-full text-left text-xs text-ink-muted dark:text-slate-300">
-                  <thead className="bg-grid-head dark:bg-slate-800 border-b border-line dark:border-slate-700 text-[11px] font-semibold text-ink dark:text-slate-100 uppercase tracking-wider">
+                  <thead className="bg-grid-head dark:bg-slate-800 border-b border-line dark:border-slate-700 text-[12px] font-semibold text-ink dark:text-slate-100 uppercase tracking-wider">
                     <tr>
                       <th className="py-2.5 px-3 w-12 text-center">SL</th>
                       <th className="py-2.5 px-3">Item Code & Name</th>
@@ -1661,11 +1661,11 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                           <td className="py-2 px-3 text-center text-ink-faint font-medium">{idx + 1}</td>
                           <td className="py-2 px-3">
                             <div className="font-semibold text-ink dark:text-white">{item.itemName}</div>
-                            <div className="text-[10px] text-ink-faint">{item.itemCode}</div>
+                            <div className="text-[11px] text-ink-faint">{item.itemCode}</div>
                           </td>
                           <td className="py-2 px-3 text-ink-muted dark:text-slate-300">{item.category}</td>
                           <td className="py-2 px-3 text-center">
-                            <span className="px-1.5 py-0.5 bg-control dark:bg-slate-800 rounded text-[10px] font-medium text-ink-muted dark:text-slate-300">
+                            <span className="px-1.5 py-0.5 bg-control dark:bg-slate-800 rounded text-[11px] font-medium text-ink-muted dark:text-slate-300">
                               {item.uom}
                             </span>
                           </td>
@@ -1679,7 +1679,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                               className="w-20 text-right h-7 px-2 border border-line dark:border-slate-700 rounded text-xs bg-surface dark:bg-slate-800 font-semibold text-ink dark:text-white"
                             />
                           </td>
-                          <td className="py-2 px-3 text-center text-ink-muted dark:text-slate-400 text-[11px]">
+                          <td className="py-2 px-3 text-center text-ink-muted dark:text-slate-400 text-[12px]">
                             {item.expectedDate}
                           </td>
                           <td className="py-2 px-3 text-right font-medium text-ink-muted dark:text-slate-300">

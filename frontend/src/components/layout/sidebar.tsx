@@ -30,7 +30,7 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
   const workspaces = visible.filter((workspace) => !PINNED_WORKSPACES.has(workspace.id));
 
   return (
-    <nav aria-label="Modules" className="flex flex-col bg-surface px-1.5 py-2 text-[13px]">
+    <nav aria-label="Modules" className="flex flex-col bg-surface px-2.5 py-3 text-[14px]">
       {/* Home (business overview) is for the master account only; others start at My Workspace. */}
       {user?.isMaster && (
         <Link
@@ -38,8 +38,8 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
           aria-current={pathname === "/" ? "page" : undefined}
           onClick={onNavigate}
           className={cn(
-            "flex h-8 items-center gap-2 rounded-md px-1.5 transition-colors focus-visible:outline-2",
-            pathname === "/" ? "bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
+            "flex h-9 items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
+            pathname === "/" ? "nav-current bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
           )}
         >
           <IconTile active={pathname === "/"}>
@@ -60,8 +60,8 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
             onClick={onNavigate}
             title={workspace.description}
             className={cn(
-              "mt-0.5 flex h-8 items-center gap-2 rounded-md px-1.5 transition-colors focus-visible:outline-2",
-              active ? "bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
+              "mt-0.5 flex h-9 items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
+              active ? "nav-current bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
             )}
           >
             <IconTile active={active}>
@@ -75,7 +75,7 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
       {/* Employee Self Service: for any login linked to an employee record, whatever its module permissions. */}
       {user?.employee && <MyWorkspace pathname={pathname} onNavigate={onNavigate} />}
 
-      <p className="mt-3.5 mb-1 flex items-center gap-2 px-1.5 text-[10px] font-semibold tracking-[0.08em] text-ink-faint uppercase">
+      <p className="mt-5 mb-1.5 flex items-center gap-2 px-2 text-[11.5px] font-semibold tracking-[0.1em] text-ink-faint uppercase">
         Modules
         <span aria-hidden="true" className="h-px flex-1 bg-line" />
       </p>
@@ -91,7 +91,7 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
                     <Icon />
                   </IconTile>
                   <span className="flex-1 truncate">{workspace.label}</span>
-                  <span className="rounded-full border border-line px-1.5 text-[9.5px] font-semibold tracking-wide uppercase">Soon</span>
+                  <span className="rounded-full border border-line px-1.5 text-[10.5px] font-semibold tracking-wide uppercase">Soon</span>
                 </span>
               </li>
             );
@@ -111,7 +111,7 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
                   rel={external ? "noopener noreferrer" : undefined}
                   onClick={onNavigate}
                   className={cn(
-                    "flex h-8 w-full items-center gap-2 rounded-md px-1.5 transition-colors focus-visible:outline-2",
+                    "flex h-9 w-full items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
                     active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink",
                   )}
                 >
@@ -137,10 +137,10 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
                     <Chevron open={open} />
                   </>
                 )}
-                triggerClass={cn("h-8 gap-2 px-1.5", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
+                triggerClass={cn("h-9 gap-2.5 px-2", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
               >
                 {/* Guide line runs from the module icon down through its groups. */}
-                <ul className="mt-0.5 mb-1 ml-[0.9rem] flex flex-col gap-px border-l border-line pl-1.5">
+                <ul className="mt-0.5 mb-1 ml-[1.25rem] flex flex-col gap-px border-l border-line pl-1.5">
                   {flat
                     ? flat.map((link) => <PageLink key={link.href} link={link} pathname={pathname} onNavigate={onNavigate} level={1} />)
                     : cards.map((card) =>
@@ -176,9 +176,9 @@ function MyWorkspace({ pathname, onNavigate }: { pathname: string | null; onNavi
             <Chevron open={open} />
           </>
         )}
-        triggerClass={cn("h-8 gap-2 px-1.5", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
+        triggerClass={cn("h-9 gap-2.5 px-2", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
       >
-        <ul className="mt-0.5 mb-1 ml-[0.9rem] flex flex-col gap-px border-l border-line pl-1.5">
+        <ul className="mt-0.5 mb-1 ml-[1.25rem] flex flex-col gap-px border-l border-line pl-1.5">
           {essNavigation.map((card) =>
             card.links.length === 1 ? (
               <PageLink key={card.label} link={card.links[0]} pathname={pathname} onNavigate={onNavigate} level={1} />
@@ -199,7 +199,7 @@ function IconTile({ active, muted, children }: { active?: boolean; muted?: boole
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors [&_svg]:size-3",
+        "flex size-6 shrink-0 items-center justify-center rounded-md border transition-colors [&_svg]:size-3.5",
         active ? "border-accent-line bg-accent-soft text-accent-strong dark:text-accent" : muted ? "border-dashed border-line text-ink-faint" : "border-line bg-canvas text-ink-muted",
       )}
     >
@@ -209,7 +209,7 @@ function IconTile({ active, muted, children }: { active?: boolean; muted?: boole
 }
 
 function Chevron({ open }: { open: boolean }) {
-  return <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 text-ink-faint transition-transform duration-150", open && "rotate-90")} />;
+  return <ChevronRight aria-hidden="true" className={cn("size-4 shrink-0 text-ink-faint transition-transform duration-150", open && "rotate-90")} />;
 }
 
 /**
@@ -252,7 +252,7 @@ function GroupItem({ label, links, groupHref, pathname, onNavigate }: { label: s
     <li>
       <Collapsible
         active={active}
-        triggerClass={cn("h-7 gap-1.5 pr-1.5 pl-1 text-[12.5px]", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
+        triggerClass={cn("h-8 gap-2 pr-2 pl-1.5 text-[13.5px]", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
         trigger={(open) => (
           <>
             <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", active ? "bg-accent-strong dark:bg-accent" : "bg-ink-faint")} />
@@ -261,7 +261,7 @@ function GroupItem({ label, links, groupHref, pathname, onNavigate }: { label: s
           </>
         )}
       >
-        <ul className="mb-1 ml-[0.55rem] flex flex-col gap-px border-l border-dashed border-line pl-1">
+        <ul className="mb-1 ml-[0.6rem] flex flex-col gap-px border-l border-dashed border-line pl-1.5">
           {links.map((link) => (
             <PageLink key={link.href} link={link} pathname={pathname} onNavigate={onNavigate} level={2} />
           ))}
@@ -282,9 +282,9 @@ function PageLink({ link, pathname, onNavigate, level }: { link: NavLink; pathna
         onClick={onNavigate}
         title={link.description}
         className={cn(
-          "flex items-center gap-1.5 rounded-md pr-1.5 transition-colors focus-visible:outline-2",
-          level === 1 ? "h-7 pl-1 text-[12px]" : "h-6.5 pl-1 text-[11.5px]",
-          active ? "bg-accent-soft font-medium text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
+          "flex items-center gap-2 rounded-md pr-2 transition-colors focus-visible:outline-2",
+          level === 1 ? "h-8 pl-1.5 text-[13.5px]" : "h-7.5 pl-1.5 text-[13px]",
+          active ? "nav-current bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
         )}
       >
         <span

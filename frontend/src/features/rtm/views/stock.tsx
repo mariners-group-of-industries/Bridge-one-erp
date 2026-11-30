@@ -421,7 +421,7 @@ function StockTransferDialog({ lookups, onClose, onDone }: { lookups: Lookups | 
                     <tr key={l.itemId} className="border-t border-line align-top">
                       <td className="px-2.5 py-1.5 text-right tabular-nums">{i + 1}</td>
                       <td className="px-2.5 py-1.5">
-                        {item?.name ?? "…"} <span className="font-mono text-[11px] text-ink-faint">{item?.code}</span>
+                        {item?.name ?? "…"} <span className="font-mono text-[12px] text-ink-faint">{item?.code}</span>
                       </td>
                       <td className="px-2.5 py-1.5 text-right tabular-nums">{item?.dealerPrice == null ? "—" : money(item.dealerPrice)}</td>
                       <td className="px-2.5 py-1.5 text-right tabular-nums">{item ? `${qty(item.stock)} ${item.uom}` : "—"}</td>
@@ -436,7 +436,7 @@ function StockTransferDialog({ lookups, onClose, onDone }: { lookups: Lookups | 
                           onChange={(e) => setLines(lines.map((x) => (x.itemId === l.itemId ? { ...x, qty: e.target.value } : x)))}
                           className={cn(CONTROL, "h-8 text-right", error && "border-danger")}
                         />
-                        {error && <span className="mt-0.5 block text-right text-[11px] text-danger">{error}</span>}
+                        {error && <span className="mt-0.5 block text-right text-[12px] text-danger">{error}</span>}
                       </td>
                       <td className="px-2.5 py-1.5 text-center">
                         <Button variant="ghost" size="icon" aria-label={`Remove ${item?.name ?? "item"}`} title="Remove" className="hover:text-danger" onClick={() => setLines(lines.filter((x) => x.itemId !== l.itemId))}>
@@ -596,7 +596,7 @@ export function StockAdjustmentView() {
       cell: (a) => (
         <span className="flex flex-col">
           <span className="font-semibold text-ink">{a.distributor}</span>
-          <span className="font-mono text-[11px] text-ink-faint">{a.number} · {a.reason}</span>
+          <span className="font-mono text-[12px] text-ink-faint">{a.number} · {a.reason}</span>
         </span>
       ),
       sortValue: (a) => a.distributor,
@@ -715,7 +715,7 @@ function AdjustmentDetail({ adjustment: a, onClose }: { adjustment: Adjustment; 
         <SimpleTable
           rows={a.lines}
           columns={[
-            { header: "Item", cell: (l) => <>{l.itemName} <span className="font-mono text-[11px] text-ink-faint">{l.itemCode}</span></> },
+            { header: "Item", cell: (l) => <>{l.itemName} <span className="font-mono text-[12px] text-ink-faint">{l.itemCode}</span></> },
             { header: "Qty", cell: (l) => `${l.qty > 0 ? "+" : ""}${qty(l.qty)} ${l.uom}`, align: "right" },
             { header: "Dealer Price", cell: (l) => money(l.rate), align: "right" },
             { header: "Valuation", cell: (l) => signedMoney(l.value), align: "right" },
@@ -876,7 +876,7 @@ function AdjustStockDialog({ onClose, onDone }: { onClose: () => void; onDone: (
                         return (
                           <tr key={i.id} className="border-t border-line">
                             <td className="px-2.5 py-1.5 text-right tabular-nums">{n + 1}</td>
-                            <td className="px-2.5 py-1.5">{i.name} <span className="font-mono text-[11px] text-ink-faint">{i.code}</span></td>
+                            <td className="px-2.5 py-1.5">{i.name} <span className="font-mono text-[12px] text-ink-faint">{i.code}</span></td>
                             <td className="px-2.5 py-1.5 text-right tabular-nums">{i.dealerPrice == null ? "—" : money(i.dealerPrice)}</td>
                             <td className="px-2.5 py-1.5 text-right tabular-nums">{qty(i.stock)} {i.uom}</td>
                             <td className="px-2.5 py-1.5">

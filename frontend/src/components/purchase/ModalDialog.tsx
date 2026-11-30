@@ -63,7 +63,7 @@ export function ModalDialog({
         <div className="px-5 py-3.5 border-b border-line flex items-center justify-between gap-3 bg-canvas/70 shrink-0 print:hidden">
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-ink tracking-tight">{title}</h3>
-            {subtitle && <p className="text-[11px] text-ink-faint mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="text-[12px] text-ink-faint mt-0.5">{subtitle}</p>}
           </div>
           <button
             type="button"

@@ -173,7 +173,7 @@ export function ApprovalListView() {
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-[11px] font-semibold tracking-wider text-ink-faint uppercase">{label}</dt>
+      <dt className="text-[12px] font-semibold tracking-wider text-ink-faint uppercase">{label}</dt>
       <dd className="text-sm font-medium text-ink">{children}</dd>
     </div>
   );

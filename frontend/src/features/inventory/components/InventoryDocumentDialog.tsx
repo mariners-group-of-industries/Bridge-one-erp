@@ -503,7 +503,7 @@ function DocumentForm({
               {required && <span className="ml-0.5 text-danger">*</span>}
             </span>
             {value ? (
-              <span className="inline-flex h-8 items-center gap-1.5 text-[12px]">
+              <span className="inline-flex h-8 items-center gap-1.5 text-[13px]">
                 <Paperclip className="size-3.5 text-ink-muted" aria-hidden />
                 <span className="max-w-48 truncate" title={values[`${f.key}Name`]}>{values[`${f.key}Name`]}</span>
                 <Button variant="ghost" size="icon" aria-label="Remove attachment" onClick={() => setValues((all) => ({ ...all, [f.key]: "", [`${f.key}Name`]: "" }))}>
@@ -511,7 +511,7 @@ function DocumentForm({
                 </Button>
               </span>
             ) : (
-              <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded border border-dashed border-line-strong px-2.5 text-[12px] text-ink-muted hover:bg-canvas">
+              <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded border border-dashed border-line-strong px-2.5 text-[13px] text-ink-muted hover:bg-canvas">
                 {uploading ? <Spinner className="size-3.5" /> : <Paperclip className="size-3.5" aria-hidden />}
                 {uploading ? "Uploading…" : "Attach PDF or image"}
                 <input type="file" accept="image/*,application/pdf" className="sr-only" disabled={uploading} onChange={(e) => upload(f.key, e.target.files?.[0])} />

@@ -486,7 +486,7 @@ export default function PurchaseReturnsPage() {
           {/* Table Container with All Borders (Only Table Scrolls) */}
           <div className="flex-1 min-h-0 border border-line-strong bg-surface rounded shadow-2xs overflow-auto">
             <table className="erp-table erp-table-compact w-full text-left border-collapse">
-              <thead className="bg-grid-head text-ink font-semibold text-[11px] border-b border-line-strong select-none">
+              <thead className="bg-grid-head text-ink font-semibold text-[12px] border-b border-line-strong select-none">
                 <tr>
                   <th className="p-2 border border-line-strong w-10 text-center">SL</th>
                   <th className="p-2 border border-line-strong w-24">Receive Date</th>
@@ -498,7 +498,7 @@ export default function PurchaseReturnsPage() {
                   <th className="p-2 border border-line-strong w-24 text-center">Return</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {filteredReceived.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="p-8 text-center text-ink-faint">
@@ -586,7 +586,7 @@ export default function PurchaseReturnsPage() {
           <div className="shrink-0 bg-canvas/60 p-3 rounded border border-line grid grid-cols-1 sm:grid-cols-5 gap-3 items-end text-xs">
             {/* Office Filter */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">Office</label>
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">Office</label>
               <select
                 value={filterOffice}
                 onChange={(e) => setFilterOffice(e.target.value)}
@@ -603,7 +603,7 @@ export default function PurchaseReturnsPage() {
 
             {/* Status Filter */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">Status</label>
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">Status</label>
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
@@ -617,7 +617,7 @@ export default function PurchaseReturnsPage() {
 
             {/* From Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Date</label>
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Date</label>
               <NativeDateInput
                 type="date"
                 value={filterFromDate}
@@ -628,7 +628,7 @@ export default function PurchaseReturnsPage() {
 
             {/* To Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">To Date</label>
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">To Date</label>
               <NativeDateInput
                 type="date"
                 value={filterToDate}
@@ -654,7 +654,7 @@ export default function PurchaseReturnsPage() {
           {/* Table Container with All Borders (Only Table Scrolls) */}
           <div className="flex-1 min-h-0 border border-line-strong bg-surface rounded shadow-2xs overflow-auto">
             <table className="erp-table erp-table-compact w-full text-left border-collapse">
-              <thead className="bg-grid-head text-ink font-semibold text-[11px] border-b border-line-strong select-none">
+              <thead className="bg-grid-head text-ink font-semibold text-[12px] border-b border-line-strong select-none">
                 <tr>
                   <th className="p-2 border border-line-strong w-10 text-center">SL</th>
                   <th className="p-2 border border-line-strong w-24 text-center">Actions</th>
@@ -669,7 +669,7 @@ export default function PurchaseReturnsPage() {
                   <th className="p-2 border border-line-strong w-24 text-center">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {filteredReturns.length === 0 ? (
                   <tr>
                     <td colSpan={11} className="p-8 text-center text-ink-faint">
@@ -791,26 +791,26 @@ export default function PurchaseReturnsPage() {
                 <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                 <span>Confirm Full Consignment Return</span>
               </div>
-              <p className="text-[11px] text-rose-700 dark:text-rose-300">
+              <p className="text-[12px] text-rose-700 dark:text-rose-300">
                 This action will reverse 100% of the received inventory from warehouse, generate a debit note voucher, and reduce supplier payables by <strong>BDT {formatCurrency(fullReturnTarget.amount)}</strong>.
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-3 bg-canvas p-2.5 rounded border border-line">
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">PO Reference</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">PO Reference</span>
                 <span className="font-semibold text-ink font-mono">{fullReturnTarget.poNo}</span>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">Receive Date</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">Receive Date</span>
                 <span className="font-semibold text-ink">{fullReturnTarget.receiveDate}</span>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">Warehouse Office</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">Warehouse Office</span>
                 <span className="font-semibold text-ink">{fullReturnTarget.office}</span>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">Total Refund Amount</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">Total Refund Amount</span>
                 <span className="font-bold text-rose-700 dark:text-rose-300 font-mono">{formatCurrency(fullReturnTarget.amount)}</span>
               </div>
             </div>
@@ -863,10 +863,10 @@ export default function PurchaseReturnsPage() {
             <div className="bg-canvas p-2.5 rounded border border-line flex justify-between items-center">
               <div>
                 <p className="font-bold text-ink">{partialReturnTarget.returnInvoiceNo}</p>
-                <p className="text-[11px] text-ink-faint">PO: {partialReturnTarget.poNo} • {partialReturnTarget.supplier}</p>
+                <p className="text-[12px] text-ink-faint">PO: {partialReturnTarget.poNo} • {partialReturnTarget.supplier}</p>
               </div>
               <div className="text-right">
-                <span className="text-[10px] text-ink-faint uppercase font-bold block">Consignment Total</span>
+                <span className="text-[11px] text-ink-faint uppercase font-bold block">Consignment Total</span>
                 <span className="font-bold font-mono text-ink">{formatCurrency(partialReturnTarget.amount)}</span>
               </div>
             </div>
@@ -874,7 +874,7 @@ export default function PurchaseReturnsPage() {
             {/* Line Items Table */}
             <div className="border border-line rounded overflow-hidden">
               <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-control text-ink-muted font-semibold text-[11px]">
+                <thead className="bg-control text-ink-muted font-semibold text-[12px]">
                   <tr>
                     <th className="p-2">Item Description</th>
                     <th className="p-2 text-center w-16">UoM</th>
@@ -890,7 +890,7 @@ export default function PurchaseReturnsPage() {
                     <tr key={idx} className="hover:bg-canvas">
                       <td className="p-2">
                         <div className="font-semibold text-ink">{item.itemName}</div>
-                        <div className="font-mono text-[10px] text-ink-faint">{item.itemCode}</div>
+                        <div className="font-mono text-[11px] text-ink-faint">{item.itemCode}</div>
                       </td>
                       <td className="p-2 text-center font-mono text-ink-muted">{item.uom}</td>
                       <td className="p-2 text-center font-mono font-bold text-ink-muted">{item.receivedQty}</td>
@@ -991,13 +991,13 @@ export default function PurchaseReturnsPage() {
           <div className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-4 bg-canvas p-3 rounded border border-line">
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase block">Voucher Ref</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase block">Voucher Ref</span>
                 <p className="font-bold text-ink text-sm">{viewReturnTarget.returnNo}</p>
                 <p className="text-ink-muted">PO Number: {viewReturnTarget.poNo}</p>
                 <p className="text-ink-muted">Supplier: {viewReturnTarget.supplier}</p>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase block">Settlement Details</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase block">Settlement Details</span>
                 <p className="font-bold text-ink text-sm">{viewReturnTarget.returnType}</p>
                 <p className="text-ink-muted">Status: <span className="font-bold text-emerald-600 dark:text-emerald-400">{viewReturnTarget.status}</span></p>
                 <p className="text-ink-muted">Remarks: {viewReturnTarget.remarks}</p>
@@ -1020,7 +1020,7 @@ export default function PurchaseReturnsPage() {
                     <tr key={i}>
                       <td className="p-2">
                         <div className="font-bold text-ink">{it.itemName}</div>
-                        <div className="font-mono text-[10px] text-ink-faint">{it.itemCode}</div>
+                        <div className="font-mono text-[11px] text-ink-faint">{it.itemCode}</div>
                       </td>
                       <td className="p-2 text-center">{it.uom}</td>
                       <td className="p-2 text-center font-mono font-bold text-rose-700 dark:text-rose-300">{it.quantity}</td>

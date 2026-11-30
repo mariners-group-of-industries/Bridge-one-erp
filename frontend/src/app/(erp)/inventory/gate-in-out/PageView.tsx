@@ -232,7 +232,7 @@ export default function GateInOutPage() {
         {/* Reference Type (Shown for GATE IN & GATE OUT) */}
         {(activeTab === "GATE_IN" || activeTab === "GATE_OUT") && (
           <div className="min-w-[200px]">
-            <label className="block text-[11px] text-ink-muted mb-1 font-medium">Reference Type</label>
+            <label className="block text-[12px] text-ink-muted mb-1 font-medium">Reference Type</label>
             <select
               value={refType}
               onChange={(e) => setRefType(e.target.value)}
@@ -259,7 +259,7 @@ export default function GateInOutPage() {
 
         {/* From Date */}
         <div>
-          <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Date</label>
+          <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Date</label>
           <NativeDateInput
             type="date"
             value={fromDate}
@@ -270,7 +270,7 @@ export default function GateInOutPage() {
 
         {/* To Date */}
         <div>
-          <label className="block text-[11px] text-ink-muted mb-1 font-medium">To Date</label>
+          <label className="block text-[12px] text-ink-muted mb-1 font-medium">To Date</label>
           <NativeDateInput
             type="date"
             value={toDate}
@@ -328,7 +328,7 @@ export default function GateInOutPage() {
                 <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line text-[11px] text-ink">
+            <tbody className="divide-y divide-line text-[12px] text-ink">
               {filteredGateIn.length === 0 ? (
                 <tr>
                   <td colSpan={12} className="p-12 text-center text-ink-faint">
@@ -364,7 +364,7 @@ export default function GateInOutPage() {
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-ink-muted">
                       <div>{row.driverName}</div>
-                      <div className="text-[10px] text-ink-faint font-mono">{row.driverPhone}</div>
+                      <div className="text-[11px] text-ink-faint font-mono">{row.driverPhone}</div>
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-ink-muted">
                       {row.partyName}
@@ -373,7 +373,7 @@ export default function GateInOutPage() {
                       {row.purpose}
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-center">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                      <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                         {row.status}
                       </span>
                     </td>
@@ -414,7 +414,7 @@ export default function GateInOutPage() {
                 <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line text-[11px] text-ink">
+            <tbody className="divide-y divide-line text-[12px] text-ink">
               {filteredGateOut.length === 0 ? (
                 <tr>
                   <td colSpan={12} className="p-12 text-center text-ink-faint">
@@ -450,7 +450,7 @@ export default function GateInOutPage() {
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-ink-muted">
                       <div>{row.driverName}</div>
-                      <div className="text-[10px] text-ink-faint font-mono">{row.driverPhone}</div>
+                      <div className="text-[11px] text-ink-faint font-mono">{row.driverPhone}</div>
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-ink-muted">
                       {row.partyName}
@@ -459,7 +459,7 @@ export default function GateInOutPage() {
                       {row.purpose}
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-center">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
+                      <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
                         {row.status}
                       </span>
                     </td>
@@ -502,7 +502,7 @@ export default function GateInOutPage() {
                 <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line text-[11px] text-ink">
+            <tbody className="divide-y divide-line text-[12px] text-ink">
               {filteredVisitors.length === 0 ? (
                 <tr>
                   <td colSpan={14} className="p-12 text-center text-ink-faint">
@@ -553,7 +553,7 @@ export default function GateInOutPage() {
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-center">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                        className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
                           row.status === "Inside"
                             ? "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30"
                             : "bg-canvas text-ink-muted border-line"
@@ -569,7 +569,7 @@ export default function GateInOutPage() {
                             type="button"
                             disabled={(exitingId === row.id) || !perms.edit}
                             onClick={() => markExit(row)}
-                            className="px-1.5 py-0.5 rounded bg-slate-700 text-white text-[10px] font-semibold disabled:opacity-50"
+                            className="px-1.5 py-0.5 rounded bg-slate-700 text-white text-[11px] font-semibold disabled:opacity-50"
                           >
                             Mark Exit
                           </button>

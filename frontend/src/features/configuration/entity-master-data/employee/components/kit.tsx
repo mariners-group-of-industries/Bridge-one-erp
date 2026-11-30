@@ -22,7 +22,7 @@ import { NativeDateInput } from "@/components/ui/date-input";
 // ─── Controls ─────────────────────────────────────────────────────────────────
 
 export const CONTROL_CLASS =
-  "h-8 w-full rounded border border-line-strong bg-surface px-2.5 text-[12px] text-ink " +
+  "h-8 w-full rounded border border-line-strong bg-surface px-2.5 text-[13px] text-ink " +
   "placeholder:text-ink-faint transition-colors " +
   "focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent " +
   "disabled:cursor-not-allowed disabled:bg-control disabled:text-ink-faint " +
@@ -254,7 +254,7 @@ export function StatusBadge({ active }: { active: boolean }) {
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center rounded border px-2 text-[10px] font-semibold tracking-wide whitespace-nowrap uppercase",
+        "inline-flex h-5 items-center rounded border px-2 text-[11px] font-semibold tracking-wide whitespace-nowrap uppercase",
         active ? "border-success/30 bg-success/10 text-success" : "border-danger/30 bg-danger/10 text-danger",
       )}
     >
@@ -292,8 +292,8 @@ export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md"
 
 export const TABLE = {
   wrap: "overflow-x-auto rounded border border-grid-line",
-  table: "w-full border-collapse text-[12px]",
-  head: "border-b-2 border-grid-head-rule bg-grid-head text-left text-[11px] tracking-wide text-grid-head-ink uppercase",
+  table: "w-full border-collapse text-[13px]",
+  head: "border-b-2 border-grid-head-rule bg-grid-head text-left text-[12px] tracking-wide text-grid-head-ink uppercase",
   th: "border-r border-grid-head-line px-2.5 py-2 font-bold whitespace-nowrap last:border-r-0",
   row: "border-t border-grid-line hover:bg-grid-hover",
   td: "border-r border-grid-line px-2.5 py-2 text-ink last:border-r-0",

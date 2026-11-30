@@ -294,13 +294,13 @@ export function CalendarInfoModal({
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-ink-muted whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink">
+                        <span className="inline-flex items-center gap-1 font-mono text-[12px] text-ink">
                           <Clock className="size-3 text-ink-faint" />
                           {c.startTime}
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-ink-muted whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink">
+                        <span className="inline-flex items-center gap-1 font-mono text-[12px] text-ink">
                           <Clock className="size-3 text-ink-faint" />
                           {c.endTime}
                         </span>
@@ -310,22 +310,22 @@ export function CalendarInfoModal({
                           {c.minWorkHour} hrs
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-ink-muted font-mono text-[11px] whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-ink-muted font-mono text-[12px] whitespace-nowrap">
                         {c.lastStartTime}
                       </td>
-                      <td className="py-2.5 px-3 text-amber-700 dark:text-amber-400 font-mono text-[11px] font-medium whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-amber-700 dark:text-amber-400 font-mono text-[12px] font-medium whitespace-nowrap">
                         {c.graceTime}
                       </td>
-                      <td className="py-2.5 px-3 text-ink-muted font-mono text-[11px] whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-ink-muted font-mono text-[12px] whitespace-nowrap">
                         {c.minInTime}
                       </td>
-                      <td className="py-2.5 px-3 text-ink-muted font-mono text-[11px] whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-ink-muted font-mono text-[12px] whitespace-nowrap">
                         {c.maxOutTime}
                       </td>
-                      <td className="py-2.5 px-3 text-ink-muted font-mono text-[11px] whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-ink-muted font-mono text-[12px] whitespace-nowrap">
                         {c.breakStartTime}
                       </td>
-                      <td className="py-2.5 px-3 text-ink-muted font-mono text-[11px] whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-ink-muted font-mono text-[12px] whitespace-nowrap">
                         {c.breakEndTime}
                       </td>
                     </tr>

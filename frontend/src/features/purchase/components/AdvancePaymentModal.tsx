@@ -215,7 +215,7 @@ export function AdvancePaymentModal({
         {/* Top Metadata Grid Matching Screenshot #5 */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">
               <span className="text-red-500">*</span> Employee
             </label>
             <SearchableCombobox
@@ -232,14 +232,14 @@ export function AdvancePaymentModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">
               <span className="text-red-500">*</span> Date
             </label>
             <NativeDateInput type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} className={inputCls} />
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">
               <span className="text-red-500">*</span> Office
             </label>
             <select value={selectedOfficeId} onChange={(e) => setPickedOfficeId(e.target.value)} className={inputCls}>
@@ -253,7 +253,7 @@ export function AdvancePaymentModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Voucher Type</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Voucher Type</label>
             <select
               value={voucherType}
               onChange={(e) => {
@@ -268,7 +268,7 @@ export function AdvancePaymentModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Project</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Project</label>
             <select value={projectRef} onChange={(e) => setProjectRef(e.target.value)} className={inputCls}>
               <option value="">Project</option>
               {(formOptions?.projects ?? []).map((p) => (
@@ -280,7 +280,7 @@ export function AdvancePaymentModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Narration</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Narration</label>
             <input
               type="text"
               value={narration}
@@ -293,7 +293,7 @@ export function AdvancePaymentModal({
 
         <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-6">
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Control Amount</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Control Amount</label>
             <input
               type="number"
               step="0.01"
@@ -306,7 +306,7 @@ export function AdvancePaymentModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Attachment</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Attachment</label>
             <input
               ref={fileInputRef}
               type="file"
@@ -330,7 +330,7 @@ export function AdvancePaymentModal({
         {/* Middle Row: Cash Account / Bank Account + Remarks */}
         <div className="grid grid-cols-1 gap-3 border-t border-line pt-3 sm:grid-cols-2 lg:w-2/3 lg:ml-auto">
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">
               {voucherType === "Cash Payment" ? "Cash Account" : "Bank Account"}
               <span className="text-red-500">*</span>
             </label>
@@ -355,7 +355,7 @@ export function AdvancePaymentModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">
               {voucherType === "Cash Payment" ? "Cash Remarks" : "Bank Remarks"}
             </label>
             <input
@@ -372,7 +372,7 @@ export function AdvancePaymentModal({
         <div className="overflow-x-auto rounded border border-line">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="bg-grid-head text-[11px] font-semibold text-ink">
+              <tr className="bg-grid-head text-[12px] font-semibold text-ink">
                 <th className="px-2.5 py-2 w-24">A/C Code</th>
                 <th className="px-2.5 py-2 min-w-[160px]">Accounts Head</th>
                 <th className="px-2.5 py-2 min-w-[180px]">Partner Name</th>
@@ -394,7 +394,7 @@ export function AdvancePaymentModal({
 
                 return (
                   <tr key={row.key}>
-                    <td className="px-2 py-1.5 font-mono text-[11px] text-ink-muted">
+                    <td className="px-2 py-1.5 font-mono text-[12px] text-ink-muted">
                       {row.accountCode || resolvedAccountObj?.code || "-"}
                     </td>
                     <td className="px-2 py-1.5">

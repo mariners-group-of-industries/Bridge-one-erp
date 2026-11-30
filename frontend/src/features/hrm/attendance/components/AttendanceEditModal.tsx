@@ -58,7 +58,7 @@ function AttendanceEditForm({
             </div>
             <div>
               <h2 className="text-sm font-semibold text-ink">Manual Attendance Adjustment</h2>
-              <p className="text-[11px] text-ink-muted">
+              <p className="text-[12px] text-ink-muted">
                 {record.employeeName} ({record.employeeCode}) • {isoToDmy(record.date)} ({record.day})
               </p>
             </div>
@@ -123,7 +123,7 @@ function AttendanceEditForm({
             />
           </div>
 
-          <div className="rounded border border-accent-line/60 bg-accent-soft/40 p-2.5 text-[11px] text-ink-muted">
+          <div className="rounded border border-accent-line/60 bg-accent-soft/40 p-2.5 text-[12px] text-ink-muted">
             Shift: <strong className="text-ink">{record.calendarName}</strong> | Department:{" "}
             <strong className="text-ink">{record.department}</strong>
           </div>

@@ -652,7 +652,7 @@ export function DirectReceiveView() {
                     <button
                       type="button"
                       onClick={() => setIsAddSupplierOpen(true)}
-                      className="-my-0.5 inline-flex min-h-6 items-center gap-0.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
+                      className="-my-0.5 inline-flex min-h-6 items-center gap-0.5 text-[12px] font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
                     >
                       <Plus className="h-3 w-3" /> ADD NEW
                     </button>
@@ -792,7 +792,7 @@ export function DirectReceiveView() {
                 type="button"
                 onClick={() => setViewDetails((v) => !v)}
                 aria-expanded={viewDetails}
-                className="inline-flex min-h-6 items-center gap-1 text-[11px] font-semibold text-ink-muted hover:text-blue-600 dark:hover:text-blue-400"
+                className="inline-flex min-h-6 items-center gap-1 text-[12px] font-semibold text-ink-muted hover:text-blue-600 dark:hover:text-blue-400"
               >
                 <span>View Details</span>
                 {viewDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -810,7 +810,7 @@ export function DirectReceiveView() {
         <div className="space-y-3.5 p-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <label htmlFor={`${fid}-category`} className="mb-1 block text-[11px] font-semibold text-ink-muted">Category</label>
+              <label htmlFor={`${fid}-category`} className="mb-1 block text-[12px] font-semibold text-ink-muted">Category</label>
               <select id={`${fid}-category`}
                 value={categoryFilter}
                 onChange={(e) => {
@@ -829,7 +829,7 @@ export function DirectReceiveView() {
               </select>
             </div>
             <div>
-              <label htmlFor={`${fid}-sub-category`} className="mb-1 block text-[11px] font-semibold text-ink-muted">Sub Category</label>
+              <label htmlFor={`${fid}-sub-category`} className="mb-1 block text-[12px] font-semibold text-ink-muted">Sub Category</label>
               <select id={`${fid}-sub-category`}
                 value={subCategoryFilter}
                 onChange={(e) => {
@@ -847,7 +847,7 @@ export function DirectReceiveView() {
               </select>
             </div>
             <div>
-              <label htmlFor={`${fid}-minor-category`} className="mb-1 block text-[11px] font-semibold text-ink-muted">Minor Category</label>
+              <label htmlFor={`${fid}-minor-category`} className="mb-1 block text-[12px] font-semibold text-ink-muted">Minor Category</label>
               <select id={`${fid}-minor-category`}
                 value={minorCategoryFilter}
                 onChange={(e) => setMinorCategoryFilter(e.target.value)}
@@ -877,14 +877,14 @@ export function DirectReceiveView() {
           <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-12">
             <div className="lg:col-span-4">
               <div className="mb-1 flex items-center justify-between">
-                <label className="text-[11px] font-semibold text-ink-muted">
+                <label className="text-[12px] font-semibold text-ink-muted">
                   <span className="text-red-500 font-bold mr-0.5">*</span>Item
                 </label>
                 {perms.quickItemCreate && (
                   <button
                     type="button"
                     onClick={() => setIsAddItemOpen(true)}
-                    className="inline-flex items-center gap-0.5 min-h-6 -my-0.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
+                    className="inline-flex items-center gap-0.5 min-h-6 -my-0.5 text-[12px] font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
                   >
                     <Plus className="h-3 w-3" /> ADD NEW
                   </button>
@@ -905,7 +905,7 @@ export function DirectReceiveView() {
             </div>
 
             <div className="lg:col-span-2">
-              <label htmlFor={`${fid}-quantity`} className="mb-1 flex items-center justify-between text-[11px] font-semibold text-ink-muted">
+              <label htmlFor={`${fid}-quantity`} className="mb-1 flex items-center justify-between text-[12px] font-semibold text-ink-muted">
                 <span>Quantity</span>
                 <Info className="h-3.5 w-3.5 text-ink-faint" />
               </label>
@@ -921,7 +921,7 @@ export function DirectReceiveView() {
             </div>
 
             <div className="lg:col-span-2">
-              <label htmlFor={`${fid}-rate-bdt`} className="mb-1 flex items-center justify-between text-[11px] font-semibold text-ink-muted">
+              <label htmlFor={`${fid}-rate-bdt`} className="mb-1 flex items-center justify-between text-[12px] font-semibold text-ink-muted">
                 <span>
                   <span className="text-red-500 font-bold mr-0.5">*</span>Rate (BDT)
                 </span>
@@ -940,7 +940,7 @@ export function DirectReceiveView() {
             </div>
 
             <div className="lg:col-span-2">
-              <label htmlFor={`${fid}-total-amount`} className="mb-1 block text-[11px] font-semibold text-ink-muted">Total Amount</label>
+              <label htmlFor={`${fid}-total-amount`} className="mb-1 block text-[12px] font-semibold text-ink-muted">Total Amount</label>
               <input id={`${fid}-total-amount`}
                 type="number"
                 step="0.01"
@@ -955,7 +955,7 @@ export function DirectReceiveView() {
 
             <div className="lg:col-span-2">
               <div className="mb-1 flex items-center justify-between">
-                <label htmlFor={`${fid}-vat`} className="text-[11px] font-semibold text-ink-muted">VAT(%)</label>
+                <label htmlFor={`${fid}-vat`} className="text-[12px] font-semibold text-ink-muted">VAT(%)</label>
                 <label className="-my-1.5 -mr-1.5 inline-flex size-6 cursor-pointer items-center justify-center" title="Apply VAT on line">
                   <input
                     type="checkbox"
@@ -983,7 +983,7 @@ export function DirectReceiveView() {
 
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <div className="min-w-[180px] flex-1">
-              <label htmlFor={`${fid}-brand`} className="mb-1 block text-[11px] font-semibold text-ink-muted">Brand</label>
+              <label htmlFor={`${fid}-brand`} className="mb-1 block text-[12px] font-semibold text-ink-muted">Brand</label>
               <input id={`${fid}-brand`}
                 type="text"
                 value={lineBrand}
@@ -993,7 +993,7 @@ export function DirectReceiveView() {
               />
             </div>
             <div className="min-w-[220px] flex-1">
-              <label htmlFor={`${fid}-specification`} className="mb-1 block text-[11px] font-semibold text-ink-muted">Specification</label>
+              <label htmlFor={`${fid}-specification`} className="mb-1 block text-[12px] font-semibold text-ink-muted">Specification</label>
               <input id={`${fid}-specification`}
                 type="text"
                 value={lineSpecification}
@@ -1025,7 +1025,7 @@ export function DirectReceiveView() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-blue-200 dark:border-blue-500/30 bg-grid-head text-[11px] font-semibold text-ink">
+                  <tr className="border-b border-blue-200 dark:border-blue-500/30 bg-grid-head text-[12px] font-semibold text-ink">
                     <th className="px-3 py-2">SL</th>
                     <th className="px-3 py-2">Item Code</th>
                     <th className="px-3 py-2">Item Name</th>

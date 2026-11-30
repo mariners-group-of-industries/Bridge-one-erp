@@ -674,7 +674,7 @@ export default function ChequeSetupPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[11px]">
+                <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[12px]">
                   <th className="py-2.5 px-3 w-12 text-center">SL</th>
                   <th className="py-2.5 px-3 w-32">Date</th>
                   <th className="py-2.5 px-3 min-w-[220px]">Customer Name</th>
@@ -692,7 +692,7 @@ export default function ChequeSetupPage() {
                   return (
                     <tr key={r.key} className="hover:bg-slate-50/50">
                       <td className="py-2 px-3 text-center">
-                        <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
+                        <span className="text-[11px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
                           {idx === 0 ? "New" : idx + 1}
                         </span>
                       </td>
@@ -920,7 +920,7 @@ export default function ChequeSetupPage() {
         {activeTab === "REGISTER" && (
           <>
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Bank Account</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Bank Account</label>
               <select
                 value={selectedBank}
                 onChange={(e) => {
@@ -940,7 +940,7 @@ export default function ChequeSetupPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Book Name</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Book Name</label>
               <select
                 value={selectedBookName}
                 onChange={(e) => {
@@ -994,7 +994,7 @@ export default function ChequeSetupPage() {
         {activeTab === "OUTGOING_REPORT" && (
           <>
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Bank Account</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Bank Account</label>
               <select
                 value={selectedBank}
                 onChange={(e) => setSelectedBank(e.target.value)}
@@ -1011,7 +1011,7 @@ export default function ChequeSetupPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Book Name</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Book Name</label>
               <select
                 value={selectedBookName}
                 onChange={(e) => setSelectedBookName(e.target.value)}
@@ -1028,7 +1028,7 @@ export default function ChequeSetupPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">From Date</label>
+              <label className="text-[12px] font-semibold text-ink-muted">From Date</label>
               <NativeDateInput
                 type="date"
                 value={fromDate}
@@ -1038,7 +1038,7 @@ export default function ChequeSetupPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">To Date</label>
+              <label className="text-[12px] font-semibold text-ink-muted">To Date</label>
               <NativeDateInput
                 type="date"
                 value={toDate}
@@ -1065,7 +1065,7 @@ export default function ChequeSetupPage() {
         {activeTab === "POST_DATE_REPORT" && (
           <>
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Bank Account</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Bank Account</label>
               <select
                 value={selectedBank}
                 onChange={(e) => setSelectedBank(e.target.value)}
@@ -1082,7 +1082,7 @@ export default function ChequeSetupPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Supplier</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Supplier</label>
               <select
                 value={selectedSupplier}
                 onChange={(e) => setSelectedSupplier(e.target.value)}
@@ -1099,7 +1099,7 @@ export default function ChequeSetupPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">From Date</label>
+              <label className="text-[12px] font-semibold text-ink-muted">From Date</label>
               <NativeDateInput
                 type="date"
                 value={fromDate}
@@ -1109,7 +1109,7 @@ export default function ChequeSetupPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">To Date</label>
+              <label className="text-[12px] font-semibold text-ink-muted">To Date</label>
               <NativeDateInput
                 type="date"
                 value={toDate}
@@ -1136,7 +1136,7 @@ export default function ChequeSetupPage() {
         {activeTab === "RECEIVE_REPORT" && (
           <>
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">From Date</label>
+              <label className="text-[12px] font-semibold text-ink-muted">From Date</label>
               <NativeDateInput
                 type="date"
                 value={fromDate}
@@ -1146,7 +1146,7 @@ export default function ChequeSetupPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">To Date</label>
+              <label className="text-[12px] font-semibold text-ink-muted">To Date</label>
               <NativeDateInput
                 type="date"
                 value={toDate}
@@ -1204,7 +1204,7 @@ export default function ChequeSetupPage() {
           <div className="flex-1 min-h-0 flex flex-col print:block">
             <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
               <table className="w-full text-left text-xs">
-                <thead className="bg-canvas border-b border-line text-[11px] font-bold text-ink-muted uppercase tracking-wide">
+                <thead className="bg-canvas border-b border-line text-[12px] font-bold text-ink-muted uppercase tracking-wide">
                   <tr>
                     <th className="px-3.5 py-2.5 w-12">SL</th>
                     <th className="px-3 py-2.5 w-16 text-center">Action</th>
@@ -1294,7 +1294,7 @@ export default function ChequeSetupPage() {
             ) : (
               <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-canvas border-b border-line text-[11px] font-bold text-ink-muted uppercase tracking-wide">
+                  <thead className="bg-canvas border-b border-line text-[12px] font-bold text-ink-muted uppercase tracking-wide">
                     <tr>
                       <th className="px-3.5 py-2.5 w-12">SL</th>
                       <th className="px-3.5 py-2.5">Cheque No</th>
@@ -1318,7 +1318,7 @@ export default function ChequeSetupPage() {
                         </td>
                         <td className="px-3.5 py-2 text-center">
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                            className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                               c.status === "CLEARED"
                                 ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
                                 : c.status === "POST_DATED"
@@ -1348,7 +1348,7 @@ export default function ChequeSetupPage() {
             ) : (
               <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-canvas border-b border-line text-[11px] font-bold text-ink-muted uppercase tracking-wide">
+                  <thead className="bg-canvas border-b border-line text-[12px] font-bold text-ink-muted uppercase tracking-wide">
                     <tr>
                       <th className="px-3.5 py-2.5 w-12">SL</th>
                       <th className="px-3.5 py-2.5">Cheque No</th>
@@ -1371,7 +1371,7 @@ export default function ChequeSetupPage() {
                           ৳{c.amount.toLocaleString()}
                         </td>
                         <td className="px-3.5 py-2 text-center">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                             POST DATED
                           </span>
                         </td>
@@ -1394,7 +1394,7 @@ export default function ChequeSetupPage() {
             ) : (
               <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-canvas border-b border-line text-[11px] font-bold text-ink-muted uppercase tracking-wide">
+                  <thead className="bg-canvas border-b border-line text-[12px] font-bold text-ink-muted uppercase tracking-wide">
                     <tr>
                       <th className="px-3.5 py-2.5 w-12">SL</th>
                       <th className="px-3.5 py-2.5">Cheque No</th>
@@ -1420,7 +1420,7 @@ export default function ChequeSetupPage() {
                         </td>
                         <td className="px-3.5 py-2 text-center">
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                            className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
                               r.depositStatus === "DEPOSITED"
                                 ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30"
                                 : "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30"
@@ -1712,19 +1712,19 @@ export default function ChequeSetupPage() {
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-3 p-3 bg-canvas rounded border border-line">
               <div>
-                <span className="text-ink-faint block text-[10px] uppercase font-semibold">Bank Name</span>
+                <span className="text-ink-faint block text-[11px] uppercase font-semibold">Bank Name</span>
                 <span className="font-bold text-ink">{viewBook.bankName}</span>
               </div>
               <div>
-                <span className="text-ink-faint block text-[10px] uppercase font-semibold">Branch Name</span>
+                <span className="text-ink-faint block text-[11px] uppercase font-semibold">Branch Name</span>
                 <span className="font-semibold text-ink">{viewBook.branchName || "Main"}</span>
               </div>
               <div>
-                <span className="text-ink-faint block text-[10px] uppercase font-semibold">Account Number</span>
+                <span className="text-ink-faint block text-[11px] uppercase font-semibold">Account Number</span>
                 <span className="font-mono text-ink font-semibold">{viewBook.accountNumber}</span>
               </div>
               <div>
-                <span className="text-ink-faint block text-[10px] uppercase font-semibold">Status</span>
+                <span className="text-ink-faint block text-[11px] uppercase font-semibold">Status</span>
                 <span className="text-success font-bold">
                   {viewBook.status === "ACTIVE" ? "Running" : viewBook.status}
                 </span>
@@ -1733,21 +1733,21 @@ export default function ChequeSetupPage() {
 
             <div className="grid grid-cols-3 gap-2 text-center p-3 border border-line rounded">
               <div>
-                <span className="text-ink-faint block text-[10px] font-semibold">Total Leaf</span>
+                <span className="text-ink-faint block text-[11px] font-semibold">Total Leaf</span>
                 <span className="text-base font-bold text-ink">{viewBook.totalLeaves}</span>
               </div>
               <div>
-                <span className="text-ink-faint block text-[10px] font-semibold">Used Leaves</span>
+                <span className="text-ink-faint block text-[11px] font-semibold">Used Leaves</span>
                 <span className="text-base font-bold text-amber-600 dark:text-amber-400">{viewBook.usedLeaves}</span>
               </div>
               <div>
-                <span className="text-ink-faint block text-[10px] font-semibold">Remaining</span>
+                <span className="text-ink-faint block text-[11px] font-semibold">Remaining</span>
                 <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">{viewBook.remainingLeaves}</span>
               </div>
             </div>
 
             <div className="p-3 bg-blue-50/50 dark:bg-blue-500/10 rounded border border-blue-100 dark:border-blue-500/30">
-              <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-300 uppercase block mb-1">Serial Range</span>
+              <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300 uppercase block mb-1">Serial Range</span>
               <div className="flex items-center justify-between font-mono font-bold text-ink">
                 <span>Start: {viewBook.startChequeNumber}</span>
                 <span className="text-ink-faint">→</span>

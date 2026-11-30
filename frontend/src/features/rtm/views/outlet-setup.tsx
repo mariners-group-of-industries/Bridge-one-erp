@@ -166,15 +166,15 @@ export function OutletSetupView() {
     { id: "section", header: "Section", cell: (o) => o.section ?? o.basePoint ?? "—", hideBelow: "lg" },
     { id: "sr", header: "Assigned SR", cell: (o) => (o.assignedSrs.length ? <span className="line-clamp-2 text-xs">{o.assignedSrs.join(", ")}</span> : <span className="text-ink-faint">—</span>), hideBelow: "md" },
     { id: "route", header: "Route", cell: (o) => o.route ?? "—", hideBelow: "md" },
-    { id: "market", header: "Market", cell: (o) => (o.market ? <>{o.market}{o.moreAreas > 0 && <span className="ml-1 text-[11px] text-ink-faint">+{o.moreAreas}</span>}</> : "—"), hideBelow: "md" },
+    { id: "market", header: "Market", cell: (o) => (o.market ? <>{o.market}{o.moreAreas > 0 && <span className="ml-1 text-[12px] text-ink-faint">+{o.moreAreas}</span>}</> : "—"), hideBelow: "md" },
     {
       id: "name",
       header: "Outlet Name",
       cell: (o) => (
         <span className="flex flex-col">
           <span className="font-semibold text-ink">{o.name}</span>
-          {o.nameBn && <span className="text-[11px] text-ink-muted" lang="bn">{o.nameBn}</span>}
-          <span className="font-mono text-[11px] text-ink-faint">{o.code}</span>
+          {o.nameBn && <span className="text-[12px] text-ink-muted" lang="bn">{o.nameBn}</span>}
+          <span className="font-mono text-[12px] text-ink-faint">{o.code}</span>
         </span>
       ),
     },

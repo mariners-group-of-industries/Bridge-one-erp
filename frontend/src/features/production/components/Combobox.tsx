@@ -198,7 +198,7 @@ export function Combobox(props: Props) {
                     onMouseEnter={() => setActive(index)}
                     onClick={() => pick(option)}
                     className={cn(
-                      "flex cursor-pointer items-center gap-2 px-3 py-1.5 text-[12px] text-ink",
+                      "flex cursor-pointer items-center gap-2 px-3 py-1.5 text-[13px] text-ink",
                       index === active && "bg-hover",
                       selected && !props.multiple && "font-medium text-accent-strong",
                     )}

@@ -363,7 +363,7 @@ export function CategoryTab({ search }: { search: string }) {
                         )}
 
                         {category.itemCount > 0 && (
-                          <span className="ml-auto mr-4 text-[11px] font-normal text-ink-faint bg-surface-raised px-1.5 py-0.5 rounded border border-border/50">
+                          <span className="ml-auto mr-4 text-[12px] font-normal text-ink-faint bg-surface-raised px-1.5 py-0.5 rounded border border-border/50">
                             {category.itemCount} {category.itemCount === 1 ? "item" : "items"}
                           </span>
                         )}
