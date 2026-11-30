@@ -22,7 +22,7 @@ export const paths = {
   delivery: (id: string) => `${BASE}/deliveries/${id}`,
   editDelivery: (id: string) => `${BASE}/deliveries/${id}/edit`,
   deliveryChallan: (id: string) => `${BASE}/deliveries/${id}/challan`,
-  printDelivery: (id: string, doc: "challan" | "challan-plain" | "mushak" | "invoice") => `/print/sales/deliveries/${id}?doc=${doc}`,
+  printDelivery: (id: string, doc: "challan" | "challan-plain" | "mushak" | "invoice" | "invoice-small" | "challan-image" | "invoice-bangla" | "pos") => `/print/sales/deliveries/${id}?doc=${doc}`,
   returns: `${BASE}/returns`,
   returnTab: (tab: "deliveries" | "returns" | "market") => `${BASE}/returns?tab=${tab}`,
   returnDelivery: (deliveryId: string, mode: "full" | "partial") => `${BASE}/returns/new?delivery=${deliveryId}&mode=${mode}`,

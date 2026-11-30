@@ -1,5 +1,7 @@
 import { apiRequest } from "@/lib/api/client";
 import { downloadFile } from "@/lib/download";
+// Type only: erased at build time, so no server code reaches the browser.
+import type { DeliveryPrintContext } from "./delivery-pdf";
 import type {
   ApprovedOrderQuery,
   ApprovedOrderRow,
@@ -35,6 +37,8 @@ export const setPendingReason = (orderId: string, reasonId: string | null) =>
 
 export const fetchDeliveries = (filters: DeliveryListQuery) => apiRequest<DeliveryList>(`${BASE}${query(filters)}`);
 export const fetchDelivery = (id: string) => apiRequest<DeliveryDetail>(`${BASE}/${id}`);
+/** Letterhead and signers for the browser print pages. */
+export const fetchDeliveryPrintContext = (id: string) => apiRequest<DeliveryPrintContext>(`${BASE}/${id}/print-context`);
 export const createDelivery = (input: DeliveryInput) => apiRequest<DeliveryDetail>(BASE, json("POST", input));
 export const updateDelivery = (id: string, version: string, data: DeliveryInput) =>
   apiRequest<DeliveryDetail>(`${BASE}/${id}`, json("PUT", { version, data }));
@@ -43,7 +47,15 @@ export const deleteDelivery = (id: string, version: string, reason: string) =>
 export const updateDeliveryReferences = (id: string, values: Record<string, unknown>) =>
   apiRequest<DeliveryDetail>(`${BASE}/${id}`, json("PATCH", values));
 /** The delivery challan PDF: opened to print, or saved with `download`. */
-export const challanPdfUrl = (id: string, download = false) => `${BASE}/${id}/challan-pdf${download ? "?download=1" : ""}`;
+const pdfQuery = (download: boolean, plain: boolean) => {
+  const params = [download && "download=1", plain && "plain=1"].filter(Boolean).join("&");
+  return params ? `?${params}` : "";
+};
+/** Delivery Challan PDF (`plain`: without the letterhead, for pre-printed pads). */
+export const challanPdfUrl = (id: string, download = false, plain = false) => `${BASE}/${id}/challan-pdf${pdfQuery(download, plain)}`;
+/** Sales Invoice PDF (`plain`: without the letterhead). */
+export const invoicePdfUrl = (id: string, download = false, plain = false) => `${BASE}/${id}/invoice-pdf${pdfQuery(download, plain)}`;
+export const mushakPdfUrl = (id: string, download = false) => `${BASE}/${id}/mushak-pdf${pdfQuery(download, false)}`;
 export const confirmDelivery = (id: string, version: string, actualDeliveryDate: string, returns: { deliveryLineId: string; qty: number }[] = []) =>
   apiRequest<DeliveryDetail>(`${BASE}/${id}/confirm`, json("POST", { version, actualDeliveryDate, returns }));
 
