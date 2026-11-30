@@ -1,36 +1,50 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Landmark, Plus, X, XCircle } from "lucide-react";
-import { Spinner } from "@/components/ui/spinner";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
 import { assetsApi } from "@/features/assets/services/assets.api";
-import { fmtBdt } from "@/features/assets/types";
+import { fmtBdt, type AssetCapitalizationDto } from "@/features/assets/types";
+import {
+  AssetDataTable,
+  AssetField,
+  AssetFormHeader,
+  AssetListHeader,
+  AssetPageShell,
+  AssetSectionCard,
+  AssetStatusPill,
+  assetInputCls,
+  assetReadonlyCls,
+  assetSelectCls,
+  type AssetTableColumn,
+} from "@/features/assets/components/AssetErpUi";
 
-const field = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-blue-500";
-const labelCls = "mb-1 block text-[11px] font-semibold text-ink-muted";
+const initialForm = () => ({
+  assetId: "",
+  capitalizationDate: new Date().toISOString().slice(0, 10),
+  availableForUseDate: new Date().toISOString().slice(0, 10),
+  isCwip: false,
+  acquisitionCost: "0",
+  additionalCosts: "0",
+  glAssetAccount: "1500 - Fixed Assets",
+  glClearingAccount: "2100 - GRNI / Clearing",
+  remarks: "",
+});
 
 export default function AssetCapitalizationPage() {
-  const [modalOpen, setModalOpen] = useState(false);
+  const [createMode, setCreateMode] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
-    assetId: "",
-    capitalizationDate: new Date().toISOString().slice(0, 10),
-    availableForUseDate: new Date().toISOString().slice(0, 10),
-    isCwip: false,
-    acquisitionCost: "0",
-    additionalCosts: "0",
-    glAssetAccount: "1500 - Fixed Assets",
-    glClearingAccount: "2100 - GRNI / Clearing",
-    remarks: "",
-  });
+  const [form, setForm] = useState(initialForm);
 
   const assets = useResource("asset-cap-assets", () => assetsApi.listAssets());
   const caps = useResource("asset-cap-list", () => assetsApi.listCapitalizations());
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (keepOpen: boolean) => {
+    if (!form.assetId) {
+      toast.error("Select an asset to capitalize.");
+      return;
+    }
     setSaving(true);
     try {
       await assetsApi.createCapitalization({
@@ -39,8 +53,9 @@ export default function AssetCapitalizationPage() {
         additionalCosts: Number(form.additionalCosts || 0),
       });
       toast.success("Capitalization entry created for finance approval!");
-      setModalOpen(false);
+      setForm(initialForm());
       caps.reload();
+      if (!keepOpen) setCreateMode(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create capitalization");
     } finally {
@@ -59,153 +74,244 @@ export default function AssetCapitalizationPage() {
   };
 
   const list = caps.data ?? [];
+  const totalCapValue = (Number(form.acquisitionCost) || 0) + (Number(form.additionalCosts) || 0);
 
-  return (
-    <div className="bg-[#eff4fa] dark:bg-canvas min-h-[calc(100dvh-3.5rem)] p-4 space-y-3 text-ink">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+  const columns: AssetTableColumn<AssetCapitalizationDto>[] = [
+    {
+      key: "no",
+      header: "Cap No",
+      render: (c) => (
+        <div className="font-mono font-semibold text-blue-700 dark:text-blue-400 whitespace-nowrap">
+          {c.capitalizationNo}
+          {c.isCwip && (
+            <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">CWIP</span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "asset",
+      header: "Asset",
+      render: (c) => (
         <div>
-          <h1 className="text-[15px] font-bold text-ink">Asset Capitalization &amp; CWIP</h1>
-          <p className="text-[11px] text-ink-muted">Recognize fixed assets, add installation/freight costs, map GL accounts &amp; post journal vouchers</p>
+          <div className="font-mono font-semibold text-ink dark:text-slate-100">{c.assetTag}</div>
+          <div className="text-[11px] text-ink-muted">{c.assetName}</div>
         </div>
-        <button type="button" onClick={() => setModalOpen(true)} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700">
-          <Plus className="size-3.5" /> New Capitalization
-        </button>
-      </div>
-
-      <div className="overflow-hidden rounded-lg border border-line/80 bg-surface shadow-2xs">
-        <div className="overflow-auto">
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr className="bg-[#edf3fb] dark:bg-blue-950/40 border-b border-line text-left text-[11.5px] font-semibold">
-                <th className="px-3 py-2">Cap No</th>
-                <th className="px-3 py-2">Asset</th>
-                <th className="px-3 py-2">Cap Date</th>
-                <th className="px-3 py-2 text-right">Acquisition Cost</th>
-                <th className="px-3 py-2 text-right">Add. Costs</th>
-                <th className="px-3 py-2 text-right">Capitalized Value</th>
-                <th className="px-3 py-2">GL Mapping</th>
-                <th className="px-3 py-2">Status / JV</th>
-                <th className="px-3 py-2 text-center">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {caps.loading ? (
-                <tr><td colSpan={9} className="py-10 text-center"><Spinner label="Loading capitalizations..." /></td></tr>
-              ) : !list.length ? (
-                <tr><td colSpan={9} className="py-10 text-center text-ink-faint">No capitalization records yet.</td></tr>
-              ) : (
-                list.map((c) => (
-                  <tr key={c.id} className="border-b border-line/60">
-                    <td className="px-3 py-2 font-mono font-semibold text-blue-700 dark:text-blue-400">
-                      {c.capitalizationNo}
-                      {c.isCwip && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">CWIP</span>}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="font-semibold">{c.assetTag}</div>
-                      <div className="text-[11px] text-ink-muted">{c.assetName}</div>
-                    </td>
-                    <td className="px-3 py-2 whitespace-nowrap">{c.capitalizationDate}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{fmtBdt(c.acquisitionCost)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{fmtBdt(c.additionalCosts)}</td>
-                    <td className="px-3 py-2 text-right font-bold tabular-nums">{fmtBdt(c.capitalizedValue)}</td>
-                    <td className="px-3 py-2 text-[11px] text-ink-muted">
-                      <div>Dr: {c.glAssetAccount}</div>
-                      <div>Cr: {c.glClearingAccount}</div>
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${c.status === "POSTED" ? "bg-emerald-100 text-emerald-700" : c.status === "REJECTED" ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-800"}`}>
-                        {c.status.replace(/_/g, " ")}
-                      </span>
-                      {c.journalVoucherRef && <div className="mt-0.5 font-mono text-[10.5px] text-ink-muted">{c.journalVoucherRef}</div>}
-                    </td>
-                    <td className="px-3 py-2 text-center">
-                      {c.status === "PENDING_APPROVAL" ? (
-                        <div className="inline-flex gap-1">
-                          <button type="button" onClick={() => updateStatus(c.id, "POSTED")} className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
-                            <CheckCircle2 className="size-3" /> Post GL
-                          </button>
-                          <button type="button" onClick={() => updateStatus(c.id, "REJECTED")} className="rounded bg-rose-600 p-1 text-white hover:bg-rose-700">
-                            <XCircle className="size-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-ink-faint">{c.approvedBy || "Locked"}</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      ),
+    },
+    {
+      key: "date",
+      header: "Cap Date",
+      render: (c) => <span className="whitespace-nowrap">{c.capitalizationDate}</span>,
+    },
+    {
+      key: "acq",
+      header: "Acquisition Cost",
+      align: "right",
+      render: (c) => <span className="tabular-nums whitespace-nowrap">{fmtBdt(c.acquisitionCost)}</span>,
+    },
+    {
+      key: "add",
+      header: "Add. Costs",
+      align: "right",
+      render: (c) => <span className="tabular-nums whitespace-nowrap">{fmtBdt(c.additionalCosts)}</span>,
+    },
+    {
+      key: "val",
+      header: "Capitalized Value",
+      align: "right",
+      render: (c) => (
+        <span className="font-bold text-ink dark:text-slate-100 tabular-nums whitespace-nowrap">
+          {fmtBdt(c.capitalizedValue)}
+        </span>
+      ),
+    },
+    {
+      key: "gl",
+      header: "GL Mapping",
+      render: (c) => (
+        <div className="text-[11px] text-ink-muted whitespace-nowrap">
+          <div>Dr: {c.glAssetAccount}</div>
+          <div>Cr: {c.glClearingAccount}</div>
         </div>
-      </div>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status / JV",
+      align: "center",
+      render: (c) => (
+        <div>
+          <AssetStatusPill status={c.status} />
+          {c.journalVoucherRef && (
+            <div className="mt-0.5 font-mono text-[10px] text-ink-muted">{c.journalVoucherRef}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "action",
+      header: "Action",
+      align: "center",
+      render: (c) =>
+        c.status === "PENDING_APPROVAL" ? (
+          <div className="inline-flex gap-1">
+            <button
+              type="button"
+              onClick={() => updateStatus(c.id, "POSTED")}
+              className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 transition"
+            >
+              <CheckCircle2 className="w-3 h-3" /> Post GL
+            </button>
+            <button
+              type="button"
+              onClick={() => updateStatus(c.id, "REJECTED")}
+              className="rounded bg-rose-600 p-1 text-white hover:bg-rose-700 transition"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+          <span className="text-[11px] text-ink-faint">{c.approvedBy || "Locked"}</span>
+        ),
+    },
+  ];
 
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-xl rounded-xl border border-line bg-surface p-5 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between border-b border-line pb-2">
-              <div className="flex items-center gap-2 text-sm font-bold"><Landmark className="size-4 text-blue-600" /> Capitalize Asset</div>
-              <button type="button" onClick={() => setModalOpen(false)}><X className="size-4" /></button>
-            </div>
-            <form onSubmit={handleCreate} className="space-y-3">
-              <div>
-                <label className={labelCls}>Asset *</label>
+  if (createMode) {
+    return (
+      <AssetPageShell>
+        <AssetFormHeader
+          title="Create Asset Capitalization"
+          onBack={() => setCreateMode(false)}
+          onSave={() => handleSave(false)}
+          onSaveAndNew={() => handleSave(true)}
+          saving={saving}
+        />
+
+        <AssetSectionCard title="Basic Information">
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+              <AssetField label="Asset" required className="lg:col-span-2">
                 <select
-                  required
                   value={form.assetId}
                   onChange={(e) => {
                     const a = (assets.data ?? []).find((x) => x.id === e.target.value);
                     setForm({ ...form, assetId: e.target.value, acquisitionCost: a ? String(a.purchaseCost) : "0" });
                   }}
-                  className={field}
+                  className={assetSelectCls}
                 >
                   <option value="">Select Asset</option>
-                  {(assets.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.assetTag} — {a.assetName} ({fmtBdt(a.purchaseCost)})</option>)}
+                  {(assets.data ?? []).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.assetTag} — {a.assetName} ({fmtBdt(a.purchaseCost)})
+                    </option>
+                  ))}
                 </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className={labelCls}>Capitalization Date *</label>
-                  <input type="date" required value={form.capitalizationDate} onChange={(e) => setForm({ ...form, capitalizationDate: e.target.value })} className={field} />
-                </div>
-                <div>
-                  <label className={labelCls}>Available for Use Date</label>
-                  <input type="date" value={form.availableForUseDate} onChange={(e) => setForm({ ...form, availableForUseDate: e.target.value })} className={field} />
-                </div>
-                <div>
-                  <label className={labelCls}>Acquisition Cost (৳)</label>
-                  <input type="number" min="0" value={form.acquisitionCost} onChange={(e) => setForm({ ...form, acquisitionCost: e.target.value })} className={field} />
-                </div>
-                <div>
-                  <label className={labelCls}>Additional Costs (Freight / Install ৳)</label>
-                  <input type="number" min="0" value={form.additionalCosts} onChange={(e) => setForm({ ...form, additionalCosts: e.target.value })} className={field} />
-                </div>
-                <div>
-                  <label className={labelCls}>Debit GL Account</label>
-                  <input value={form.glAssetAccount} onChange={(e) => setForm({ ...form, glAssetAccount: e.target.value })} className={field} />
-                </div>
-                <div>
-                  <label className={labelCls}>Credit GL Account</label>
-                  <input value={form.glClearingAccount} onChange={(e) => setForm({ ...form, glClearingAccount: e.target.value })} className={field} />
-                </div>
-              </div>
-              <label className="flex items-center gap-2 text-xs text-ink">
-                <input type="checkbox" checked={form.isCwip} onChange={(e) => setForm({ ...form, isCwip: e.target.checked })} className="size-3.5 rounded" />
-                <span>Capital Work in Progress (CWIP) project capitalization</span>
-              </label>
-              <div className="rounded-md bg-blue-50 dark:bg-blue-500/10 p-2.5 text-xs font-semibold text-blue-800 dark:text-blue-200">
-                Total Capitalized Value: {fmtBdt((Number(form.acquisitionCost) || 0) + (Number(form.additionalCosts) || 0))}
-              </div>
-              <div className="flex justify-end gap-2 border-t border-line pt-3">
-                <button type="button" onClick={() => setModalOpen(false)} className="h-8 rounded-md border border-line px-4 text-xs">Cancel</button>
-                <button type="submit" disabled={saving} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
-                  {saving && <Spinner className="size-3.5" />} Submit for Approval
-                </button>
-              </div>
-            </form>
+              </AssetField>
+              <AssetField label="Capitalization Date" required>
+                <input
+                  type="date"
+                  value={form.capitalizationDate}
+                  onChange={(e) => setForm({ ...form, capitalizationDate: e.target.value })}
+                  className={assetInputCls}
+                />
+              </AssetField>
+              <AssetField label="Available for Use Date">
+                <input
+                  type="date"
+                  value={form.availableForUseDate}
+                  onChange={(e) => setForm({ ...form, availableForUseDate: e.target.value })}
+                  className={assetInputCls}
+                />
+              </AssetField>
+              <AssetField label="Acquisition Cost (৳)">
+                <input
+                  type="number"
+                  min="0"
+                  value={form.acquisitionCost}
+                  onChange={(e) => setForm({ ...form, acquisitionCost: e.target.value })}
+                  className={assetInputCls}
+                />
+              </AssetField>
+              <AssetField label="Additional Costs (৳)">
+                <input
+                  type="number"
+                  min="0"
+                  value={form.additionalCosts}
+                  onChange={(e) => setForm({ ...form, additionalCosts: e.target.value })}
+                  className={assetInputCls}
+                />
+              </AssetField>
+
+              <AssetField label="Total Capitalized Value">
+                <input readOnly value={fmtBdt(totalCapValue)} className={assetReadonlyCls} />
+              </AssetField>
+              <AssetField label="Debit GL Account" className="lg:col-span-2">
+                <input
+                  value={form.glAssetAccount}
+                  onChange={(e) => setForm({ ...form, glAssetAccount: e.target.value })}
+                  className={assetInputCls}
+                />
+              </AssetField>
+              <AssetField label="Credit GL Account" className="lg:col-span-2">
+                <input
+                  value={form.glClearingAccount}
+                  onChange={(e) => setForm({ ...form, glClearingAccount: e.target.value })}
+                  className={assetInputCls}
+                />
+              </AssetField>
+              <AssetField label="Remarks">
+                <input
+                  value={form.remarks}
+                  onChange={(e) => setForm({ ...form, remarks: e.target.value })}
+                  placeholder="Optional notes"
+                  className={assetInputCls}
+                />
+              </AssetField>
+            </div>
+
+            <label className="flex items-center gap-2 text-xs font-medium text-ink dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={form.isCwip}
+                onChange={(e) => setForm({ ...form, isCwip: e.target.checked })}
+                className="w-4 h-4 text-blue-600 rounded border-line-strong focus:ring-blue-500"
+              />
+              <span>Capital Work in Progress (CWIP) project capitalization</span>
+            </label>
           </div>
-        </div>
-      )}
-    </div>
+        </AssetSectionCard>
+
+        <AssetSectionCard title="Capitalization Records" collapsible={false}>
+          <AssetDataTable
+            columns={columns}
+            rows={list}
+            loading={caps.loading}
+            emptyText="No capitalization records yet."
+          />
+        </AssetSectionCard>
+      </AssetPageShell>
+    );
+  }
+
+  return (
+    <AssetPageShell>
+      <AssetListHeader
+        title="Asset Capitalization & CWIP"
+        subtitle="Recognize fixed assets, add installation/freight costs, map GL accounts & post journal vouchers"
+        count={list.length}
+        createLabel="New Capitalization"
+        onCreate={() => setCreateMode(true)}
+      />
+
+      <AssetSectionCard title="Capitalization Records" collapsible={false}>
+        <AssetDataTable
+          columns={columns}
+          rows={list}
+          loading={caps.loading}
+          emptyText="No capitalization records yet."
+        />
+      </AssetSectionCard>
+    </AssetPageShell>
   );
 }

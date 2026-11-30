@@ -2,16 +2,25 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { RotateCcw, X } from "lucide-react";
-import { Spinner } from "@/components/ui/spinner";
+import { RotateCcw } from "lucide-react";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
 import { assetPaths } from "@/features/assets/paths";
 import { assetsApi } from "@/features/assets/services/assets.api";
 import { PHYSICAL_CONDITIONS, type AssetAssignmentDto } from "@/features/assets/types";
-
-const field = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-blue-500";
-const labelCls = "mb-1 block text-[11px] font-semibold text-ink-muted";
+import {
+  AssetDataTable,
+  AssetField,
+  AssetFormHeader,
+  AssetListHeader,
+  AssetPageShell,
+  AssetSectionCard,
+  AssetStatusPill,
+  assetInputCls,
+  assetReadonlyCls,
+  assetSelectCls,
+  type AssetTableColumn,
+} from "@/features/assets/components/AssetErpUi";
 
 export default function AssetReturnsPage() {
   const [returning, setReturning] = useState<AssetAssignmentDto | null>(null);
@@ -23,8 +32,7 @@ export default function AssetReturnsPage() {
   const active = useResource("asset-assignments-active", () => assetsApi.listAssignments("ACTIVE"));
   const returned = useResource("asset-assignments-returned", () => assetsApi.listAssignments("RETURNED"));
 
-  const submitReturn = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveReturn = async () => {
     if (!returning) return;
     setSaving(true);
     try {
@@ -46,134 +54,192 @@ export default function AssetReturnsPage() {
     }
   };
 
-  return (
-    <div className="bg-[#eff4fa] dark:bg-canvas min-h-[calc(100dvh-3.5rem)] p-4 space-y-4 text-ink">
-      <div>
-        <h1 className="text-[15px] font-bold text-ink">Asset Returns &amp; Clearance</h1>
-        <p className="text-[11px] text-ink-muted">Process employee asset check-ins, condition inspection, and exit clearance</p>
-      </div>
+  const activeRows = active.data ?? [];
+  const returnedRows = returned.data ?? [];
 
-      {/* Currently Allocated (Pending Return) */}
-      <div className="overflow-hidden rounded-lg border border-line/80 bg-surface shadow-2xs">
-        <div className="border-b border-line px-3 py-2 text-xs font-bold text-ink">
-          Currently Allocated Assets ({(active.data ?? []).length})
+  const activeColumns: AssetTableColumn<AssetAssignmentDto>[] = [
+    {
+      key: "asset",
+      header: "Asset",
+      render: (a) => (
+        <div>
+          <Link
+            href={assetPaths.assetDetail(a.assetId)}
+            className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+          >
+            {a.assetTag}
+          </Link>
+          <div className="text-[11px] text-ink-muted">{a.assetName}</div>
         </div>
-        <div className="overflow-auto">
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr className="bg-[#edf3fb] dark:bg-blue-950/40 border-b border-line text-left text-[11.5px] font-semibold">
-                <th className="px-3 py-2">Asset</th>
-                <th className="px-3 py-2">Custodian</th>
-                <th className="px-3 py-2">Department</th>
-                <th className="px-3 py-2">Assigned Date</th>
-                <th className="px-3 py-2">Expected Return</th>
-                <th className="px-3 py-2 text-center">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {active.loading ? (
-                <tr><td colSpan={6} className="py-8 text-center"><Spinner label="Loading..." /></td></tr>
-              ) : !(active.data ?? []).length ? (
-                <tr><td colSpan={6} className="py-8 text-center text-ink-faint">No active allocations pending return.</td></tr>
-              ) : (
-                (active.data ?? []).map((a) => (
-                  <tr key={a.id} className="border-b border-line/60">
-                    <td className="px-3 py-2">
-                      <Link href={assetPaths.assetDetail(a.assetId)} className="font-mono font-semibold text-blue-700 hover:underline">{a.assetTag}</Link>
-                      <div className="text-[11px] text-ink-muted">{a.assetName}</div>
-                    </td>
-                    <td className="px-3 py-2 font-semibold">{a.employeeName}</td>
-                    <td className="px-3 py-2">{a.department || "—"}</td>
-                    <td className="px-3 py-2">{a.assignedDate}</td>
-                    <td className="px-3 py-2">{a.expectedReturnDate || "—"}</td>
-                    <td className="px-3 py-2 text-center">
-                      <button
-                        type="button"
-                        onClick={() => setReturning(a)}
-                        className="inline-flex items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
-                      >
-                        <RotateCcw className="size-3" /> Process Return
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      ),
+    },
+    {
+      key: "custodian",
+      header: "Custodian",
+      render: (a) => <span className="font-semibold text-ink dark:text-slate-100">{a.employeeName}</span>,
+    },
+    {
+      key: "dept",
+      header: "Department",
+      render: (a) => <span>{a.department || "—"}</span>,
+    },
+    {
+      key: "assignedDate",
+      header: "Assigned Date",
+      render: (a) => <span className="whitespace-nowrap">{a.assignedDate}</span>,
+    },
+    {
+      key: "expected",
+      header: "Expected Return",
+      render: (a) => <span className="whitespace-nowrap">{a.expectedReturnDate || "—"}</span>,
+    },
+    {
+      key: "action",
+      header: "Action",
+      align: "center",
+      render: (a) => (
+        <button
+          type="button"
+          onClick={() => setReturning(a)}
+          className="inline-flex items-center gap-1 rounded bg-[#2563eb] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 transition"
+        >
+          <RotateCcw className="w-3 h-3" /> Process Return
+        </button>
+      ),
+    },
+  ];
 
-      {/* Returned History */}
-      <div className="overflow-hidden rounded-lg border border-line/80 bg-surface shadow-2xs">
-        <div className="border-b border-line px-3 py-2 text-xs font-bold text-ink">
-          Return History ({(returned.data ?? []).length})
-        </div>
-        <div className="overflow-auto">
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr className="bg-[#edf3fb] dark:bg-blue-950/40 border-b border-line text-left text-[11.5px] font-semibold">
-                <th className="px-3 py-2">Asset</th>
-                <th className="px-3 py-2">Returned By</th>
-                <th className="px-3 py-2">Return Date</th>
-                <th className="px-3 py-2">Return Condition</th>
-                <th className="px-3 py-2">Receiving Officer</th>
-                <th className="px-3 py-2">Inspection Notes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!(returned.data ?? []).length ? (
-                <tr><td colSpan={6} className="py-8 text-center text-ink-faint">No return records yet.</td></tr>
-              ) : (
-                (returned.data ?? []).map((a) => (
-                  <tr key={a.id} className="border-b border-line/60">
-                    <td className="px-3 py-2 font-mono font-semibold">{a.assetTag} · {a.assetName}</td>
-                    <td className="px-3 py-2">{a.employeeName}</td>
-                    <td className="px-3 py-2">{a.returnedDate}</td>
-                    <td className="px-3 py-2 font-semibold">{a.returnCondition}</td>
-                    <td className="px-3 py-2">{a.receivingOfficer || "—"}</td>
-                    <td className="px-3 py-2 text-ink-muted">{a.damageNotes || "No damage reported"}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+  const historyColumns: AssetTableColumn<AssetAssignmentDto>[] = [
+    {
+      key: "asset",
+      header: "Asset",
+      render: (a) => (
+        <span className="font-mono font-semibold text-ink dark:text-slate-100">
+          {a.assetTag} · {a.assetName}
+        </span>
+      ),
+    },
+    {
+      key: "by",
+      header: "Returned By",
+      render: (a) => <span>{a.employeeName}</span>,
+    },
+    {
+      key: "date",
+      header: "Return Date",
+      render: (a) => <span className="whitespace-nowrap">{a.returnedDate || "—"}</span>,
+    },
+    {
+      key: "condition",
+      header: "Return Condition",
+      align: "center",
+      render: (a) => <AssetStatusPill status={a.returnCondition} />,
+    },
+    {
+      key: "officer",
+      header: "Receiving Officer",
+      render: (a) => <span>{a.receivingOfficer || "—"}</span>,
+    },
+    {
+      key: "notes",
+      header: "Inspection Notes",
+      render: (a) => <span className="text-ink-muted">{a.damageNotes || "No damage reported"}</span>,
+    },
+  ];
 
-      {returning && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between border-b border-line pb-2.5">
-              <div className="font-bold text-sm text-ink">Return Inspection: {returning.assetTag}</div>
-              <button type="button" onClick={() => setReturning(null)} className="rounded p-1 text-ink-muted hover:bg-control">
-                <X className="size-4" />
-              </button>
-            </div>
-            <form onSubmit={submitReturn} className="space-y-3">
-              <div>
-                <label className={labelCls}>Return Date *</label>
-                <input type="date" required value={returnDate} onChange={(e) => setReturnDate(e.target.value)} className={field} />
-              </div>
-              <div>
-                <label className={labelCls}>Return Condition *</label>
-                <select value={returnCondition} onChange={(e) => setReturnCondition(e.target.value)} className={field}>
-                  {PHYSICAL_CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className={labelCls}>Inspection / Damage Notes</label>
-                <textarea rows={3} value={damageNotes} onChange={(e) => setDamageNotes(e.target.value)} className="w-full rounded-md border border-line bg-surface p-2 text-xs" placeholder="Accessories checked, condition remarks..." />
-              </div>
-              <div className="flex justify-end gap-2 border-t border-line pt-3">
-                <button type="button" onClick={() => setReturning(null)} className="h-8 rounded-md border border-line px-4 text-xs">Cancel</button>
-                <button type="submit" disabled={saving} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
-                  {saving && <Spinner className="size-3.5" />} Confirm Return
-                </button>
-              </div>
-            </form>
+  if (returning) {
+    return (
+      <AssetPageShell>
+        <AssetFormHeader
+          title="Process Asset Return"
+          badge={returning.assetTag}
+          onBack={() => setReturning(null)}
+          onSave={handleSaveReturn}
+          saving={saving}
+          saveLabel="Confirm Return"
+        />
+
+        <AssetSectionCard title="Return Inspection Details">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+            <AssetField label="Asset" className="lg:col-span-2">
+              <input
+                readOnly
+                value={`${returning.assetTag} — ${returning.assetName}`}
+                className={assetReadonlyCls}
+              />
+            </AssetField>
+            <AssetField label="Custodian">
+              <input readOnly value={returning.employeeName} className={assetReadonlyCls} />
+            </AssetField>
+            <AssetField label="Return Date" required>
+              <input
+                type="date"
+                value={returnDate}
+                onChange={(e) => setReturnDate(e.target.value)}
+                className={assetInputCls}
+              />
+            </AssetField>
+            <AssetField label="Return Condition" required>
+              <select
+                value={returnCondition}
+                onChange={(e) => setReturnCondition(e.target.value)}
+                className={assetSelectCls}
+              >
+                {PHYSICAL_CONDITIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </AssetField>
+            <AssetField label="Inspection / Damage Notes">
+              <input
+                value={damageNotes}
+                onChange={(e) => setDamageNotes(e.target.value)}
+                placeholder="Accessories checked, remarks..."
+                className={assetInputCls}
+              />
+            </AssetField>
           </div>
-        </div>
-      )}
-    </div>
+        </AssetSectionCard>
+
+        <AssetSectionCard title="Return History" collapsible={false}>
+          <AssetDataTable
+            columns={historyColumns}
+            rows={returnedRows}
+            loading={returned.loading}
+            emptyText="No return records yet."
+          />
+        </AssetSectionCard>
+      </AssetPageShell>
+    );
+  }
+
+  return (
+    <AssetPageShell>
+      <AssetListHeader
+        title="Asset Returns & Clearance"
+        subtitle="Process employee asset check-ins, condition inspection, and exit clearance"
+        count={activeRows.length}
+      />
+
+      <AssetSectionCard title={`Currently Allocated Assets (${activeRows.length})`}>
+        <AssetDataTable
+          columns={activeColumns}
+          rows={activeRows}
+          loading={active.loading}
+          emptyText="No active allocations pending return."
+        />
+      </AssetSectionCard>
+
+      <AssetSectionCard title={`Return History (${returnedRows.length})`}>
+        <AssetDataTable
+          columns={historyColumns}
+          rows={returnedRows}
+          loading={returned.loading}
+          emptyText="No return records yet."
+        />
+      </AssetSectionCard>
+    </AssetPageShell>
   );
 }
