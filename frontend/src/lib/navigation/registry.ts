@@ -1,5 +1,6 @@
 import { accountWorkspace } from "@/features/accounts/navigation";
 import { approvalsWorkspace } from "@/features/approvals/navigation";
+import { assetWorkspace } from "@/features/assets/navigation";
 import { configurationWorkspace } from "@/features/configuration/navigation";
 import { hrmWorkspace } from "@/features/hrm/navigation";
 import { inventoryWorkspace } from "@/features/inventory/navigation";
@@ -20,6 +21,7 @@ import type { Breadcrumb, NavLink, NavRoute, Workspace } from "./types";
 export const workspaces: readonly Workspace[] = [
   purchaseWorkspace,
   inventoryWorkspace,
+  assetWorkspace,
   productionWorkspace,
   salesWorkspace,
   accountWorkspace,

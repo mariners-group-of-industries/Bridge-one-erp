@@ -5778,3 +5778,485 @@ model RtmSetting {
   @@id([businessUnitId, key])
   @@map("rtm_settings")
 }
+
+
+// ============================================================================
+// ASSET MANAGEMENT MODULE (Phase 1 Core MVP)
+// ============================================================================
+
+model AssetCategory {
+  id                 String   @id @default(uuid()) @db.Uuid
+  businessUnitId     String   @db.Uuid
+  code               String   @db.VarChar(20)
+  name               String   @db.VarChar(120)
+  parentId           String?  @db.Uuid
+  depreciationMethod String   @default("STRAIGHT_LINE") @db.VarChar(40)
+  usefulLifeYears    Int      @default(5)
+  depreciationRate   Decimal  @default(20) @db.Decimal(6, 2)
+  salvagePercent     Decimal  @default(0) @db.Decimal(5, 2)
+  description        String?  @db.VarChar(400)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+
+  assets Asset[]
+
+  @@unique([businessUnitId, code])
+  @@index([businessUnitId])
+  @@map("asset_categories")
+}
+
+model AssetLocation {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  officeId       String?  @db.Uuid
+  code           String   @db.VarChar(30)
+  name           String   @db.VarChar(150)
+  building       String?  @db.VarChar(100)
+  floor          String?  @db.VarChar(50)
+  room           String?  @db.VarChar(50)
+  parentId       String?  @db.Uuid
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  assets Asset[]
+
+  @@unique([businessUnitId, code])
+  @@index([businessUnitId, officeId])
+  @@map("asset_locations")
+}
+
+model Asset {
+  id                      String    @id @default(uuid()) @db.Uuid
+  businessUnitId          String    @db.Uuid
+  officeId                String?   @db.Uuid
+  department              String?   @db.VarChar(120)
+  costCenterId            String?   @db.Uuid
+  assetTag                String    @unique @db.VarChar(50)
+  assetName               String    @db.VarChar(200)
+  categoryId              String    @db.Uuid
+  subCategory             String?   @db.VarChar(120)
+  description             String?   @db.Text
+  brand                   String?   @db.VarChar(100)
+  model                   String?   @db.VarChar(100)
+  serialNumber            String?   @db.VarChar(120)
+  barcode                 String?   @db.VarChar(120)
+  locationId              String?   @db.Uuid
+  custodianEmployeeId     String?   @db.Uuid
+  custodianName           String?   @db.VarChar(150)
+  supplierId              String?   @db.Uuid
+  supplierName            String?   @db.VarChar(150)
+  acquisitionType         String    @default("DIRECT_PURCHASE") @db.VarChar(40)
+  poNumber                String?   @db.VarChar(60)
+  grnNumber               String?   @db.VarChar(60)
+  invoiceNumber           String?   @db.VarChar(60)
+  purchaseDate            DateTime? @db.Date
+  capitalizationDate      DateTime? @db.Date
+  availableForUseDate     DateTime? @db.Date
+  purchaseCost            Decimal   @default(0) @db.Decimal(14, 2)
+  capitalizedCost         Decimal   @default(0) @db.Decimal(14, 2)
+  salvageValue            Decimal   @default(0) @db.Decimal(14, 2)
+  usefulLifeYears         Int       @default(5)
+  depreciationMethod      String    @default("STRAIGHT_LINE") @db.VarChar(40)
+  depreciationRate        Decimal   @default(20) @db.Decimal(6, 2)
+  accumulatedDepreciation Decimal   @default(0) @db.Decimal(14, 2)
+  netBookValue            Decimal   @default(0) @db.Decimal(14, 2)
+  currencyCode            String    @default("BDT") @db.VarChar(10)
+  warrantyProvider        String?   @db.VarChar(150)
+  warrantyStartDate       DateTime? @db.Date
+  warrantyExpiryDate      DateTime? @db.Date
+  insurancePolicyNo       String?   @db.VarChar(100)
+  insuranceProvider       String?   @db.VarChar(150)
+  insuranceCoverage       Decimal?  @db.Decimal(14, 2)
+  insuranceExpiryDate     DateTime? @db.Date
+  lifecycleStatus         String    @default("ACTIVE") @db.VarChar(30)
+  allocationStatus        String    @default("AVAILABLE") @db.VarChar(30)
+  physicalCondition       String    @default("GOOD") @db.VarChar(30)
+  remarks                 String?   @db.Text
+  tags                    String?   @db.VarChar(300)
+  createdBy               String?   @db.VarChar(150)
+  updatedBy               String?   @db.VarChar(150)
+  createdAt               DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime  @updatedAt @db.Timestamptz(3)
+
+  category     AssetCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  location     AssetLocation?     @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  assignments  AssetAssignment[]
+  transfers    AssetTransfer[]
+  activityLogs AssetActivityLog[]
+
+  @@index([businessUnitId, officeId])
+  @@index([categoryId])
+  @@index([locationId])
+  @@index([lifecycleStatus, allocationStatus])
+  @@index([serialNumber])
+  @@map("assets")
+}
+
+model AssetAssignment {
+  id                 String    @id @default(uuid()) @db.Uuid
+  businessUnitId     String    @db.Uuid
+  assetId            String    @db.Uuid
+  employeeId         String?   @db.Uuid
+  employeeName       String    @db.VarChar(150)
+  department         String?   @db.VarChar(120)
+  locationId         String?   @db.Uuid
+  locationName       String?   @db.VarChar(150)
+  assignedDate       DateTime  @db.Date
+  expectedReturnDate DateTime? @db.Date
+  returnedDate       DateTime? @db.Date
+  handoverCondition  String    @default("GOOD") @db.VarChar(30)
+  returnCondition    String?   @db.VarChar(30)
+  accessories        String?   @db.VarChar(400)
+  damageNotes        String?   @db.Text
+  receivingOfficer   String?   @db.VarChar(150)
+  acknowledged       Boolean   @default(false)
+  status             String    @default("ACTIVE") @db.VarChar(20)
+  remarks            String?   @db.Text
+  createdBy          String?   @db.VarChar(150)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([businessUnitId, status])
+  @@index([assetId])
+  @@map("asset_assignments")
+}
+
+model AssetTransfer {
+  id               String    @id @default(uuid()) @db.Uuid
+  businessUnitId   String    @db.Uuid
+  transferNo       String    @unique @db.VarChar(50)
+  assetId          String    @db.Uuid
+  transferType     String    @default("LOCATION_TO_LOCATION") @db.VarChar(40)
+  fromOfficeId     String?   @db.Uuid
+  toOfficeId       String?   @db.Uuid
+  fromLocationId   String?   @db.Uuid
+  fromLocationName String?   @db.VarChar(150)
+  toLocationId     String?   @db.Uuid
+  toLocationName   String?   @db.VarChar(150)
+  fromEmployeeId   String?   @db.Uuid
+  fromEmployeeName String?   @db.VarChar(150)
+  toEmployeeId     String?   @db.Uuid
+  toEmployeeName   String?   @db.VarChar(150)
+  fromDepartment   String?   @db.VarChar(120)
+  toDepartment     String?   @db.VarChar(120)
+  transferDate     DateTime  @db.Date
+  receivedDate     DateTime? @db.Date
+  status           String    @default("COMPLETED") @db.VarChar(30)
+  reason           String?   @db.Text
+  approvedBy       String?   @db.VarChar(150)
+  receivedBy       String?   @db.VarChar(150)
+  createdBy        String?   @db.VarChar(150)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([businessUnitId, status])
+  @@index([assetId])
+  @@map("asset_transfers")
+}
+
+model AssetActivityLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  assetId     String   @db.Uuid
+  action      String   @db.VarChar(60)
+  description String   @db.Text
+  actorName   String?  @db.VarChar(150)
+  meta        Json?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, createdAt])
+  @@map("asset_activity_logs")
+}
+
+
+// ============================================================================
+// ASSET MANAGEMENT MODULE (Phase 2 Operational Management)
+// ============================================================================
+
+model AssetRequisition {
+  id               String    @id @default(uuid()) @db.Uuid
+  businessUnitId   String    @db.Uuid
+  requisitionNo    String    @unique @db.VarChar(50)
+  officeId         String?   @db.Uuid
+  department       String?   @db.VarChar(120)
+  requestedById    String?   @db.Uuid
+  requestedByName  String    @db.VarChar(150)
+  categoryId       String?   @db.Uuid
+  categoryName     String?   @db.VarChar(120)
+  itemName         String    @db.VarChar(200)
+  specification    String?   @db.Text
+  quantity         Int       @default(1)
+  estimatedBudget  Decimal   @default(0) @db.Decimal(14, 2)
+  priority         String    @default("NORMAL") @db.VarChar(20)
+  purpose          String?   @db.Text
+  requiredDate     DateTime? @db.Date
+  stockAvailable   Boolean   @default(false)
+  status           String    @default("PENDING") @db.VarChar(30)
+  approvedBy       String?   @db.VarChar(150)
+  approvedAt       DateTime? @db.Timestamptz(3)
+  rejectionReason  String?   @db.Text
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([businessUnitId, status])
+  @@map("asset_requisitions")
+}
+
+model AssetMaintenance {
+  id                 String    @id @default(uuid()) @db.Uuid
+  businessUnitId     String    @db.Uuid
+  workOrderNo        String    @unique @db.VarChar(50)
+  assetId            String    @db.Uuid
+  assetTag           String    @db.VarChar(50)
+  assetName          String    @db.VarChar(200)
+  maintenanceType    String    @default("CORRECTIVE") @db.VarChar(30)
+  problemDescription String    @db.Text
+  assignedTechnician String?   @db.VarChar(150)
+  serviceVendor      String?   @db.VarChar(150)
+  scheduledDate      DateTime  @db.Date
+  completionDate     DateTime? @db.Date
+  spareParts         String?   @db.Text
+  laborCost          Decimal   @default(0) @db.Decimal(14, 2)
+  partsCost          Decimal   @default(0) @db.Decimal(14, 2)
+  totalCost          Decimal   @default(0) @db.Decimal(14, 2)
+  downtimeHours      Decimal   @default(0) @db.Decimal(8, 2)
+  status             String    @default("OPEN") @db.VarChar(30)
+  serviceReport      String?   @db.Text
+  createdBy          String?   @db.VarChar(150)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([businessUnitId, status])
+  @@index([assetId])
+  @@map("asset_maintenance")
+}
+
+model AssetMaintenanceSchedule {
+  id              String    @id @default(uuid()) @db.Uuid
+  businessUnitId  String    @db.Uuid
+  assetId         String    @db.Uuid
+  assetTag        String    @db.VarChar(50)
+  assetName       String    @db.VarChar(200)
+  title           String    @db.VarChar(200)
+  maintenanceType String    @default("PREVENTIVE") @db.VarChar(30)
+  frequency       String    @default("MONTHLY") @db.VarChar(30)
+  intervalValue   Int       @default(1)
+  lastServiceDate DateTime? @db.Date
+  nextDueDate     DateTime  @db.Date
+  assignedTo      String?   @db.VarChar(150)
+  estimatedCost   Decimal   @default(0) @db.Decimal(14, 2)
+  isActive        Boolean   @default(true)
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([businessUnitId, nextDueDate])
+  @@index([assetId])
+  @@map("asset_maintenance_schedules")
+}
+
+model AssetWarrantyInsurance {
+  id             String    @id @default(uuid()) @db.Uuid
+  businessUnitId String    @db.Uuid
+  assetId        String    @db.Uuid
+  assetTag       String    @db.VarChar(50)
+  assetName      String    @db.VarChar(200)
+  recordType     String    @default("WARRANTY") @db.VarChar(20)
+  provider       String    @db.VarChar(150)
+  policyNumber   String?   @db.VarChar(100)
+  coverageAmount Decimal   @default(0) @db.Decimal(14, 2)
+  premiumAmount  Decimal   @default(0) @db.Decimal(14, 2)
+  startDate      DateTime  @db.Date
+  expiryDate     DateTime  @db.Date
+  claimStatus    String    @default("NONE") @db.VarChar(30)
+  claimNotes     String?   @db.Text
+  status         String    @default("ACTIVE") @db.VarChar(20)
+  createdBy      String?   @db.VarChar(150)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([businessUnitId, expiryDate])
+  @@index([assetId])
+  @@map("asset_warranty_insurances")
+}
+
+model AssetAudit {
+  id             String    @id @default(uuid()) @db.Uuid
+  businessUnitId String    @db.Uuid
+  auditNo        String    @unique @db.VarChar(50)
+  title          String    @db.VarChar(200)
+  officeId       String?   @db.Uuid
+  officeName     String?   @db.VarChar(150)
+  locationId     String?   @db.Uuid
+  locationName   String?   @db.VarChar(150)
+  auditDate      DateTime  @db.Date
+  auditorName    String    @db.VarChar(150)
+  status         String    @default("IN_PROGRESS") @db.VarChar(30)
+  remarks        String?   @db.Text
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  items AssetAuditItem[]
+
+  @@index([businessUnitId, status])
+  @@map("asset_audits")
+}
+
+model AssetAuditItem {
+  id                String    @id @default(uuid()) @db.Uuid
+  auditId           String    @db.Uuid
+  assetId           String?   @db.Uuid
+  assetTag          String    @db.VarChar(50)
+  assetName         String    @db.VarChar(200)
+  expectedLocation  String?   @db.VarChar(150)
+  expectedCustodian String?   @db.VarChar(150)
+  result            String    @default("PENDING_VERIFICATION") @db.VarChar(30)
+  physicalCondition String?   @db.VarChar(30)
+  verifiedAt        DateTime? @db.Timestamptz(3)
+  remarks           String?   @db.Text
+
+  audit AssetAudit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@index([auditId, result])
+  @@map("asset_audit_items")
+}
+
+
+// ============================================================================
+// ASSET MANAGEMENT MODULE (Phase 3 Financial Management)
+// ============================================================================
+
+model AssetCapitalization {
+  id                  String    @id @default(uuid()) @db.Uuid
+  businessUnitId      String    @db.Uuid
+  capitalizationNo    String    @unique @db.VarChar(50)
+  assetId             String    @db.Uuid
+  assetTag            String    @db.VarChar(50)
+  assetName           String    @db.VarChar(200)
+  capitalizationDate  DateTime  @db.Date
+  availableForUseDate DateTime? @db.Date
+  isCwip              Boolean   @default(false)
+  acquisitionCost     Decimal   @default(0) @db.Decimal(14, 2)
+  additionalCosts     Decimal   @default(0) @db.Decimal(14, 2)
+  capitalizedValue    Decimal   @default(0) @db.Decimal(14, 2)
+  glAssetAccount      String?   @db.VarChar(120)
+  glClearingAccount   String?   @db.VarChar(120)
+  journalVoucherRef   String?   @db.VarChar(60)
+  status              String    @default("PENDING_APPROVAL") @db.VarChar(30)
+  approvedBy          String?   @db.VarChar(150)
+  approvedAt          DateTime? @db.Timestamptz(3)
+  remarks             String?   @db.Text
+  createdBy           String?   @db.VarChar(150)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([businessUnitId, status])
+  @@index([assetId])
+  @@map("asset_capitalizations")
+}
+
+model AssetDepreciationRun {
+  id                String    @id @default(uuid()) @db.Uuid
+  businessUnitId    String    @db.Uuid
+  runNo             String    @unique @db.VarChar(50)
+  periodKey         String    @db.VarChar(20)
+  periodType        String    @default("MONTHLY") @db.VarChar(20)
+  bookType          String    @default("FINANCIAL") @db.VarChar(20)
+  runDate           DateTime  @db.Date
+  assetCount        Int       @default(0)
+  totalDepreciation Decimal   @default(0) @db.Decimal(14, 2)
+  journalVoucherRef String?   @db.VarChar(60)
+  status            String    @default("POSTED") @db.VarChar(20)
+  postedBy          String?   @db.VarChar(150)
+  reversedBy        String?   @db.VarChar(150)
+  reversedAt        DateTime? @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+
+  entries AssetDepreciationEntry[]
+
+  @@unique([businessUnitId, periodKey, bookType])
+  @@index([businessUnitId, periodKey])
+  @@map("asset_depreciation_runs")
+}
+
+model AssetDepreciationEntry {
+  id                 String   @id @default(uuid()) @db.Uuid
+  runId              String   @db.Uuid
+  assetId            String   @db.Uuid
+  assetTag           String   @db.VarChar(50)
+  assetName          String   @db.VarChar(200)
+  periodKey          String   @db.VarChar(20)
+  bookType           String   @default("FINANCIAL") @db.VarChar(20)
+  method             String   @db.VarChar(40)
+  openingNbv         Decimal  @default(0) @db.Decimal(14, 2)
+  depreciationAmount Decimal  @default(0) @db.Decimal(14, 2)
+  closingNbv         Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+
+  run AssetDepreciationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, periodKey, bookType])
+  @@index([runId])
+  @@map("asset_depreciations")
+}
+
+model AssetValuation {
+  id                String    @id @default(uuid()) @db.Uuid
+  businessUnitId    String    @db.Uuid
+  valuationNo       String    @unique @db.VarChar(50)
+  assetId           String    @db.Uuid
+  assetTag          String    @db.VarChar(50)
+  assetName         String    @db.VarChar(200)
+  valuationType     String    @default("REVALUATION") @db.VarChar(20)
+  valuationDate     DateTime  @db.Date
+  previousNbv       Decimal   @default(0) @db.Decimal(14, 2)
+  newValue          Decimal   @default(0) @db.Decimal(14, 2)
+  adjustmentAmount  Decimal   @default(0) @db.Decimal(14, 2)
+  valuerName        String?   @db.VarChar(150)
+  reportReference   String?   @db.VarChar(120)
+  journalVoucherRef String?   @db.VarChar(60)
+  status            String    @default("PENDING_APPROVAL") @db.VarChar(30)
+  approvedBy        String?   @db.VarChar(150)
+  approvedAt        DateTime? @db.Timestamptz(3)
+  remarks           String?   @db.Text
+  createdBy         String?   @db.VarChar(150)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([businessUnitId, status])
+  @@index([assetId])
+  @@map("asset_valuations")
+}
+
+model AssetDisposal {
+  id                String    @id @default(uuid()) @db.Uuid
+  businessUnitId    String    @db.Uuid
+  disposalNo        String    @unique @db.VarChar(50)
+  assetId           String    @db.Uuid
+  assetTag          String    @db.VarChar(50)
+  assetName         String    @db.VarChar(200)
+  disposalMethod    String    @default("SALE") @db.VarChar(30)
+  disposalDate      DateTime  @db.Date
+  disposalReason    String    @db.Text
+  buyerName         String?   @db.VarChar(150)
+  netBookValue      Decimal   @default(0) @db.Decimal(14, 2)
+  saleProceeds      Decimal   @default(0) @db.Decimal(14, 2)
+  disposalExpenses  Decimal   @default(0) @db.Decimal(14, 2)
+  gainOrLoss        Decimal   @default(0) @db.Decimal(14, 2)
+  journalVoucherRef String?   @db.VarChar(60)
+  status            String    @default("PENDING_APPROVAL") @db.VarChar(30)
+  approvedBy        String?   @db.VarChar(150)
+  approvedAt        DateTime? @db.Timestamptz(3)
+  createdBy         String?   @db.VarChar(150)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([businessUnitId, status])
+  @@index([assetId])
+  @@map("asset_disposals")
+}
