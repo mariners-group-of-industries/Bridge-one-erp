@@ -224,7 +224,7 @@ async function validateReferences(tx: Tx, businessUnitId: string, data: Customer
   }
   const area = (kind: "TERRITORY" | "SECTION") => (id: string) =>
     tx.salesArea.findFirst({ where: { id, kind }, select: { businessUnitId: true } });
-  await inUnit(data.territoryId, area("TERRITORY"), "Select a territory of this office's business unit.");
+  await inUnit(data.territoryId, area("TERRITORY"), "Select a base of this office's business unit.");
   await inUnit(
     data.salesPersonId,
     (id) => tx.salesPerson.findUnique({ where: { id }, select: { businessUnitId: true } }),

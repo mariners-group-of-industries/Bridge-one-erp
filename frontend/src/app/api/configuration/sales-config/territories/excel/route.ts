@@ -9,7 +9,7 @@ export const GET = apiHandler("configuration:read", async (request, _context, ac
   const businessUnitId = parseId(params.get("businessUnitId") ?? "", "Business unit");
   const kind = params.get("kind") === "customers" ? "customers" : "tree";
   const nodeId = params.get("nodeId");
-  const bytes = kind === "tree" ? await exportTree(actor, businessUnitId) : await exportCustomers(actor, businessUnitId, nodeId ? parseId(nodeId, "Territory") : undefined);
+  const bytes = kind === "tree" ? await exportTree(actor, businessUnitId) : await exportCustomers(actor, businessUnitId, nodeId ? parseId(nodeId, "Base") : undefined);
   return new Response(new Blob([new Uint8Array(bytes)], { type: XLSX }), {
     headers: {
       "Content-Type": XLSX,

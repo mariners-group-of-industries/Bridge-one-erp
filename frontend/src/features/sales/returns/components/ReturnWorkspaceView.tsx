@@ -390,7 +390,7 @@ function ReturnsTab({ market, today, search, onQuery }: { market: boolean; today
         { id: "amount", header: "Return Amount", cell: (row) => formatAmount(-row.totalAmount), className: "text-right tabular-nums", sortValue: (row) => row.totalAmount },
         mode,
         { id: "by", header: "Sales By", cell: (row) => <span className="line-clamp-3 min-w-32">{text(row.salesPersonName)}</span>, hideBelow: "md" },
-        { id: "territory", header: "Territory", cell: (row) => text(row.territory), hideBelow: "lg" },
+        { id: "territory", header: "Base", cell: (row) => text(row.territory), hideBelow: "lg" },
         { id: "kind", header: "Type", cell: (row) => RETURN_KIND_LABELS[row.kind], hideBelow: "lg" },
         { id: "status", header: "Status", cell: status, sortValue: (row) => row.status },
         actions,
@@ -402,7 +402,7 @@ function ReturnsTab({ market, today, search, onQuery }: { market: boolean; today
       <FilterForm onSubmit={view} error={filterError} loading={list.loading}>
         <SelectField label="Office" options={filterLists.offices} {...field("officeId")} />
         {!market && <SelectField label="Customer Group" options={filterLists.groups} {...field("customerGroupId")} />}
-        {!market && <SelectField label="Territory" options={filterLists.areaOptions("TERRITORY")} {...field("territoryId")} />}
+        {!market && <SelectField label="Base" options={filterLists.areaOptions("TERRITORY")} {...field("territoryId")} />}
         {!market && (
           <SearchPick
             key={persons.length}

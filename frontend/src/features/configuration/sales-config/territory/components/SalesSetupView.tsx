@@ -53,8 +53,8 @@ import {
 
 const BREADCRUMBS = entityMasterDataBreadcrumbs(salesConfigPaths.salesSetup);
 const TABS = [
-  { id: "territory", label: "Sales Territory" },
-  { id: "customers", label: "Territory Wise Customer List" },
+  { id: "territory", label: "Sales Base" },
+  { id: "customers", label: "Base Wise Customer List" },
   { id: "return-reasons", label: "Return Reasons" },
   { id: "delivery-reasons", label: "Delivery Pending Reasons" },
 ] as const satisfies readonly { id: SalesSetupTab; label: string }[];
@@ -82,7 +82,7 @@ export function SalesSetupView({ initialTab }: { initialTab?: string }) {
     <PageContainer full>
       <PageHead
         title="Sales Setup"
-        subtitle="Sales territory tree (National → Market), territory-wise customers, and the return and delivery pending reasons Sales uses."
+        subtitle="Sales base tree (National → Market), base-wise customers, and the return and delivery pending reasons Sales uses."
         breadcrumbs={BREADCRUMBS}
         actions={
           <>
@@ -167,7 +167,7 @@ export function SalesSetupView({ initialTab }: { initialTab?: string }) {
           {tree.error ? (
             <ErrorState message={tree.error.message} onRetry={tree.reload} />
           ) : !data ? (
-            <LoadingState label="Loading territories…" />
+            <LoadingState label="Loading bases…" />
           ) : !businessUnitId ? (
             <div className="p-5">
               <EmptyBlock icon={<MapPinned />} title="No business unit">
@@ -200,7 +200,7 @@ export function SalesSetupView({ initialTab }: { initialTab?: string }) {
           onClose={() => setUploadOpen(false)}
           onImported={tree.reload}
           noun={
-            tab === "territory" ? "territory entries" : "customer assignments"
+            tab === "territory" ? "base entries" : "customer assignments"
           }
           templateUrl={
             tab === "territory"
@@ -211,7 +211,7 @@ export function SalesSetupView({ initialTab }: { initialTab?: string }) {
           matchHint={
             tab === "territory"
               ? "Either the template (a code and name column per layer: existing codes are renamed, new codes are created), or one name column per layer in layer order, where a blank cell repeats the row above and new entries get a code automatically."
-              : "Columns Customer Code and Territory Code: each customer is moved into that territory."
+              : "Columns Customer Code and Base Code: each customer is moved into that base."
           }
           upload={async (file) => {
             const result = await territoryApi.upload(
@@ -515,7 +515,8 @@ function TreeView({
   search: string;
   actions: Actions;
 }) {
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // Starts closed: only the top layer (National) shows; clicking an entry opens the next layer.
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const visible = useVisibleIds(tree, search);
   const childrenOf = useMemo(() => {
     const map = new Map<string, NodeDto[]>();
@@ -528,7 +529,7 @@ function TreeView({
   }, [tree.nodes]);
 
   const toggle = (id: string) =>
-    setCollapsed((current) => {
+    setExpanded((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -545,12 +546,12 @@ function TreeView({
     return (
       <ul
         role={root ? "tree" : "group"}
-        aria-label={root ? "Sales territories" : undefined}
+        aria-label={root ? "Sales bases" : undefined}
         className={cn(!root && "ml-2 border-l border-line-strong pl-4")}
       >
         {nodes.map((node) => {
           const hasChildren = (childrenOf.get(node.id) ?? []).length > 0;
-          const open = !!visible || !collapsed.has(node.id);
+          const open = !!visible || expanded.has(node.id);
           const layer = tree.layers.find((l) => l.level === node.level);
           const Box = open ? SquareMinus : SquarePlus;
           return (
@@ -573,19 +574,32 @@ function TreeView({
                     type="button"
                     aria-label={`${open ? "Collapse" : "Expand"} ${node.name}`}
                     onClick={() => toggle(node.id)}
-                    className="flex size-4 shrink-0 items-center justify-center text-ink-muted hover:text-accent-strong"
+                    className="flex size-6 shrink-0 items-center justify-center rounded text-ink-muted hover:text-accent-strong focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:outline-none"
                   >
                     <Box className="size-3.5" aria-hidden="true" />
                   </button>
                 ) : (
-                  <span className="size-4 shrink-0" />
+                  <span className="size-6 shrink-0" />
                 )}
-                <span
-                  className="text-sm text-ink"
-                  title={`${layer?.name ?? ""} · ${node.code}`}
-                >
-                  {node.name}
-                </span>
+                {hasChildren ? (
+                  // Clicking the name opens / closes the entry too.
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={() => toggle(node.id)}
+                    className="cursor-pointer text-left text-sm text-ink hover:text-accent-strong"
+                    title={`${layer?.name ?? ""} · ${node.code}`}
+                  >
+                    {node.name}
+                  </button>
+                ) : (
+                  <span
+                    className="text-sm text-ink"
+                    title={`${layer?.name ?? ""} · ${node.code}`}
+                  >
+                    {node.name}
+                  </span>
+                )}
                 {node.customerCount !== null && (
                   <span className="text-xs text-ink-faint">
                     ({node.customerCount} customers)
@@ -613,7 +627,7 @@ function TreeView({
       <div className="min-w-0 overflow-x-auto rounded-md border border-line px-3 py-2">
         {tree.nodes.length === 0 ? (
           <div className="p-3">
-            <EmptyBlock icon={<MapPinned />} title="No territories yet">
+            <EmptyBlock icon={<MapPinned />} title="No bases yet">
               Start with “Add {tree.layers[0]?.name ?? "National"}”, then add
               the levels below it.
             </EmptyBlock>
@@ -692,7 +706,7 @@ function TableView({
           <p className="px-4 py-8 text-center text-sm text-ink-faint">
             {search
               ? `Nothing matches “${search}”.`
-              : `No territories yet. Start with “Add ${top?.name ?? "National"}”.`}
+              : `No bases yet. Start with “Add ${top?.name ?? "National"}”.`}
           </p>
         ) : (
           <>
@@ -769,7 +783,7 @@ function TableView({
                               size="icon"
                               className={iconButton}
                               aria-label={`Update ${node.name}`}
-                              title="Update Territory"
+                              title="Update Base"
                               onClick={() => actions.edit(node)}
                             >
                               <Pencil />
@@ -909,8 +923,8 @@ function LayerSetup({
     <div className="flex flex-col gap-3 p-4">
       <div className="flex items-center gap-2">
         <p className="text-xs text-ink-faint">
-          Layers run from the top (1) down. The Territory layer is linked to the
-          Sales territories customers use.
+          Layers run from the top (1) down. The Base layer is linked to the
+          Sales bases customers use.
         </p>
         <Button
           variant="accent-soft"

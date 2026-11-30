@@ -321,7 +321,7 @@ const SALES_BUILDERS: Record<(typeof REPORTS)[number]["key"], Builder> = {
         col("code", "Customer Code"),
         col("name", "Customer"),
         col("group", "Customer Group"),
-        col("territory", "Territory"),
+        col("territory", "Base"),
         col("person", "Sales Person"),
         amount("limit", "Credit Limit"),
         amount("outstanding", "Outstanding"),
@@ -701,12 +701,12 @@ const SALES_BUILDERS: Record<(typeof REPORTS)[number]["key"], Builder> = {
   "territory-sales": async (_actor, unitIds, query) => {
     const customers = new Map<string, Set<string>>();
     const totals = await totalsBy(unitIds, query, (row) => {
-      const territory = row.customer.territory?.name ?? "No territory";
+      const territory = row.customer.territory?.name ?? "No base";
       customers.set(territory, (customers.get(territory) ?? new Set()).add(row.customerId));
       return territory;
     });
     return {
-      columns: [col("name", "Territory"), col("customers", "Customers", "number", true), col("invoices", "Invoices", "number", true), ...salesColumns],
+      columns: [col("name", "Base"), col("customers", "Customers", "number", true), col("invoices", "Invoices", "number", true), ...salesColumns],
       rows: [...totals].map(([name, value]) => ({ name, customers: customers.get(name)?.size ?? 0, ...salesCells(value) })).sort(byName),
     };
   },
@@ -850,7 +850,7 @@ const ANALYTICS_BUILDERS: Record<(typeof ANALYTICS)[number]["key"], Builder> = {
       take: READ_LIMIT,
     });
     return {
-      columns: [col("date", "Date", "date"), col("number", "Receipt No"), col("kind", "Type"), col("office", "Office"), col("code", "Customer Code"), col("name", "Customer"), col("region", "Region"), col("method", "Method"), col("reference", "Reference"), col("person", "Collect By"), amount("amount", "Amount")],
+      columns: [col("date", "Date", "date"), col("number", "Receipt No"), col("kind", "Type"), col("office", "Office"), col("code", "Customer Code"), col("name", "Customer"), col("region", "Division"), col("method", "Method"), col("reference", "Reference"), col("person", "Collect By"), amount("amount", "Amount")],
       rows: rows.map((row) => ({
         date: fromDbDate(row.collectionDate),
         number: row.number,
@@ -1012,10 +1012,10 @@ const ANALYTICS_BUILDERS: Record<(typeof ANALYTICS)[number]["key"], Builder> = {
   },
 
   "group-recovery": async (_actor, unitIds, query) => {
-    const totals = await totalsBy(unitIds, query, (row) => row.customer.customerGroup?.name ?? "No region");
+    const totals = await totalsBy(unitIds, query, (row) => row.customer.customerGroup?.name ?? "No division");
     return {
       note: "Recovery = collections; Adjustment = approved returns; Net = sales − recovery − adjustment.",
-      columns: [col("name", "Region (Customer Group)"), col("invoices", "Invoices", "number", true), amount("sales", "Sales"), amount("recovery", "Recovery"), amount("adjustment", "Adjustment"), amount("net", "Net"), col("percent", "Recovery %", "percent")],
+      columns: [col("name", "Division (Customer Group)"), col("invoices", "Invoices", "number", true), amount("sales", "Sales"), amount("recovery", "Recovery"), amount("adjustment", "Adjustment"), amount("net", "Net"), col("percent", "Recovery %", "percent")],
       rows: [...totals]
         .map(([name, value]) => ({
           name,
@@ -1066,8 +1066,8 @@ const ANALYTICS_BUILDERS: Record<(typeof ANALYTICS)[number]["key"], Builder> = {
         col("office", "Office"),
         col("code", "Customer Code"),
         col("name", "Customer"),
-        col("region", "Region"),
-        col("territory", "Territory"),
+        col("region", "Division"),
+        col("territory", "Base"),
         col("person", "Sales Force"),
         col("item", "Item"),
         col("uom", "UOM"),

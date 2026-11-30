@@ -12,7 +12,7 @@ export const PLAN_BASIS_LABELS: Record<TargetBasis, string> = { AMOUNT: "Amount"
 
 export const TARGET_TYPES = ["EMPLOYEE", "TERRITORY"] as const;
 export type TargetType = (typeof TARGET_TYPES)[number];
-export const TARGET_TYPE_LABELS: Record<TargetType, string> = { EMPLOYEE: "Employee", TERRITORY: "Territory" };
+export const TARGET_TYPE_LABELS: Record<TargetType, string> = { EMPLOYEE: "Employee", TERRITORY: "Base" };
 
 export const COMMISSION_BASES = ["AMOUNT", "PERCENT"] as const;
 export type CommissionBasis = (typeof COMMISSION_BASES)[number];

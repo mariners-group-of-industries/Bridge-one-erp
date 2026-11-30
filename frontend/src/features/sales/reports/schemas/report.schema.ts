@@ -54,7 +54,7 @@ export const REPORTS = [
   { key: "delivery-report", label: "Sales Delivery Report", filters: [...PARTY, ...RANGE] },
   { key: "delivery-schedule", label: "Sales Delivery Schedule", filters: [...PARTY, ...RANGE] },
   { key: "return-report", label: "Sales Return Report", filters: [...PARTY, ...RANGE] },
-  { key: "territory-sales", label: "Territory Wise Sales", filters: ["office", "territory", ...RANGE] },
+  { key: "territory-sales", label: "Base Wise Sales", filters: ["office", "territory", ...RANGE] },
 ] as const satisfies readonly ReportDefinition[];
 
 const AREA: ReportFilter[] = ["office", "from", "to", "zone", "customerGroup", "territory", "route"];
@@ -74,7 +74,7 @@ export const ANALYTICS = [
 ] as const satisfies readonly ReportDefinition[];
 
 /** Sales area filters as Managerium names them on Sales Analytics. */
-export const AREA_FILTER_LABELS = { zone: "National", customerGroup: "Region", territory: "Territory", route: "Base Point" } as const;
+export const AREA_FILTER_LABELS = { zone: "National", customerGroup: "Division", territory: "Base", route: "Base Point" } as const;
 
 export type ReportKey = (typeof REPORTS)[number]["key"] | (typeof ANALYTICS)[number]["key"];
 export const REPORT_KEYS = [...REPORTS, ...ANALYTICS].map((report) => report.key) as [ReportKey, ...ReportKey[]];

@@ -44,7 +44,7 @@ export function ScrollMore({ sentinel, hasMore, shown, total, noun }: { sentinel
 
 export interface NodeDialogState {
   mode: "add" | "edit";
-  /** "Region", "Territory" … */
+  /** "Division", "Territory" … */
   layerName: string;
   businessUnitId: string;
   parentId: string;
@@ -91,7 +91,7 @@ export function NodeDialog({ state, onClose, onSaved }: { state: NodeDialogState
   return (
     <Dialog
       open={state !== null}
-      title={state?.mode === "edit" ? "Update Territory" : `Add ${noun}`}
+      title={state?.mode === "edit" ? "Update Base" : `Add ${noun}`}
       onClose={onClose}
       onSubmit={save}
       footer={

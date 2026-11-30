@@ -417,7 +417,7 @@ function ReferencedEditor({
               <Info label="Customer Code" value={delivery.customerCode} />
               <Info label="Mobile" value={delivery.customerPhone} />
               <Info label="Sales Force" value={delivery.salesPersonName} />
-              <Info label="Territory Name" value={delivery.territory} />
+              <Info label="Base Name" value={delivery.territory} />
               <Info label="Customer Group Name" value={delivery.customerGroup} />
             </dl>
             <dl className="flex flex-col gap-1">
@@ -756,7 +756,7 @@ function WithoutReferenceEditor({ today, lookups, warehouses, existing }: { toda
             {customer && (
               <p className="flex flex-wrap justify-end gap-x-6 text-sm text-ink">
                 <span>Customer Group : {group ?? "N/A"}</span>
-                <span>Territory Name : {area(customer.territoryId) ?? "N/A"}</span>
+                <span>Base Name : {area(customer.territoryId) ?? "N/A"}</span>
               </p>
             )}
             <div className="flex flex-wrap gap-x-6 gap-y-2">

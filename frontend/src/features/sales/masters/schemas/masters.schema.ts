@@ -25,7 +25,7 @@ export const AREA_KINDS = ["ZONE", "TERRITORY", "ROUTE", "SECTION"] as const;
 export type AreaKind = (typeof AREA_KINDS)[number];
 export const AREA_KIND_LABELS: Record<AreaKind, string> = {
   ZONE: "Zone",
-  TERRITORY: "Territory",
+  TERRITORY: "Base",
   ROUTE: "Route",
   SECTION: "Section",
 };
@@ -254,6 +254,8 @@ export interface ItemOption {
   categoryId: string | null;
   itemType: string | null;
   brand: string | null;
+  /** Item Profile "Can be Sold": only these are offered when picking items to sell. */
+  canBeSold: boolean;
   /** Purchase (cost) price from the item profile. */
   costPrice: number | null;
   mrp: number | null;

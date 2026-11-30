@@ -546,9 +546,9 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
                 )}
               </Field>
               <Field
-                label="Territory"
+                label="Base"
                 error={err("territoryId")}
-                hint={officeMissing ?? (unit && ofUnit(options.territories).length === 0 ? "No territories yet: add them in Sales Setup › Territory." : undefined)}
+                hint={officeMissing ?? (unit && ofUnit(options.territories).length === 0 ? "No bases yet: add them in Sales Setup › Base." : undefined)}
               >
                 {(id) => (
                   <Select
@@ -562,8 +562,8 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
                 )}
               </Field>
               {territoryHierarchy(options, unit, form.territoryId).map((level) => (
-                <Field key={level.layerId} label={level.label} hint="From the selected territory in Sales Setup › Territory.">
-                  {(id) => <Input id={id} value={level.value} readOnly tabIndex={-1} placeholder={form.territoryId ? "—" : "Select a territory"} />}
+                <Field key={level.layerId} label={level.label} hint="From the selected base in Sales Setup › Base.">
+                  {(id) => <Input id={id} value={level.value} readOnly tabIndex={-1} placeholder={form.territoryId ? "—" : "Select a base"} />}
                 </Field>
               ))}
               <Field label="Default Sales Representative" error={err("salesPersonId")} hint={officeMissing}>

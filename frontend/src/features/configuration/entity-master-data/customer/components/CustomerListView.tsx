@@ -198,12 +198,12 @@ export function CustomerListView() {
               />
             )}
           </FilterField>
-          <FilterField label="Territory">
+          <FilterField label="Base">
             {(id) => (
               <Select
                 id={id}
                 value={draft.territoryId ?? ""}
-                placeholder="All territories"
+                placeholder="All bases"
                 disabled={!options.data}
                 options={territories.map((territory) => ({ value: territory.id, label: territory.path ? `${territory.path} › ${territory.name}` : territory.name }))}
                 onChange={(e) => changeDraft({ territoryId: e.target.value || undefined })}
@@ -271,7 +271,7 @@ export function CustomerListView() {
         noun="customers"
         templateUrl={customerApi.templateUrl}
         maxRows={MAX_CUSTOMER_IMPORT_ROWS}
-        matchHint="Office, groups, territory, price type, district, thana and tax bracket must match existing names."
+        matchHint="Office, groups, base, price type, district, thana and tax bracket must match existing names."
         upload={customerApi.importFile}
       />
     </PageContainer>
@@ -462,7 +462,7 @@ const COLUMN_DEFS: Record<ColumnId, { header: string; className?: string; cell: 
     cell: (row) => (row.billingAddress ? <span title={row.billingAddress}>{row.billingAddress}</span> : NONE),
   },
   creditLimit: { header: "Credit Limit", className: "text-right tabular-nums", cell: (row) => money(row.creditLimit) },
-  territory: { header: "Territory", className: "whitespace-nowrap", cell: (row) => row.territoryName ?? NONE },
+  territory: { header: "Base", className: "whitespace-nowrap", cell: (row) => row.territoryName ?? NONE },
   type: {
     header: "Type",
     cell: (row) => (
