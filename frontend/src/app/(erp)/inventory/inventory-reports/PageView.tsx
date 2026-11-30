@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -1243,7 +1244,7 @@ export default function InventoryReportPage() {
   );
 }
 
-/** iBOS multi-select: chosen values as chips (× removes one); nothing chosen means All. */
+/** Interactive searchable multi-select with chips (× removes one); empty selection means All. */
 function ChipSelect({
   id,
   label,
@@ -1263,36 +1264,88 @@ function ChipSelect({
   disabledHint?: string;
   showAllByDefault?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
   const nameOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
-  const unselected = options.filter((o) => !value.includes(o.value));
+  const filtered = query.trim()
+    ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
+    : options;
+
+  const toggleOption = (val: string) => {
+    if (value.includes(val)) {
+      onChange(value.filter((x) => x !== val));
+    } else {
+      onChange([...value, val]);
+    }
+  };
 
   return (
-    <div>
+    <div ref={containerRef} className="relative">
       <label className={labelCls} htmlFor={id}>
         {label}
       </label>
       <div
-        className={`relative flex min-h-8 flex-wrap items-center gap-1 rounded border border-line bg-surface px-2 py-0.5 pr-7 focus-within:ring-1 focus-within:ring-blue-500 ${
-          disabled ? "cursor-not-allowed bg-control opacity-60" : ""
-        }`}
+        id={id}
+        role="combobox"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        tabIndex={disabled ? -1 : 0}
+        onClick={() => {
+          if (!disabled) setOpen((o) => !o);
+        }}
+        onKeyDown={(e) => {
+          if (!disabled && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            setOpen((o) => !o);
+          }
+        }}
+        className={`relative flex min-h-8 flex-wrap items-center gap-1 rounded border border-line bg-surface px-2 py-0.5 pr-7 transition ${
+          open ? "ring-1 ring-blue-500 border-blue-500" : ""
+        } ${disabled ? "cursor-not-allowed bg-control opacity-60" : "cursor-pointer hover:border-line-strong"}`}
       >
         {value.length === 0 && showAllByDefault && !disabled && (
           <span className="inline-flex items-center gap-1 rounded bg-control px-1.5 py-0.5 text-[12px] text-ink">
             <span>All</span>
             <button
               type="button"
-              aria-label="Clear All"
-              onClick={() => {}}
+              aria-label={`Select specific ${label}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(true);
+              }}
               className="text-ink-muted hover:text-ink"
             >
               <X className="size-3" />
             </button>
           </span>
         )}
+        {value.length === 0 && (!showAllByDefault || disabled) && (
+          <span className="text-xs text-ink-faint">{disabled ? disabledHint ?? "Select…" : "Select…"}</span>
+        )}
         {value.map((v) => (
           <span
             key={v}
-            className="inline-flex max-w-full items-center gap-1 rounded bg-control px-1.5 py-0.5 text-[12px] text-ink"
+            className="inline-flex max-w-full items-center gap-1 rounded bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800 px-1.5 py-0.5 text-[11.5px] font-medium text-blue-700 dark:text-blue-200"
           >
             <span className="truncate max-w-[110px]">{nameOf(v)}</span>
             <button
@@ -1302,36 +1355,91 @@ function ChipSelect({
                 e.stopPropagation();
                 onChange(value.filter((x) => x !== v));
               }}
-              className="text-ink-muted hover:text-ink"
+              className="text-blue-600/80 hover:text-blue-800 dark:text-blue-300"
             >
               <X className="size-3" />
             </button>
           </span>
         ))}
-        <select
-          id={id}
-          value=""
-          disabled={disabled}
-          onChange={(e) => {
-            if (e.target.value) onChange([...value, e.target.value]);
-          }}
-          className="h-5 min-w-[3rem] flex-1 bg-transparent text-xs text-ink focus:outline-none appearance-none cursor-pointer disabled:cursor-not-allowed"
-        >
-          <option value="">
-            {disabled
-              ? disabledHint ?? "Select…"
-              : value.length === 0 && !showAllByDefault
-              ? "Select…"
-              : ""}
-          </option>
-          {unselected.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 size-3.5 text-ink-muted" />
+        <ChevronDown
+          className={`pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 size-3.5 text-ink-muted transition-transform ${
+            open ? "rotate-180" : ""
+          }`}
+        />
       </div>
+
+      {open && !disabled && (
+        <div
+          role="listbox"
+          className="absolute left-0 right-0 z-50 mt-1 rounded-md border border-line bg-surface shadow-lg overflow-hidden min-w-[200px]"
+        >
+          {options.length > 5 && (
+            <div className="p-1.5 border-b border-line/70">
+              <input
+                type="text"
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onClick={(e) => e.stopPropagation()}
+                placeholder={`Search ${label}...`}
+                className="w-full h-7 rounded border border-line bg-canvas px-2 text-xs text-ink placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-blue-500"
+              />
+            </div>
+          )}
+
+          <div className="max-h-56 overflow-y-auto py-1 text-xs">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange([]);
+                setOpen(false);
+                setQuery("");
+              }}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 text-left hover:bg-blue-50/70 dark:hover:bg-slate-800 ${
+                value.length === 0 ? "bg-blue-50/60 dark:bg-blue-950/40 font-semibold text-blue-700 dark:text-blue-300" : "text-ink"
+              }`}
+            >
+              <span>All ({options.length})</span>
+              {value.length === 0 && <Check className="size-3.5 text-blue-600" />}
+            </button>
+
+            <div className="my-1 border-t border-line/60" />
+
+            {filtered.length === 0 ? (
+              <div className="px-2.5 py-3 text-center text-ink-faint">No options found</div>
+            ) : (
+              filtered.map((o) => {
+                const selected = value.includes(o.value);
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleOption(o.value);
+                    }}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-blue-50/70 dark:hover:bg-slate-800 ${
+                      selected ? "bg-blue-50/40 dark:bg-blue-950/30 font-medium text-blue-700 dark:text-blue-300" : "text-ink"
+                    }`}
+                  >
+                    <span
+                      className={`size-3.5 shrink-0 rounded border flex items-center justify-center ${
+                        selected
+                          ? "bg-blue-600 border-blue-600 text-white"
+                          : "border-line-strong bg-surface"
+                      }`}
+                    >
+                      {selected && <Check className="size-2.5 stroke-[3]" />}
+                    </span>
+                    <span className="truncate">{o.label}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
