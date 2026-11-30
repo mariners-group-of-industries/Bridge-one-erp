@@ -12,6 +12,7 @@ import {
   Plus,
   Printer,
   Eye,
+  CreditCard,
   FileSpreadsheet,
   Paperclip,
   Upload,
