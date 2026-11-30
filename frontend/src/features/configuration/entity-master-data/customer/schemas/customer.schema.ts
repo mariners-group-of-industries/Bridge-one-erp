@@ -239,7 +239,10 @@ export interface TerritoryLevel {
 
 export interface CustomerFormOptions {
   offices: BuOption[];
-  groups: (BuOption & { parentId: string | null })[];
+  /** Partner Groups (Sales Setup Divisions) and Sub Groups (their Bases), named as in Sales Setup. */
+  groups: (BuOption & { parentId: string | null; territoryId?: string | null })[];
+  /** Groups not in Sales Setup: only to label a customer's existing value. */
+  otherGroups: (BuOption & { parentId: string | null })[];
   /** Territories from Sales Setup › Territory; `path` is the tree above it (e.g. "National › Dhaka"). */
   territories: (BuOption & { path: string; levels: TerritoryLevel[] })[];
   /** Sales Setup layers above the Territory layer (National, Region …), top first: the customer's hierarchy fields. */

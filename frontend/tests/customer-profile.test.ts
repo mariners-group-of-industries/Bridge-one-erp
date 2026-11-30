@@ -220,7 +220,16 @@ describe("customer profile", () => {
     await territory("North");
     await createSection(adminActor, { officeId, name: "Bazar Road" });
     const options = await getFormOptions(adminActor);
-    expect(options.groups.find((g) => g.name === "Pharmacy")?.parentId).toBe(group.id);
+    // Partner Groups mirror Sales Setup: the Base's parent is the Partner Group, the Bases its Sub Groups.
+    const division = options.groups.find((g) => g.name === "Bangladesh" && !g.parentId);
+    expect(division).toBeDefined();
+    expect(options.groups.filter((g) => g.parentId === division!.id).map((g) => g.name)).toEqual(["North", "Sadar"]);
+    // Hand-made groups are kept only to label existing customers.
+    expect(options.groups.some((g) => g.name === "Retail")).toBe(false);
+    expect(options.otherGroups.find((g) => g.name === "Pharmacy")?.parentId).toBe(group.id);
+    // A second load finds everything linked and creates nothing new.
+    const again = await getFormOptions(adminActor);
+    expect(again.groups.map((g) => g.id).sort()).toEqual(options.groups.map((g) => g.id).sort());
     expect(options.territories.map((t) => [t.path, t.name])).toEqual([["Bangladesh", "North"], ["Bangladesh", "Sadar"]]);
     // Hierarchy fields: one per layer above Territory, filled from the territory's parents.
     expect(options.territoryLayers.map((layer) => layer.name)).toEqual(["National"]);

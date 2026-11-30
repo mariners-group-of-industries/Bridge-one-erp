@@ -121,7 +121,12 @@ export async function importCustomers(actor: Actor, bytes: Uint8Array): Promise<
 
   // Partner groups and sub groups named in the file but not set up yet are created
   // (per business unit). Names are unique per business unit across both levels.
-  const groups = [...options.groups];
+  // A group matches by its Sales Setup name (options.groups) or its stored name, old groups included.
+  const stored = await db().customerGroup.findMany({
+    where: { businessUnitId: { in: [...new Set(options.offices.map((office) => office.businessUnitId))] } },
+    select: { id: true, name: true, businessUnitId: true, parentId: true },
+  });
+  const groups = [...options.groups, ...stored];
   const createdGroups: string[] = [];
   const createdSubGroups: string[] = [];
   async function partnerGroup(unit: string, name: string) {
