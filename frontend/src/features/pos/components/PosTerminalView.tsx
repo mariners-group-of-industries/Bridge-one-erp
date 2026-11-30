@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { paths } from "../paths";
 import { PAYMENT_LABELS, POS_PAYMENT_METHODS, saleTotals, type PosPaymentMethod, type PosSale } from "../schemas/pos.schema";
 import { posApi, type CatalogItem } from "../services/pos.api";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 interface CartLine {
   item: CatalogItem;
@@ -190,7 +191,7 @@ function Terminal({ counterId }: { counterId: string }) {
                     onClick={() => add(item)}
                     className="flex flex-col items-start gap-0.5 rounded border border-line bg-surface p-2.5 text-left transition-colors hover:border-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    <span className="line-clamp-2 text-sm font-semibold text-ink">{item.name}</span>
+                    <span className="line-clamp-2 text-sm font-semibold text-ink"><BatchItemMark itemId={item.id} />{item.name}</span>
                     <span className="text-xs text-ink-faint">
                       {item.code} · {item.category}
                     </span>
@@ -228,7 +229,7 @@ function Terminal({ counterId }: { counterId: string }) {
                 {cart.map((l) => (
                   <tr key={l.item.id} className="border-t border-line">
                     <td className="py-1.5">
-                      <div className="font-medium text-ink">{l.item.name}</div>
+                      <div className="font-medium text-ink"><BatchItemMark itemId={l.item.id} />{l.item.name}</div>
                       <div className="text-xs text-ink-faint">@ {money(l.rate)}</div>
                     </td>
                     <td className="py-1.5">

@@ -26,6 +26,7 @@ import type { GoodsReceipt, Item, Office, PurchaseOrder, Supplier, SupplierInvoi
 import { NativeDateInput } from "@/components/ui/date-input";
 import { formatDate } from "@/lib/format";
 import { InfiniteScrollFooter, useGrowingList } from "@/components/ui/infinite-scroll";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 const parsePoTag = (notes: string | undefined, prefix: string): string => {
   if (!notes) return "";
@@ -1106,7 +1107,7 @@ export default function PurchaseReceivePage() {
                             <td className="text-center font-mono text-ink-faint">{idx + 1}</td>
                             <td className="font-mono whitespace-nowrap">{l.itemCode}</td>
                             <td>
-                              {l.itemName}
+                              <BatchItemMark itemId={l.itemId} />{l.itemName}
                               {err && <div className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold">{err}</div>}
                             </td>
                             <td className="text-right font-mono">{fmtNum(l.orderedQuantity)}</td>

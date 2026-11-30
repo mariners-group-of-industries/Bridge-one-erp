@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { BatchMark, useBatchItemIds } from "@/components/ui/batch-mark";
 import { CONTROL } from "@/components/ui/form-field";
 import { cn } from "@/lib/cn";
 
@@ -46,6 +47,9 @@ export function SearchPick({
   maxOptions?: number;
 }) {
   const id = useId();
+  // An item picked here (its id is the option id) shows the batch sign when batch-tracked.
+  const batchItems = useBatchItemIds();
+  const isBatch = !freeText && !!selectedId && batchItems.has(selectedId);
   const labelOf = (optionId: string | undefined) => options.find((option) => option.id === optionId)?.label ?? "";
   const [typed, setTyped] = useState(() => labelOf(selectedId));
   // Follow selections made elsewhere (a new customer, Save & New), not the ones typed here.
@@ -80,6 +84,8 @@ export function SearchPick({
       <label htmlFor={`${id}-input`} className={hideLabel ? "sr-only" : "text-xs text-ink-muted"}>
         {label} {required && <span className="text-danger">*</span>}
       </label>
+      <div className="relative">
+      {isBatch && <BatchMark className="pointer-events-none absolute top-1/2 left-1.5 z-10 mr-0 -translate-y-1/2" />}
       <input
         id={`${id}-input`}
         list={`${id}-list`}
@@ -88,8 +94,9 @@ export function SearchPick({
         placeholder={placeholder}
         aria-invalid={error ? true : undefined}
         onChange={(event) => change(event.target.value)}
-        className={cn(CONTROL, "h-7", error && "ring-1 ring-danger")}
+        className={cn(CONTROL, "h-7 w-full", isBatch && "pl-6", error && "ring-1 ring-danger")}
       />
+      </div>
       <datalist id={`${id}-list`}>
         {matches.map((option) => (
           <option key={option.id} value={option.label} />

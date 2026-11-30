@@ -27,6 +27,7 @@ import { APPROVED_ORDER_STATUS_LABELS, orderDeliverySchema, type DeliveryDetail,
 import { createDelivery, fetchDelivery, fetchOrderForDelivery, fetchStock, fetchVehicles, fetchWarehouses, updateDelivery } from "../services/delivery.api";
 import { VehicleSection } from "./DeliveryVehicle";
 import { DeliverySummary, TransportSection, blankHeader, headerFromDelivery, headerInput, nowTime, type HeaderValues } from "./DeliveryFormParts";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 /** /sales/deliveries/new?order=… or editing an order delivery. */
 export function DeliveryOrderFormView({ orderId, deliveryId, today }: { orderId: string; deliveryId?: string; today: string }) {
@@ -308,7 +309,7 @@ function OrderDeliveryEditor({
                       <tr key={line.orderLineId} className={cn(short && "bg-danger/10")}>
                         <td className="px-2 py-1.5 text-ink-faint tabular-nums">{index + 1}</td>
                         <td className="px-2 py-1.5 whitespace-nowrap text-ink-muted">{line.itemCode}</td>
-                        <td className="px-2 py-1.5 text-ink">{line.itemName}</td>
+                        <td className="px-2 py-1.5 text-ink"><BatchItemMark itemId={line.itemId} />{line.itemName}</td>
                         <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
                           {formatQty(line.qty)} {line.uom}
                         </td>

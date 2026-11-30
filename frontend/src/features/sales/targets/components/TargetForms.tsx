@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 import { CONTROL, CheckboxField, SelectField, TextAreaField, TextField } from "@/components/ui/form-field";
 import { Card, ErrorState, LoadingState, Section } from "@/components/ui/section";
 import { EmptyState } from "@/features/sales/components/EmptyState";
@@ -599,7 +600,7 @@ function PlanEditor({ today, lookups, existing }: { today: string; lookups: Sale
                       <tr key={line.key}>
                         <td className="px-2 py-1.5 text-ink-faint">{index + 1}</td>
                         <td className="px-2 py-1.5 text-ink">{partyName(line.partyId)}</td>
-                        <td className="px-2 py-1.5">{line.itemId ? itemName(line.itemId) : "All items"}</td>
+                        <td className="px-2 py-1.5">{line.itemId ? <><BatchItemMark itemId={line.itemId} />{itemName(line.itemId)}</> : "All items"}</td>
                         <td className="px-2 py-1.5 text-right tabular-nums">{line.rate || "—"}</td>
                         <td className="px-2 py-1.5 text-right tabular-nums">{line.qty || "—"}</td>
                         <td className="px-2 py-1.5 text-right font-medium text-ink tabular-nums">{formatAmount(toNumber(line.amount))}</td>

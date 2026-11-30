@@ -37,6 +37,7 @@ import {
 } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 // ============================================================================
 // REALISTIC MOCK FALLBACK DATA MATCHING SCREENSHOT 1 (RECEIVED LIST - 30 ROWS)
@@ -889,7 +890,7 @@ export default function PurchaseReturnsPage() {
                   {partialReturnItems.map((item, idx) => (
                     <tr key={idx} className="hover:bg-canvas">
                       <td className="p-2">
-                        <div className="font-semibold text-ink">{item.itemName}</div>
+                        <div className="font-semibold text-ink"><BatchItemMark itemId={item.itemId} />{item.itemName}</div>
                         <div className="font-mono text-[11px] text-ink-faint">{item.itemCode}</div>
                       </td>
                       <td className="p-2 text-center font-mono text-ink-muted">{item.uom}</td>

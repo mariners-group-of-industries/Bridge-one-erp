@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { CONTROL, CheckboxField, SelectField, TextAreaField, TextField } from "@/components/ui/form-field";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 import { Card } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
@@ -310,6 +311,7 @@ function Form({
                               </option>
                             ))}
                           </select>
+                          <BatchItemMark itemId={l.itemId} withLabel className="mt-1" />
                         </td>
                         <td className="px-2 py-1.5">
                           <input
