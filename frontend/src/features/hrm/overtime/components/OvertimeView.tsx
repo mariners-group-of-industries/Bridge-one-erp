@@ -473,7 +473,7 @@ function ApprovalTab({ refresh, onChanged }: { refresh: number; onChanged: () =>
                     <td className={cn(td, "tabular-nums")}>{r.employeeCode}</td>
                     <td className={cn(td, "whitespace-nowrap font-medium")}>
                       {r.employeeName}
-                      {r.designation && <span className="block text-[11px] font-normal text-ink-faint">{r.designation}</span>}
+                      {r.designation && <span className="block text-[12px] font-normal text-ink-faint">{r.designation}</span>}
                     </td>
                     <td className={cn(td, "whitespace-nowrap")}>{r.officeName}</td>
                     <td className={td}>{r.source}</td>
@@ -580,7 +580,7 @@ function SummaryTab({ refresh }: { refresh: number }) {
                   <td className={cn(td, "whitespace-nowrap text-ink-muted")}>{r.designation || "—"}</td>
                   <td className={td} title={r.basicMissing ? "No basic salary is set, so the rate uses gross." : undefined}>
                     {r.rateBasis}
-                    {r.basicMissing && <span className="ml-1 text-[11px] text-warning">(no basic)</span>}
+                    {r.basicMissing && <span className="ml-1 text-[12px] text-warning">(no basic)</span>}
                   </td>
                   <td className={num}>{formatMoney(r.rateSalary)}</td>
                   <td className={num}>{formatMoney(r.hourlyRate)}</td>

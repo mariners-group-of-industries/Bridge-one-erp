@@ -144,7 +144,7 @@ function Daily({ employee }: { employee: EssEmployee }) {
                         <RequestStatusBadge status={r.status} />
                       </div>
                       {r.reason && <p className="text-xs text-ink-muted">{r.reason}</p>}
-                      <p className="text-[11px] text-ink-faint">Requested {fmtDateTime(r.requestedAt)}</p>
+                      <p className="text-[12px] text-ink-faint">Requested {fmtDateTime(r.requestedAt)}</p>
                     </li>
                   ))}
                 </ul>
@@ -160,7 +160,7 @@ function Daily({ employee }: { employee: EssEmployee }) {
 function Item({ label, value, tone, wide }: { label: string; value: ReactNode; tone?: "warning"; wide?: boolean }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-0.5", wide && "col-span-2 sm:col-span-3 lg:col-span-5")}>
-      <dt className="text-[11px] font-medium text-ink-faint">{label}</dt>
+      <dt className="text-[12px] font-medium text-ink-faint">{label}</dt>
       <dd className={cn("text-[13px] font-medium break-words text-ink tabular-nums", tone === "warning" && "text-warning")}>{value}</dd>
     </div>
   );

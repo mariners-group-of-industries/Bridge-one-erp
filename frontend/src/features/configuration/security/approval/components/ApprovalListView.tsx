@@ -6,7 +6,7 @@ import { useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
@@ -15,10 +15,9 @@ import { cn } from "@/lib/cn";
 import { entityMasterDataBreadcrumbs } from "@/features/configuration/entity-master-data/breadcrumbs";
 import { CONTROL_CLASS, EmptyBlock, TABLE } from "@/features/configuration/entity-master-data/employee/components/kit";
 import { securityPaths } from "../../paths";
-import { APPROVAL_ORDERS, AUTHORIZATION_TYPES, labelOf, USER_TYPES, type PipelineList, type PipelineRow } from "../schemas/approval.schema";
+import { APPROVAL_ORDERS, AUTHORIZATION_TYPES, labelOf, USER_TYPES, type PipelineRow } from "../schemas/approval.schema";
 import { approvalApi } from "../services/approval.api";
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const BREADCRUMBS = entityMasterDataBreadcrumbs(securityPaths.approvalSetup);
 const HEADERS = ["SL", "Action", "Pipeline Name", "Super Approver", "Feature Name", "Stages"];
 
@@ -26,16 +25,11 @@ export function ApprovalListView() {
   const toast = useToast();
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
-  const [pageSize, setPageSize] = useState<number>(50);
-  const [paging, setPaging] = useState({ page: 1, search: "" });
-  const page = paging.search === search ? paging.page : 1;
-  const list = useResource(`approval-pipelines?${search}&p=${page}&s=${pageSize}`, () => approvalApi.list({ search, page, pageSize }));
-  const [shown, setShown] = useState<PipelineList>();
-  if (list.data && list.data !== shown) setShown(list.data);
+  const list = useInfiniteRows(`approval-pipelines?${search}`, (page, pageSize) => approvalApi.list({ search, page, pageSize }));
+  const shown = list.data;
   const [viewing, setViewing] = useState<PipelineRow | null>(null);
   const [deleting, setDeleting] = useState<PipelineRow | null>(null);
   const [busy, setBusy] = useState(false);
-  const goToPage = (next: number) => setPaging({ page: next, search });
 
   return (
     <PageContainer full>
@@ -77,7 +71,7 @@ export function ApprovalListView() {
       />
 
       <section className="rounded border border-line bg-surface shadow-xs">
-        {list.error ? (
+        {list.error && !shown ? (
           <ErrorState message={list.error.message} onRetry={list.reload} />
         ) : !shown ? (
           <LoadingState label="Loading approval pipelines…" />
@@ -95,7 +89,7 @@ export function ApprovalListView() {
           </div>
         ) : (
           <>
-            <div className={cn("overflow-x-auto transition-opacity", list.loading && "opacity-60")}>
+            <div className="overflow-x-auto">
               <table className="data-grid w-full min-w-max">
                 <thead>
                   <tr>
@@ -109,7 +103,7 @@ export function ApprovalListView() {
                 <tbody>
                   {shown.rows.map((row, index) => (
                     <tr key={row.id}>
-                      <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{(shown.page - 1) * shown.pageSize + index + 1}</td>
+                      <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
                       <td className="w-32 px-1.5 py-1">
                         <div className="flex items-center justify-center gap-1">
                           <Button variant="ghost" size="icon" className="hover:text-accent-strong" aria-label={`View ${row.name}`} title="View" onClick={() => setViewing(row)}>
@@ -137,22 +131,15 @@ export function ApprovalListView() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-line bg-canvas px-5 py-2.5">
-              <Pagination
-                page={shown.page}
-                pageSize={pageSize}
-                totalRecords={shown.total}
-                totalPages={Math.max(1, Math.ceil(shown.total / shown.pageSize))}
-                pageSizes={PAGE_SIZES}
-                onPageChange={goToPage}
-                onPageSizeChange={(next) => {
-                  setPageSize(next);
-                  goToPage(1);
-                }}
-                disabled={list.loading}
-                noun="pipelines"
-              />
-            </div>
+            <InfiniteScrollFooter
+              className="px-5"
+              shown={shown.rows.length}
+              total={shown.total}
+              hasMore={list.hasMore}
+              loading={list.loadingMore}
+              onLoadMore={list.loadMore}
+              noun="pipelines"
+            />
           </>
         )}
       </section>
@@ -186,7 +173,7 @@ export function ApprovalListView() {
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-[11px] font-semibold tracking-wider text-ink-faint uppercase">{label}</dt>
+      <dt className="text-[12px] font-semibold tracking-wider text-ink-faint uppercase">{label}</dt>
       <dd className="text-sm font-medium text-ink">{children}</dd>
     </div>
   );
@@ -212,7 +199,7 @@ function PipelineViewDialog({ row, onClose }: { row: PipelineRow | null; onClose
             <Detail label="Super Approver">{data.superApproverName ?? "—"}</Detail>
             <Detail label="Remarks">{data.remarks || "N/A"}</Detail>
             <Detail label="Applied">
-              {[data.isOfficeWise && "Office wise", data.isTerritoryWise && "Territory wise", data.isItemCategoryWise && "Item category wise"].filter(Boolean).join(", ") || "All documents"}
+              {[data.isOfficeWise && "Office wise", data.isTerritoryWise && "Base wise", data.isItemCategoryWise && "Item category wise"].filter(Boolean).join(", ") || "All documents"}
             </Detail>
           </dl>
           {data.stages.map((stage) => (

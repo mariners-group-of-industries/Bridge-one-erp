@@ -88,7 +88,7 @@ export async function returnTabExcel(actor: Actor, tab: ReturnExportTab, raw: Re
       ["Return Amount", 15],
       ["Return Type", 22],
       ["Sales By", 22],
-      ["Territory", 16],
+      ["Base", 16],
       ["Type", 14],
       ["Status", 14],
     ],

@@ -41,6 +41,7 @@ import {
   type ReturnKind,
 } from "../schemas/return.schema";
 import { createReturn, fetchDeliveryForReturn, fetchReturn, updateReturn } from "../services/return.api";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 const toNumber = (value: string) => {
   const parsed = Number(value);
@@ -417,7 +418,7 @@ function ReferencedEditor({
               <Info label="Customer Code" value={delivery.customerCode} />
               <Info label="Mobile" value={delivery.customerPhone} />
               <Info label="Sales Force" value={delivery.salesPersonName} />
-              <Info label="Territory Name" value={delivery.territory} />
+              <Info label="Base Name" value={delivery.territory} />
               <Info label="Customer Group Name" value={delivery.customerGroup} />
             </dl>
             <dl className="flex flex-col gap-1">
@@ -512,7 +513,7 @@ function ReferencedEditor({
                     return (
                       <tr key={line.deliveryLineId} className="align-top">
                         <td className="px-2 py-2 whitespace-nowrap text-ink-muted">{line.itemCode}</td>
-                        <td className="px-2 py-2 text-ink">{line.itemName}</td>
+                        <td className="px-2 py-2 text-ink"><BatchItemMark itemId={line.itemId} />{line.itemName}</td>
                         <td className="px-2 py-2 text-ink-muted">{line.uom ?? "—"}</td>
                         <td className="px-2 py-2 text-right tabular-nums">{formatQty(line.deliveredQty)}</td>
                         <td className="px-2 py-2 text-right text-ink-muted tabular-nums">{formatQty(line.returnedQty)}</td>
@@ -756,7 +757,7 @@ function WithoutReferenceEditor({ today, lookups, warehouses, existing }: { toda
             {customer && (
               <p className="flex flex-wrap justify-end gap-x-6 text-sm text-ink">
                 <span>Customer Group : {group ?? "N/A"}</span>
-                <span>Territory Name : {area(customer.territoryId) ?? "N/A"}</span>
+                <span>Base Name : {area(customer.territoryId) ?? "N/A"}</span>
               </p>
             )}
             <div className="flex flex-wrap gap-x-6 gap-y-2">

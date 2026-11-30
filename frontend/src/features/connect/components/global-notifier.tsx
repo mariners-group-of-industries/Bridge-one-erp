@@ -98,7 +98,7 @@ export function ConnectGlobalNotifier() {
     }
     return "default";
   });
-  const [hidePermissionBanner, setHidePermissionBanner] = useState(false);
+  const [hidePermissionBanner, setHidePermissionBanner] = useState(true);
 
   // WhatsApp Floating Messenger State
   const [isOpen, setIsOpen] = useState(false);
@@ -622,21 +622,21 @@ export function ConnectGlobalNotifier() {
           </div>
           <div className="flex-1 text-xs space-y-1.5">
             <p className="font-semibold text-ink dark:text-white">Enable Desktop Notifications</p>
-            <p className="text-ink-muted text-[11px] leading-relaxed">
+            <p className="text-ink-muted text-[12px] leading-relaxed">
               Allow notifications to receive instant call and message popups in the corner of your screen, even when the browser is minimized.
             </p>
             <div className="flex items-center gap-2 pt-1">
               <button
                 type="button"
                 onClick={requestDesktopPermission}
-                className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded text-[11px] cursor-pointer transition shadow-xs"
+                className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded text-[12px] cursor-pointer transition shadow-xs"
               >
                 Allow
               </button>
               <button
                 type="button"
                 onClick={() => setHidePermissionBanner(true)}
-                className="px-2 py-1 text-ink-muted hover:text-ink text-[11px] cursor-pointer"
+                className="px-2 py-1 text-ink-muted hover:text-ink text-[12px] cursor-pointer"
               >
                 Later
               </button>
@@ -732,7 +732,7 @@ export function ConnectGlobalNotifier() {
           >
             <MessageCircle className="size-6 text-white" />
             {unreadTotal > 0 && (
-              <span className="absolute -top-1 -right-1 size-5 rounded-full bg-rose-500 text-white font-bold text-[10px] flex items-center justify-center shadow-md animate-pulse">
+              <span className="absolute -top-1 -right-1 size-5 rounded-full bg-rose-500 text-white font-bold text-[11px] flex items-center justify-center shadow-md animate-pulse">
                 {unreadTotal > 9 ? "9+" : unreadTotal}
               </span>
             )}
@@ -787,9 +787,9 @@ export function ConnectGlobalNotifier() {
                   {viewMode === "chat" ? activeConvName : viewMode === "new-chat" ? "New Chat" : "BRG Connect Chats"}
                 </h3>
                 {viewMode === "new-chat" ? (
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Select a colleague to message</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Select a colleague to message</p>
                 ) : (
-                  <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
                     <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     <span>{viewMode === "chat" ? "Online" : `${conversations.length} Active Chats`}</span>
                   </p>
@@ -906,7 +906,7 @@ export function ConnectGlobalNotifier() {
                   </div>
                   <div className="min-w-0">
                     <p className="font-semibold text-xs text-slate-900 dark:text-white">New chat</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Message any colleague from the directory</p>
+                    <p className="text-[12px] text-slate-500 dark:text-slate-400">Message any colleague from the directory</p>
                   </div>
                 </button>
                 {isLoadingConversations ? (
@@ -945,17 +945,17 @@ export function ConnectGlobalNotifier() {
                             {conv.name}
                           </h4>
                           {conv.lastMessage?.createdAt && (
-                            <span className="text-[10px] text-slate-400 font-mono">
+                            <span className="text-[11px] text-slate-400 font-mono">
                               {new Date(conv.lastMessage.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                             </span>
                           )}
                         </div>
                         <div className="flex items-center justify-between mt-0.5">
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[200px]">
+                          <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate max-w-[200px]">
                             {conv.lastMessage?.body || "Tap to chat"}
                           </p>
                           {conv.unreadCount && conv.unreadCount > 0 ? (
-                            <span className="size-4.5 rounded-full bg-[#25d366] text-white font-bold text-[9px] flex items-center justify-center shrink-0">
+                            <span className="size-4.5 rounded-full bg-[#25d366] text-white font-bold text-[10px] flex items-center justify-center shrink-0">
                               {conv.unreadCount}
                             </span>
                           ) : null}
@@ -973,7 +973,7 @@ export function ConnectGlobalNotifier() {
                 {isLoadingMessages ? (
                   <div className="h-full flex flex-col items-center justify-center gap-2 text-slate-500">
                     <Loader2 className="size-5 animate-spin text-emerald-600" />
-                    <span className="text-[11px]">Loading messages...</span>
+                    <span className="text-[12px]">Loading messages...</span>
                   </div>
                 ) : messages.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center p-4 text-slate-500">
@@ -981,7 +981,7 @@ export function ConnectGlobalNotifier() {
                     <p className="font-semibold text-xs text-slate-700 dark:text-slate-300">
                       Chat with {activeConvName}
                     </p>
-                    <p className="text-[11px] mt-0.5 text-slate-500">
+                    <p className="text-[12px] mt-0.5 text-slate-500">
                       Send a message without leaving your active work page
                     </p>
                   </div>
@@ -1001,7 +1001,7 @@ export function ConnectGlobalNotifier() {
                         {/* Centered WhatsApp Date Header Pill */}
                         {showDateHeader && (
                           <div className="flex justify-center my-2">
-                            <span className="rounded-md bg-white/90 dark:bg-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-300 px-3 py-0.5 shadow-2xs border border-slate-200/50 dark:border-slate-700/50 select-none">
+                            <span className="rounded-md bg-white/90 dark:bg-slate-800 text-[12px] font-medium text-slate-600 dark:text-slate-300 px-3 py-0.5 shadow-2xs border border-slate-200/50 dark:border-slate-700/50 select-none">
                               {dateLabel}
                             </span>
                           </div>
@@ -1017,11 +1017,11 @@ export function ConnectGlobalNotifier() {
                                 </div>
                                 <div className="min-w-0">
                                   <p className="font-bold text-xs text-slate-900 dark:text-white">Call</p>
-                                  <p className="text-[10px] text-slate-500 dark:text-slate-400 break-words">{m.body}</p>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">{m.body}</p>
                                 </div>
                               </div>
                               {m.createdAt && (
-                                <span className="text-[9px] text-slate-400 block text-right font-mono">
+                                <span className="text-[10px] text-slate-400 block text-right font-mono">
                                   {m.createdAt}
                                 </span>
                               )}
@@ -1036,7 +1036,7 @@ export function ConnectGlobalNotifier() {
                               }`}
                             >
                               {!isMe && (
-                                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 block mb-0.5">
+                                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 block mb-0.5">
                                   {m.senderName}
                                 </span>
                               )}
@@ -1077,7 +1077,7 @@ export function ConnectGlobalNotifier() {
                                             className="flex items-center gap-2 p-1.5 rounded-lg bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition"
                                           >
                                             <FileText className="size-4 text-emerald-600 shrink-0" />
-                                            <span className="truncate underline font-medium text-[11px]">{att.name}</span>
+                                            <span className="truncate underline font-medium text-[12px]">{att.name}</span>
                                           </a>
                                         )}
                                       </div>
@@ -1089,7 +1089,7 @@ export function ConnectGlobalNotifier() {
                               {/* Footer Timestamp & Status */}
                               <div className="flex items-center justify-end gap-1 mt-1 select-none">
                                 {m.createdAt && (
-                                  <span className="text-[9px] text-slate-500 dark:text-slate-400 font-mono">
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                                     {m.createdAt}
                                   </span>
                                 )}

@@ -8,6 +8,6 @@ export const GET = apiHandler("configuration:read", async (request, _context, ac
   const businessUnitId = parseId(new URL(request.url).searchParams.get("businessUnitId") ?? "", "Business unit");
   const bytes = await treeTemplate(actor, businessUnitId);
   return new Response(new Blob([new Uint8Array(bytes)], { type: XLSX }), {
-    headers: { "Content-Type": XLSX, "Content-Disposition": 'attachment; filename="sales-territory-template.xlsx"', "Cache-Control": "no-store" },
+    headers: { "Content-Type": XLSX, "Content-Disposition": 'attachment; filename="sales-base-template.xlsx"', "Cache-Control": "no-store" },
   });
 });

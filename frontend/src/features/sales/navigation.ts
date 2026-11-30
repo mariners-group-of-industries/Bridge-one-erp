@@ -55,7 +55,7 @@ export const salesTarget: NavLink = {
 export const salesReportAnalytics: NavLink = {
   label: "Sales Report & Analytics",
   href: paths.reports,
-  description: "Sales registers and summary reports, and sales trends by customer, item and territory.",
+  description: "Sales registers and summary reports, and sales trends by customer, item and base.",
   keywords: ["report", "register", "analytics", "analysis", "trend", "chart"],
 };
 

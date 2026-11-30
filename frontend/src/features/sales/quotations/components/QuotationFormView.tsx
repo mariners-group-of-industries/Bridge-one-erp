@@ -31,6 +31,7 @@ import { lineFigures, quotationTotals } from "../lib/totals";
 import { DEFAULT_QUOTATION_TYPE, QUOTATION_TYPES, quotationInputSchema, type QuotationDetail, type QuotationInput, type QuotationTerm } from "../schemas/quotation.schema";
 import { createQuotation, fetchQuotation, updateQuotation } from "../services/quotation.api";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 /** Customers listed at once in the picker; typing narrows the rest. */
 const CUSTOMER_PAGE = 50;
@@ -702,6 +703,7 @@ function QuotationForm({ today, lookups, source, copy }: { today: string; lookup
                   <option key={item.id} value={itemLabel(item)} />
                 ))}
               </datalist>
+              <BatchItemMark itemId={pickedItem?.id} withLabel className="self-start" />
               {entryError.item && <p className="text-xs text-danger">{entryError.item}</p>}
             </div>
             <TextField label={`Qty${pickedItem ? ` (${pickedItem.uom})` : ""}`} required type="number" min={0} step="any" value={entry.qty} error={entryError.qty} onChange={(event) => setEntry({ ...entry, qty: event.target.value })} />
@@ -771,7 +773,7 @@ function QuotationForm({ today, lookups, source, copy }: { today: string; lookup
                     return (
                       <tr key={line.key} className="border-t border-line align-middle">
                         <td className="px-2 py-1.5 whitespace-nowrap text-ink-muted">{line.code}</td>
-                        <td className="px-2 py-1.5 text-ink">{line.name}</td>
+                        <td className="px-2 py-1.5 text-ink"><BatchItemMark itemId={line.itemId} />{line.name}</td>
                         <td className="px-2 py-1.5 text-right">
                           <span className="inline-flex items-center gap-1">
                             {numberCell(line, index, "qty", "Quantity")}

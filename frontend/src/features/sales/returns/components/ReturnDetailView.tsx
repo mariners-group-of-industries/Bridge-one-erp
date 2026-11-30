@@ -199,7 +199,7 @@ function ReturnBody({ record, onChanged, onReload }: { record: ReturnDetail; onC
               <Detail label="Customer" value={record.customerName} />
               <Detail label="Customer Code" value={record.customerCode} />
               <Detail label="Mobile" value={record.customerPhone} />
-              <Detail label="Territory Name" value={record.territory} />
+              <Detail label="Base Name" value={record.territory} />
               <Detail label="Customer Group Name" value={record.customerGroup} />
               <Detail label="Shipping Address" value={record.shippingAddress} />
               <Detail label="Sales Force" value={record.salesPersonName} />

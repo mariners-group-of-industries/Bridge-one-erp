@@ -6,7 +6,7 @@ import { z } from "zod";
 export const DEFAULT_LAYERS = [
   { code: "NAT", name: "National" },
   { code: "DIV", name: "Division" },
-  { code: "TER", name: "Territory", isTerritory: true },
+  { code: "TER", name: "Base", isTerritory: true },
   { code: "BP", name: "Base Point" },
   { code: "RTE", name: "Route" },
   { code: "MKT", name: "Market" },

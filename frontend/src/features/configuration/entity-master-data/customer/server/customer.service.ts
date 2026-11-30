@@ -6,6 +6,7 @@ import { badRequest, conflict, notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { getStorage } from "@/lib/storage";
+import { syncPartnerGroups } from "./partner-groups";
 import {
   CUSTOMER_FLAGS,
   customerInputSchema,
@@ -224,7 +225,7 @@ async function validateReferences(tx: Tx, businessUnitId: string, data: Customer
   }
   const area = (kind: "TERRITORY" | "SECTION") => (id: string) =>
     tx.salesArea.findFirst({ where: { id, kind }, select: { businessUnitId: true } });
-  await inUnit(data.territoryId, area("TERRITORY"), "Select a territory of this office's business unit.");
+  await inUnit(data.territoryId, area("TERRITORY"), "Select a base of this office's business unit.");
   await inUnit(
     data.salesPersonId,
     (id) => tx.salesPerson.findUnique({ where: { id }, select: { businessUnitId: true } }),
@@ -433,13 +434,56 @@ export function layersAboveTerritory(
     .map(({ id, businessUnitId, name, level }) => ({ id, businessUnitId, name, level }));
 }
 
+/**
+ * Partner Groups / Sub Groups for the form: the active groups linked to Sales
+ * Setup, named as in Sales Setup and sorted. The rest only label a customer's
+ * existing (older) group.
+ */
+export function partnerGroupOptions(
+  groups: {
+    id: string;
+    name: string;
+    businessUnitId: string;
+    parentId: string | null;
+    isActive: boolean;
+    salesTerritoryNode: { name: string; salesAreaId?: string | null } | null;
+  }[],
+): Pick<CustomerFormOptions, "groups" | "otherGroups"> {
+  const linked = groups
+    .filter((group) => group.isActive && group.salesTerritoryNode)
+    .map(({ id, businessUnitId, parentId, salesTerritoryNode }) => ({
+      id,
+      businessUnitId,
+      parentId,
+      name: salesTerritoryNode!.name,
+      // A Sub Group is a Base: the Base field uses the same Sales Setup Base.
+      territoryId: salesTerritoryNode!.salesAreaId ?? null,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const shown = new Set(linked.map((group) => group.id));
+  const otherGroups = groups.filter((group) => !shown.has(group.id)).map(({ id, businessUnitId, parentId, name }) => ({ id, businessUnitId, parentId, name }));
+  return { groups: linked, otherGroups };
+}
+
 export async function getFormOptions(actor: Actor): Promise<CustomerFormOptions> {
   const unit = { businessUnit: businessUnitScope(actor) };
   const bu = { id: true, name: true, businessUnitId: true } as const;
+  // Partner Group / Sub Group mirror Sales Setup (Division / Base): add or link any new ones first.
+  try {
+    const units = await db().businessUnit.findMany({ where: businessUnitScope(actor), select: { id: true } });
+    await syncPartnerGroups(units.map((row) => row.id));
+  } catch (error) {
+    // The form still opens with the groups already linked.
+    console.error("Partner group sync failed", error);
+  }
   // Plain parallel reads: a transaction here hit Prisma's 20 s limit on the slow remote database.
   const [offices, groups, areas, salesPersons, priceLists, taxBrackets, districts, thanas, nodes, layers] = await Promise.all([
     db().office.findMany({ where: unit, orderBy: { name: "asc" }, select: bu }),
-    db().customerGroup.findMany({ where: { ...unit, isActive: true }, orderBy: { name: "asc" }, select: { ...bu, parentId: true } }),
+    db().customerGroup.findMany({
+      where: unit,
+      orderBy: { name: "asc" },
+      select: { ...bu, parentId: true, isActive: true, salesTerritoryNode: { select: { name: true, salesAreaId: true } } },
+    }),
     db().salesArea.findMany({
       where: { ...unit, isActive: true, kind: { in: ["TERRITORY", "SECTION"] } },
       orderBy: { name: "asc" },
@@ -462,9 +506,11 @@ export async function getFormOptions(actor: Actor): Promise<CustomerFormOptions>
   ]);
   const pick = (kind: string) => areas.filter((area) => area.kind === kind).map(({ kind: _kind, ...area }) => area);
   const { territories, otherTerritories } = territoriesFromSetup(pick("TERRITORY"), nodes);
+  const { groups: setupGroups, otherGroups } = partnerGroupOptions(groups);
   return {
     offices,
-    groups,
+    groups: setupGroups,
+    otherGroups,
     territories,
     territoryLayers: layersAboveTerritory(layers),
     otherTerritories,

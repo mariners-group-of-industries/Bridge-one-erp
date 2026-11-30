@@ -80,23 +80,25 @@ interface EmployeeTableProps {
   busy?: boolean;
   onAction: (action: EmployeeActionDefinition, employee: EmployeeActionTarget) => void;
   onRowClick: (row: EmployeeListRow) => void;
+  /** Rendered inside the scroll box after the table (the infinite-scroll sentinel). */
+  end?: ReactNode;
 }
 
 // Purchase-style grid: blue header band, borders on every cell (border-separate keeps them on sticky cells).
 const TH =
-  "sticky top-0 z-10 border-r border-b-2 border-r-grid-head-line border-b-grid-head-rule bg-grid-head px-2.5 py-2 text-left text-[11px] font-bold tracking-wide whitespace-nowrap text-grid-head-ink uppercase";
+  "sticky top-0 z-10 border-r border-b-2 border-r-grid-head-line border-b-grid-head-rule bg-grid-head px-2.5 py-2 text-left text-[12px] font-bold tracking-wide whitespace-nowrap text-grid-head-ink uppercase";
 const TD = "border-r border-b border-grid-line px-2.5 py-2";
 // SL and Action stay visible while scrolling sideways.
 const PIN_SL = "sticky left-0 z-[1] w-12";
 const PIN_ACTION = "sticky left-12 z-[1] w-56";
 
-export function EmployeeTable({ rows, firstSerial, busy, onAction, onRowClick }: EmployeeTableProps) {
+export function EmployeeTable({ rows, firstSerial, busy, onAction, onRowClick, end }: EmployeeTableProps) {
   return (
     <div
       className={cn("max-h-[min(70vh,52rem)] overflow-auto transition-opacity", busy && "opacity-60")}
       aria-busy={busy || undefined}
     >
-      <table className="w-full min-w-max border-separate border-spacing-0 text-[12px]">
+      <table className="w-full min-w-max border-separate border-spacing-0 text-[13px]">
         <caption className="sr-only">Employees</caption>
         <thead>
           <tr>
@@ -147,6 +149,7 @@ export function EmployeeTable({ rows, firstSerial, busy, onAction, onRowClick }:
           ))}
         </tbody>
       </table>
+      {end}
     </div>
   );
 }

@@ -25,7 +25,7 @@ export const AREA_KINDS = ["ZONE", "TERRITORY", "ROUTE", "SECTION"] as const;
 export type AreaKind = (typeof AREA_KINDS)[number];
 export const AREA_KIND_LABELS: Record<AreaKind, string> = {
   ZONE: "Zone",
-  TERRITORY: "Territory",
+  TERRITORY: "Base",
   ROUTE: "Route",
   SECTION: "Section",
 };

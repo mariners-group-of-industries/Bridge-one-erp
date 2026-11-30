@@ -462,7 +462,7 @@ export function TaskAllocationView() {
         <Card>
           <CardContent className="flex items-center justify-between pt-4">
             <div>
-              <p className="text-[11px] font-medium text-ink-muted">Total Allocated</p>
+              <p className="text-[12px] font-medium text-ink-muted">Total Allocated</p>
               <p className="mt-1 text-xl font-semibold text-ink">{kpis.total}</p>
             </div>
             <div className="flex size-8 items-center justify-center rounded-md bg-control text-ink-muted">
@@ -474,7 +474,7 @@ export function TaskAllocationView() {
         <Card>
           <CardContent className="flex items-center justify-between pt-4">
             <div>
-              <p className="text-[11px] font-medium text-ink-muted">In Progress</p>
+              <p className="text-[12px] font-medium text-ink-muted">In Progress</p>
               <p className="mt-1 text-xl font-semibold text-ink">{kpis.inProgress}</p>
             </div>
             <div className="flex size-8 items-center justify-center rounded-md bg-accent-soft text-accent-strong dark:text-accent">
@@ -486,18 +486,18 @@ export function TaskAllocationView() {
         <Card>
           <CardContent className="pt-4">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-medium text-ink-muted">Overall Progress</p>
+              <p className="text-[12px] font-medium text-ink-muted">Overall Progress</p>
               <span className="text-xs font-semibold text-ink">{kpis.avgProgress}%</span>
             </div>
             <Progress value={kpis.avgProgress} className="mt-2.5" />
-            <p className="mt-1.5 text-[11px] text-ink-faint">{kpis.done} completed</p>
+            <p className="mt-1.5 text-[12px] text-ink-faint">{kpis.done} completed</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardContent className="flex items-center justify-between pt-4">
             <div>
-              <p className="text-[11px] font-medium text-ink-muted">Overdue</p>
+              <p className="text-[12px] font-medium text-ink-muted">Overdue</p>
               <p className={cn("mt-1 text-xl font-semibold", kpis.overdue > 0 ? "text-danger" : "text-ink")}>
                 {kpis.overdue}
               </p>
@@ -537,7 +537,7 @@ export function TaskAllocationView() {
               </TabsTrigger>
             </TabsList>
 
-            <div className="inline-flex h-8 items-center rounded-md border border-line bg-control p-0.5 text-[11px]">
+            <div className="inline-flex h-8 items-center rounded-md border border-line bg-control p-0.5 text-[12px]">
               {(
                 [
                   { id: "all", label: "All" },
@@ -644,7 +644,7 @@ export function TaskAllocationView() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-line bg-canvas text-[11px] font-medium text-ink-muted">
+                  <tr className="border-b border-line bg-canvas text-[12px] font-medium text-ink-muted">
                     <th className="px-4 py-2.5">Task</th>
                     <th className="px-3 py-2.5">Allocated To</th>
                     <th className="px-3 py-2.5">Priority</th>
@@ -688,7 +688,7 @@ export function TaskAllocationView() {
                                 )}
                                 <span className={cn("size-2 rounded-full", group.dot)} />
                                 <span>{group.label}</span>
-                                <span className="text-[11px] font-normal text-ink-faint">({items.length})</span>
+                                <span className="text-[12px] font-normal text-ink-faint">({items.length})</span>
                               </div>
                             </td>
                           </tr>
@@ -718,9 +718,9 @@ export function TaskAllocationView() {
                                         >
                                           {task.title}
                                         </p>
-                                        <div className="flex items-center gap-1.5 text-[11px] text-ink-faint">
+                                        <div className="flex items-center gap-1.5 text-[12px] text-ink-faint">
                                           <span>{task.taskCode}</span>
-                                          <span className={cn("rounded-full border px-1.5 py-0 text-[10px] font-medium", projectPillClass(task.projectName))}>
+                                          <span className={cn("rounded-full border px-1.5 py-0 text-[11px] font-medium", projectPillClass(task.projectName))}>
                                             {task.projectName}
                                           </span>
                                           {task.checklist.length > 0 && <span>· {doneChecks}/{task.checklist.length} subtasks</span>}
@@ -756,7 +756,7 @@ export function TaskAllocationView() {
                                         value={task.progressPercent}
                                         indicatorClassName={task.progressPercent === 100 ? "bg-success" : undefined}
                                       />
-                                      <span className="w-8 text-right text-[11px] font-medium text-ink-muted">
+                                      <span className="w-8 text-right text-[12px] font-medium text-ink-muted">
                                         {task.progressPercent}%
                                       </span>
                                     </div>
@@ -776,7 +776,7 @@ export function TaskAllocationView() {
                                         })
                                       }
                                     >
-                                      <SelectTrigger className="h-7 text-[11px]">
+                                      <SelectTrigger className="h-7 text-[12px]">
                                         <SelectValue />
                                       </SelectTrigger>
                                       <SelectContent>
@@ -814,7 +814,7 @@ export function TaskAllocationView() {
                 value={quickAssigneeId || allMembers[0]?.id || ""}
                 onValueChange={setQuickAssigneeId}
               >
-                <SelectTrigger className="h-7 w-44 text-[11px]">
+                <SelectTrigger className="h-7 w-44 text-[12px]">
                   <SelectValue placeholder="Select member" />
                 </SelectTrigger>
                 <SelectContent>
@@ -860,7 +860,7 @@ export function TaskAllocationView() {
                     <div className="flex items-center gap-2">
                       <span className={cn("size-2 rounded-full", col.dot)} />
                       <h3 className="text-xs font-semibold text-ink">{col.label}</h3>
-                      <span className="rounded-full bg-control px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
+                      <span className="rounded-full bg-control px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
                         {colTasks.length}
                       </span>
                     </div>
@@ -884,11 +884,11 @@ export function TaskAllocationView() {
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5">
                                 <Badge variant={pri.variant}>{pri.label}</Badge>
-                                <span className={cn("rounded-full border px-1.5 py-0 text-[10px] font-medium", projectPillClass(task.projectName))}>
+                                <span className={cn("rounded-full border px-1.5 py-0 text-[11px] font-medium", projectPillClass(task.projectName))}>
                                   {task.projectName}
                                 </span>
                               </div>
-                              <span className="text-[10px] font-medium text-ink-faint">{task.taskCode}</span>
+                              <span className="text-[11px] font-medium text-ink-faint">{task.taskCode}</span>
                             </div>
                             <p className="text-xs font-medium leading-snug text-ink line-clamp-2">{task.title}</p>
                             <div className="flex items-center gap-2">
@@ -896,12 +896,12 @@ export function TaskAllocationView() {
                                 value={task.progressPercent}
                                 indicatorClassName={task.progressPercent === 100 ? "bg-success" : undefined}
                               />
-                              <span className="text-[10px] font-medium text-ink-muted">{task.progressPercent}%</span>
+                              <span className="text-[11px] font-medium text-ink-muted">{task.progressPercent}%</span>
                             </div>
                             <div className="flex items-center justify-between pt-0.5">
                               <span
                                 className={cn(
-                                  "inline-flex items-center gap-1 text-[11px]",
+                                  "inline-flex items-center gap-1 text-[12px]",
                                   task.isOverdue ? "font-medium text-danger" : "text-ink-faint"
                                 )}
                               >
@@ -909,7 +909,7 @@ export function TaskAllocationView() {
                                 {formatDueDate(task.deadline)}
                               </span>
                               <div className="flex items-center gap-1.5">
-                                <span className="max-w-24 truncate text-[11px] text-ink-muted">
+                                <span className="max-w-24 truncate text-[12px] text-ink-muted">
                                   {task.assignedToName}
                                 </span>
                                 <Avatar className="size-6">
@@ -922,7 +922,7 @@ export function TaskAllocationView() {
                       );
                     })}
                     {colTasks.length === 0 && (
-                      <div className="rounded-md border border-dashed border-line py-8 text-center text-[11px] text-ink-faint">
+                      <div className="rounded-md border border-dashed border-line py-8 text-center text-[12px] text-ink-faint">
                         Drop tasks here
                       </div>
                     )}
@@ -948,7 +948,7 @@ export function TaskAllocationView() {
         <TabsContent value="team" className="mt-1 flex flex-col gap-3">
           {currentUser?.isMaster && (
             <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-canvas p-2.5">
-              <span className="mr-1 text-[11px] font-medium text-ink-muted">Allocate by Group:</span>
+              <span className="mr-1 text-[12px] font-medium text-ink-muted">Allocate by Group:</span>
               {Array.from(
                 allMembers.reduce((acc, m) => {
                   const dept = m.department || "General";
@@ -965,11 +965,11 @@ export function TaskAllocationView() {
                     key={dept}
                     type="button"
                     onClick={() => openAllocateFor(deptMembers)}
-                    className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:border-primary hover:text-primary transition-colors"
+                    className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface px-2.5 py-1 text-[12px] font-medium text-ink hover:border-primary hover:text-primary transition-colors"
                   >
                     <Users className="size-3 text-ink-muted" />
                     <span>{dept}</span>
-                    <span className="text-[10px] text-ink-faint">({deptMembers.length})</span>
+                    <span className="text-[11px] text-ink-faint">({deptMembers.length})</span>
                   </button>
                 ))}
             </div>
@@ -999,7 +999,7 @@ export function TaskAllocationView() {
                         </Avatar>
                         <div className="min-w-0">
                           <p className="truncate text-xs font-semibold text-ink">{member.name}</p>
-                          <p className="truncate text-[11px] text-ink-muted">
+                          <p className="truncate text-[12px] text-ink-muted">
                             {member.designation} · {member.department}
                           </p>
                         </div>
@@ -1011,7 +1011,7 @@ export function TaskAllocationView() {
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
+                      <div className="flex items-center justify-between text-[12px]">
                         <span className="text-ink-muted">Completion Progress</span>
                         <span className="font-semibold text-ink">{avgProgress}%</span>
                       </div>
@@ -1021,7 +1021,7 @@ export function TaskAllocationView() {
                       />
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-line pt-2 text-[11px] text-ink-muted">
+                    <div className="flex items-center justify-between border-t border-line pt-2 text-[12px] text-ink-muted">
                       <span>Total: <strong className="text-ink">{total}</strong></span>
                       <span>Active: <strong className="text-ink">{active}</strong></span>
                       <span>Done: <strong className="text-success">{done}</strong></span>
@@ -1268,7 +1268,7 @@ function AllocateTaskDialog({
                 <PopoverTrigger asChild>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                    className="inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline"
                   >
                     <Users className="size-3" />
                     Select by Department / Group
@@ -1284,7 +1284,7 @@ function AllocateTaskDialog({
                           <CommandItem key={dept} value={dept} onSelect={() => selectDepartmentGroup(dept, list)}>
                             <Users className="size-3.5 text-ink-muted" />
                             <span className="flex-1 truncate">{dept}</span>
-                            <span className="text-[10px] text-ink-faint">{list.length}</span>
+                            <span className="text-[11px] text-ink-faint">{list.length}</span>
                           </CommandItem>
                         ))}
                       </CommandGroup>
@@ -1317,7 +1317,7 @@ function AllocateTaskDialog({
                             <Check className={cn("size-3.5 text-primary", selected ? "opacity-100" : "opacity-0")} />
                             <div className="flex flex-col min-w-0">
                               <span className="truncate font-medium text-ink">{m.name}</span>
-                              <span className="truncate text-[10px] text-ink-faint">
+                              <span className="truncate text-[11px] text-ink-faint">
                                 {m.designation} · {m.department}
                               </span>
                             </div>
@@ -1347,7 +1347,7 @@ function AllocateTaskDialog({
                   ))}
                 </div>
                 {assignees.length > 1 && (
-                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-canvas px-2.5 py-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-canvas px-2.5 py-1.5 text-[12px]">
                     <span className="font-medium text-ink-muted">Mode:</span>
                     <button
                       type="button"
@@ -1374,7 +1374,7 @@ function AllocateTaskDialog({
                         value={groupName}
                         onChange={(e) => setGroupName(e.target.value)}
                         placeholder="Group label (e.g. Purchase Team)"
-                        className="h-6 flex-1 min-w-36 text-[11px]"
+                        className="h-6 flex-1 min-w-36 text-[12px]"
                       />
                     )}
                   </div>
@@ -1424,7 +1424,7 @@ function AllocateTaskDialog({
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-ink">Subtasks (auto-tracks progress %)</label>
               {checklist.length > 0 && (
-                <span className="text-[10px] text-ink-faint">{checklist.length} items</span>
+                <span className="text-[11px] text-ink-faint">{checklist.length} items</span>
               )}
             </div>
             <div className="flex flex-wrap gap-1">
@@ -1437,7 +1437,7 @@ function AllocateTaskDialog({
                     disabled={exists}
                     onClick={() => addSubtask(preset)}
                     className={cn(
-                      "rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
+                      "rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
                       exists
                         ? "border-line bg-control text-ink-faint opacity-60 cursor-default"
                         : "border-line-strong bg-surface text-ink-muted hover:border-primary hover:text-primary"
@@ -1469,7 +1469,7 @@ function AllocateTaskDialog({
               <div className="mt-1 flex max-h-36 flex-col gap-1 overflow-y-auto rounded-md border border-line bg-canvas p-2">
                 {checklist.map((item, idx) => (
                   <div key={item.id} className="flex items-center gap-2 text-xs text-ink">
-                    <span className="w-4 text-[10px] text-ink-faint">{idx + 1}.</span>
+                    <span className="w-4 text-[11px] text-ink-faint">{idx + 1}.</span>
                     <input
                       value={item.text}
                       onChange={(e) =>
@@ -1508,7 +1508,7 @@ function AllocateTaskDialog({
               <div className="mt-3 flex flex-col gap-3 border-t border-line pt-3">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[11px] font-medium text-ink-muted">Project / Space</label>
+                    <label className="text-[12px] font-medium text-ink-muted">Project / Space</label>
                     <Select value={projectName} onValueChange={setProjectName}>
                       <SelectTrigger>
                         <SelectValue />
@@ -1523,7 +1523,7 @@ function AllocateTaskDialog({
                     </Select>
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[11px] font-medium text-ink-muted">Repeat</label>
+                    <label className="text-[12px] font-medium text-ink-muted">Repeat</label>
                     <Select value={recurringType} onValueChange={(v) => setRecurringType(v as RecurringType)}>
                       <SelectTrigger>
                         <SelectValue />
@@ -1540,11 +1540,11 @@ function AllocateTaskDialog({
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[11px] font-medium text-ink-muted">Start Date</label>
+                    <label className="text-[12px] font-medium text-ink-muted">Start Date</label>
                     <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[11px] font-medium text-ink-muted">Collaborators (CC)</label>
+                    <label className="text-[12px] font-medium text-ink-muted">Collaborators (CC)</label>
                     <Popover open={collabPickerOpen} onOpenChange={setCollabPickerOpen}>
                       <PopoverTrigger asChild>
                         <Button variant="outline" className="w-full justify-between font-normal">
@@ -1693,7 +1693,7 @@ function TaskDetailSheet({
         <SheetHeader>
           <div className="flex items-center gap-2">
             <Badge variant={pri.variant}>{pri.label}</Badge>
-            <span className="text-[11px] font-medium text-ink-faint">{task.taskCode}</span>
+            <span className="text-[12px] font-medium text-ink-faint">{task.taskCode}</span>
           </div>
           <SheetTitle className="mt-1">{task.title}</SheetTitle>
           <SheetDescription>
@@ -1702,7 +1702,7 @@ function TaskDetailSheet({
         </SheetHeader>
 
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
             <Badge variant="outline">{task.projectName}</Badge>
             {task.recurringType !== "ONE_TIME" && (
               <Badge variant="secondary">
@@ -1715,7 +1715,7 @@ function TaskDetailSheet({
                 href={task.attachmentUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-line-strong px-2 py-0.5 text-[11px] text-primary hover:underline"
+                className="inline-flex items-center gap-1 rounded-full border border-line-strong px-2 py-0.5 text-[12px] text-primary hover:underline"
               >
                 <Paperclip className="size-3" />
                 {task.attachmentName || "Attachment"}
@@ -1768,7 +1768,7 @@ function TaskDetailSheet({
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-ink">Subtasks</span>
-              <span className="text-[11px] text-ink-faint">
+              <span className="text-[12px] text-ink-faint">
                 {checklist.filter((c) => c.done).length}/{checklist.length} done
               </span>
             </div>
@@ -1825,16 +1825,16 @@ function TaskDetailSheet({
               <span>Activity Timeline</span>
             </div>
             {logs.length === 0 ? (
-              <p className="text-[11px] text-ink-faint">No activity logged yet.</p>
+              <p className="text-[12px] text-ink-faint">No activity logged yet.</p>
             ) : (
               <div className="flex flex-col gap-2">
                 {logs.slice(0, 10).map((log) => (
-                  <div key={log.id} className="flex items-start gap-2 rounded-md border border-line bg-canvas/60 px-2.5 py-2 text-[11px]">
+                  <div key={log.id} className="flex items-start gap-2 rounded-md border border-line bg-canvas/60 px-2.5 py-2 text-[12px]">
                     <span className="mt-1 size-1.5 shrink-0 rounded-full bg-primary" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium text-ink truncate">{log.actor_name}</span>
-                        <span className="text-[10px] text-ink-faint shrink-0">
+                        <span className="text-[11px] text-ink-faint shrink-0">
                           {new Date(log.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}
                         </span>
                       </div>
@@ -1934,7 +1934,7 @@ function TaskCalendarView({
         </div>
       </div>
 
-      <div className="grid grid-cols-7 border-b border-line bg-canvas text-center text-[11px] font-medium text-ink-muted">
+      <div className="grid grid-cols-7 border-b border-line bg-canvas text-center text-[12px] font-medium text-ink-muted">
         {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
           <div key={d} className="py-2">
             {d}
@@ -1964,7 +1964,7 @@ function TaskCalendarView({
                   <div className="mb-1 flex items-center justify-between">
                     <span
                       className={cn(
-                        "inline-flex size-5 items-center justify-center rounded-full text-[11px] font-medium",
+                        "inline-flex size-5 items-center justify-center rounded-full text-[12px] font-medium",
                         isToday ? "bg-primary text-primary-fg" : "text-ink-muted"
                       )}
                     >
@@ -1986,7 +1986,7 @@ function TaskCalendarView({
                         type="button"
                         onClick={() => onPickTask(t.id)}
                         className={cn(
-                          "flex items-center gap-1 truncate rounded px-1.5 py-0.5 text-left text-[10px] font-medium transition-colors hover:opacity-80",
+                          "flex items-center gap-1 truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium transition-colors hover:opacity-80",
                           t.status === "VERIFIED_COMPLETED"
                             ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
                             : t.isOverdue
@@ -1998,7 +1998,7 @@ function TaskCalendarView({
                       </button>
                     ))}
                     {dayTasks.length > 3 && (
-                      <span className="px-1 text-[10px] text-ink-faint">+{dayTasks.length - 3} more</span>
+                      <span className="px-1 text-[11px] text-ink-faint">+{dayTasks.length - 3} more</span>
                     )}
                   </div>
                 </>

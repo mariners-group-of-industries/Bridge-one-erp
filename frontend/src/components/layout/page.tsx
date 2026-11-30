@@ -31,7 +31,7 @@ export function PageHead({ title, indicator, subtitle, actions, breadcrumbs, cla
             <h1 className="truncate text-xl font-bold tracking-tight text-ink">{title}</h1>
             {indicator}
           </div>
-          {subtitle && <p className="mt-0.5 truncate text-xs text-ink-faint">{subtitle}</p>}
+          {subtitle && <p className="mt-0.5 truncate text-[13px] text-ink-muted">{subtitle}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
@@ -42,7 +42,7 @@ export function PageHead({ title, indicator, subtitle, actions, breadcrumbs, cla
 function PageBreadcrumbs({ crumbs }: { crumbs: readonly Breadcrumb[] }) {
   return (
     <nav aria-label="Breadcrumb" className="mb-0.5">
-      <ol className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-faint">
+      <ol className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-faint">
         {crumbs.map((crumb, index) => {
           const last = index === crumbs.length - 1;
           return (

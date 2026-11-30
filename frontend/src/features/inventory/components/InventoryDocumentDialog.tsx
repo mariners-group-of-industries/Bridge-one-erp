@@ -4,6 +4,7 @@ import { ArrowLeft, Paperclip, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 import { CONTROL, SelectField, TextField } from "@/components/ui/form-field";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
@@ -248,6 +249,7 @@ function ItemCascade({
           onChange={(e) => onChange(e.target.value)}
           options={[{ value: "", label: `Select item (${pickable.length})` }, ...pickable.map((i) => ({ value: i.id, label: `${i.code} - ${i.name} (${i.uom})` }))]}
         />
+        <BatchItemMark itemId={value} withLabel className="mt-1" />
       </div>
     </>
   );
@@ -503,7 +505,7 @@ function DocumentForm({
               {required && <span className="ml-0.5 text-danger">*</span>}
             </span>
             {value ? (
-              <span className="inline-flex h-8 items-center gap-1.5 text-[12px]">
+              <span className="inline-flex h-8 items-center gap-1.5 text-[13px]">
                 <Paperclip className="size-3.5 text-ink-muted" aria-hidden />
                 <span className="max-w-48 truncate" title={values[`${f.key}Name`]}>{values[`${f.key}Name`]}</span>
                 <Button variant="ghost" size="icon" aria-label="Remove attachment" onClick={() => setValues((all) => ({ ...all, [f.key]: "", [`${f.key}Name`]: "" }))}>
@@ -511,7 +513,7 @@ function DocumentForm({
                 </Button>
               </span>
             ) : (
-              <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded border border-dashed border-line-strong px-2.5 text-[12px] text-ink-muted hover:bg-canvas">
+              <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded border border-dashed border-line-strong px-2.5 text-[13px] text-ink-muted hover:bg-canvas">
                 {uploading ? <Spinner className="size-3.5" /> : <Paperclip className="size-3.5" aria-hidden />}
                 {uploading ? "Uploading…" : "Attach PDF or image"}
                 <input type="file" accept="image/*,application/pdf" className="sr-only" disabled={uploading} onChange={(e) => upload(f.key, e.target.files?.[0])} />
@@ -768,7 +770,7 @@ function DocumentForm({
                         <tr key={line.itemId} className="border-t border-line">
                           <td className="px-2 py-1.5 text-ink-muted">{index + 1}</td>
                           <td className="px-2 py-1.5 font-mono text-xs whitespace-nowrap">{item?.code ?? "—"}</td>
-                          <td className="min-w-40 px-2 py-1.5">{item?.name ?? "—"}</td>
+                          <td className="min-w-40 px-2 py-1.5"><BatchItemMark itemId={line.itemId} />{item?.name ?? "—"}</td>
                           <td className="px-2 py-1.5 text-ink-muted">{item?.uom ?? "—"}</td>
                           <td className={numCell}>{money(item?.costPrice)}</td>
                           <td className="px-2 py-1.5 text-right">
@@ -934,7 +936,7 @@ function GridCell({
     case "category":
       return <td className="px-2 py-1.5 whitespace-nowrap text-ink-muted">{item?.category ?? "—"}</td>;
     case "name":
-      return <td className="px-2 py-1.5 min-w-40">{item?.name ?? "—"}</td>;
+      return <td className="px-2 py-1.5 min-w-40"><BatchItemMark itemId={line.itemId} />{item?.name ?? "—"}</td>;
     case "cost":
       return <td className={numCell}>{money(item?.costPrice)}</td>;
     case "trade":

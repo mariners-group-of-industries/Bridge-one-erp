@@ -4,6 +4,7 @@ import React, { useMemo, useState, useRef, useEffect } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ModalDialog } from "@/components/purchase/ModalDialog";
+import { BatchMark, useBatchItemIds } from "@/components/ui/batch-mark";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { fetchApi } from "@/lib/api";
@@ -197,6 +198,8 @@ export function SearchableCombobox({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+  // Item pickers use the item id as value: batch-tracked items get the batch icon.
+  const batchItems = useBatchItemIds();
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.value === value) ?? null,
@@ -235,6 +238,7 @@ export function SearchableCombobox({
               : "border-line-strong hover:border-line-strong"
         }`}
       >
+        {!open && selectedOption && batchItems.has(selectedOption.value) && <BatchMark className="mr-1.5" />}
         <input
           type="text"
           disabled={disabled}
@@ -283,11 +287,11 @@ export function SearchableCombobox({
       {open && !disabled && (
         <div className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full min-w-[220px] overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-lg">
           {minCharsHint && query.trim().length > 0 && query.trim().length < minCharsHint && filtered.length === 0 ? (
-            <div className="px-3 py-2 text-[11px] text-ink-faint">
+            <div className="px-3 py-2 text-[12px] text-ink-faint">
               Type at least {minCharsHint} characters to search...
             </div>
           ) : filtered.length === 0 ? (
-            <div className="px-3 py-2 text-[11px] text-ink-faint">No matching records found</div>
+            <div className="px-3 py-2 text-[12px] text-ink-faint">No matching records found</div>
           ) : (
             filtered.map((opt) => (
               <button
@@ -302,8 +306,11 @@ export function SearchableCombobox({
                   opt.value === value ? "bg-blue-50/70 dark:bg-blue-500/10 font-medium text-blue-700 dark:text-blue-300" : "text-ink-muted"
                 }`}
               >
-                <span className="truncate">{opt.label}</span>
-                {opt.sublabel && <span className="truncate text-[10px] text-ink-faint">{opt.sublabel}</span>}
+                <span className="flex min-w-0 items-center">
+                  {batchItems.has(opt.value) && <BatchMark />}
+                  <span className="truncate">{opt.label}</span>
+                </span>
+                {opt.sublabel && <span className="truncate text-[11px] text-ink-faint">{opt.sublabel}</span>}
               </button>
             ))
           )}
@@ -372,7 +379,7 @@ export function QuickAddSupplierModal({
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">
               Supplier Name <span className="text-red-500">*</span>
             </label>
             <input
@@ -385,7 +392,7 @@ export function QuickAddSupplierModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Phone</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Phone</label>
             <input
               type="text"
               value={phone}
@@ -395,7 +402,7 @@ export function QuickAddSupplierModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Contact Person</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Contact Person</label>
             <input
               type="text"
               value={contactPerson}
@@ -405,7 +412,7 @@ export function QuickAddSupplierModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Supplier Type</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Supplier Type</label>
             <select
               value={type}
               onChange={(e) => setType(e.target.value === "FOREIGN" ? "FOREIGN" : "LOCAL")}
@@ -416,7 +423,7 @@ export function QuickAddSupplierModal({
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">BIN / Tax Number</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">BIN / Tax Number</label>
             <input
               type="text"
               value={taxNumber}
@@ -426,7 +433,7 @@ export function QuickAddSupplierModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Credit Days</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Credit Days</label>
             <input
               type="number"
               min="0"
@@ -438,7 +445,7 @@ export function QuickAddSupplierModal({
           </div>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Address</label>
+          <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Address</label>
           <input
             type="text"
             value={address}
@@ -532,7 +539,7 @@ export function QuickAddItemModal({
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">
               Item Name <span className="text-red-500">*</span>
             </label>
             <input
@@ -545,7 +552,7 @@ export function QuickAddItemModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Item Code</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Item Code</label>
             <input
               type="text"
               value={code}
@@ -555,7 +562,7 @@ export function QuickAddItemModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Category</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Category</label>
             <select
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
@@ -571,7 +578,7 @@ export function QuickAddItemModal({
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">UoM</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">UoM</label>
             <input
               type="text"
               value={uom}
@@ -581,7 +588,7 @@ export function QuickAddItemModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Purchase Price (BDT)</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Purchase Price (BDT)</label>
             <input
               type="number"
               step="0.01"
@@ -593,7 +600,7 @@ export function QuickAddItemModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">VAT (%)</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">VAT (%)</label>
             <input
               type="number"
               step="0.01"
@@ -606,7 +613,7 @@ export function QuickAddItemModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Brand</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Brand</label>
             <input
               type="text"
               value={brand}
@@ -616,7 +623,7 @@ export function QuickAddItemModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Barcode</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Barcode</label>
             <input
               type="text"
               value={barcode}
@@ -693,14 +700,14 @@ function TermsConditionModalBody({
       <div className="space-y-3">
         {termsTemplates.length > 0 && (
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Apply Configured Template</label>
+            <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Apply Configured Template</label>
             <div className="flex flex-wrap gap-1.5">
               {termsTemplates.map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => setDraft(t.body)}
-                  className="rounded border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 px-2.5 py-1 text-[11px] font-medium text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-500/15"
+                  className="rounded border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 px-2.5 py-1 text-[12px] font-medium text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-500/15"
                 >
                   {t.title}
                   {t.isDefault ? " (Default)" : ""}
@@ -710,7 +717,7 @@ function TermsConditionModalBody({
           </div>
         )}
         <div>
-          <label className="mb-1 block text-[11px] font-semibold text-ink-muted">Purchase Order Terms & Conditions</label>
+          <label className="mb-1 block text-[12px] font-semibold text-ink-muted">Purchase Order Terms & Conditions</label>
           <textarea
             rows={6}
             value={draft}

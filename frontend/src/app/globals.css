@@ -27,8 +27,8 @@
   --line: #e2e8f0;
   --line-strong: #cbd5e1;
   --ink: #0f172a;
-  --ink-muted: #475569;
-  --ink-faint: #64748b;
+  --ink-muted: #334155;
+  --ink-faint: #475569;
   --primary: #2563eb;
   --primary-hover: #1d4ed8;
   --primary-fg: #ffffff;
@@ -58,8 +58,8 @@
   --line: #1e293b;
   --line-strong: #334155;
   --ink: #f1f5f9;
-  --ink-muted: #cbd5e1;
-  --ink-faint: #94a3b8;
+  --ink-muted: #e2e8f0;
+  --ink-faint: #b6c2d2;
   --primary: #3b82f6;
   --primary-hover: #60a5fa;
   --primary-fg: #ffffff;
@@ -78,6 +78,11 @@
   --grid-hover: #1e293b;
   color-scheme: dark;
 }
+}
+
+/* Current page in the sidebar: an accent bar on the left edge. */
+.nav-current {
+  box-shadow: inset 3px 0 0 var(--accent-strong);
 }
 
 @theme inline {
@@ -115,15 +120,16 @@
 
 /* Dense ERP type scale: 13px body text, like ERPNext desk. */
 @theme {
-  --text-xs: 0.6875rem;
-  --text-xs--line-height: 1rem;
-  --text-sm: 0.8125rem;
-  --text-sm--line-height: 1.25rem;
-  --text-base: 0.875rem;
-  --text-base--line-height: 1.375rem;
-  --text-lg: 1rem;
-  --text-lg--line-height: 1.5rem;
-  --text-xl: 1.25rem;
+  /* One step above the old dense scale (11 / 13 / 14px) so labels and data read at a glance. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.05rem;
+  --text-sm: 0.84375rem;
+  --text-sm--line-height: 1.3rem;
+  --text-base: 0.90625rem;
+  --text-base--line-height: 1.4rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.55rem;
+  --text-xl: 1.3125rem;
   --text-xl--line-height: 1.75rem;
 
   --shadow-dropdown: 0 0 1px rgb(0 0 0 / 0.2), 0 8px 24px -4px rgb(0 0 0 / 0.16);
@@ -330,7 +336,7 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .erp-table th {
@@ -395,7 +401,7 @@
   border-right: 0;
   border-bottom: 1px solid var(--grid-head-line);
   padding: 8px 10px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .inventory-module-root .erp-table td {
@@ -406,13 +412,13 @@
 
 /* Compact Managerium-style dense ERP table */
 .erp-table-compact {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.25;
 }
 
 .erp-table-compact th {
   padding: 4px 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: none;
   letter-spacing: normal;
@@ -432,7 +438,7 @@
 
 .erp-table-compact td {
   padding: 4px 6px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.25;
   white-space: normal;
   vertical-align: middle;
@@ -461,13 +467,13 @@
 .data-grid {
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .data-grid th {
   background-color: var(--grid-head);
   color: var(--grid-head-ink);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.025em;
   text-transform: uppercase;
@@ -524,13 +530,13 @@
 .recharts-tooltip-item-unit,
 .recharts-tooltip-item-separator {
   color: #ffffff !important;
-  font-size: 11px !important;
+  font-size: 12px !important;
   font-weight: 600 !important;
 }
 
 .recharts-tooltip-label {
   color: #94a3b8 !important;
-  font-size: 11px !important;
+  font-size: 12px !important;
   font-weight: 700 !important;
   margin-bottom: 2px !important;
 }

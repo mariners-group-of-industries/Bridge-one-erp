@@ -62,7 +62,7 @@ function renderPiePercentLabel({
       fill="#ffffff"
       textAnchor="middle"
       dominantBaseline="central"
-      className="pointer-events-none text-[11px] font-bold"
+      className="pointer-events-none text-[12px] font-bold"
     >
       {`${(percent * 100).toFixed(1)}%`}
     </text>
@@ -250,7 +250,7 @@ export default function PurchaseDashboardPage() {
       <div className="rounded border border-line dark:border-slate-800 bg-surface dark:bg-slate-900 px-4 py-3 shadow-2xs">
         <div className="grid grid-cols-1 sm:grid-cols-12 items-end gap-3">
           <div className="sm:col-span-5 flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-ink-faint dark:text-slate-400">
+            <label className="text-[12px] font-medium text-ink-faint dark:text-slate-400">
               From Date
             </label>
             <div className="relative flex items-center">
@@ -265,7 +265,7 @@ export default function PurchaseDashboardPage() {
           </div>
 
           <div className="sm:col-span-5 flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-ink-faint dark:text-slate-400">
+            <label className="text-[12px] font-medium text-ink-faint dark:text-slate-400">
               To Date
             </label>
             <div className="relative flex items-center">
@@ -283,7 +283,7 @@ export default function PurchaseDashboardPage() {
             <button
               type="button"
               onClick={() => refetch()}
-              className="h-7 rounded bg-[#0d6efd] hover:bg-[#0b5ed7] px-4 text-[11px] font-semibold text-white shadow-2xs transition-colors cursor-pointer"
+              className="h-7 rounded bg-[#0d6efd] hover:bg-[#0b5ed7] px-4 text-[12px] font-semibold text-white shadow-2xs transition-colors cursor-pointer"
             >
               View
             </button>
@@ -303,7 +303,7 @@ export default function PurchaseDashboardPage() {
               <button
                 type="button"
                 onClick={() => setTypeMode("freq")}
-                className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                   typeMode === "freq"
                     ? "bg-[#0d6efd] text-white"
                     : "bg-surface dark:bg-slate-900 text-primary"
@@ -314,7 +314,7 @@ export default function PurchaseDashboardPage() {
               <button
                 type="button"
                 onClick={() => setTypeMode("val")}
-                className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                   typeMode === "val"
                     ? "bg-[#0d6efd] text-white"
                     : "bg-surface dark:bg-slate-900 text-primary"
@@ -361,7 +361,7 @@ export default function PurchaseDashboardPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-ink-muted dark:text-slate-400 min-h-4">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-ink-muted dark:text-slate-400 min-h-4">
             {typeChartData.map((item) => (
               <span key={item.name} className="inline-flex items-center gap-1">
                 <span
@@ -413,7 +413,7 @@ export default function PurchaseDashboardPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-ink-muted dark:text-slate-400 min-h-4">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-ink-muted dark:text-slate-400 min-h-4">
             {warehouseChartData.map((item) => (
               <span key={item.name} className="inline-flex items-center gap-1">
                 <span
@@ -444,18 +444,18 @@ export default function PurchaseDashboardPage() {
               </button>
             </div>
 
-            <ul className="space-y-3 text-[11px] text-ink-muted dark:text-slate-300 pl-3 list-disc">
+            <ul className="space-y-3 text-[12px] text-ink-muted dark:text-slate-300 pl-3 list-disc">
               <li>
                 <div className="font-semibold text-ink dark:text-slate-100">
                   Requisitions Awaiting Approval
                 </div>
-                <div className="text-[10.5px] text-ink-faint dark:text-slate-400 pl-2">
+                <div className="text-[11.5px] text-ink-faint dark:text-slate-400 pl-2">
                   Total Number :{" "}
                   <span className="font-semibold text-ink-muted dark:text-slate-200">
                     {pendingOrdersCount}
                   </span>
                 </div>
-                <div className="text-[10.5px] text-ink-faint dark:text-slate-400 pl-2">
+                <div className="text-[11.5px] text-ink-faint dark:text-slate-400 pl-2">
                   Total Amount :{" "}
                   <span className="font-semibold text-ink-muted dark:text-slate-200">
                     {formatCurrency(pendingOrdersAmount)}
@@ -466,7 +466,7 @@ export default function PurchaseDashboardPage() {
                 <div className="font-semibold text-ink dark:text-slate-100">
                   Goods Pending Receipt
                 </div>
-                <div className="text-[10.5px] text-ink-faint dark:text-slate-400 pl-2">
+                <div className="text-[11.5px] text-ink-faint dark:text-slate-400 pl-2">
                   Open Orders :{" "}
                   <span className="font-semibold text-ink-muted dark:text-slate-200">
                     {pendingReceiveCount}
@@ -475,7 +475,7 @@ export default function PurchaseDashboardPage() {
                     <span className="ml-1 font-semibold text-rose-600 dark:text-rose-400">({overdueReceiveCount} overdue)</span>
                   )}
                 </div>
-                <div className="text-[10.5px] text-ink-faint dark:text-slate-400 pl-2">
+                <div className="text-[11.5px] text-ink-faint dark:text-slate-400 pl-2">
                   Value To Arrive :{" "}
                   <span className="font-semibold text-ink-muted dark:text-slate-200">
                     {formatCurrency(pendingReceiveAmount)}
@@ -486,7 +486,7 @@ export default function PurchaseDashboardPage() {
                 <div className="font-semibold text-ink dark:text-slate-100">
                   Supplier Dues
                 </div>
-                <div className="text-[10.5px] text-ink-faint dark:text-slate-400 pl-2">
+                <div className="text-[11.5px] text-ink-faint dark:text-slate-400 pl-2">
                   Outstanding :{" "}
                   <span className="font-semibold text-ink-muted dark:text-slate-200">
                     {formatCurrency(data?.kpis?.totalOutstandingAmount ?? 0)}
@@ -512,7 +512,7 @@ export default function PurchaseDashboardPage() {
                 {onTimePaymentRate}
               </span>
             </div>
-            <ul className="space-y-1 text-[11px] text-ink-muted dark:text-slate-400 mt-3 pl-3 list-disc">
+            <ul className="space-y-1 text-[12px] text-ink-muted dark:text-slate-400 mt-3 pl-3 list-disc">
               <li>
                 Paid or not yet due :{" "}
                 <span className="font-semibold text-ink dark:text-slate-200">
@@ -545,7 +545,7 @@ export default function PurchaseDashboardPage() {
                     <div className="flex size-10 items-center justify-center rounded-full bg-hover/80 dark:bg-slate-800 p-1.5">
                       <div className="size-6 rounded-full bg-[#00a619]" />
                     </div>
-                    <span className="mt-1 text-[10px] font-medium text-ink-muted dark:text-slate-400 max-w-[72px] text-center leading-tight">
+                    <span className="mt-1 text-[11px] font-medium text-ink-muted dark:text-slate-400 max-w-[72px] text-center leading-tight">
                       {step.label}
                     </span>
                   </div>
@@ -581,7 +581,7 @@ export default function PurchaseDashboardPage() {
               <h3 className="text-xs font-bold text-ink dark:text-slate-100">
                 Purchase Expenditure
               </h3>
-              <span className="text-[10px] text-ink-faint">
+              <span className="text-[11px] text-ink-faint">
                 {periodYear}, per {periodUnit.toLowerCase()} (purchase order value)
               </span>
             </div>
@@ -592,7 +592,7 @@ export default function PurchaseDashboardPage() {
                   value={periodUnit}
                   onChange={(e) => setPeriodUnit(e.target.value as "Month" | "Quarter")}
                   aria-label="Group by"
-                  className="appearance-none bg-transparent pr-4 text-[11px] text-ink-muted dark:text-slate-300 focus:outline-none cursor-pointer"
+                  className="appearance-none bg-transparent pr-4 text-[12px] text-ink-muted dark:text-slate-300 focus:outline-none cursor-pointer"
                 >
                   <option value="Month">Month</option>
                   <option value="Quarter">Quarter</option>
@@ -605,7 +605,7 @@ export default function PurchaseDashboardPage() {
                   value={periodYear}
                   onChange={(e) => setPeriodYear(e.target.value)}
                   aria-label="Year"
-                  className="appearance-none bg-transparent pr-4 text-[11px] text-ink-muted dark:text-slate-300 focus:outline-none cursor-pointer"
+                  className="appearance-none bg-transparent pr-4 text-[12px] text-ink-muted dark:text-slate-300 focus:outline-none cursor-pointer"
                 >
                   {expenditureYears.map((y) => (
                     <option key={y} value={y}>
@@ -653,7 +653,7 @@ export default function PurchaseDashboardPage() {
             <h3 className="text-xs font-bold text-ink dark:text-slate-100">
               Avg. Procurement Cost: Smaller Classification
             </h3>
-            <span className="text-[10px] text-ink-faint">
+            <span className="text-[11px] text-ink-faint">
               Top suppliers by spend — Short: under ৳1 lakh · Medium: ৳1–5 lakh · Long: over ৳5 lakh
             </span>
           </div>
@@ -676,7 +676,7 @@ export default function PurchaseDashboardPage() {
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
-              <div className="flex items-center justify-center gap-3 text-[10px] text-ink-faint mt-1">
+              <div className="flex items-center justify-center gap-3 text-[11px] text-ink-faint mt-1">
                 {supplierClassification.map((item) => (
                   <span key={item.name} className="inline-flex items-center gap-1">
                     <span
@@ -716,7 +716,7 @@ export default function PurchaseDashboardPage() {
               <button
                 type="button"
                 onClick={() => setSupplierMode("freq")}
-                className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                   supplierMode === "freq"
                     ? "bg-[#0d6efd] text-white"
                     : "bg-surface dark:bg-slate-900 text-primary"
@@ -727,7 +727,7 @@ export default function PurchaseDashboardPage() {
               <button
                 type="button"
                 onClick={() => setSupplierMode("val")}
-                className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                   supplierMode === "val"
                     ? "bg-[#0d6efd] text-white"
                     : "bg-surface dark:bg-slate-900 text-primary"
@@ -739,7 +739,7 @@ export default function PurchaseDashboardPage() {
           </div>
 
           {topSuppliers.length > 0 ? (
-            <ol className="space-y-1.5 text-[11px] text-ink-muted dark:text-slate-300">
+            <ol className="space-y-1.5 text-[12px] text-ink-muted dark:text-slate-300">
               {topSuppliers.map((supplier, idx) => (
                 <li
                   key={supplier.name}
@@ -748,7 +748,7 @@ export default function PurchaseDashboardPage() {
                   <span className="truncate">
                     {idx + 1}. {supplier.name}
                   </span>
-                  <span className="font-mono text-[10.5px] font-semibold text-ink-faint dark:text-slate-400 shrink-0">
+                  <span className="font-mono text-[11.5px] font-semibold text-ink-faint dark:text-slate-400 shrink-0">
                     {supplierMode === "freq"
                       ? `${supplier.freq} Orders`
                       : `৳${supplier.val.toLocaleString("en-US")}`}
@@ -773,7 +773,7 @@ export default function PurchaseDashboardPage() {
               <button
                 type="button"
                 onClick={() => setItemMode("freq")}
-                className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                   itemMode === "freq"
                     ? "bg-[#0d6efd] text-white"
                     : "bg-surface dark:bg-slate-900 text-primary"
@@ -784,7 +784,7 @@ export default function PurchaseDashboardPage() {
               <button
                 type="button"
                 onClick={() => setItemMode("val")}
-                className={`px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors ${
+                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
                   itemMode === "val"
                     ? "bg-[#0d6efd] text-white"
                     : "bg-surface dark:bg-slate-900 text-primary"
@@ -796,7 +796,7 @@ export default function PurchaseDashboardPage() {
           </div>
 
           {topItems.length > 0 ? (
-            <ol className="space-y-1.5 text-[11px] text-ink-muted dark:text-slate-300">
+            <ol className="space-y-1.5 text-[12px] text-ink-muted dark:text-slate-300">
               {topItems.map((item, idx) => (
                 <li
                   key={item.name}
@@ -805,7 +805,7 @@ export default function PurchaseDashboardPage() {
                   <span className="truncate">
                     {idx + 1}. {item.name}
                   </span>
-                  <span className="font-mono text-[10.5px] font-semibold text-ink-faint dark:text-slate-400 shrink-0">
+                  <span className="font-mono text-[11.5px] font-semibold text-ink-faint dark:text-slate-400 shrink-0">
                     {itemMode === "freq"
                       ? `${item.freq} Orders`
                       : `৳${item.val.toLocaleString("en-US")}`}

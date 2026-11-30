@@ -497,7 +497,7 @@ export default function RequisitionsView() {
   // Status as a small pill with a dot (DESIGN.md semantic colours).
   const renderStatus = (status: string) => {
     const pill = (label: string, tone: string, dot: string) => (
-      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${tone}`}>
+      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${tone}`}>
         <span className={`size-1.5 rounded-full ${dot}`} aria-hidden />
         {label}
       </span>
@@ -524,7 +524,7 @@ export default function RequisitionsView() {
   const columns = [
     {
       header: "SL",
-      className: "w-7 text-center font-mono text-[11px] text-ink-faint",
+      className: "w-7 text-center font-mono text-[12px] text-ink-faint",
       cell: (_: any, idx: number) => idx + 1,
     },
     {
@@ -627,7 +627,7 @@ export default function RequisitionsView() {
     },
     {
       header: "Date",
-      className: "whitespace-nowrap font-mono text-center text-[11px]",
+      className: "whitespace-nowrap font-mono text-center text-[12px]",
       cell: (row: PurchaseRequisition) => (
         <span className="whitespace-nowrap">{formatTableDate(row.requestDate)}</span>
       ),
@@ -926,7 +926,7 @@ export default function RequisitionsView() {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-2.5">
             {/* 1. Office */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Office
               </label>
               <select
@@ -945,7 +945,7 @@ export default function RequisitionsView() {
 
             {/* 2. Warehouse */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Warehouse
               </label>
               <select
@@ -965,7 +965,7 @@ export default function RequisitionsView() {
 
             {/* 3. Request Type */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Request Type
               </label>
               <select
@@ -983,7 +983,7 @@ export default function RequisitionsView() {
 
             {/* 4. Section */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Section
               </label>
               <select
@@ -1002,7 +1002,7 @@ export default function RequisitionsView() {
 
             {/* 5. Inventory Type */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Inventory Type
               </label>
               <div className="relative">
@@ -1032,7 +1032,7 @@ export default function RequisitionsView() {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 items-end">
             {/* 1. From Date */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 From Date
               </label>
               <NativeDateInput
@@ -1045,7 +1045,7 @@ export default function RequisitionsView() {
 
             {/* 2. To Date */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 To Date
               </label>
               <NativeDateInput
@@ -1058,7 +1058,7 @@ export default function RequisitionsView() {
 
             {/* 3. Status */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Status
               </label>
               <select
@@ -1079,7 +1079,7 @@ export default function RequisitionsView() {
 
             {/* 4. Buyer Office */}
             <div>
-              <label className="block text-[11px] font-medium text-ink-muted mb-1">
+              <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Buyer Office
               </label>
               <select
@@ -1320,7 +1320,7 @@ export default function RequisitionsView() {
             <div className="bg-surface rounded border border-line/90 p-4 shadow-2xs">
               <span className="text-xs font-semibold text-ink-faint uppercase">Total Requisitions</span>
               <p className="text-2xl font-bold font-mono text-ink mt-1">{totalSummaryMetrics.count}</p>
-              <span className="text-[11px] text-ink-faint">All matching filter criteria</span>
+              <span className="text-[12px] text-ink-faint">All matching filter criteria</span>
             </div>
 
             <div className="bg-surface rounded border border-line/90 p-4 shadow-2xs">
@@ -1328,13 +1328,13 @@ export default function RequisitionsView() {
               <p className="text-2xl font-bold font-mono text-blue-700 dark:text-blue-300 mt-1">
                 {formatCurrency(totalSummaryMetrics.amount)}
               </p>
-              <span className="text-[11px] text-ink-faint">Total estimated outlay</span>
+              <span className="text-[12px] text-ink-faint">Total estimated outlay</span>
             </div>
 
             <div className="bg-surface rounded border border-line/90 p-4 shadow-2xs">
               <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 uppercase">Pending Approval</span>
               <p className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400 mt-1">{totalSummaryMetrics.pending}</p>
-              <span className="text-[11px] text-ink-faint">Awaiting management verification</span>
+              <span className="text-[12px] text-ink-faint">Awaiting management verification</span>
             </div>
 
             <div className="bg-surface rounded border border-line/90 p-4 shadow-2xs">
@@ -1342,7 +1342,7 @@ export default function RequisitionsView() {
               <p className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
                 {totalSummaryMetrics.approved + totalSummaryMetrics.converted}
               </p>
-              <span className="text-[11px] text-ink-faint">Converted or cleared for PO</span>
+              <span className="text-[12px] text-ink-faint">Converted or cleared for PO</span>
             </div>
           </div>
 
@@ -1544,7 +1544,7 @@ export default function RequisitionsView() {
           )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-canvas p-3 rounded border border-line text-xs">
             <div>
-              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+              <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                 Office / Branch *
               </label>
               <select
@@ -1565,7 +1565,7 @@ export default function RequisitionsView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+              <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                 Authorized Delivery Warehouse *
               </label>
               <select
@@ -1591,7 +1591,7 @@ export default function RequisitionsView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+              <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                 Required Delivery Date *
               </label>
               <NativeDateInput
@@ -1604,7 +1604,7 @@ export default function RequisitionsView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+              <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                 Requesting Department *
               </label>
               <input
@@ -1617,7 +1617,7 @@ export default function RequisitionsView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+              <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                 Requester Name *
               </label>
               <input
@@ -1630,7 +1630,7 @@ export default function RequisitionsView() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+              <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                 Purchase Method
               </label>
               <select
@@ -1646,7 +1646,7 @@ export default function RequisitionsView() {
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+              <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                 Business Justification *
               </label>
               <textarea
@@ -1678,7 +1678,7 @@ export default function RequisitionsView() {
 
             <div className="border border-line rounded overflow-hidden">
               <table className="w-full text-left text-xs">
-                <thead className="bg-control text-ink-muted font-semibold text-[11px]">
+                <thead className="bg-control text-ink-muted font-semibold text-[12px]">
                   <tr>
                     <th className="p-2">Item</th>
                     <th className="p-2 w-20">UOM</th>
@@ -1704,7 +1704,7 @@ export default function RequisitionsView() {
                           ))}
                         </select>
                       </td>
-                      <td className="p-2 text-ink-faint font-mono text-[11px]">{item.uom}</td>
+                      <td className="p-2 text-ink-faint font-mono text-[12px]">{item.uom}</td>
                       <td className="p-2">
                         <input
                           type="number"
@@ -1935,7 +1935,7 @@ export default function RequisitionsView() {
                   <div className="border border-grid-line rounded overflow-x-auto">
                     <table className="w-full border-collapse text-left text-xs">
                       <thead>
-                        <tr className="bg-grid-head text-grid-head-ink font-semibold text-[11px] border-b border-grid-head-line">
+                        <tr className="bg-grid-head text-grid-head-ink font-semibold text-[12px] border-b border-grid-head-line">
                           <th className="px-2.5 py-2 border-r border-grid-head-line w-8 text-center">
                             <input
                               type="checkbox"
@@ -2052,7 +2052,7 @@ export default function RequisitionsView() {
                 <div className="border border-grid-line rounded overflow-hidden">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
-                      <tr className="bg-grid-head text-grid-head-ink font-semibold text-[11px] border-b border-grid-head-line">
+                      <tr className="bg-grid-head text-grid-head-ink font-semibold text-[12px] border-b border-grid-head-line">
                         <th className="px-3 py-2 border-r border-grid-head-line w-10 text-center">SL</th>
                         <th className="px-3 py-2 border-r border-grid-head-line">Stage Name</th>
                         <th className="px-3 py-2 border-r border-grid-head-line">Approver Name</th>
@@ -2152,7 +2152,7 @@ export default function RequisitionsView() {
                 <div className="border border-grid-line rounded overflow-hidden">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
-                      <tr className="bg-grid-head text-grid-head-ink font-semibold text-[11px] border-b border-grid-head-line">
+                      <tr className="bg-grid-head text-grid-head-ink font-semibold text-[12px] border-b border-grid-head-line">
                         <th className="px-3 py-2 border-r border-grid-head-line w-12">SL</th>
                         <th className="px-3 py-2 border-r border-grid-head-line">Office Name</th>
                         <th className="px-3 py-2 border-r border-grid-head-line">Warehouse</th>
@@ -2184,7 +2184,7 @@ export default function RequisitionsView() {
                 <div className="border border-grid-line rounded overflow-hidden">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
-                      <tr className="bg-grid-head text-grid-head-ink font-semibold text-[11px] border-b border-grid-head-line">
+                      <tr className="bg-grid-head text-grid-head-ink font-semibold text-[12px] border-b border-grid-head-line">
                         <th className="px-3 py-2 border-r border-grid-head-line w-12">SL</th>
                         <th className="px-3 py-2 border-r border-grid-head-line">Office Name</th>
                         <th className="px-3 py-2 border-r border-grid-head-line">Warehouse</th>
@@ -2241,7 +2241,7 @@ export default function RequisitionsView() {
           </p>
 
           <div>
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">
               Comments / Reason
             </label>
             <textarea

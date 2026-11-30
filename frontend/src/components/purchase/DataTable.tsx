@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
+import React from "react";
+import { InfiniteScrollFooter, ScrollSentinel, useGrowingList } from "@/components/ui/infinite-scroll";
 import { cn } from "@/lib/utils";
 
 export interface TableColumn<T> {
@@ -17,6 +17,7 @@ export interface DataTableProps<T> {
   data: T[];
   loading?: boolean;
   emptyMessage?: string;
+  /** Rows added per scroll step. */
   pageSize?: number;
   compact?: boolean;
   tableClassName?: string;
@@ -33,12 +34,9 @@ export function DataTable<T extends Record<string, any>>({
   tableClassName,
   containerClassName,
 }: DataTableProps<T>) {
-  const [currentPage, setCurrentPage] = useState(1);
-  const [rowsPerPage, setRowsPerPage] = useState(pageSize);
-
-  const totalPages = Math.ceil(data.length / rowsPerPage) || 1;
-  const startIndex = (currentPage - 1) * rowsPerPage;
-  const paginatedData = data.slice(startIndex, startIndex + rowsPerPage);
+  // Infinite scroll: more rows join as the user nears the bottom of the table.
+  const growing = useGrowingList(data, data.length, pageSize);
+  const paginatedData = growing.shown;
 
   return (
     <div className="bg-surface rounded border border-line/90 shadow-2xs overflow-hidden flex flex-col h-full">
@@ -77,7 +75,7 @@ export function DataTable<T extends Record<string, any>>({
                   {columns.map((col, cIdx) => (
                     <td key={cIdx} className={col.className}>
                       {col.cell
-                        ? col.cell(row, startIndex + rIdx)
+                        ? col.cell(row, rIdx)
                         : col.accessorKey
                         ? String(row[col.accessorKey] ?? "")
                         : null}
@@ -88,79 +86,18 @@ export function DataTable<T extends Record<string, any>>({
             )}
           </tbody>
         </table>
+        {!loading && <ScrollSentinel shown={paginatedData.length} hasMore={growing.hasMore} onLoadMore={growing.loadMore} />}
       </div>
 
-      {/* Table Pagination */}
       {!loading && data.length > 0 && (
-        <div className="shrink-0 px-3 py-2 border-t border-line bg-canvas flex flex-wrap items-center justify-between gap-2 text-xs text-ink-faint">
-          <div className="flex items-center gap-2">
-            <span>Rows per page:</span>
-            <select
-              value={rowsPerPage}
-              onChange={(e) => {
-                setRowsPerPage(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              className="bg-surface border border-line rounded px-1.5 py-0.5 text-xs text-ink-muted focus:outline-none"
-            >
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
-            <span className="text-ink-faint">|</span>
-            <span>
-              Showing {data.length === 0 ? 0 : startIndex + 1} to{" "}
-              {Math.min(startIndex + rowsPerPage, data.length)} of {data.length} records
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage(1)}
-              className="inline-flex size-6 items-center justify-center rounded hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent"
-              title="First Page"
-              aria-label="First Page"
-            >
-              <ChevronsLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="inline-flex size-6 items-center justify-center rounded hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent"
-              title="Previous Page"
-              aria-label="Previous Page"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <span className="px-2 font-medium text-ink-muted">
-              Page {currentPage} of {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={currentPage === totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="inline-flex size-6 items-center justify-center rounded hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent"
-              title="Next Page"
-              aria-label="Next Page"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={currentPage === totalPages}
-              onClick={() => setCurrentPage(totalPages)}
-              className="inline-flex size-6 items-center justify-center rounded hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent"
-              title="Last Page"
-              aria-label="Last Page"
-            >
-              <ChevronsRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+        <InfiniteScrollFooter
+          className="shrink-0 px-3"
+          shown={paginatedData.length}
+          total={growing.total}
+          hasMore={growing.hasMore}
+          onLoadMore={growing.loadMore}
+          observe={false}
+        />
       )}
     </div>
   );

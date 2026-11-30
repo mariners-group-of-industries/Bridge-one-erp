@@ -11,8 +11,6 @@ import {
   Plus,
   Search,
   Download,
-  ChevronLeft,
-  ChevronRight,
   AlertTriangle,
   Upload,
 } from "lucide-react";
@@ -38,6 +36,8 @@ import {
   Office,
 } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 // ============================================================================
 // REALISTIC MOCK FALLBACK DATA MATCHING SCREENSHOT 1 (RECEIVED LIST - 30 ROWS)
@@ -114,9 +114,9 @@ export default function PurchaseReturnsPage() {
   const [filterToDate, setFilterToDate] = useState("");
 
   // Pagination states
-  const [receivedRowsPerPage, setReceivedRowsPerPage] = useState(50);
+  const [receivedRowsPerPage] = useState(50);
   const [receivedPage, setReceivedPage] = useState(1);
-  const [returnRowsPerPage, setReturnRowsPerPage] = useState(50);
+  const [returnRowsPerPage] = useState(50);
   const [returnPage, setReturnPage] = useState(1);
 
   // Modals state
@@ -335,10 +335,9 @@ export default function PurchaseReturnsPage() {
   }, [receivedList, searchTerm]);
 
   // Paginated Received List
-  const totalReceivedPages = Math.ceil(filteredReceived.length / receivedRowsPerPage) || 1;
   const paginatedReceived = useMemo(() => {
-    const start = (receivedPage - 1) * receivedRowsPerPage;
-    return filteredReceived.slice(start, start + receivedRowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredReceived.slice(0, receivedPage * receivedRowsPerPage);
   }, [filteredReceived, receivedPage, receivedRowsPerPage]);
 
   // Filtered Return List
@@ -363,10 +362,9 @@ export default function PurchaseReturnsPage() {
   }, [returnList, filterOffice, filterStatus, filterFromDate, filterToDate, searchTerm]);
 
   // Paginated Return List
-  const totalReturnPages = Math.ceil(filteredReturns.length / returnRowsPerPage) || 1;
   const paginatedReturns = useMemo(() => {
-    const start = (returnPage - 1) * returnRowsPerPage;
-    return filteredReturns.slice(start, start + returnRowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredReturns.slice(0, returnPage * returnRowsPerPage);
   }, [filteredReturns, returnPage, returnRowsPerPage]);
 
   // Export to CSV
@@ -489,7 +487,7 @@ export default function PurchaseReturnsPage() {
           {/* Table Container with All Borders (Only Table Scrolls) */}
           <div className="flex-1 min-h-0 border border-line-strong bg-surface rounded shadow-2xs overflow-auto">
             <table className="erp-table erp-table-compact w-full text-left border-collapse">
-              <thead className="bg-grid-head text-ink font-semibold text-[11px] border-b border-line-strong select-none">
+              <thead className="bg-grid-head text-ink font-semibold text-[12px] border-b border-line-strong select-none">
                 <tr>
                   <th className="p-2 border border-line-strong w-10 text-center">SL</th>
                   <th className="p-2 border border-line-strong w-24">Receive Date</th>
@@ -501,7 +499,7 @@ export default function PurchaseReturnsPage() {
                   <th className="p-2 border border-line-strong w-24 text-center">Return</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {filteredReceived.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="p-8 text-center text-ink-faint">
@@ -510,7 +508,7 @@ export default function PurchaseReturnsPage() {
                   </tr>
                 ) : (
                   paginatedReceived.map((row, idx) => {
-                    const serialNo = (receivedPage - 1) * receivedRowsPerPage + idx + 1;
+                    const serialNo = idx + 1;
                     return (
                       <tr key={row.sl || idx} className="hover:bg-canvas/80 transition-colors">
                         <td className="p-2 border border-line-strong text-center font-mono text-ink-muted">
@@ -569,52 +567,14 @@ export default function PurchaseReturnsPage() {
           </div>
 
           {/* Pagination Footer matching Screenshot 1 */}
-          <div className="shrink-0 flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={receivedRowsPerPage}
-                onChange={(e) => {
-                  setReceivedRowsPerPage(Number(e.target.value));
-                  setReceivedPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>
-                {filteredReceived.length === 0
-                  ? "0-0 of 0"
-                  : `${(receivedPage - 1) * receivedRowsPerPage + 1}-${Math.min(
-                      receivedPage * receivedRowsPerPage,
-                      filteredReceived.length
-                    )} of ${filteredReceived.length}`}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={receivedPage <= 1}
-                  onClick={() => setReceivedPage((p) => Math.max(1, p - 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={receivedPage >= totalReceivedPages}
-                  onClick={() => setReceivedPage((p) => Math.min(totalReceivedPages, p + 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedReceived.length}
+            total={filteredReceived.length}
+            hasMore={paginatedReceived.length < filteredReceived.length}
+            onLoadMore={() => setReceivedPage((p) => p + 1)}
+            noun="receipts"
+          />
         </div>
       )}
 
@@ -627,7 +587,7 @@ export default function PurchaseReturnsPage() {
           <div className="shrink-0 bg-canvas/60 p-3 rounded border border-line grid grid-cols-1 sm:grid-cols-5 gap-3 items-end text-xs">
             {/* Office Filter */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">Office</label>
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">Office</label>
               <select
                 value={filterOffice}
                 onChange={(e) => setFilterOffice(e.target.value)}
@@ -644,7 +604,7 @@ export default function PurchaseReturnsPage() {
 
             {/* Status Filter */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">Status</label>
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">Status</label>
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
@@ -658,7 +618,7 @@ export default function PurchaseReturnsPage() {
 
             {/* From Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Date</label>
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Date</label>
               <NativeDateInput
                 type="date"
                 value={filterFromDate}
@@ -669,7 +629,7 @@ export default function PurchaseReturnsPage() {
 
             {/* To Date */}
             <div>
-              <label className="block text-[11px] text-ink-muted mb-1 font-medium">To Date</label>
+              <label className="block text-[12px] text-ink-muted mb-1 font-medium">To Date</label>
               <NativeDateInput
                 type="date"
                 value={filterToDate}
@@ -695,7 +655,7 @@ export default function PurchaseReturnsPage() {
           {/* Table Container with All Borders (Only Table Scrolls) */}
           <div className="flex-1 min-h-0 border border-line-strong bg-surface rounded shadow-2xs overflow-auto">
             <table className="erp-table erp-table-compact w-full text-left border-collapse">
-              <thead className="bg-grid-head text-ink font-semibold text-[11px] border-b border-line-strong select-none">
+              <thead className="bg-grid-head text-ink font-semibold text-[12px] border-b border-line-strong select-none">
                 <tr>
                   <th className="p-2 border border-line-strong w-10 text-center">SL</th>
                   <th className="p-2 border border-line-strong w-24 text-center">Actions</th>
@@ -710,7 +670,7 @@ export default function PurchaseReturnsPage() {
                   <th className="p-2 border border-line-strong w-24 text-center">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {filteredReturns.length === 0 ? (
                   <tr>
                     <td colSpan={11} className="p-8 text-center text-ink-faint">
@@ -719,7 +679,7 @@ export default function PurchaseReturnsPage() {
                   </tr>
                 ) : (
                   paginatedReturns.map((row, idx) => {
-                    const serialNo = (returnPage - 1) * returnRowsPerPage + idx + 1;
+                    const serialNo = idx + 1;
                     return (
                       <tr key={row.sl || idx} className="hover:bg-canvas/80 transition-colors">
                         <td className="p-2 border border-line-strong text-center font-mono text-ink-muted">
@@ -804,52 +764,14 @@ export default function PurchaseReturnsPage() {
           </div>
 
           {/* Pagination Footer matching Screenshot 2 */}
-          <div className="shrink-0 flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={returnRowsPerPage}
-                onChange={(e) => {
-                  setReturnRowsPerPage(Number(e.target.value));
-                  setReturnPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>
-                {filteredReturns.length === 0
-                  ? "0-0 of 0"
-                  : `${(returnPage - 1) * returnRowsPerPage + 1}-${Math.min(
-                      returnPage * returnRowsPerPage,
-                      filteredReturns.length
-                    )} of ${filteredReturns.length}`}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={returnPage <= 1}
-                  onClick={() => setReturnPage((p) => Math.max(1, p - 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={returnPage >= totalReturnPages}
-                  onClick={() => setReturnPage((p) => Math.min(totalReturnPages, p + 1))}
-                  className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedReturns.length}
+            total={filteredReturns.length}
+            hasMore={paginatedReturns.length < filteredReturns.length}
+            onLoadMore={() => setReturnPage((p) => p + 1)}
+            noun="returns"
+          />
         </div>
       )}
 
@@ -870,26 +792,26 @@ export default function PurchaseReturnsPage() {
                 <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                 <span>Confirm Full Consignment Return</span>
               </div>
-              <p className="text-[11px] text-rose-700 dark:text-rose-300">
+              <p className="text-[12px] text-rose-700 dark:text-rose-300">
                 This action will reverse 100% of the received inventory from warehouse, generate a debit note voucher, and reduce supplier payables by <strong>BDT {formatCurrency(fullReturnTarget.amount)}</strong>.
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-3 bg-canvas p-2.5 rounded border border-line">
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">PO Reference</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">PO Reference</span>
                 <span className="font-semibold text-ink font-mono">{fullReturnTarget.poNo}</span>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">Receive Date</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">Receive Date</span>
                 <span className="font-semibold text-ink">{fullReturnTarget.receiveDate}</span>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">Warehouse Office</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">Warehouse Office</span>
                 <span className="font-semibold text-ink">{fullReturnTarget.office}</span>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">Total Refund Amount</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">Total Refund Amount</span>
                 <span className="font-bold text-rose-700 dark:text-rose-300 font-mono">{formatCurrency(fullReturnTarget.amount)}</span>
               </div>
             </div>
@@ -942,10 +864,10 @@ export default function PurchaseReturnsPage() {
             <div className="bg-canvas p-2.5 rounded border border-line flex justify-between items-center">
               <div>
                 <p className="font-bold text-ink">{partialReturnTarget.returnInvoiceNo}</p>
-                <p className="text-[11px] text-ink-faint">PO: {partialReturnTarget.poNo} • {partialReturnTarget.supplier}</p>
+                <p className="text-[12px] text-ink-faint">PO: {partialReturnTarget.poNo} • {partialReturnTarget.supplier}</p>
               </div>
               <div className="text-right">
-                <span className="text-[10px] text-ink-faint uppercase font-bold block">Consignment Total</span>
+                <span className="text-[11px] text-ink-faint uppercase font-bold block">Consignment Total</span>
                 <span className="font-bold font-mono text-ink">{formatCurrency(partialReturnTarget.amount)}</span>
               </div>
             </div>
@@ -953,7 +875,7 @@ export default function PurchaseReturnsPage() {
             {/* Line Items Table */}
             <div className="border border-line rounded overflow-hidden">
               <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-control text-ink-muted font-semibold text-[11px]">
+                <thead className="bg-control text-ink-muted font-semibold text-[12px]">
                   <tr>
                     <th className="p-2">Item Description</th>
                     <th className="p-2 text-center w-16">UoM</th>
@@ -968,8 +890,8 @@ export default function PurchaseReturnsPage() {
                   {partialReturnItems.map((item, idx) => (
                     <tr key={idx} className="hover:bg-canvas">
                       <td className="p-2">
-                        <div className="font-semibold text-ink">{item.itemName}</div>
-                        <div className="font-mono text-[10px] text-ink-faint">{item.itemCode}</div>
+                        <div className="font-semibold text-ink"><BatchItemMark itemId={item.itemId} />{item.itemName}</div>
+                        <div className="font-mono text-[11px] text-ink-faint">{item.itemCode}</div>
                       </td>
                       <td className="p-2 text-center font-mono text-ink-muted">{item.uom}</td>
                       <td className="p-2 text-center font-mono font-bold text-ink-muted">{item.receivedQty}</td>
@@ -1070,13 +992,13 @@ export default function PurchaseReturnsPage() {
           <div className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-4 bg-canvas p-3 rounded border border-line">
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase block">Voucher Ref</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase block">Voucher Ref</span>
                 <p className="font-bold text-ink text-sm">{viewReturnTarget.returnNo}</p>
                 <p className="text-ink-muted">PO Number: {viewReturnTarget.poNo}</p>
                 <p className="text-ink-muted">Supplier: {viewReturnTarget.supplier}</p>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase block">Settlement Details</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase block">Settlement Details</span>
                 <p className="font-bold text-ink text-sm">{viewReturnTarget.returnType}</p>
                 <p className="text-ink-muted">Status: <span className="font-bold text-emerald-600 dark:text-emerald-400">{viewReturnTarget.status}</span></p>
                 <p className="text-ink-muted">Remarks: {viewReturnTarget.remarks}</p>
@@ -1099,7 +1021,7 @@ export default function PurchaseReturnsPage() {
                     <tr key={i}>
                       <td className="p-2">
                         <div className="font-bold text-ink">{it.itemName}</div>
-                        <div className="font-mono text-[10px] text-ink-faint">{it.itemCode}</div>
+                        <div className="font-mono text-[11px] text-ink-faint">{it.itemCode}</div>
                       </td>
                       <td className="p-2 text-center">{it.uom}</td>
                       <td className="p-2 text-center font-mono font-bold text-rose-700 dark:text-rose-300">{it.quantity}</td>

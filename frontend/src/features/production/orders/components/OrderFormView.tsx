@@ -20,6 +20,7 @@ import { paths } from "../../paths";
 import { orderInputSchema, type CustomerOption, type OrderDetail, type OrderInput, type OrderLookups } from "../schemas/order.schema";
 import { createOrder, fetchCustomerSalesOrders, fetchOrder, fetchOrderLookups, fetchOrderPreview, searchOrderCustomers, updateOrder } from "../services/order.api";
 import { money, qty2 } from "./OrderParts";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 interface Values {
   orderDate: string;
@@ -409,7 +410,7 @@ function OrderForm({ lookups, today, record }: { lookups: OrderLookups; today: s
                 rows={preview.data.materials.map((line, index) => [
                   index + 1,
                   line.code,
-                  <span key="name" className="text-ink">{line.name}</span>,
+                  <span key="name" className="text-ink"><BatchItemMark itemId={line.itemId} />{line.name}</span>,
                   line.uom,
                   qty2(line.bomQty),
                   <span key="req" className="font-medium text-ink">{qty2(line.requiredQty)}</span>,

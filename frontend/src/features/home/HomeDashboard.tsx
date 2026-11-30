@@ -152,7 +152,7 @@ export function HomeDashboard() {
               <YAxis type="category" dataKey="label" width={170} {...axis} />
               <Tooltip content={<MarginTooltip />} />
               <Bar dataKey="margin" name="Margin" radius={[0, 3, 3, 0]} barSize={14}>
-                {/* Cells pair with bars by position; item names can repeat (same item in two business units). */}
+                {/* Cells pair with bars by position; item names are not unique. */}
                 {margins.map((m, index) => (
                   <Cell key={`${index}-${m.name}`} fill={m.margin >= avgMargin ? C.success : C.warning} />
                 ))}
@@ -184,13 +184,13 @@ export function HomeDashboard() {
             </BarChart>
           </ResponsiveContainer>
         </Card>
-        <Card title="Customers by region" subtitle="Customer group" empty={!d.customers.byGroup.length && "No customers yet."}>
+        <Card title="Customers by division" subtitle="Customer group" empty={!d.customers.byGroup.length && "No customers yet."}>
           <Donut rows={d.customers.byGroup} format={(v) => `${v}`} centerLabel="customers" centerValue={String(d.counts.customers)} />
         </Card>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card title="Customers by territory" empty={!d.customers.byTerritory.length && "No customers yet."}>
+        <Card title="Customers by base" empty={!d.customers.byTerritory.length && "No customers yet."}>
           <RankList rows={d.customers.byTerritory} format={(v) => `${v}`} color={C.accent} />
         </Card>
         <Card title="Price lists" subtitle="Average rate across items" empty={!d.priceLists.length && "No price lists yet."}>
@@ -207,11 +207,11 @@ export function HomeDashboard() {
         <Card title="Workforce" subtitle="Active employees" empty={!d.counts.employees && "No employees yet."}>
           <div className="flex flex-col gap-4">
             <div>
-              <p className="mb-2 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">By office</p>
+              <p className="mb-2 text-[12px] font-semibold tracking-wider text-ink-faint uppercase">By office</p>
               <RankList rows={d.employees.byOffice} format={(v) => `${v}`} color={C.success} />
             </div>
             <div>
-              <p className="mb-2 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">By designation</p>
+              <p className="mb-2 text-[12px] font-semibold tracking-wider text-ink-faint uppercase">By designation</p>
               <RankList rows={d.employees.byDesignation} format={(v) => `${v}`} color={C.warning} />
             </div>
           </div>
@@ -301,7 +301,7 @@ function Count({ icon, label, value }: { icon: ReactNode; label: string; value: 
       </span>
       <div>
         <p className="text-lg leading-tight font-bold text-ink tabular-nums">{whole.format(value)}</p>
-        <p className="text-[11px] text-ink-faint">{label}</p>
+        <p className="text-[12px] text-ink-faint">{label}</p>
       </div>
     </div>
   );
@@ -324,7 +324,7 @@ function Donut({ rows, format, centerLabel, centerValue }: { rows: Named[]; form
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-xl font-bold text-ink tabular-nums">{centerValue}</span>
-          <span className="text-[11px] text-ink-faint">{centerLabel}</span>
+          <span className="text-[12px] text-ink-faint">{centerLabel}</span>
         </div>
       </div>
       <ul className="flex flex-col gap-1.5 text-xs">
@@ -365,7 +365,7 @@ function Legendary({ color, label, value }: { color: string; label: string; valu
     <div className="flex items-start gap-2">
       <span aria-hidden="true" className="mt-1 size-2 shrink-0 rounded-full" style={{ background: color }} />
       <div>
-        <dt className="text-[11px] text-ink-faint">{label}</dt>
+        <dt className="text-[12px] text-ink-faint">{label}</dt>
         <dd className="text-sm font-semibold text-ink tabular-nums">{value}</dd>
       </div>
     </div>

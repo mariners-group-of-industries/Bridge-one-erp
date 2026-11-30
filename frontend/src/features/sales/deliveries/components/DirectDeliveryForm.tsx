@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 import { Dialog } from "@/components/ui/dialog";
 import { CONTROL, CheckboxField, SelectField, TextAreaField, TextField } from "@/components/ui/form-field";
 import { Indicator } from "@/components/ui/indicator";
@@ -642,6 +643,7 @@ function ReceivedGrid({
                         }}
                         className={cn(CONTROL, "h-7 w-full", rowError && "ring-1 ring-danger")}
                       />
+                      <BatchItemMark itemId={row.itemId} withLabel className="mt-0.5" />
                       {rowError && <p className="mt-0.5 text-xs text-danger">{rowError}</p>}
                     </td>
                     <td className="px-2 py-1.5">

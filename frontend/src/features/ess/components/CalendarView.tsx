@@ -80,7 +80,7 @@ function Calendar() {
           <>
             <div aria-label={`Calendar for ${monthTitle(month)}`} role="group" className="grid grid-cols-7 gap-1">
               {WEEK.map((w) => (
-                <div key={w} aria-hidden="true" className="pb-1 text-center text-[11px] font-semibold tracking-wide text-ink-faint uppercase">
+                <div key={w} aria-hidden="true" className="pb-1 text-center text-[12px] font-semibold tracking-wide text-ink-faint uppercase">
                   {w}
                 </div>
               ))}
@@ -106,8 +106,8 @@ function Calendar() {
                     )}
                   >
                     <span className={cn("flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums", isToday ? "bg-accent-strong text-white dark:bg-accent" : "text-ink")}>{Number(d.date.slice(8))}</span>
-                    <span className="hidden w-full truncate text-[10.5px] text-ink-muted sm:block">{d.holidayTitle ?? (d.kind === "work" ? d.shift?.replace(/\s*\(.*\)$/, "") : d.kind === "off" ? "Off" : "")}</span>
-                    {d.leave && <span className={cn("hidden w-full truncate text-[10.5px] sm:block", d.leave.status === "Approved" ? "text-accent-strong dark:text-accent" : "text-warning")}>{d.leave.type}</span>}
+                    <span className="hidden w-full truncate text-[11.5px] text-ink-muted sm:block">{d.holidayTitle ?? (d.kind === "work" ? d.shift?.replace(/\s*\(.*\)$/, "") : d.kind === "off" ? "Off" : "")}</span>
+                    {d.leave && <span className={cn("hidden w-full truncate text-[11.5px] sm:block", d.leave.status === "Approved" ? "text-accent-strong dark:text-accent" : "text-warning")}>{d.leave.type}</span>}
                     {dot && <span aria-hidden="true" className={cn("mt-auto size-2 rounded-full", dot)} />}
                   </button>
                 );
@@ -165,7 +165,7 @@ function Calendar() {
 function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-[11px] font-medium text-ink-faint">{label}</dt>
+      <dt className="text-[12px] font-medium text-ink-faint">{label}</dt>
       <dd className="text-ink">{value}</dd>
     </div>
   );

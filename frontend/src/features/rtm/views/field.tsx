@@ -138,7 +138,7 @@ export function SrCalendarSetupView() {
                       aria-label={`Day type for ${d.day}`}
                       value={cur.dayType}
                       onChange={(e) => patch(d.day, { dayType: e.target.value })}
-                      className="mt-0.5 w-full rounded bg-transparent text-[10px] outline-none"
+                      className="mt-0.5 w-full rounded bg-transparent text-[11px] outline-none"
                     >
                       {DAY_TYPE_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -303,7 +303,7 @@ export function TourPlanSetupView() {
           value={employeeId}
           onChange={(e) => setEmployeeId(e.target.value)}
           options={options(tsms.data, (t) => `${t.code} · ${t.name}${t.territories.length ? ` (${t.territories.join(", ")})` : ""}`, (t) => t.id, tsms.loading ? "Loading TSMs…" : tsms.data?.length ? "Select TSM" : "No TSMs found")}
-          hint={tsms.data && !tsms.data.length ? "TSMs are employees with a TSM designation or assigned on the Territory layer." : undefined}
+          hint={tsms.data && !tsms.data.length ? "TSMs are employees with a TSM designation or assigned on the Base layer." : undefined}
         />
         <SelectField label="Month" className="w-40" value={month} onChange={(e) => setMonth(e.target.value)} options={["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((m, i) => ({ value: String(i + 1), label: m }))} />
         <SelectField label="Year" className="w-28" value={year} onChange={(e) => setYear(e.target.value)} options={[-1, 0, 1].map((o) => String(now.getFullYear() + o)).map((y) => ({ value: y, label: y }))} />
@@ -327,7 +327,7 @@ export function TourPlanSetupView() {
             <span className="text-xs text-ink-muted">{days.filter((d) => d.plan).length} of {days.length} days saved</span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[12px]">
+            <table className="w-full border-collapse text-[13px]">
               <thead className="bg-grid-head text-xs text-grid-head-ink">
                 <tr className="border-y border-grid-head-line">
                   {["SL", "Date", "Day", "Priority", "Activity", "Point", "Start Time", "End Time", "Remarks", "Action"].map((h) => (
@@ -348,7 +348,7 @@ export function TourPlanSetupView() {
                       <td className="px-2 py-1 whitespace-nowrap tabular-nums">{d.date}</td>
                       <td className="px-2 py-1 whitespace-nowrap">
                         {WEEKDAY(d.date)}
-                        {off && <span className="ml-1 text-[11px] font-semibold text-warning">{off}</span>}
+                        {off && <span className="ml-1 text-[12px] font-semibold text-warning">{off}</span>}
                       </td>
                       <td className="px-2 py-1">
                         <select aria-label={`Priority on ${d.date}`} disabled={ro} value={r.priority} onChange={(e) => setRow(d.date, { priority: e.target.value })} className={cn(CONTROL, "h-7 w-24")}>
@@ -511,9 +511,9 @@ export function SalesLayerTransferView() {
       className: "w-28",
     },
     { id: "number", header: "Transfer ID", cell: (t) => <span className="font-mono text-xs font-semibold">{t.number}</span>, sortValue: (t) => t.number },
-    { id: "type", header: "Transfer Type", cell: (t) => (t.employee ? <span className="flex flex-col"><span>{typeLabel(t.type)}</span><span className="text-[11px] text-ink-faint">{t.employee}</span></span> : typeLabel(t.type)) },
-    { id: "source", header: "Source", cell: (t) => <span className="flex flex-col"><span>{t.source.name}</span><span className="text-[11px] text-ink-faint">{t.layer}{t.source.parent ? ` · ${t.source.parent}` : ""}</span></span> },
-    { id: "destination", header: "Destination", cell: (t) => <span className="flex flex-col"><span>{t.destination.name}</span><span className="text-[11px] text-ink-faint">{t.layer}{t.destination.parent ? ` · ${t.destination.parent}` : ""}</span></span> },
+    { id: "type", header: "Transfer Type", cell: (t) => (t.employee ? <span className="flex flex-col"><span>{typeLabel(t.type)}</span><span className="text-[12px] text-ink-faint">{t.employee}</span></span> : typeLabel(t.type)) },
+    { id: "source", header: "Source", cell: (t) => <span className="flex flex-col"><span>{t.source.name}</span><span className="text-[12px] text-ink-faint">{t.layer}{t.source.parent ? ` · ${t.source.parent}` : ""}</span></span> },
+    { id: "destination", header: "Destination", cell: (t) => <span className="flex flex-col"><span>{t.destination.name}</span><span className="text-[12px] text-ink-faint">{t.layer}{t.destination.parent ? ` · ${t.destination.parent}` : ""}</span></span> },
     { id: "status", header: "Status", cell: (t) => <StatusBadge status={t.status} labels={LAYER_STATUS_LABELS} /> },
   ];
   return (
@@ -768,7 +768,7 @@ export function EmployeeTrackingView() {
       cell: (a) => (
         <span className="flex flex-col">
           <span className="font-semibold text-ink">{a.name}</span>
-          <span className="text-[11px] text-ink-faint">{a.layer}{a.parent ? ` · ${a.parent}` : ""}</span>
+          <span className="text-[12px] text-ink-faint">{a.layer}{a.parent ? ` · ${a.parent}` : ""}</span>
         </span>
       ),
       sortValue: (a) => a.name,
@@ -788,7 +788,7 @@ export function EmployeeTrackingView() {
         a.lastActivityAt ? (
           <span className="flex flex-col">
             <span className="tabular-nums">{formatDateTime(a.lastActivityAt)}</span>
-            <span className="text-[11px] text-ink-faint">{a.lastBy}</span>
+            <span className="text-[12px] text-ink-faint">{a.lastBy}</span>
           </span>
         ) : (
           <span className="text-ink-faint">No activity yet</span>
@@ -805,7 +805,7 @@ export function EmployeeTrackingView() {
               <MapPin aria-hidden="true" className="size-3.5 text-ink-faint" />
               {a.location.latitude.toFixed(5)}, {a.location.longitude.toFixed(5)}
             </span>
-            {a.location.outlet && <span className="text-[11px] text-ink-faint">{a.location.outlet}</span>}
+            {a.location.outlet && <span className="text-[12px] text-ink-faint">{a.location.outlet}</span>}
           </a>
         ) : (
           <span className="text-ink-faint">—</span>
@@ -836,7 +836,7 @@ export function EmployeeTrackingView() {
         r.lastActivityAt ? (
           <span className="flex flex-col">
             <span className="tabular-nums">{formatDateTime(r.lastActivityAt)}</span>
-            <span className="text-[11px] text-ink-faint">{KIND_LABELS[r.lastActivity ?? ""] ?? r.lastActivity}</span>
+            <span className="text-[12px] text-ink-faint">{KIND_LABELS[r.lastActivity ?? ""] ?? r.lastActivity}</span>
           </span>
         ) : (
           <span className="text-ink-faint">No activity yet</span>
@@ -853,7 +853,7 @@ export function EmployeeTrackingView() {
               <MapPin aria-hidden="true" className="size-3.5 text-ink-faint" />
               {r.location.latitude.toFixed(5)}, {r.location.longitude.toFixed(5)}
             </span>
-            <span className="text-[11px] text-ink-faint">{r.location.outlet ?? formatDateTime(r.location.at)}</span>
+            <span className="text-[12px] text-ink-faint">{r.location.outlet ?? formatDateTime(r.location.at)}</span>
           </a>
         ) : (
           <span className="text-ink-faint">—</span>
@@ -894,7 +894,7 @@ export function EmployeeTrackingView() {
           <LoadingState />
         ) : (
           <Card>
-            <DataTable sheet rows={areas.data} columns={areaColumns} getRowId={(a) => a.nodeId} getRowLabel={(a) => a.name} emptyState={<EmptyState title="No areas">Set up the Sales Territory tree in Configuration › Sales Setup.</EmptyState>} />
+            <DataTable sheet rows={areas.data} columns={areaColumns} getRowId={(a) => a.nodeId} getRowLabel={(a) => a.name} emptyState={<EmptyState title="No areas">Set up the Sales Base tree in Configuration › Sales Setup.</EmptyState>} />
           </Card>
         )
       ) : list.error ? (
@@ -913,7 +913,7 @@ export function EmployeeTrackingView() {
               <input type="search" value={query} placeholder="Search code, name…" onChange={(e) => setQuery(e.target.value)} className={cn(CONTROL, "h-8 pl-7")} />
             </label>
           </div>
-          <DataTable sheet rows={rows} columns={columns} getRowId={(r) => r.employeeId} getRowLabel={(r) => r.name} emptyState={<EmptyState title="No sales force here">No one is assigned to this part of the sales territory.</EmptyState>} />
+          <DataTable sheet rows={rows} columns={columns} getRowId={(r) => r.employeeId} getRowLabel={(r) => r.name} emptyState={<EmptyState title="No sales force here">No one is assigned to this part of the sales base.</EmptyState>} />
         </Card>
       )}
       </Tabs>
@@ -993,7 +993,7 @@ function Dot({ color }: { color: string }) {
 
 function CountChip({ label, value, color }: { label: string; value: number; color: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold tracking-wide tabular-nums" style={{ borderColor: color, color }}>
+    <span className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[12px] font-semibold tracking-wide tabular-nums" style={{ borderColor: color, color }}>
       {label}: {value}
     </span>
   );
@@ -1097,12 +1097,12 @@ export function OutletTrackingView() {
         <aside className="flex flex-col gap-4">
           <Card className="grid grid-cols-[1fr_auto] divide-x divide-line bg-blue-500/5">
             <div className="px-4 py-3">
-              <p className="text-[11px] font-semibold tracking-wide text-ink-muted uppercase">Starting point</p>
+              <p className="text-[12px] font-semibold tracking-wide text-ink-muted uppercase">Starting point</p>
               <p className="mt-1 text-sm font-semibold text-ink">{day?.start?.label ?? "N/A"}</p>
               <p className="mt-1 text-xs text-blue-700 tabular-nums">Time: {day?.start ? formatClock(new Date(day.start.at).getTime()) : "N/A"}</p>
             </div>
             <div className="px-4 py-3 text-right">
-              <p className="text-[11px] font-semibold tracking-wide text-ink-muted uppercase">Total kilometer</p>
+              <p className="text-[12px] font-semibold tracking-wide text-ink-muted uppercase">Total kilometer</p>
               <p className="mt-1 text-sm font-semibold text-ink tabular-nums">{day?.totalKm != null ? `${day.totalKm.toLocaleString("en-US", { maximumFractionDigits: 2 })} km` : "-"}</p>
             </div>
           </Card>
@@ -1120,7 +1120,7 @@ export function OutletTrackingView() {
                     <Dot color={a.status ? STATUS_COLORS[a.status] : STATUS_COLORS.START} />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate font-semibold text-ink">{a.outlet ?? KIND_LABELS[a.kind] ?? a.kind}</span>
-                      <span className="text-[11px] text-ink-faint">
+                      <span className="text-[12px] text-ink-faint">
                         {KIND_LABELS[a.kind] ?? a.kind}
                         {a.status ? ` · ${STATUS_LABELS[a.status]}` : ""}
                         {a.latitude === null ? " · no location" : ""}
@@ -1146,7 +1146,7 @@ export function OutletTrackingView() {
                     <Dot color={STATUS_COLORS.PENDING} />
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate font-semibold text-ink">{o.code} · {o.name}</span>
-                      {o.address && <span className="truncate text-[11px] text-ink-faint">{o.address}</span>}
+                      {o.address && <span className="truncate text-[12px] text-ink-faint">{o.address}</span>}
                     </span>
                   </li>
                 ))}

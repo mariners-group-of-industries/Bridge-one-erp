@@ -65,7 +65,7 @@ export function EmptyState({ title, subtitle, icon, children }: { title: string;
             <span className="font-black text-lg tracking-tight text-[#0f2d59]">
               Bridge<span className="text-blue-600">One</span>
             </span>
-            <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 font-bold text-[10px] text-blue-700">
+            <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 font-bold text-[11px] text-blue-700">
               ERP
             </span>
           </div>

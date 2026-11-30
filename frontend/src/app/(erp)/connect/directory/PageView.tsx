@@ -225,14 +225,14 @@ export default function BrgConnectDirectoryPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between">
                     <h3 className="font-bold text-sm text-ink truncate">{user.name}</h3>
-                    <span className="text-[10px] uppercase font-semibold text-blue-600 bg-blue-50 dark:bg-blue-950/40 px-1.5 py-0.5 rounded">
+                    <span className="text-[11px] uppercase font-semibold text-blue-600 bg-blue-50 dark:bg-blue-950/40 px-1.5 py-0.5 rounded">
                       {user.role}
                     </span>
                   </div>
                   <span className="block text-xs text-ink-muted font-medium truncate mt-0.5">
                     {user.designation}
                   </span>
-                  <span className="block text-[11px] text-ink-muted truncate">
+                  <span className="block text-[12px] text-ink-muted truncate">
                     {user.department}
                   </span>
                 </div>
@@ -247,13 +247,13 @@ export default function BrgConnectDirectoryPage() {
                 {user.phone && (
                   <div className="flex items-center gap-2 truncate">
                     <Phone className="size-3.5 text-ink-muted shrink-0" />
-                    <span className="font-mono text-[11px] text-ink">{user.phone}</span>
+                    <span className="font-mono text-[12px] text-ink">{user.phone}</span>
                   </div>
                 )}
                 {user.email && (
                   <div className="flex items-center gap-2 truncate">
                     <Mail className="size-3.5 text-ink-muted shrink-0" />
-                    <span className="truncate text-[11px] text-ink">{user.email}</span>
+                    <span className="truncate text-[12px] text-ink">{user.email}</span>
                   </div>
                 )}
               </div>

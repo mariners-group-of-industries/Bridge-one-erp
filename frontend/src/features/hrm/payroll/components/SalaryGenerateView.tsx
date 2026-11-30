@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, useGrowingList } from "@/components/ui/infinite-scroll";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { apiRequest, errorMessage } from "@/lib/api/client";
@@ -28,7 +28,6 @@ interface Form {
   description: string;
 }
 
-const PAGE_SIZES = [25, 50, 100] as const;
 const SORT_VALUE: Record<LineSort, (l: PayrollLine) => string | number> = {
   sl: (l) => l.sl,
   code: (l) => l.employeeCode,
@@ -60,8 +59,8 @@ export function SalaryGenerateView({ initial }: { initial: { officeId?: string; 
   const [detail, setDetail] = useState<PayrollLineDetail | null>(null);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ by: LineSort; dir: "asc" | "desc" }>({ by: "sl", dir: "asc" });
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0]);
+  // Bumped to send the preview list back to its first batch (new preview, search or filter).
+  const [listReset, setListReset] = useState(0);
 
   const offices = useMemo(() => options.data?.offices ?? [], [options.data]);
   const branches = useMemo(() => [...new Map(offices.map((o) => [o.businessUnitId, o.businessUnit])).entries()].map(([value, label]) => ({ value, label })), [offices]);
@@ -107,7 +106,7 @@ export function SalaryGenerateView({ initial }: { initial: { officeId?: string; 
     try {
       const result = await apiRequest<PayrollPreview>("/api/hrm/payroll/batches/preview", { method: "POST", body: JSON.stringify(payload()) });
       setPreview(result);
-      setPage(1);
+      setListReset((value) => value + 1);
       setSearch("");
     } catch (error) {
       toast.error(errorMessage(error));
@@ -149,9 +148,8 @@ export function SalaryGenerateView({ initial }: { initial: { officeId?: string; 
         return (x < y ? -1 : x > y ? 1 : 0) * (sort.dir === "asc" ? 1 : -1) || a.sl - b.sl;
       });
   }, [preview, search, sort]);
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
-  const current = Math.min(page, totalPages);
-  const pageRows = rows.slice((current - 1) * pageSize, current * pageSize);
+  const growing = useGrowingList(rows, `${listReset}:${rows.length}`);
+  const pageRows = growing.shown;
 
   const blocked = !preview || preview.lines.length === 0 || !!preview.existing || !preview.inSequence;
   const saving = busy === "draft" || busy === "submit";
@@ -305,7 +303,7 @@ export function SalaryGenerateView({ initial }: { initial: { officeId?: string; 
                     value={search}
                     onChange={(e) => {
                       setSearch(e.target.value);
-                      setPage(1);
+                      setListReset((value) => value + 1);
                     }}
                     placeholder="Employee name or code"
                     className="pl-8"
@@ -326,17 +324,12 @@ export function SalaryGenerateView({ initial }: { initial: { officeId?: string; 
                     onSort={(by) => setSort((s) => ({ by, dir: s.by === by && s.dir === "asc" ? "desc" : "asc" }))}
                     onOpen={(row) => setDetail(preview.lines.find((l) => l.employeeId === row.employeeId) ?? null)}
                   />
-                  <Pagination
-                    page={current}
-                    pageSize={pageSize}
-                    totalRecords={rows.length}
-                    totalPages={totalPages}
-                    pageSizes={PAGE_SIZES}
-                    onPageChange={setPage}
-                    onPageSizeChange={(size) => {
-                      setPageSize(size);
-                      setPage(1);
-                    }}
+                  <InfiniteScrollFooter
+                    className="border-t-0 bg-transparent"
+                    shown={pageRows.length}
+                    total={growing.total}
+                    hasMore={growing.hasMore}
+                    onLoadMore={growing.loadMore}
                     noun="employees"
                   />
                 </>

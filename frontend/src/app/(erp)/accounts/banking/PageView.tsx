@@ -8,8 +8,6 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Download,
   Eye,
@@ -45,6 +43,7 @@ import type {
 } from "@/features/accounts/types";
 import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 export default function FinanceBankingPage() {
   const perms = useFeaturePermissions("/accounts/banking");
@@ -86,12 +85,12 @@ export default function FinanceBankingPage() {
   const [globalSearch, setGlobalSearch] = useState("");
 
   // Pagination states
-  const [rowsPerPage, setRowsPerPage] = useState<number>(50);
+  const [rowsPerPage] = useState<number>(50);
   const [page, setPage] = useState(1);
   /** The page shown for a list of n rows (kept in range when filters shrink the list). */
-  const pageFor = (n: number) => Math.min(page, Math.max(1, Math.ceil(n / rowsPerPage)));
-  const pageRows = <T,>(rows: T[]) => rows.slice((pageFor(rows.length) - 1) * rowsPerPage, pageFor(rows.length) * rowsPerPage);
-  const rangeText = (n: number) => (n ? `${(pageFor(n) - 1) * rowsPerPage + 1}–${Math.min(pageFor(n) * rowsPerPage, n)} of ${n}` : "0 of 0");
+  // Infinite scroll: each "page" adds a batch below the rows already shown.
+  const shownCount = (n: number) => Math.min(page * rowsPerPage, n);
+  const pageRows = <T,>(rows: T[]) => rows.slice(0, page * rowsPerPage);
 
   // -------------------------------------------------------------
   // TAB 1: REGULAR BANKING FILTER STATES
@@ -489,7 +488,7 @@ export default function FinanceBankingPage() {
         <span className="text-2xl font-black tracking-tight text-ink">
           Bridge<span className="text-blue-600 dark:text-blue-400">One</span>
         </span>
-        <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
+        <span className="px-2 py-0.5 rounded text-[12px] font-bold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
           ERP
         </span>
       </div>
@@ -593,7 +592,7 @@ export default function FinanceBankingPage() {
                     <label className="text-xs font-semibold text-slate-700">
                       <span className="text-red-500 font-bold mr-0.5">*</span>Branch Name
                     </label>
-                    <span className="text-[10px] font-semibold text-blue-600">+ ADD NEW</span>
+                    <span className="text-[11px] font-semibold text-blue-600">+ ADD NEW</span>
                   </div>
                   <input
                     type="text"
@@ -672,7 +671,7 @@ export default function FinanceBankingPage() {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 max-w-xl pt-1">
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">Opening Balance (৳)</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-slate-700">Opening Balance (৳)</label>
                   <input
                     type="number"
                     min="0"
@@ -682,7 +681,7 @@ export default function FinanceBankingPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">GL Account (Chart of A/C)</label>
+                  <label className="mb-1 block text-[12px] font-semibold text-slate-700">GL Account (Chart of A/C)</label>
                   <select
                     value={newBankForm.glAccountId}
                     onChange={(e) => {
@@ -1045,7 +1044,7 @@ export default function FinanceBankingPage() {
                     <label className="text-xs font-semibold text-slate-700">
                       <span className="text-red-500 font-bold mr-0.5">*</span>Loan Facility
                     </label>
-                    <span className="text-[10px] font-semibold text-blue-600">+ ADD NEW</span>
+                    <span className="text-[11px] font-semibold text-blue-600">+ ADD NEW</span>
                   </div>
                   <input
                     type="text"
@@ -1384,7 +1383,7 @@ export default function FinanceBankingPage() {
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700">Partner Group</label>
-                  <span className="text-[10px] font-semibold text-blue-600">+ ADD NEW</span>
+                  <span className="text-[11px] font-semibold text-blue-600">+ ADD NEW</span>
                 </div>
                 <select
                   value={newPartnerForm.group}
@@ -1400,7 +1399,7 @@ export default function FinanceBankingPage() {
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700">Sub Group</label>
-                  <span className="text-[10px] font-semibold text-blue-600">+ ADD NEW</span>
+                  <span className="text-[11px] font-semibold text-blue-600">+ ADD NEW</span>
                 </div>
                 <input
                   type="text"
@@ -1499,7 +1498,7 @@ export default function FinanceBankingPage() {
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700">Thana</label>
-                  <span className="text-[10px] font-semibold text-blue-600">+ ADD NEW</span>
+                  <span className="text-[11px] font-semibold text-blue-600">+ ADD NEW</span>
                 </div>
                 <input
                   type="text"
@@ -1777,7 +1776,7 @@ export default function FinanceBankingPage() {
           {/* Filter Bar */}
           <div className="px-4 py-3 border-b border-line/80 flex flex-wrap items-center gap-3 shrink-0">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Bank Account Type</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Bank Account Type</label>
               <select
                 value={bankAccountTypeFilter}
                 onChange={(e) => setBankAccountTypeFilter(e.target.value)}
@@ -1806,7 +1805,7 @@ export default function FinanceBankingPage() {
           {/* Table */}
           <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
             <table className="w-full text-left text-xs">
-              <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[11px] font-bold text-ink uppercase tracking-wide">
+              <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[12px] font-bold text-ink uppercase tracking-wide">
                 <tr>
                   <th className="px-3.5 py-2.5 w-12 text-center">SL</th>
                   <th className="px-3.5 py-2.5">Bank Name</th>
@@ -1825,7 +1824,7 @@ export default function FinanceBankingPage() {
                 ) : (
                   pageRows(filteredBankAccounts).map((b, idx) => (
                     <tr key={b.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
-                      <td className="px-3.5 py-2.5 text-center text-ink-faint font-medium">{(pageFor(filteredBankAccounts.length) - 1) * rowsPerPage + idx + 1}</td>
+                      <td className="px-3.5 py-2.5 text-center text-ink-faint font-medium">{idx + 1}</td>
                       <td className="px-3.5 py-2.5 font-semibold text-ink">{b.bankName}</td>
                       <td className="px-3.5 py-2.5 text-ink-muted">{b.branchName}</td>
                       <td className="px-3.5 py-2.5 text-ink-muted font-medium">{b.accountHolder}</td>
@@ -1866,48 +1865,15 @@ export default function FinanceBankingPage() {
             </table>
           </div>
 
-          {/* Footer Pagination */}
-          <div className="px-4 py-2.5 border-t border-line flex items-center justify-end gap-5 text-xs text-ink-faint shrink-0">
-            <div className="flex items-center gap-1.5">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage}
-                onChange={(e) => {
-                  setRowsPerPage(Number(e.target.value));
-                  setPage(1);
-                }}
-                className="border border-line rounded px-1.5 py-0.5 text-xs bg-surface focus:outline-none"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <span>
-              {rangeText(filteredBankAccounts.length)}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label="Previous page"
-                onClick={() => setPage(pageFor(filteredBankAccounts.length) - 1)}
-                disabled={pageFor(filteredBankAccounts.length) <= 1}
-                className="inline-flex size-7 items-center justify-center rounded hover:bg-control disabled:opacity-40"
-              >
-                <ChevronLeft className="w-4 h-4 text-ink-faint" />
-              </button>
-              <button
-                type="button"
-                aria-label="Next page"
-                onClick={() => setPage(pageFor(filteredBankAccounts.length) + 1)}
-                disabled={pageFor(filteredBankAccounts.length) * rowsPerPage >= filteredBankAccounts.length}
-                className="inline-flex size-7 items-center justify-center rounded hover:bg-control disabled:opacity-40"
-              >
-                <ChevronRight className="w-4 h-4 text-ink-faint" />
-              </button>
-            </div>
-          </div>
+          {/* Footer: infinite scroll */}
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={shownCount(filteredBankAccounts.length)}
+            total={filteredBankAccounts.length}
+            hasMore={shownCount(filteredBankAccounts.length) < filteredBankAccounts.length}
+            onLoadMore={() => setPage((p) => p + 1)}
+            noun="accounts"
+          />
         </div>
       )}
 
@@ -1919,7 +1885,7 @@ export default function FinanceBankingPage() {
           {/* Filter Bar */}
           <div className="px-4 py-3 border-b border-line/80 flex flex-wrap items-center gap-4 shrink-0">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">
+              <label className="text-[12px] font-semibold text-ink-muted">
                 Type <span className="text-red-500">*</span>
               </label>
               <select
@@ -1935,7 +1901,7 @@ export default function FinanceBankingPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Office</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Office</label>
               <select
                 value={depositOfficeFilter}
                 onChange={(e) => setDepositOfficeFilter(e.target.value)}
@@ -1967,7 +1933,7 @@ export default function FinanceBankingPage() {
           ) : (
             <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
               <table className="w-full text-left text-xs">
-                <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[11px] font-bold text-ink uppercase tracking-wide">
+                <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[12px] font-bold text-ink uppercase tracking-wide">
                   <tr>
                     <th className="px-3.5 py-2.5 w-12 text-center">SL</th>
                     <th className="px-3.5 py-2.5">Deposit #</th>
@@ -1988,7 +1954,7 @@ export default function FinanceBankingPage() {
                       <td className="px-3.5 py-2.5 font-mono font-bold text-blue-600 dark:text-blue-400">{d.depositNumber}</td>
                       <td className="px-3.5 py-2.5 font-semibold text-ink">{d.bankName}</td>
                       <td className="px-3.5 py-2.5">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-500/30">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-500/30">
                           {d.depositType}
                         </span>
                       </td>
@@ -2002,7 +1968,7 @@ export default function FinanceBankingPage() {
                       <td className="px-3.5 py-2.5 text-ink-muted">{d.openingDate}</td>
                       <td className="px-3.5 py-2.5 text-ink-muted">{d.maturityDate}</td>
                       <td className="px-3.5 py-2.5 text-center">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                           {d.status}
                         </span>
                       </td>
@@ -2023,7 +1989,7 @@ export default function FinanceBankingPage() {
           {/* Filter Bar */}
           <div className="px-4 py-3 border-b border-line/80 flex flex-wrap items-center gap-4 shrink-0">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">
+              <label className="text-[12px] font-semibold text-ink-muted">
                 Type <span className="text-red-500">*</span>
               </label>
               <select
@@ -2076,7 +2042,7 @@ export default function FinanceBankingPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">
+              <label className="text-[12px] font-semibold text-ink-muted">
                 GL <span className="text-red-500">*</span>
               </label>
               <select
@@ -2091,7 +2057,7 @@ export default function FinanceBankingPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">
+              <label className="text-[12px] font-semibold text-ink-muted">
                 From Date <span className="text-red-500">*</span>
               </label>
               <NativeDateInput
@@ -2103,7 +2069,7 @@ export default function FinanceBankingPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">
+              <label className="text-[12px] font-semibold text-ink-muted">
                 To Date <span className="text-red-500">*</span>
               </label>
               <NativeDateInput
@@ -2131,7 +2097,7 @@ export default function FinanceBankingPage() {
           ) : (
             <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
               <table className="w-full text-left text-xs">
-                <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[11px] font-bold text-ink uppercase tracking-wide">
+                <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[12px] font-bold text-ink uppercase tracking-wide">
                   <tr>
                     <th className="px-3.5 py-2.5 w-12 text-center">SL</th>
                     <th className="px-3.5 py-2.5">Loan #</th>
@@ -2153,7 +2119,7 @@ export default function FinanceBankingPage() {
                       <td className="px-3.5 py-2.5 font-mono font-bold text-blue-600 dark:text-blue-400">{l.loanNumber}</td>
                       <td className="px-3.5 py-2.5 font-semibold text-ink">{l.lenderName}</td>
                       <td className="px-3.5 py-2.5">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                           {l.loanType}
                         </span>
                       </td>
@@ -2170,7 +2136,7 @@ export default function FinanceBankingPage() {
                         ৳{l.outstandingPrincipal.toLocaleString()}
                       </td>
                       <td className="px-3.5 py-2.5 text-center">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
                           {l.status}
                         </span>
                       </td>
@@ -2191,7 +2157,7 @@ export default function FinanceBankingPage() {
           {/* Filter Bar */}
           <div className="px-4 py-3 border-b border-line/80 flex flex-wrap items-center gap-4 shrink-0">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">
+              <label className="text-[12px] font-semibold text-ink-muted">
                 From Date <span className="text-red-500">*</span>
               </label>
               <NativeDateInput
@@ -2203,7 +2169,7 @@ export default function FinanceBankingPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">
+              <label className="text-[12px] font-semibold text-ink-muted">
                 To Date <span className="text-red-500">*</span>
               </label>
               <NativeDateInput
@@ -2215,7 +2181,7 @@ export default function FinanceBankingPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Customer</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Customer</label>
               <select
                 value={factoringCustomer}
                 onChange={(e) => setFactoringCustomer(e.target.value)}
@@ -2228,7 +2194,7 @@ export default function FinanceBankingPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Bill</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Bill</label>
               <input
                 type="text"
                 value={factoringBillSearch}
@@ -2239,7 +2205,7 @@ export default function FinanceBankingPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Account No</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Account No</label>
               <input
                 type="text"
                 value={factoringAccountSearch}
@@ -2279,7 +2245,7 @@ export default function FinanceBankingPage() {
           ) : (
             <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
               <table className="w-full text-left text-xs">
-                <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[11px] font-bold text-ink uppercase tracking-wide">
+                <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[12px] font-bold text-ink uppercase tracking-wide">
                   <tr>
                     <th className="px-3.5 py-2.5 w-12 text-center">SL</th>
                     <th className="px-3.5 py-2.5">Bill / Invoice Reference</th>
@@ -2296,7 +2262,7 @@ export default function FinanceBankingPage() {
                 <tbody className="divide-y divide-line text-ink-muted">
                   {pageRows(filteredFactoring).map((f, idx) => (
                     <tr key={f.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
-                      <td className="px-3.5 py-2.5 text-center text-ink-faint font-medium">{(pageFor(filteredFactoring.length) - 1) * rowsPerPage + idx + 1}</td>
+                      <td className="px-3.5 py-2.5 text-center text-ink-faint font-medium">{idx + 1}</td>
                       <td className="px-3.5 py-2.5 font-mono font-bold text-blue-600 dark:text-blue-400">
                         {f.billNumber || f.invoiceReference}
                       </td>
@@ -2317,7 +2283,7 @@ export default function FinanceBankingPage() {
                       </td>
                       <td className="px-3.5 py-2.5 text-center">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
                             f.settlementStatus === "SETTLED"
                               ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30"
                               : "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30"
@@ -2333,47 +2299,15 @@ export default function FinanceBankingPage() {
             </div>
           )}
 
-          {/* Footer Pagination */}
-          <div className="px-4 py-2.5 border-t border-line flex items-center justify-end gap-5 text-xs text-ink-faint shrink-0">
-            <div className="flex items-center gap-1.5">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage}
-                onChange={(e) => {
-                  setRowsPerPage(Number(e.target.value));
-                  setPage(1);
-                }}
-                className="border border-line rounded px-1.5 py-0.5 text-xs bg-surface focus:outline-none"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-              </select>
-            </div>
-            <span>
-              {rangeText(filteredFactoring.length)}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label="Previous page"
-                onClick={() => setPage(pageFor(filteredFactoring.length) - 1)}
-                disabled={pageFor(filteredFactoring.length) <= 1}
-                className="inline-flex size-7 items-center justify-center rounded hover:bg-control disabled:opacity-40"
-              >
-                <ChevronLeft className="w-4 h-4 text-ink-faint" />
-              </button>
-              <button
-                type="button"
-                aria-label="Next page"
-                onClick={() => setPage(pageFor(filteredFactoring.length) + 1)}
-                disabled={pageFor(filteredFactoring.length) * rowsPerPage >= filteredFactoring.length}
-                className="inline-flex size-7 items-center justify-center rounded hover:bg-control disabled:opacity-40"
-              >
-                <ChevronRight className="w-4 h-4 text-ink-faint" />
-              </button>
-            </div>
-          </div>
+          {/* Footer: infinite scroll */}
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={shownCount(filteredFactoring.length)}
+            total={filteredFactoring.length}
+            hasMore={shownCount(filteredFactoring.length) < filteredFactoring.length}
+            onLoadMore={() => setPage((p) => p + 1)}
+            noun="records"
+          />
         </div>
       )}
 
@@ -2385,7 +2319,7 @@ export default function FinanceBankingPage() {
           {/* Filter Bar */}
           <div className="px-4 py-3 border-b border-line/80 flex flex-wrap items-center gap-4 shrink-0">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Office</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Office</label>
               <select
                 value={otherOfficeFilter}
                 onChange={(e) => setOtherOfficeFilter(e.target.value)}
@@ -2401,7 +2335,7 @@ export default function FinanceBankingPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Group</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Group</label>
               <select
                 value={otherGroupFilter}
                 onChange={(e) => setOtherGroupFilter(e.target.value)}
@@ -2415,7 +2349,7 @@ export default function FinanceBankingPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Active/InActive</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Active/InActive</label>
               <select
                 value={otherActiveFilter}
                 onChange={(e) => setOtherActiveFilter(e.target.value)}
@@ -2428,7 +2362,7 @@ export default function FinanceBankingPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-ink-muted">Account Type</label>
+              <label className="text-[12px] font-semibold text-ink-muted">Account Type</label>
               <select
                 value={otherAccountTypeFilter}
                 onChange={(e) => setOtherAccountTypeFilter(e.target.value)}
@@ -2458,7 +2392,7 @@ export default function FinanceBankingPage() {
           ) : (
             <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
               <table className="w-full text-left text-xs">
-                <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[11px] font-bold text-ink uppercase tracking-wide">
+                <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[12px] font-bold text-ink uppercase tracking-wide">
                   <tr>
                     <th className="px-3.5 py-2.5 w-12 text-center">SL</th>
                     <th className="px-3.5 py-2.5">Loan Partner</th>
@@ -2480,7 +2414,7 @@ export default function FinanceBankingPage() {
                       <td className="px-3.5 py-2.5 text-ink-muted">{lp.group}</td>
                       <td className="px-3.5 py-2.5 text-ink-muted">{lp.officeName}</td>
                       <td className="px-3.5 py-2.5">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-500/30">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-500/30">
                           {lp.accountType}
                         </span>
                       </td>
@@ -2495,7 +2429,7 @@ export default function FinanceBankingPage() {
                         ৳{lp.outstanding.toLocaleString()}
                       </td>
                       <td className="px-3.5 py-2.5 text-center">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                           {lp.status}
                         </span>
                       </td>
@@ -2656,7 +2590,7 @@ export default function FinanceBankingPage() {
                   </option>
                 ))}
               </select>
-              <p className="mt-1 text-[11px] text-ink-faint">Payments from this bank post to this account in the ledger.</p>
+              <p className="mt-1 text-[12px] text-ink-faint">Payments from this bank post to this account in the ledger.</p>
             </div>
           </div>
 
@@ -2995,7 +2929,7 @@ export default function FinanceBankingPage() {
           <div className="border-2 border-dashed border-line-strong rounded-lg p-6 text-center hover:border-blue-500 transition cursor-pointer bg-canvas">
             <Upload className="w-8 h-8 text-blue-600 dark:text-blue-400 mx-auto mb-2" />
             <p className="text-xs font-semibold text-ink">Click to upload or drag and drop</p>
-            <p className="text-[11px] text-ink-faint mt-1">Excel (.xlsx) or CSV format up to 10MB</p>
+            <p className="text-[12px] text-ink-faint mt-1">Excel (.xlsx) or CSV format up to 10MB</p>
           </div>
 
           <div className="flex items-center justify-between text-xs bg-blue-50/60 dark:bg-blue-500/10 p-2.5 rounded border border-blue-100 dark:border-blue-500/30">
@@ -3036,29 +2970,29 @@ export default function FinanceBankingPage() {
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-3 bg-canvas p-3 rounded border border-line">
               <div>
-                <span className="text-ink-faint block text-[11px]">Account Holder:</span>
+                <span className="text-ink-faint block text-[12px]">Account Holder:</span>
                 <span className="font-semibold text-ink">{viewBankDetails.accountHolder}</span>
               </div>
               <div>
-                <span className="text-ink-faint block text-[11px]">Account Type:</span>
+                <span className="text-ink-faint block text-[12px]">Account Type:</span>
                 <span className="font-semibold text-ink">{viewBankDetails.accountType}</span>
               </div>
               <div>
-                <span className="text-ink-faint block text-[11px]">Branch:</span>
+                <span className="text-ink-faint block text-[12px]">Branch:</span>
                 <span className="font-semibold text-ink">{viewBankDetails.branchName}</span>
               </div>
               <div>
-                <span className="text-ink-faint block text-[11px]">Linked GL:</span>
+                <span className="text-ink-faint block text-[12px]">Linked GL:</span>
                 <span className="font-semibold text-ink">{viewBankDetails.glAccountName}</span>
               </div>
               <div>
-                <span className="text-ink-faint block text-[11px]">Reconciliation:</span>
+                <span className="text-ink-faint block text-[12px]">Reconciliation:</span>
                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
                   <ShieldCheck className="w-3.5 h-3.5" /> {viewBankDetails.reconciliationStatus}
                 </span>
               </div>
               <div>
-                <span className="text-ink-faint block text-[11px]">Available Balance:</span>
+                <span className="text-ink-faint block text-[12px]">Available Balance:</span>
                 <span className="font-bold text-blue-700 dark:text-blue-300 text-sm">৳{viewBankDetails.currentBalance.toLocaleString()}</span>
               </div>
             </div>

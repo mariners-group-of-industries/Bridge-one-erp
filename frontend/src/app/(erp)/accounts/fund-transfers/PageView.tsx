@@ -7,8 +7,6 @@ import React, { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   DollarSign,
   Eye,
@@ -26,6 +24,7 @@ import { localDaysFromToday, localToday } from "@/features/purchase/lib/client";
 import type { FundTransferRecord } from "@/features/accounts/types";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 /** What each stored status is called on screen (the server writes upper case). */
 const STATUS_TEXT: Record<string, { label: string; tone: string }> = {
@@ -81,7 +80,7 @@ export default function FundTransferPage() {
   const [toDate, setToDate] = useState(() => localToday());
 
   // Pagination
-  const [rowsPerPage, setRowsPerPage] = useState(50);
+  const [rowsPerPage] = useState(50);
   const [currentPage, setCurrentPage] = useState(1);
 
   // Modals
@@ -201,11 +200,9 @@ export default function FundTransferPage() {
   }, [transfers, activeTab, reqOfficeFilter, sendingOfficeFilter, search, fromDate, toDate]);
 
   // Paginated Slicing
-  const totalRows = filteredTransfers.length;
-  const totalPages = Math.ceil(totalRows / rowsPerPage) || 1;
   const paginatedTransfers = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return filteredTransfers.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredTransfers.slice(0, currentPage * rowsPerPage);
   }, [filteredTransfers, currentPage, rowsPerPage]);
 
   const handleCreateRequestSubmit = async (e?: React.FormEvent) => {
@@ -321,7 +318,7 @@ export default function FundTransferPage() {
             <div className="p-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Request Date
                   </label>
                   <NativeDateInput
@@ -332,7 +329,7 @@ export default function FundTransferPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Req./Receiving Office
                   </label>
                   <select
@@ -346,7 +343,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Req./Receive Type
                   </label>
                   <select
@@ -359,7 +356,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Select Cash/Bank
                   </label>
                   <select
@@ -377,7 +374,7 @@ export default function FundTransferPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Responsible Person
                   </label>
                   <select
@@ -392,7 +389,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Expected Date
                   </label>
                   <NativeDateInput
@@ -403,7 +400,7 @@ export default function FundTransferPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Request Amount
                   </label>
                   <input
@@ -417,7 +414,7 @@ export default function FundTransferPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Remarks
                   </label>
                   <input
@@ -494,7 +491,7 @@ export default function FundTransferPage() {
             <div className="p-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Transfer Date
                   </label>
                   <NativeDateInput
@@ -505,7 +502,7 @@ export default function FundTransferPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Transfer Type
                   </label>
                   <select
@@ -517,7 +514,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> From Office
                   </label>
                   <select
@@ -531,7 +528,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> From Cash/Bank Account
                   </label>
                   <select
@@ -549,7 +546,7 @@ export default function FundTransferPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> To Office
                   </label>
                   <select
@@ -563,7 +560,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> To Cash/Bank Account
                   </label>
                   <select
@@ -578,7 +575,7 @@ export default function FundTransferPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     <span className="text-red-500 font-bold mr-0.5">*</span> Transfer Amount
                   </label>
                   <input
@@ -592,7 +589,7 @@ export default function FundTransferPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
                     Remarks
                   </label>
                   <input
@@ -743,7 +740,7 @@ export default function FundTransferPage() {
           {(activeTab === "REQUEST" || activeTab === "IN_TRANSIT" || activeTab === "RETURN") && (
             <div className="flex items-end gap-2.5 max-w-sm">
               <div className="flex-1">
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Req./Receive Office</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Req./Receive Office</label>
                 <select
                   value={reqOfficeFilter}
                   onChange={(e) => setReqOfficeFilter(e.target.value)}
@@ -771,7 +768,7 @@ export default function FundTransferPage() {
           {activeTab === "OUT" && (
             <div className="flex items-end gap-2.5 max-w-sm">
               <div className="flex-1">
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">From/Sending Office</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From/Sending Office</label>
                 <select
                   value={sendingOfficeFilter}
                   onChange={(e) => setSendingOfficeFilter(e.target.value)}
@@ -799,7 +796,7 @@ export default function FundTransferPage() {
           {activeTab === "IN_RECEIVED" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 items-end">
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">From/Sending Office</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From/Sending Office</label>
                 <select
                   value={sendingOfficeFilter}
                   onChange={(e) => setSendingOfficeFilter(e.target.value)}
@@ -814,7 +811,7 @@ export default function FundTransferPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">Req./Receive Office</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Req./Receive Office</label>
                 <select
                   value={reqOfficeFilter}
                   onChange={(e) => setReqOfficeFilter(e.target.value)}
@@ -829,7 +826,7 @@ export default function FundTransferPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">From Date</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From Date</label>
                 <NativeDateInput
                   type="date"
                   value={fromDate}
@@ -838,7 +835,7 @@ export default function FundTransferPage() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-ink-faint mb-0.5">To Date</label>
+                <label className="block text-[12px] font-medium text-ink-faint mb-0.5">To Date</label>
                 <NativeDateInput
                   type="date"
                   value={toDate}
@@ -869,7 +866,7 @@ export default function FundTransferPage() {
           {activeTab === "REQUEST" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-24">Request Date</th>
                   <th className="py-2 px-3 w-24">Expect Date</th>
@@ -892,7 +889,7 @@ export default function FundTransferPage() {
                   </tr>
                 ) : (
                   paginatedTransfers.map((t, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -947,7 +944,7 @@ export default function FundTransferPage() {
           {activeTab === "OUT" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-24">Date</th>
                   <th className="py-2 px-3 w-24">Req Code</th>
@@ -969,7 +966,7 @@ export default function FundTransferPage() {
                   </tr>
                 ) : (
                   paginatedTransfers.map((t, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -1033,7 +1030,7 @@ export default function FundTransferPage() {
           {activeTab === "IN_TRANSIT" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-28">Pay Date</th>
                   <th className="py-2 px-3 w-24">Req Code</th>
@@ -1056,7 +1053,7 @@ export default function FundTransferPage() {
                   </tr>
                 ) : (
                   paginatedTransfers.map((t, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -1096,7 +1093,7 @@ export default function FundTransferPage() {
           {activeTab === "IN_RECEIVED" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-24">Receive Date</th>
                   <th className="py-2 px-3 w-20">Req Code</th>
@@ -1120,7 +1117,7 @@ export default function FundTransferPage() {
                   </tr>
                 ) : (
                   paginatedTransfers.map((t, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -1157,7 +1154,7 @@ export default function FundTransferPage() {
           {activeTab === "RETURN" && (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[11px] tracking-wider">
+                <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
                   <th className="py-2 px-3 w-28">Date</th>
                   <th className="py-2 px-3 w-32">Return Code</th>
@@ -1178,7 +1175,7 @@ export default function FundTransferPage() {
                   </tr>
                 ) : (
                   paginatedTransfers.map((t, index) => {
-                    const sl = (currentPage - 1) * rowsPerPage + index + 1;
+                    const sl = index + 1;
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
@@ -1204,47 +1201,14 @@ export default function FundTransferPage() {
         {/* ------------------------------------------------------------- */}
         {/* 5. TABLE FOOTER / PAGINATION (Matches Screenshots) */}
         {/* ------------------------------------------------------------- */}
-        <div className="p-3 border-t border-line bg-canvas/50 flex flex-col sm:flex-row items-center justify-end gap-4 text-xs text-ink-muted shrink-0">
-          <div className="flex items-center gap-2">
-            <span>Rows per page:</span>
-            <select
-              value={rowsPerPage}
-              onChange={(e) => {
-                setRowsPerPage(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              className="text-xs border border-line-strong rounded px-2 py-0.5 bg-surface text-ink-muted focus:outline-none"
-            >
-              <option value={10}>10</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span>
-              {totalRows === 0 ? "0-0 of 0" : `${(currentPage - 1) * rowsPerPage + 1}-${Math.min(currentPage * rowsPerPage, totalRows)} of ${totalRows}`}
-            </span>
-
-            <div className="flex items-center gap-1">
-              <button aria-label="Previous page"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage <= 1}
-                className="w-6 h-6 flex items-center justify-center rounded border border-line bg-surface hover:bg-control disabled:opacity-40 disabled:cursor-not-allowed text-ink-muted transition"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button aria-label="Next page"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage >= totalPages}
-                className="w-6 h-6 flex items-center justify-center rounded border border-line bg-surface hover:bg-control disabled:opacity-40 disabled:cursor-not-allowed text-ink-muted transition"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
+        <InfiniteScrollFooter
+          className="shrink-0"
+          shown={paginatedTransfers.length}
+          total={filteredTransfers.length}
+          hasMore={paginatedTransfers.length < filteredTransfers.length}
+          onLoadMore={() => setCurrentPage((p) => p + 1)}
+          noun="transfers"
+        />
       </div>
 
 

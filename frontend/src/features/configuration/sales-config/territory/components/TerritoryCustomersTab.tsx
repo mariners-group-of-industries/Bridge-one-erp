@@ -46,12 +46,12 @@ export function TerritoryCustomersTab({ tree, search }: { tree: TerritoryTree; s
   return (
     <div className="flex flex-col gap-4 p-4">
       <FormGrid cols={2}>
-        <Field label={territoryLayer?.name ?? "Territory"}>
+        <Field label={territoryLayer?.name ?? "Base"}>
           {(id) => (
             <Select
               id={id}
               value={territoryId}
-              placeholder={`Select ${territoryLayer?.name ?? "Territory"} (all)`}
+              placeholder={`Select ${territoryLayer?.name ?? "Base"} (all)`}
               options={territories.map((territory) => ({ value: territory.id, label: territory.name }))}
               onChange={(e) => {
                 setTerritoryId(e.target.value);
@@ -80,7 +80,7 @@ export function TerritoryCustomersTab({ tree, search }: { tree: TerritoryTree; s
       ) : !list.data ? (
         <LoadingState label="Loading customers…" />
       ) : list.data.groups.length === 0 ? (
-        <p className="py-6 text-center text-sm text-ink-faint">No customers{territoryId ? " in this territory" : ""}{search ? ` matching “${search}”` : ""}.</p>
+        <p className="py-6 text-center text-sm text-ink-faint">No customers{territoryId ? " in this base" : ""}{search ? ` matching “${search}”` : ""}.</p>
       ) : (
         <>
           {list.data.groups.map((group) => (
@@ -88,7 +88,7 @@ export function TerritoryCustomersTab({ tree, search }: { tree: TerritoryTree; s
           ))}
           <p className="text-center text-xs text-ink-faint" aria-live="polite">
             {list.data.truncated
-              ? `Showing the first ${list.data.groups.reduce((sum, group) => sum + group.rows.length, 0)} of ${list.data.total} customers; choose a territory or customer to narrow the list.`
+              ? `Showing the first ${list.data.groups.reduce((sum, group) => sum + group.rows.length, 0)} of ${list.data.total} customers; choose a base or customer to narrow the list.`
               : `${list.data.total} customers in ${list.data.groups.length} ${list.data.groups.length === 1 ? "territory" : "territories"}`}
           </p>
         </>
@@ -99,9 +99,9 @@ export function TerritoryCustomersTab({ tree, search }: { tree: TerritoryTree; s
 
 function TerritoryGroup({ group }: { group: TerritoryCustomerGroup }) {
   return (
-    <section aria-label={`Territory ${group.name}`} className="overflow-hidden rounded-md border border-line">
+    <section aria-label={`Base ${group.name}`} className="overflow-hidden rounded-md border border-line">
       <h3 className="border-b border-line px-3 py-2 text-sm font-semibold text-ink">
-        Territory Name : {group.name} <span className="text-xs font-normal text-ink-faint">{group.code}</span>
+        Base Name : {group.name} <span className="text-xs font-normal text-ink-faint">{group.code}</span>
       </h3>
       <div className="overflow-x-auto">
         <table className="data-grid w-full min-w-max">

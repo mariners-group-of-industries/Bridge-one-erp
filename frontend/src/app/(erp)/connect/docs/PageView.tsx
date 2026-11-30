@@ -132,7 +132,7 @@ export default function BrgConnectDocsPage() {
                 <th className="p-2.5">Purpose</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line/60 font-mono text-[11px]">
+            <tbody className="divide-y divide-line/60 font-mono text-[12px]">
               <tr>
                 <td className="p-2.5 font-bold text-blue-600">auth</td>
                 <td className="p-2.5 text-slate-500">Client &rarr; Server</td>
@@ -197,7 +197,7 @@ export default function BrgConnectDocsPage() {
           All 6 tables (<code className="font-mono text-ink font-semibold">connect_conversations</code>, <code className="font-mono text-ink font-semibold">connect_conversation_members</code>, <code className="font-mono text-ink font-semibold">connect_messages</code>, <code className="font-mono text-ink font-semibold">connect_attachments</code>, <code className="font-mono text-ink font-semibold">connect_calls</code>, <code className="font-mono text-ink font-semibold">connect_call_participants</code>) are active in the project&apos;s Prisma schema.
         </p>
 
-        <div className="rounded-lg bg-slate-900 text-slate-100 p-4 font-mono text-[11px] leading-relaxed overflow-x-auto">
+        <div className="rounded-lg bg-slate-900 text-slate-100 p-4 font-mono text-[12px] leading-relaxed overflow-x-auto">
           <pre>{`model ConnectConversation {
   id          String                  @id @default(uuid()) @db.Uuid
   type        ConnectConversationType @default(DIRECT)

@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
@@ -21,7 +21,6 @@ import { ActionDialog, Callout, PayrollStatusBadge, PayrollSummary, SalaryDetail
 import { formatDateTime } from "@/lib/format";
 
 type Action = "recalculate" | "submit" | "approve" | "reject" | "cancel" | "publish";
-const PAGE_SIZES = [25, 50, 100] as const;
 const dateTime = (iso: string) => formatDateTime(iso);
 
 const ACTIONS: Record<Action, { title: string; confirm: string; done: string; remarks?: "required" | "optional"; remarksLabel?: string; danger?: boolean }> = {
@@ -45,23 +44,21 @@ export function PayrollBatchView({ id }: { id: string }) {
   const [search, setSearch] = useState("");
   const [issues, setIssues] = useState(false);
   const [sort, setSort] = useState<{ by: LineSort; dir: "asc" | "desc" }>({ by: "sl", dir: "asc" });
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0]);
   useEffect(() => {
     const timer = setTimeout(() => {
       setSearch(searchText.trim());
-      setPage(1);
     }, 300);
     return () => clearTimeout(timer);
   }, [searchText]);
-  const query = new URLSearchParams({ sort: sort.by, dir: sort.dir, page: String(page), pageSize: String(pageSize) });
+  const query = new URLSearchParams({ sort: sort.by, dir: sort.dir });
   if (search) query.set("search", search);
   if (issues) query.set("issues", "1");
   // The batch version is part of the key, so the lines reload after a recalculation.
-  const lines = useResource(b ? `hrm-payroll-lines:${id}:${b.version}?${query}` : null, () => apiRequest<PayrollLinePage>(`/api/hrm/payroll/batches/${id}/lines?${query}`));
-  const [shown, setShown] = useState<PayrollLinePage | null>(null);
-  if (lines.data && lines.data !== shown) setShown(lines.data);
-  const linePage = lines.data ?? shown;
+  // A new search, sort or filter is a new key, so the lines start again from the top.
+  const lines = useInfiniteRows(b ? `hrm-payroll-lines:${id}:${b.version}?${query}` : null, (page, pageSize) =>
+    apiRequest<PayrollLinePage>(`/api/hrm/payroll/batches/${id}/lines?${query}&page=${page}&pageSize=${pageSize}`),
+  );
+  const linePage = lines.data;
 
   // ── Employee salary details ──
   const [openLine, setOpenLine] = useState<PayrollLine | null>(null);
@@ -311,7 +308,6 @@ export function PayrollBatchView({ id }: { id: string }) {
                   checked={issues}
                   onChange={(e) => {
                     setIssues(e.target.checked);
-                    setPage(1);
                   }}
                 />
               )}
@@ -332,19 +328,14 @@ export function PayrollBatchView({ id }: { id: string }) {
             <EmptyBlock icon={search || issues ? <Search /> : <Users />} title={search || issues ? "No employee matches" : "This payroll has no employees"} />
           ) : (
             <>
-              <SalaryTable rows={linePage.rows} loading={lines.loading} sort={sort.by} dir={sort.dir} onSort={(by) => setSort((s) => ({ by, dir: s.by === by && s.dir === "asc" ? "desc" : "asc" }))} onOpen={setOpenLine} />
-              <Pagination
-                page={linePage.page}
-                pageSize={linePage.pageSize}
-                totalRecords={linePage.total}
-                totalPages={Math.max(1, Math.ceil(linePage.total / linePage.pageSize))}
-                pageSizes={PAGE_SIZES}
-                onPageChange={setPage}
-                onPageSizeChange={(size) => {
-                  setPageSize(size);
-                  setPage(1);
-                }}
-                disabled={lines.loading}
+              <SalaryTable rows={linePage.rows} loading={false} sort={sort.by} dir={sort.dir} onSort={(by) => setSort((s) => ({ by, dir: s.by === by && s.dir === "asc" ? "desc" : "asc" }))} onOpen={setOpenLine} />
+              <InfiniteScrollFooter
+                className="border-t-0 bg-transparent"
+                shown={linePage.rows.length}
+                total={linePage.total}
+                hasMore={lines.hasMore}
+                loading={lines.loadingMore}
+                onLoadMore={lines.loadMore}
                 noun="employees"
               />
             </>

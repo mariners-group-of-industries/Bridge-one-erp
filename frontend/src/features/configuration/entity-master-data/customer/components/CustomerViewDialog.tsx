@@ -68,15 +68,15 @@ export function CustomerViewDialog({ customer, options, onClose }: Props) {
             <Group title="Partner Details">
               <ReadValue label="Mobile Number" value={data.mobile} />
               <ReadValue label="Email" value={data.email} />
-              <ReadValue label="Partner Group" value={nameOf(options?.groups, data.groupId)} />
-              <ReadValue label="Sub Group" value={nameOf(options?.groups, data.subGroupId)} />
+              <ReadValue label="Partner Group" value={nameOf([...(options?.groups ?? []), ...(options?.otherGroups ?? [])], data.groupId)} />
+              <ReadValue label="Sub Group" value={nameOf([...(options?.groups ?? []), ...(options?.otherGroups ?? [])], data.subGroupId)} />
               <ReadValue label="Credit Days" value={data.creditDays} />
               <ReadValue label="Credit Limit" value={money(data.creditLimit)} />
               {options &&
                 territoryHierarchy(options, options.offices.find((office) => office.id === data.officeId)?.businessUnitId, data.territoryId).map((level) => (
                   <ReadValue key={level.layerId} label={level.label} value={level.value} />
                 ))}
-              <ReadValue label="Territory" value={nameOf([...(options?.territories ?? []), ...(options?.otherTerritories ?? [])], data.territoryId)} />
+              <ReadValue label="Base" value={nameOf([...(options?.territories ?? []), ...(options?.otherTerritories ?? [])], data.territoryId)} />
               <ReadValue label="Default Sales Representative" value={nameOf(options?.salesPersons, data.salesPersonId)} />
               <ReadValue label="Tolerance (%)" value={data.tolerancePercent} />
               <ReadValue label="BIN Number" value={data.binNumber} />

@@ -13,8 +13,6 @@ import {
   Copy,
   Printer,
   Eye,
-  ChevronLeft,
-  ChevronRight,
   X,
   FileSpreadsheet,
   CheckCircle2,
@@ -26,6 +24,7 @@ import {
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 // ============================================================================
 // TYPES
@@ -159,7 +158,7 @@ export default function ItemStockConversionPage() {
   const [onlyItem, setOnlyItem] = useState(false);
 
   // Pagination for List
-  const [rowsPerPage, setRowsPerPage] = useState(20);
+  const [rowsPerPage] = useState(20);
   const [page, setPage] = useState(1);
 
   // Dataset State
@@ -267,10 +266,9 @@ export default function ItemStockConversionPage() {
   }, [reportRecords]);
 
   // Paginated List
-  const totalPages = Math.ceil(filteredRecords.length / rowsPerPage) || 1;
   const paginatedRows = useMemo(() => {
-    const start = (page - 1) * rowsPerPage;
-    return filteredRecords.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredRecords.slice(0, page * rowsPerPage);
   }, [filteredRecords, page, rowsPerPage]);
 
   // Format Date for report display (DD-MM-YYYY)
@@ -419,7 +417,7 @@ export default function ItemStockConversionPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-7 gap-3 items-end">
               {/* Office */}
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                   Office
                 </label>
                 <div className="relative">
@@ -439,7 +437,7 @@ export default function ItemStockConversionPage() {
 
               {/* Conversion Type */}
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                   Conversion Type
                 </label>
                 <div className="relative">
@@ -460,7 +458,7 @@ export default function ItemStockConversionPage() {
 
               {/* Bundled Item */}
               <div className="md:col-span-2">
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                   Bundled Item
                 </label>
                 <div className="relative">
@@ -489,7 +487,7 @@ export default function ItemStockConversionPage() {
 
               {/* From Date */}
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                   From Date
                 </label>
                 <NativeDateInput
@@ -502,7 +500,7 @@ export default function ItemStockConversionPage() {
 
               {/* To Date */}
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+                <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                   To Date
                 </label>
                 <NativeDateInput
@@ -516,7 +514,7 @@ export default function ItemStockConversionPage() {
               {/* Status & View Button */}
               <div className="flex items-end gap-2">
                 <div className="flex-1">
-                  <label className="block text-[11px] text-ink-muted mb-1 font-medium">
+                  <label className="block text-[12px] text-ink-muted mb-1 font-medium">
                     Status
                   </label>
                   <div className="relative">
@@ -576,7 +574,7 @@ export default function ItemStockConversionPage() {
             <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="bg-canvas border-b border-line text-ink-muted font-semibold uppercase text-[11px] tracking-wider">
+                  <tr className="bg-canvas border-b border-line text-ink-muted font-semibold uppercase text-[12px] tracking-wider">
                     <th className="py-2.5 px-3 w-12 text-center">SL</th>
                     <th className="py-2.5 px-3">Date</th>
                     <th className="py-2.5 px-3">Conversion Code</th>
@@ -606,7 +604,7 @@ export default function ItemStockConversionPage() {
                         className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors"
                       >
                         <td className="py-2 px-3 text-center text-ink-faint font-medium">
-                          {(page - 1) * rowsPerPage + idx + 1}
+                          {idx + 1}
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap text-ink-muted">
                           {formatReportDate(row.conversionDate)}
@@ -630,18 +628,18 @@ export default function ItemStockConversionPage() {
                           {row.sourceItemName}
                         </td>
                         <td className="py-2 px-3 text-right font-medium text-ink whitespace-nowrap">
-                          {row.sourceQty.toFixed(2)} <span className="text-[10px] text-ink-faint">{row.sourceUom}</span>
+                          {row.sourceQty.toFixed(2)} <span className="text-[11px] text-ink-faint">{row.sourceUom}</span>
                         </td>
                         <td className="py-2 px-3 text-ink font-medium max-w-xs truncate" title={row.targetItemName}>
                           <span className="font-mono text-ink-faint mr-1">[{row.targetItemCode}]</span>
                           {row.targetItemName}
                         </td>
                         <td className="py-2 px-3 text-right font-medium text-ink whitespace-nowrap">
-                          {row.targetQty.toFixed(2)} <span className="text-[10px] text-ink-faint">{row.targetUom}</span>
+                          {row.targetQty.toFixed(2)} <span className="text-[11px] text-ink-faint">{row.targetUom}</span>
                         </td>
                         <td className="py-2 px-3 text-center whitespace-nowrap">
                           {row.wastageQty > 0 ? (
-                            <span className="text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-500/30 text-[11px]">
+                            <span className="text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-500/30 text-[12px]">
                               {row.wastageQty} {row.wastageUom} ({row.wastagePercent}%)
                             </span>
                           ) : (
@@ -650,22 +648,22 @@ export default function ItemStockConversionPage() {
                         </td>
                         <td className="py-2 px-3 text-center whitespace-nowrap">
                           {(row.status === "Pending" || row.status === "In Review") && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[12px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                               <Clock className="w-3 h-3" /> Pending
                             </span>
                           )}
                           {row.status === "Approved" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[12px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                               <CheckCircle2 className="w-3 h-3" /> Approved
                             </span>
                           )}
                           {row.status === "In Review" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[12px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                               <Clock className="w-3 h-3" /> In Review
                             </span>
                           )}
                           {row.status === "Rejected" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[12px] font-semibold bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">
                               <XCircle className="w-3 h-3" /> Rejected
                             </span>
                           )}
@@ -701,57 +699,14 @@ export default function ItemStockConversionPage() {
             </div>
 
             {/* Pagination footer */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-3 py-2.5 bg-canvas border-t border-line text-xs text-ink-muted shrink-0">
-              <div className="flex items-center gap-2">
-                <span>Rows per page:</span>
-                <select
-                  value={rowsPerPage}
-                  onChange={(e) => {
-                    setRowsPerPage(Number(e.target.value));
-                    setPage(1);
-                  }}
-                  className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-                <span className="ml-2">
-                  Showing{" "}
-                  <span className="font-semibold text-ink">
-                    {filteredRecords.length === 0 ? 0 : (page - 1) * rowsPerPage + 1}
-                  </span>{" "}
-                  -{" "}
-                  <span className="font-semibold text-ink">
-                    {Math.min(page * rowsPerPage, filteredRecords.length)}
-                  </span>{" "}
-                  of <span className="font-semibold text-ink">{filteredRecords.length}</span>
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="p-1 rounded border border-line-strong bg-surface hover:bg-control disabled:opacity-40 disabled:hover:bg-surface"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="px-2 text-xs font-medium">
-                  Page {page} of {totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="p-1 rounded border border-line-strong bg-surface hover:bg-control disabled:opacity-40 disabled:hover:bg-surface"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+            <InfiniteScrollFooter
+              className="shrink-0"
+              shown={paginatedRows.length}
+              total={filteredRecords.length}
+              hasMore={paginatedRows.length < filteredRecords.length}
+              onLoadMore={() => setPage((p) => p + 1)}
+              noun="conversions"
+            />
           </div>
         </div>
       )}
@@ -950,7 +905,7 @@ export default function ItemStockConversionPage() {
             {/* Summary Highlights */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
               <div className="bg-canvas border border-line rounded p-3 text-center">
-                <div className="text-[11px] font-medium text-ink-faint uppercase tracking-wide">
+                <div className="text-[12px] font-medium text-ink-faint uppercase tracking-wide">
                   Total Input Qty
                 </div>
                 <div className="text-base font-bold text-ink mt-0.5">
@@ -958,7 +913,7 @@ export default function ItemStockConversionPage() {
                 </div>
               </div>
               <div className="bg-canvas border border-line rounded p-3 text-center">
-                <div className="text-[11px] font-medium text-ink-faint uppercase tracking-wide">
+                <div className="text-[12px] font-medium text-ink-faint uppercase tracking-wide">
                   Total Converted Qty
                 </div>
                 <div className="text-base font-bold text-blue-700 dark:text-blue-300 mt-0.5">
@@ -966,7 +921,7 @@ export default function ItemStockConversionPage() {
                 </div>
               </div>
               <div className="bg-canvas border border-line rounded p-3 text-center">
-                <div className="text-[11px] font-medium text-ink-faint uppercase tracking-wide">
+                <div className="text-[12px] font-medium text-ink-faint uppercase tracking-wide">
                   Net Wastage / Scrap
                 </div>
                 <div className="text-base font-bold text-amber-700 dark:text-amber-300 mt-0.5">
@@ -974,7 +929,7 @@ export default function ItemStockConversionPage() {
                 </div>
               </div>
               <div className="bg-canvas border border-line rounded p-3 text-center">
-                <div className="text-[11px] font-medium text-ink-faint uppercase tracking-wide">
+                <div className="text-[12px] font-medium text-ink-faint uppercase tracking-wide">
                   Avg Yield Ratio
                 </div>
                 <div className="text-base font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
@@ -987,7 +942,7 @@ export default function ItemStockConversionPage() {
             <div className="border border-line rounded flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="bg-control border-b border-line text-ink font-semibold uppercase text-[11px]">
+                  <tr className="bg-control border-b border-line text-ink font-semibold uppercase text-[12px]">
                     <th className="py-2.5 px-3 w-10 text-center">SL</th>
                     {!onlyItem && <th className="py-2.5 px-3">Date</th>}
                     {!onlyItem && <th className="py-2.5 px-3">Code</th>}
@@ -1047,7 +1002,7 @@ export default function ItemStockConversionPage() {
                         {r.wastageQty.toFixed(2)} {r.wastageUom}
                       </td>
                       <td className="py-2 px-3 text-center">
-                        <span className="text-[11px] px-2 py-0.5 rounded font-medium bg-control text-ink-muted">
+                        <span className="text-[12px] px-2 py-0.5 rounded font-medium bg-control text-ink-muted">
                           {r.status}
                         </span>
                       </td>
@@ -1145,7 +1100,7 @@ export default function ItemStockConversionPage() {
                 <h3 className="text-sm font-bold text-ink">
                   Stock Conversion Voucher: {viewRecord.code}
                 </h3>
-                <p className="text-[11px] text-ink-faint">
+                <p className="text-[12px] text-ink-faint">
                   Date: {formatReportDate(viewRecord.conversionDate)} | Office: {viewRecord.office}
                 </p>
               </div>
@@ -1181,7 +1136,7 @@ export default function ItemStockConversionPage() {
               {/* Conversion Diagram Card */}
               <div className="border border-line rounded p-4 flex flex-col sm:flex-row items-center justify-between gap-4 bg-canvas/50">
                 <div className="flex-1 text-center sm:text-left">
-                  <div className="text-[11px] font-semibold text-ink-faint uppercase">Input Material</div>
+                  <div className="text-[12px] font-semibold text-ink-faint uppercase">Input Material</div>
                   <div className="text-sm font-bold text-ink">{viewRecord.sourceItemName}</div>
                   <div className="text-xs text-ink-muted font-medium">Code: {viewRecord.sourceItemCode}</div>
                   <div className="text-sm font-bold text-ink mt-1">
@@ -1191,11 +1146,11 @@ export default function ItemStockConversionPage() {
 
                 <div className="flex flex-col items-center px-4">
                   <ArrowRight className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-                  <span className="text-[10px] font-bold text-blue-700 dark:text-blue-300 mt-0.5">Ratio: {viewRecord.ratio}</span>
+                  <span className="text-[11px] font-bold text-blue-700 dark:text-blue-300 mt-0.5">Ratio: {viewRecord.ratio}</span>
                 </div>
 
                 <div className="flex-1 text-center sm:text-right">
-                  <div className="text-[11px] font-semibold text-ink-faint uppercase">Converted Output</div>
+                  <div className="text-[12px] font-semibold text-ink-faint uppercase">Converted Output</div>
                   <div className="text-sm font-bold text-blue-900 dark:text-blue-300">{viewRecord.targetItemName}</div>
                   <div className="text-xs text-ink-muted font-medium">Code: {viewRecord.targetItemCode}</div>
                   <div className="text-sm font-bold text-blue-800 dark:text-blue-300 mt-1">

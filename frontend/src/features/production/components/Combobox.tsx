@@ -2,6 +2,7 @@
 
 import { ChevronDown, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { BatchMark, useBatchItemIds } from "@/components/ui/batch-mark";
 import { CONTROL } from "@/components/ui/form-field";
 import { cn } from "@/lib/cn";
 
@@ -47,6 +48,8 @@ export function Combobox(props: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  // Item pickers use the item id as value: batch-tracked items get the batch icon.
+  const batchItems = useBatchItemIds();
 
   const chosen = props.multiple ? props.value : props.value ? [props.value] : [];
   const labelOf = (value: string) => options.find((option) => option.value === value)?.label ?? selectedLabels?.[value] ?? "";
@@ -104,6 +107,7 @@ export function Combobox(props: Props) {
   }
 
   const summary = chosen.map(labelOf).filter(Boolean).join(", ");
+  const showSelectedBatch = !props.multiple && !open && chosen.length === 1 && batchItems.has(chosen[0]);
   return (
     <div ref={root} className={cn("flex flex-col gap-1", className)}>
       <label htmlFor={id} className={cn("text-xs font-semibold text-ink-muted", hideLabel && "sr-only")}>
@@ -115,6 +119,7 @@ export function Combobox(props: Props) {
         )}
       </label>
       <div className="relative">
+        {showSelectedBatch && <BatchMark className="pointer-events-none absolute top-1/2 left-2 z-10 mr-0 -translate-y-1/2" />}
         <input
           ref={input}
           id={id}
@@ -152,7 +157,7 @@ export function Combobox(props: Props) {
               closeList();
             }
           }}
-          className={cn(CONTROL, "h-8 truncate pr-14", error && "border-danger focus:border-danger focus:ring-danger")}
+          className={cn(CONTROL, "h-8 truncate pr-14", showSelectedBatch && "pl-7", error && "border-danger focus:border-danger focus:ring-danger")}
         />
         <div className="absolute inset-y-0 right-1 flex items-center gap-0.5">
           {chosen.length > 0 && !disabled && (
@@ -198,13 +203,16 @@ export function Combobox(props: Props) {
                     onMouseEnter={() => setActive(index)}
                     onClick={() => pick(option)}
                     className={cn(
-                      "flex cursor-pointer items-center gap-2 px-3 py-1.5 text-[12px] text-ink",
+                      "flex cursor-pointer items-center gap-2 px-3 py-1.5 text-[13px] text-ink",
                       index === active && "bg-hover",
                       selected && !props.multiple && "font-medium text-accent-strong",
                     )}
                   >
                     {props.multiple && <input type="checkbox" tabIndex={-1} readOnly checked={selected} aria-hidden="true" className="size-3.5 accent-(--accent-strong)" />}
-                    <span className="min-w-0 truncate">{option.label}</span>
+                    <span className="flex min-w-0 items-center">
+                      {batchItems.has(option.value) && <BatchMark />}
+                      <span className="min-w-0 truncate">{option.label}</span>
+                    </span>
                   </li>
                 );
               })

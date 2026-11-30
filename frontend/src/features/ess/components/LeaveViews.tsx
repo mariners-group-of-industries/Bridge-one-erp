@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { ConfirmDialog } from "@/components/ui/dialog";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
@@ -48,7 +48,7 @@ function YearSelect({ value, onChange }: { value: number; onChange: (year: numbe
       <label htmlFor="ess-leave-year" className="text-xs font-medium text-ink-muted">
         Year
       </label>
-      <select id="ess-leave-year" value={value} onChange={(e) => onChange(Number(e.target.value))} className="h-8 rounded border border-line-strong bg-surface px-2 text-[12px] text-ink focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none">
+      <select id="ess-leave-year" value={value} onChange={(e) => onChange(Number(e.target.value))} className="h-8 rounded border border-line-strong bg-surface px-2 text-[13px] text-ink focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none">
         {Array.from({ length: 5 }, (_, i) => thisYear() + 1 - i).map((y) => (
           <option key={y} value={y}>
             {y}
@@ -105,7 +105,7 @@ function Balance() {
                     <td className={cn(TABLE.td, "tabular-nums")}>{b.taken}</td>
                     <td className={cn(TABLE.td, "tabular-nums", b.pending > 0 && "text-warning")}>{b.pending}</td>
                     <td className={cn(TABLE.td, "font-semibold tabular-nums", b.remaining !== null && b.remaining <= 0 && "text-danger")}>{b.remaining ?? "—"}</td>
-                    <td className={cn(TABLE.td, "text-[11px] text-ink-muted")}>
+                    <td className={cn(TABLE.td, "text-[12px] text-ink-muted")}>
                       {[b.noticeDays ? `Apply ${b.noticeDays}d ahead` : null, b.attachmentAfterDays !== null && b.attachmentAfterDays !== undefined ? (b.attachmentAfterDays === 0 ? "Attachment required" : `Attachment over ${b.attachmentAfterDays}d`) : null].filter(Boolean).join(" · ") || "—"}
                     </td>
                   </tr>
@@ -390,7 +390,7 @@ function History() {
   const data = useResource("ess-leave-history", () => essApi.leave(), { refreshOnFocus: true });
   const [status, setStatus] = useState("ALL");
   const rows = (data.data?.applications ?? []).filter((a) => status === "ALL" || a.status === status);
-  const paged = usePaged(rows, 10);
+  const paged = usePaged(rows);
   const cancel = useCancel(data.reload);
   return (
     <Panel
@@ -400,7 +400,7 @@ function History() {
           <label htmlFor="ess-leave-status" className="text-xs font-medium text-ink-muted">
             Status
           </label>
-          <select id="ess-leave-status" value={status} onChange={(e) => { setStatus(e.target.value); paged.setPage(1); }} className="h-8 rounded border border-line-strong bg-surface px-2 text-[12px] text-ink focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none">
+          <select id="ess-leave-status" value={status} onChange={(e) => { setStatus(e.target.value); paged.reset(); }} className="h-8 rounded border border-line-strong bg-surface px-2 text-[13px] text-ink focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none">
             {["ALL", "Pending", "Approved", "Rejected", "Cancelled"].map((s) => (
               <option key={s} value={s}>
                 {s === "ALL" ? "All" : s}
@@ -435,7 +435,7 @@ function History() {
               <tbody>
                 {paged.rows.map((a) => (
                   <tr key={a.id} className={TABLE.row}>
-                    <td className={cn(TABLE.td, "font-mono text-[11px] font-semibold")}>{a.reference}</td>
+                    <td className={cn(TABLE.td, "font-mono text-[12px] font-semibold")}>{a.reference}</td>
                     <td className={TABLE.td}>{a.leaveType}</td>
                     <td className={cn(TABLE.td, "whitespace-nowrap tabular-nums")}>{fmtDate(a.fromDate)}</td>
                     <td className={cn(TABLE.td, "whitespace-nowrap tabular-nums")}>{fmtDate(a.toDate)}</td>
@@ -462,7 +462,7 @@ function History() {
               </tbody>
             </table>
           </div>
-          <Pagination className="px-4 py-3" page={paged.page} pageSize={paged.pageSize} totalRecords={paged.totalRecords} totalPages={paged.totalPages} pageSizes={[10, 25, 50]} onPageChange={paged.setPage} onPageSizeChange={paged.setPageSize} noun="applications" />
+          <InfiniteScrollFooter className="px-4 py-3" shown={paged.rows.length} total={paged.total} hasMore={paged.hasMore} onLoadMore={paged.loadMore} noun="applications" />
         </>
       )}
       {cancel.dialog}
@@ -544,7 +544,7 @@ function Detail({ id }: { id: string }) {
           <ol className="flex flex-col">
             {a.trail.map((s) => (
               <li key={s.stageNo} className="relative flex gap-3 pb-4 last:pb-0">
-                <span aria-hidden="true" className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold", s.status === "APPROVED" ? "border-success bg-success/10 text-success" : s.status === "REJECTED" ? "border-danger bg-danger/10 text-danger" : "border-line-strong bg-surface text-ink-muted")}>
+                <span aria-hidden="true" className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-[12px] font-bold", s.status === "APPROVED" ? "border-success bg-success/10 text-success" : s.status === "REJECTED" ? "border-danger bg-danger/10 text-danger" : "border-line-strong bg-surface text-ink-muted")}>
                   {s.stageNo}
                 </span>
                 <div className="min-w-0 flex-1">

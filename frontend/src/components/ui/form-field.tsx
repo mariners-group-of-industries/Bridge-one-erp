@@ -16,7 +16,7 @@ import { NativeDateInput } from "@/components/ui/date-input";
 
 /** Purchase-style control: white, bordered, blue ring on focus. */
 export const CONTROL =
-  "w-full rounded border border-line-strong bg-surface px-2.5 text-[12px] text-ink placeholder:text-ink-faint transition-colors focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:bg-control disabled:text-ink-faint";
+  "w-full rounded border border-line-strong bg-surface px-2.5 text-[13px] text-ink placeholder:text-ink-faint transition-colors focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:bg-control disabled:text-ink-faint";
 
 const INVALID = "border-danger focus:border-danger focus:ring-danger";
 

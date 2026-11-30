@@ -169,7 +169,7 @@ export function AttendanceNotificationsView() {
                         ? "QR scan required"
                         : "Offline"}
                 </div>
-                {res.data.gateway.error && <div className="truncate text-[11px] text-danger">{res.data.gateway.error}</div>}
+                {res.data.gateway.error && <div className="truncate text-[12px] text-danger">{res.data.gateway.error}</div>}
               </div>
             </Card>
 
@@ -265,7 +265,7 @@ export function AttendanceNotificationsView() {
                   onChange={(e) => patch({ messageTemplate: e.target.value })}
                   className="w-full rounded-md border border-line bg-surface px-3 py-2 font-mono text-xs text-ink focus:border-accent-line focus:outline-none"
                 />
-                <span className="mt-1 block text-[11px] text-ink-faint">
+                <span className="mt-1 block text-[12px] text-ink-faint">
                   Variables: {"{employee_name}"}, {"{employee_id}"}, {"{designation}"}, {"{department}"}, {"{date}"}, {"{time}"}, {"{status}"}
                 </span>
               </Field>
@@ -290,7 +290,7 @@ export function AttendanceNotificationsView() {
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-line bg-canvas text-[11px] font-semibold text-ink-faint uppercase">
+                    <tr className="border-b border-line bg-canvas text-[12px] font-semibold text-ink-faint uppercase">
                       <th className="px-4 py-2.5">Employee</th>
                       <th className="px-4 py-2.5">Date</th>
                       <th className="px-4 py-2.5">ERP Status</th>
@@ -305,14 +305,14 @@ export function AttendanceNotificationsView() {
                       <tr key={row.id} className="hover:bg-canvas/60">
                         <td className="px-4 py-2.5">
                           <div className="font-medium text-ink">{row.employeeName}</div>
-                          <div className="text-[11px] text-ink-faint">
+                          <div className="text-[12px] text-ink-faint">
                             {row.employeeCode} · {row.designation || "—"}
                           </div>
                         </td>
                         <td className="px-4 py-2.5 tabular-nums text-ink-muted">{row.attendanceDate}</td>
                         <td className="px-4 py-2.5 font-medium text-ink">{row.attendanceStatus}</td>
                         <td className="px-4 py-2.5">
-                          <span className={cn("inline-flex rounded border px-2 py-0.5 text-[11px] font-semibold", statusBadge(row.status))}>
+                          <span className={cn("inline-flex rounded border px-2 py-0.5 text-[12px] font-semibold", statusBadge(row.status))}>
                             {row.status}
                           </span>
                         </td>

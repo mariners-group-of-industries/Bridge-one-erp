@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { Tabs } from "@/components/ui/tabs";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -21,13 +21,11 @@ import {
   MAX_CUSTOMER_IMPORT_ROWS,
   SALES_FORCE_LIMIT,
   type CustomerFilters,
-  type CustomerList,
   type CustomerListRow,
 } from "../schemas/customer.schema";
 import { customerApi, customerQuery } from "../services/customer.api";
 import { CustomerViewDialog } from "./CustomerViewDialog";
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const BREADCRUMBS = entityMasterDataBreadcrumbs(entityMasterDataPaths.customerProfile);
 const NONE = <span className="text-ink-faint">—</span>;
 const TABS = [
@@ -198,12 +196,12 @@ export function CustomerListView() {
               />
             )}
           </FilterField>
-          <FilterField label="Territory">
+          <FilterField label="Base">
             {(id) => (
               <Select
                 id={id}
                 value={draft.territoryId ?? ""}
-                placeholder="All territories"
+                placeholder="All bases"
                 disabled={!options.data}
                 options={territories.map((territory) => ({ value: territory.id, label: territory.path ? `${territory.path} › ${territory.name}` : territory.name }))}
                 onChange={(e) => changeDraft({ territoryId: e.target.value || undefined })}
@@ -271,7 +269,7 @@ export function CustomerListView() {
         noun="customers"
         templateUrl={customerApi.templateUrl}
         maxRows={MAX_CUSTOMER_IMPORT_ROWS}
-        matchHint="Office, groups, territory, price type, district, thana and tax bracket must match existing names."
+        matchHint="Office, groups, base, price type, district, thana and tax bracket must match existing names."
         upload={customerApi.importFile}
       />
     </PageContainer>
@@ -297,49 +295,29 @@ function CustomerDetailsTab({
   onClear: () => void;
   actions: RowActions;
 }) {
-  const [pageSize, setPageSize] = useState<number>(10);
-  const queryKey = customerQuery(query);
-  // The requested page belongs to the query it was chosen for; a new query starts on page 1.
-  const [paging, setPaging] = useState({ page: 1, key: queryKey });
-  const page = paging.key === queryKey ? paging.page : 1;
-  const list = useResource(`customers?${queryKey}&page=${page}&size=${pageSize}&r=${refresh}`, () =>
+  // A new search, filter or refresh is a new key, so the list starts again from the top.
+  const list = useInfiniteRows(`customers?${customerQuery(query)}&r=${refresh}`, (page, pageSize) =>
     customerApi.list({ ...query, page, pageSize }),
   );
-  const [shown, setShown] = useState<CustomerList>();
-  if (list.data && list.data !== shown) setShown(list.data);
-  const goToPage = (next: number) => setPaging({ page: next, key: queryKey });
 
-  if (list.error) return <ErrorState message={list.error.message} onRetry={list.reload} />;
-  if (!shown) return <LoadingState label="Loading customers…" />;
-  if (shown.total === 0) return <NoCustomers filtered={filtered} onClear={onClear} />;
+  if (list.error && !list.data) return <ErrorState message={list.error.message} onRetry={list.reload} />;
+  if (!list.data) return <LoadingState label="Loading customers…" />;
+  if (list.total === 0) return <NoCustomers filtered={filtered} onClear={onClear} />;
 
-  const first = (shown.page - 1) * shown.pageSize + 1;
   return (
     <>
-      <div className={cn("overflow-x-auto transition-opacity", list.loading && "opacity-60")} aria-busy={list.loading || undefined}>
-        <CustomerTable
-          rows={shown.rows}
-          serial={(index) => first + index}
-          columns={LIST_COLUMNS}
-          actions={actions}
-        />
+      <div className="overflow-x-auto">
+        <CustomerTable rows={list.rows} serial={(index) => index + 1} columns={LIST_COLUMNS} actions={actions} />
       </div>
-      <div className="border-t border-line bg-canvas px-5 py-2.5">
-        <Pagination
-          page={shown.page}
-          pageSize={pageSize}
-          totalRecords={shown.total}
-          totalPages={Math.max(1, Math.ceil(shown.total / shown.pageSize))}
-          pageSizes={PAGE_SIZES}
-          onPageChange={goToPage}
-          onPageSizeChange={(next) => {
-            setPageSize(next);
-            goToPage(1);
-          }}
-          disabled={list.loading}
-          noun="customers"
-        />
-      </div>
+      <InfiniteScrollFooter
+        className="px-5"
+        shown={list.rows.length}
+        total={list.total}
+        hasMore={list.hasMore}
+        loading={list.loadingMore}
+        onLoadMore={list.loadMore}
+        noun="customers"
+      />
     </>
   );
 }
@@ -381,7 +359,7 @@ function SalesForceTab({ query, refresh, actions }: { query: CustomerFilters; re
                 {group.salesPerson.phone && ` · ${group.salesPerson.phone}`}
               </span>
             )}
-            <span className="ml-auto rounded border border-accent-line bg-accent-soft px-1.5 text-[10px] font-semibold text-accent-strong tabular-nums dark:text-accent">
+            <span className="ml-auto rounded border border-accent-line bg-accent-soft px-1.5 text-[11px] font-semibold text-accent-strong tabular-nums dark:text-accent">
               {group.customers.length} customer{group.customers.length === 1 ? "" : "s"}
             </span>
           </header>
@@ -462,13 +440,13 @@ const COLUMN_DEFS: Record<ColumnId, { header: string; className?: string; cell: 
     cell: (row) => (row.billingAddress ? <span title={row.billingAddress}>{row.billingAddress}</span> : NONE),
   },
   creditLimit: { header: "Credit Limit", className: "text-right tabular-nums", cell: (row) => money(row.creditLimit) },
-  territory: { header: "Territory", className: "whitespace-nowrap", cell: (row) => row.territoryName ?? NONE },
+  territory: { header: "Base", className: "whitespace-nowrap", cell: (row) => row.territoryName ?? NONE },
   type: {
     header: "Type",
     cell: (row) => (
       <span
         className={cn(
-          "inline-flex h-5 items-center rounded border px-2 text-[10px] font-semibold tracking-wide uppercase",
+          "inline-flex h-5 items-center rounded border px-2 text-[11px] font-semibold tracking-wide uppercase",
           row.isForeign ? "border-warning/30 bg-warning/10 text-warning" : "border-accent-line bg-accent-soft text-accent-strong dark:text-accent",
         )}
       >

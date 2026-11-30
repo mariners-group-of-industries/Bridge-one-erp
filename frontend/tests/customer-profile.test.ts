@@ -220,7 +220,16 @@ describe("customer profile", () => {
     await territory("North");
     await createSection(adminActor, { officeId, name: "Bazar Road" });
     const options = await getFormOptions(adminActor);
-    expect(options.groups.find((g) => g.name === "Pharmacy")?.parentId).toBe(group.id);
+    // Partner Groups mirror Sales Setup: the Base's parent is the Partner Group, the Bases its Sub Groups.
+    const division = options.groups.find((g) => g.name === "Bangladesh" && !g.parentId);
+    expect(division).toBeDefined();
+    expect(options.groups.filter((g) => g.parentId === division!.id).map((g) => g.name)).toEqual(["North", "Sadar"]);
+    // Hand-made groups are kept only to label existing customers.
+    expect(options.groups.some((g) => g.name === "Retail")).toBe(false);
+    expect(options.otherGroups.find((g) => g.name === "Pharmacy")?.parentId).toBe(group.id);
+    // A second load finds everything linked and creates nothing new.
+    const again = await getFormOptions(adminActor);
+    expect(again.groups.map((g) => g.id).sort()).toEqual(options.groups.map((g) => g.id).sort());
     expect(options.territories.map((t) => [t.path, t.name])).toEqual([["Bangladesh", "North"], ["Bangladesh", "Sadar"]]);
     // Hierarchy fields: one per layer above Territory, filled from the territory's parents.
     expect(options.territoryLayers.map((layer) => layer.name)).toEqual(["National"]);
@@ -238,7 +247,7 @@ describe("customer bulk upload", () => {
     const sheet = workbook.getWorksheet("Customers")!;
     const header = (sheet.getRow(1).values as string[]).slice(1);
     const row = (values: Record<string, string>) => header.map((name) => values[name] ?? "");
-    sheet.addRow(row({ "Partner Name *": "Imported", "Office *": "head office", "Mobile Number *": "019", Territory: "sadar", "Default Sales Representative": "sr-1", "Is Distributor": "yes", Gender: "female" }));
+    sheet.addRow(row({ "Partner Name *": "Imported", "Office *": "head office", "Mobile Number *": "019", Base: "sadar", "Default Sales Representative": "sr-1", "Is Distributor": "yes", Gender: "female" }));
     sheet.addRow(row({ "Partner Name *": "No Mobile", "Office *": officeInput.name }));
     sheet.addRow(row({ "Partner Name *": "Bad Gender", "Office *": officeInput.name, "Mobile Number *": "018", Gender: "x" }));
 
@@ -250,7 +259,22 @@ describe("customer bulk upload", () => {
     expect(customer).toMatchObject({ name: "Imported", salesPersonName: "Amin Ali", territoryName: "Sadar" });
   });
 
-  it("creates missing partner groups and sub groups, and imports rows without a territory", async () => {
+  it("matches office names regardless of & / and, case and spacing", async () => {
+    await createOffice(adminActor, unitId, { ...officeInput, name: "HO-Sales and Marketing" });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await customerImportTemplate()).buffer as ArrayBuffer);
+    const sheet = workbook.getWorksheet("Customers")!;
+    const header = (sheet.getRow(1).values as string[]).slice(1);
+    const row = (values: Record<string, string>) => header.map((name) => values[name] ?? "");
+    sheet.addRow(row({ "Partner Name *": "Amp", "Office *": "HO-Sales & Marketing", "Mobile Number *": "016" }));
+    sheet.addRow(row({ "Partner Name *": "Spaced", "Office *": "ho - sales  AND marketing", "Mobile Number *": "017" }));
+
+    const result = await importCustomers(adminActor, new Uint8Array(await workbook.xlsx.writeBuffer()));
+    expect(result.errors).toEqual([]);
+    expect(result.created).toBe(2);
+  });
+
+    it("creates missing partner groups and sub groups, and imports rows without a territory", async () => {
     const existing = await createCustomerGroup(adminActor, { officeId, name: "Sylhet Region" });
     await createCustomerGroup(adminActor, { officeId, name: "Narshingdi", parentId: existing.id });
     const workbook = new ExcelJS.Workbook();

@@ -49,12 +49,12 @@ function quickRanges() {
 function KpiCard({ label, value, sub, icon, tone = "text-ink" }: { label: string; value: string; sub: React.ReactNode; icon: React.ReactNode; tone?: string }) {
   return (
     <div className="bg-surface p-3 rounded border border-line shadow-2xs min-w-0">
-      <div className="flex items-center justify-between gap-2 text-ink-faint text-[11px]">
+      <div className="flex items-center justify-between gap-2 text-ink-faint text-[12px]">
         <span className="truncate">{label}</span>
         <div className="p-1.5 bg-canvas text-ink-muted rounded shrink-0">{icon}</div>
       </div>
       <div className={`text-base font-bold mt-1 font-mono truncate ${tone}`}>{value}</div>
-      <div className="text-[10px] text-ink-faint mt-1">{sub}</div>
+      <div className="text-[11px] text-ink-faint mt-1">{sub}</div>
     </div>
   );
 }
@@ -131,7 +131,7 @@ export default function PurchaseAnalyticsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-2.5">
         <div>
           <h1 className="text-lg font-semibold text-ink tracking-tight">Purchase Analytics</h1>
-          <p className="text-[11px] text-ink-faint">
+          <p className="text-[12px] text-ink-faint">
             {fromDate || "Start"} to {toDate || "today"} · {selectedOffice === "ALL" ? "All offices" : offices?.find((o) => o.id === selectedOffice)?.name}
           </p>
         </div>
@@ -165,7 +165,7 @@ export default function PurchaseAnalyticsPage() {
             <Filter className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
             <span>Filters</span>
           </div>
-          <div className="flex flex-wrap items-center gap-1 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1 text-[12px]">
             <span className="text-ink-faint">Quick range:</span>
             {ranges.map((r) => (
               <button
@@ -185,15 +185,15 @@ export default function PurchaseAnalyticsPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
           <label className="block">
-            <span className="block text-[11px] text-ink-faint mb-1">From Date</span>
+            <span className="block text-[12px] text-ink-faint mb-1">From Date</span>
             <NativeDateInput type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} className="w-full border border-line-strong rounded px-2 py-1.5 bg-surface text-xs" />
           </label>
           <label className="block">
-            <span className="block text-[11px] text-ink-faint mb-1">To Date</span>
+            <span className="block text-[12px] text-ink-faint mb-1">To Date</span>
             <NativeDateInput type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} className="w-full border border-line-strong rounded px-2 py-1.5 bg-surface text-xs" />
           </label>
           <label className="block">
-            <span className="block text-[11px] text-ink-faint mb-1">Office</span>
+            <span className="block text-[12px] text-ink-faint mb-1">Office</span>
             <select value={selectedOffice} onChange={(e) => setSelectedOffice(e.target.value)} className="w-full border border-line-strong rounded px-2 py-1.5 bg-surface text-xs font-medium text-ink">
               <option value="ALL">All Offices</option>
               {offices?.map((o) => (
@@ -204,7 +204,7 @@ export default function PurchaseAnalyticsPage() {
             </select>
           </label>
           <label className="block">
-            <span className="block text-[11px] text-ink-faint mb-1">Category (order register)</span>
+            <span className="block text-[12px] text-ink-faint mb-1">Category (order register)</span>
             <select value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)} className="w-full border border-line-strong rounded px-2 py-1.5 bg-surface text-xs font-medium text-ink">
               <option value="ALL">All Categories</option>
               {(insights?.categories ?? []).map((c) => (
@@ -287,7 +287,7 @@ export default function PurchaseAnalyticsPage() {
         <div className="lg:col-span-2 bg-surface p-4 rounded border border-line shadow-2xs min-w-0">
           <div className="mb-3 border-b border-line pb-2">
             <h3 className="text-xs font-bold text-ink uppercase tracking-wide">Monthly Purchase Spend</h3>
-            <p className="text-[11px] text-ink-faint">Purchase order value per month (BDT), cancelled orders excluded</p>
+            <p className="text-[12px] text-ink-faint">Purchase order value per month (BDT), cancelled orders excluded</p>
           </div>
           <div className="h-64">
             {(data?.monthlyExpenditure ?? []).length ? (
@@ -315,7 +315,7 @@ export default function PurchaseAnalyticsPage() {
         <div className="bg-surface p-4 rounded border border-line shadow-2xs flex flex-col min-w-0">
           <div className="mb-3 border-b border-line pb-2">
             <h3 className="text-xs font-bold text-ink uppercase tracking-wide">Spend by Category</h3>
-            <p className="text-[11px] text-ink-faint">Item category of the order lines</p>
+            <p className="text-[12px] text-ink-faint">Item category of the order lines</p>
           </div>
           <div className="h-44 flex-1">
             {categoryData.length ? (
@@ -333,7 +333,7 @@ export default function PurchaseAnalyticsPage() {
               <p className="h-full flex items-center justify-center text-xs text-ink-faint">No data</p>
             )}
           </div>
-          <div className="mt-2 space-y-1 text-[11px] border-t border-line pt-2">
+          <div className="mt-2 space-y-1 text-[12px] border-t border-line pt-2">
             {categoryData.slice(0, 5).map((c, i) => (
               <div key={c.name} className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -352,7 +352,7 @@ export default function PurchaseAnalyticsPage() {
         <div className="bg-surface p-4 rounded border border-line shadow-2xs min-w-0">
           <div className="mb-3 border-b border-line pb-2">
             <h3 className="text-xs font-bold text-ink uppercase tracking-wide">Top Suppliers by Spend</h3>
-            <p className="text-[11px] text-ink-faint">Purchase order value per supplier (BDT)</p>
+            <p className="text-[12px] text-ink-faint">Purchase order value per supplier (BDT)</p>
           </div>
           <div className="h-64">
             {(data?.topSuppliers ?? []).length ? (
@@ -374,7 +374,7 @@ export default function PurchaseAnalyticsPage() {
         <div className="bg-surface p-4 rounded border border-line shadow-2xs min-w-0">
           <div className="mb-3 border-b border-line pb-2">
             <h3 className="text-xs font-bold text-ink uppercase tracking-wide">Spend by Receiving Warehouse</h3>
-            <p className="text-[11px] text-ink-faint">Purchase order value per warehouse (BDT)</p>
+            <p className="text-[12px] text-ink-faint">Purchase order value per warehouse (BDT)</p>
           </div>
           <div className="h-64">
             {(data?.warehouseWisePurchase ?? []).length ? (
@@ -399,18 +399,18 @@ export default function PurchaseAnalyticsPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
           <div>
             <h3 className="text-xs font-bold text-ink uppercase tracking-wide">Purchase Cycle Time</h3>
-            <p className="text-[11px] text-ink-faint">Average days per stage, measured from the documents of the period</p>
+            <p className="text-[12px] text-ink-faint">Average days per stage, measured from the documents of the period</p>
           </div>
-          <span className="text-[11px] font-bold text-sky-800 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/10 px-2 py-0.5 rounded border border-sky-200 dark:border-sky-500/30">
+          <span className="text-[12px] font-bold text-sky-800 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/10 px-2 py-0.5 rounded border border-sky-200 dark:border-sky-500/30">
             Measured stages total: {daysText(totalCycle)}
           </span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
           {stages.map((s) => (
             <div key={s.label} className="p-3 bg-canvas rounded border border-line">
-              <div className="text-[10px] text-ink-faint font-bold uppercase tracking-wider">{s.label}</div>
+              <div className="text-[11px] text-ink-faint font-bold uppercase tracking-wider">{s.label}</div>
               <div className="text-sm font-bold text-ink mt-1 font-mono">{s.value}</div>
-              <p className="text-[11px] text-ink-faint mt-0.5">{s.note}</p>
+              <p className="text-[12px] text-ink-faint mt-0.5">{s.note}</p>
             </div>
           ))}
         </div>
@@ -420,7 +420,7 @@ export default function PurchaseAnalyticsPage() {
       <div className="space-y-2">
         <div>
           <h3 className="text-xs font-bold text-ink uppercase tracking-wide">Largest Purchase Orders ({register.length})</h3>
-          <p className="text-[11px] text-ink-faint">The period&apos;s 50 largest orders, with delivery and payment progress</p>
+          <p className="text-[12px] text-ink-faint">The period&apos;s 50 largest orders, with delivery and payment progress</p>
         </div>
         <div className="border border-line-strong bg-surface rounded shadow-2xs overflow-x-auto">
           <table className="erp-table w-full text-left text-xs">
@@ -456,14 +456,14 @@ export default function PurchaseAnalyticsPage() {
                       {row.officeName} · {row.warehouseName}
                     </td>
                     <td>
-                      <span className="bg-control text-ink-muted px-2 py-0.5 rounded text-[10px] font-medium">{row.category}</span>
+                      <span className="bg-control text-ink-muted px-2 py-0.5 rounded text-[11px] font-medium">{row.category}</span>
                     </td>
                     <td className="text-right font-mono font-bold text-ink">{formatCurrency(row.amount)}</td>
-                    <td className="text-center text-[11px] font-semibold text-ink-muted">{STATUS_LABEL[row.status] ?? row.status}</td>
+                    <td className="text-center text-[12px] font-semibold text-ink-muted">{STATUS_LABEL[row.status] ?? row.status}</td>
                     <td className="text-right font-mono">{row.receivedPercent}%</td>
                     <td className="text-center">
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
                           row.paymentStatus === "PAID"
                             ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30"
                             : row.paymentStatus === "PARTIALLY_PAID"

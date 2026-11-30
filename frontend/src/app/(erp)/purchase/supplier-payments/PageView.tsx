@@ -10,8 +10,6 @@ import {
   Search,
   Plus,
   Download,
-  ChevronLeft,
-  ChevronRight,
   Truck,
   CheckCircle2,
   Ban,
@@ -38,6 +36,7 @@ import {
   SupplierInvoiceItem,
 } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 const formatNum = (num: number) => {
   if (Math.abs(num) < 0.0001) return "0.00";
@@ -166,19 +165,17 @@ interface LedgerReconRow {
 }
 
 
-/** One page of rows for a table: the Rows-per-page select decides how many rows show. */
+/**
+ * Infinite scroll over a table's rows: each "page" adds `size` more rows below the
+ * ones shown; `setPage(1)` goes back to the first batch.
+ */
 function usePage<T>(rows: T[], size: number) {
   const [page, setPage] = useState(1);
-  const pages = Math.max(1, Math.ceil(rows.length / size));
-  const current = Math.min(page, pages);
-  const start = (current - 1) * size;
   return {
-    rows: rows.slice(start, start + size),
-    page: current,
-    pages,
+    rows: rows.slice(0, page * size),
+    hasMore: page * size < rows.length,
+    loadMore: () => setPage((value) => value + 1),
     setPage,
-    from: rows.length ? start + 1 : 0,
-    to: Math.min(rows.length, start + size),
   };
 }
 
@@ -223,10 +220,10 @@ export default function SupplierPaymentsPage() {
   const [tab5DetailsCheck, setTab5DetailsCheck] = useState(false);
 
   // Pagination states
-  const [rowsPerPage1, setRowsPerPage1] = useState(50);
-  const [rowsPerPage3, setRowsPerPage3] = useState(50);
-  const [rowsPerPage4, setRowsPerPage4] = useState(50);
-  const [rowsPerPage6, setRowsPerPage6] = useState(50);
+  const [rowsPerPage1] = useState(50);
+  const [rowsPerPage3] = useState(50);
+  const [rowsPerPage4] = useState(50);
+  const [rowsPerPage6] = useState(50);
 
   // Tab 6 filters
   const [tab6FromDate, setTab6FromDate] = useState("");
@@ -793,7 +790,7 @@ export default function SupplierPaymentsPage() {
       {/* ------------------------------------------------------------- */}
       {/* 2. SIX TABS NAVIGATION MATCHING SCREENSHOTS */}
       {/* ------------------------------------------------------------- */}
-      <div className="flex border-b border-line gap-6 text-[11px] font-bold uppercase tracking-wider overflow-x-auto select-none">
+      <div className="flex border-b border-line gap-6 text-[12px] font-bold uppercase tracking-wider overflow-x-auto select-none">
         <button
           type="button"
           onClick={() => setActiveTab("DUE_LIST_LOCAL")}
@@ -876,7 +873,7 @@ export default function SupplierPaymentsPage() {
           {/* Filter Bar */}
           <div className="shrink-0 flex flex-wrap items-end gap-3 text-xs bg-canvas/50 p-2 rounded border border-line">
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">From Date</label>
+              <label className="block text-[12px] text-ink-faint mb-1">From Date</label>
               <NativeDateInput
                 type="date"
                 value={tab1FromDate}
@@ -885,7 +882,7 @@ export default function SupplierPaymentsPage() {
               />
             </div>
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">To Date</label>
+              <label className="block text-[12px] text-ink-faint mb-1">To Date</label>
               <NativeDateInput
                 type="date"
                 value={tab1ToDate}
@@ -929,7 +926,7 @@ export default function SupplierPaymentsPage() {
           {/* Table Container with All Borders */}
           <div className="flex-1 min-h-0 border border-line-strong bg-surface rounded shadow-2xs overflow-auto">
             <table className="erp-table erp-table-compact w-full text-left text-xs border-collapse">
-              <thead className="bg-grid-head text-ink font-semibold text-[11px] border-b border-line-strong select-none">
+              <thead className="bg-grid-head text-ink font-semibold text-[12px] border-b border-line-strong select-none">
                 <tr>
                   <th className="p-2 border border-line-strong w-10 text-center">SL</th>
                   <th className="p-2 border border-line-strong w-12 text-center">Action</th>
@@ -942,7 +939,7 @@ export default function SupplierPaymentsPage() {
                   <th className="p-2 border border-line-strong w-28 text-right">Due Amount</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {dueListPage.rows.map((row) => (
                   <tr key={row.sl} className="hover:bg-canvas/80 transition-colors">
                     <td className="p-2 border border-line-strong text-center font-mono text-ink-muted">
@@ -1006,41 +1003,14 @@ export default function SupplierPaymentsPage() {
           </div>
 
           {/* Pagination Footer */}
-          <div className="shrink-0 flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage1}
-                onChange={(e) => {
-                  setRowsPerPage1(Number(e.target.value));
-                  dueListPage.setPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>{dueListPage.from}-{dueListPage.to} of {filteredDueList.length}</span>
-              <div className="flex items-center gap-1">
-                <button
-                  disabled={dueListPage.page <= 1}
-                  onClick={() => dueListPage.setPage(dueListPage.page - 1)}
-                  aria-label="Previous page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  disabled={dueListPage.page >= dueListPage.pages}
-                  onClick={() => dueListPage.setPage(dueListPage.page + 1)}
-                  aria-label="Next page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={dueListPage.rows.length}
+            total={filteredDueList.length}
+            hasMore={dueListPage.hasMore}
+            onLoadMore={dueListPage.loadMore}
+            noun="suppliers"
+          />
         </div>
       )}
 
@@ -1053,7 +1023,7 @@ export default function SupplierPaymentsPage() {
           <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 bg-canvas/50 p-2.5 rounded border border-line text-xs">
             <div className="flex items-center gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-0.5">Filter By</label>
+                <label className="block text-[12px] font-semibold text-ink-muted mb-0.5">Filter By</label>
                 <select
                   value={pendingBillFilter}
                   onChange={(e) => setPendingBillFilter(e.target.value)}
@@ -1071,11 +1041,11 @@ export default function SupplierPaymentsPage() {
 
               <div className="flex items-center gap-4 text-xs">
                 <div>
-                  <span className="text-[10px] text-ink-faint block">Payable Bills:</span>
+                  <span className="text-[11px] text-ink-faint block">Payable Bills:</span>
                   <span className="font-bold text-ink">{filteredPendingBills.length} Bills</span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-ink-faint block">Net Payable Amount:</span>
+                  <span className="text-[11px] text-ink-faint block">Net Payable Amount:</span>
                   <span className="font-bold font-mono text-sky-700 dark:text-sky-300">
                     {formatCurrency(filteredPendingBills.reduce((acc, b) => acc + b.netPayable, 0))}
                   </span>
@@ -1155,12 +1125,12 @@ export default function SupplierPaymentsPage() {
                         <td className="p-2 border border-line font-mono text-ink-muted whitespace-nowrap">{tableDate(bill.billDate)}</td>
                         <td className="p-2 border border-line font-medium text-ink">
                           <div>{bill.supplierName}</div>
-                          <div className="text-[10px] text-ink-faint font-mono">{bill.supplierCode}</div>
+                          <div className="text-[11px] text-ink-faint font-mono">{bill.supplierCode}</div>
                         </td>
                         <td className="p-2 border border-line font-mono text-ink-muted">{bill.poNumber}</td>
                         <td className="p-2 border border-line font-mono text-ink-muted">{bill.grnNumber}</td>
                         <td className="p-2 border border-line text-center">
-                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-control font-semibold text-ink-muted">{bill.billType}</span>
+                          <span className="px-1.5 py-0.5 rounded text-[11px] bg-control font-semibold text-ink-muted">{bill.billType}</span>
                         </td>
                         <td className="p-2 border border-line text-right font-mono">{formatCurrency(bill.grossAmount)}</td>
                         <td className="p-2 border border-line text-right font-mono text-ink-faint">{formatCurrency(bill.taxVat)}</td>
@@ -1168,7 +1138,7 @@ export default function SupplierPaymentsPage() {
                         <td className="p-2 border border-line font-mono text-ink-muted whitespace-nowrap">{tableDate(bill.dueDate)}</td>
                         <td className="p-2 border border-line text-center">
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                               bill.status === "Approved"
                                 ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
                                 : bill.status === "Pending"
@@ -1188,7 +1158,7 @@ export default function SupplierPaymentsPage() {
                                 type="button"
                                 onClick={() => handleApproveBill(bill.billNo)}
                                 disabled={approveMutation.isPending || !perms.canApprovePayment(bill.netPayable)}
-                                className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded text-[11px] font-semibold transition"
+                                className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded text-[12px] font-semibold transition"
                                 title={
                                   !perms.canApprovePayment(bill.netPayable)
                                     ? "Requires Approve permission & Approval Setup eligibility in Configuration"
@@ -1202,7 +1172,7 @@ export default function SupplierPaymentsPage() {
                               type="button"
                               onClick={() => handlePayPendingBill(bill)}
                               disabled={bill.status !== "Approved" || !perms.payments.create}
-                              className="px-2 py-1 bg-[#1976d2] hover:bg-[#1565c0] disabled:opacity-40 disabled:hover:bg-[#1976d2] text-white rounded text-[11px] font-semibold transition"
+                              className="px-2 py-1 bg-[#1976d2] hover:bg-[#1565c0] disabled:opacity-40 disabled:hover:bg-[#1976d2] text-white rounded text-[12px] font-semibold transition"
                               title={
                                 !perms.payments.create
                                   ? "Requires Create permission in Configuration"
@@ -1265,7 +1235,7 @@ export default function SupplierPaymentsPage() {
           {/* Filters */}
           <div className="shrink-0 flex flex-wrap items-end gap-3 text-xs bg-canvas/50 p-2 rounded border border-line">
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">Supplier</label>
+              <label className="block text-[12px] text-ink-faint mb-1">Supplier</label>
               <input
                 type="text"
                 placeholder="Select/Search Supplier (min 3 letters)"
@@ -1275,7 +1245,7 @@ export default function SupplierPaymentsPage() {
               />
             </div>
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">From</label>
+              <label className="block text-[12px] text-ink-faint mb-1">From</label>
               <NativeDateInput
                 type="date"
                 aria-label="Paid from date"
@@ -1285,7 +1255,7 @@ export default function SupplierPaymentsPage() {
               />
             </div>
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">To</label>
+              <label className="block text-[12px] text-ink-faint mb-1">To</label>
               <NativeDateInput
                 type="date"
                 aria-label="Paid to date"
@@ -1315,7 +1285,7 @@ export default function SupplierPaymentsPage() {
           {/* Table Container with All Borders */}
           <div className="flex-1 min-h-0 border border-line-strong bg-surface rounded shadow-2xs overflow-auto">
             <table className="erp-table erp-table-compact w-full text-left text-xs border-collapse">
-              <thead className="bg-grid-head text-ink font-semibold text-[11px] border-b border-line-strong select-none">
+              <thead className="bg-grid-head text-ink font-semibold text-[12px] border-b border-line-strong select-none">
                 <tr>
                   <th className="p-2 border border-line-strong w-10 text-center">SL</th>
                   <th className="p-2 border border-line-strong w-24 text-center">Actions</th>
@@ -1328,7 +1298,7 @@ export default function SupplierPaymentsPage() {
                   <th className="p-2 border border-line-strong w-28 text-right">Paid Amount</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {paidListPage.rows.map((row) => (
                   <tr key={row.sl} className="hover:bg-canvas/80 transition-colors">
                     <td className="p-2 border border-line-strong text-center font-mono text-ink-muted">
@@ -1424,41 +1394,14 @@ export default function SupplierPaymentsPage() {
           </div>
 
           {/* Pagination */}
-          <div className="shrink-0 flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage3}
-                onChange={(e) => {
-                  setRowsPerPage3(Number(e.target.value));
-                  paidListPage.setPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>{paidListPage.from}-{paidListPage.to} of {filteredPaidList.length}</span>
-              <div className="flex items-center gap-1">
-                <button
-                  disabled={paidListPage.page <= 1}
-                  onClick={() => paidListPage.setPage(paidListPage.page - 1)}
-                  aria-label="Previous page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  disabled={paidListPage.page >= paidListPage.pages}
-                  onClick={() => paidListPage.setPage(paidListPage.page + 1)}
-                  aria-label="Next page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paidListPage.rows.length}
+            total={filteredPaidList.length}
+            hasMore={paidListPage.hasMore}
+            onLoadMore={paidListPage.loadMore}
+            noun="payments"
+          />
         </div>
       )}
 
@@ -1470,7 +1413,7 @@ export default function SupplierPaymentsPage() {
           {/* Filters */}
           <div className="shrink-0 flex flex-wrap items-end gap-3 text-xs bg-canvas/50 p-2 rounded border border-line">
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">Rece. From Date</label>
+              <label className="block text-[12px] text-ink-faint mb-1">Rece. From Date</label>
               <NativeDateInput
                 type="date"
                 value={tab4FromDate}
@@ -1479,7 +1422,7 @@ export default function SupplierPaymentsPage() {
               />
             </div>
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">Rece. To Date</label>
+              <label className="block text-[12px] text-ink-faint mb-1">Rece. To Date</label>
               <NativeDateInput
                 type="date"
                 value={tab4ToDate}
@@ -1499,7 +1442,7 @@ export default function SupplierPaymentsPage() {
           {/* Table Container with All Borders */}
           <div className="flex-1 min-h-0 border border-line-strong bg-surface rounded shadow-2xs overflow-auto">
             <table className="erp-table erp-table-compact w-full text-left text-xs border-collapse">
-              <thead className="bg-grid-head text-ink font-semibold text-[11px] border-b border-line-strong select-none">
+              <thead className="bg-grid-head text-ink font-semibold text-[12px] border-b border-line-strong select-none">
                 <tr>
                   <th className="p-2 border border-line-strong w-10 text-center">SL</th>
                   <th className="p-2 border border-line-strong w-24">Rece. Date</th>
@@ -1512,7 +1455,7 @@ export default function SupplierPaymentsPage() {
                   <th className="p-2 border border-line-strong w-28 text-right">Due Amount</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {dueInvoicesPage.rows.map((row) => (
                   <tr key={row.sl} className="hover:bg-canvas/80 transition-colors">
                     <td className="p-2 border border-line-strong text-center font-mono text-ink-muted">
@@ -1552,41 +1495,14 @@ export default function SupplierPaymentsPage() {
           </div>
 
           {/* Pagination */}
-          <div className="shrink-0 flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage4}
-                onChange={(e) => {
-                  setRowsPerPage4(Number(e.target.value));
-                  dueInvoicesPage.setPage(1);
-                }}
-                className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>{dueInvoicesPage.from}-{dueInvoicesPage.to} of {filteredDueInvoices.length}</span>
-              <div className="flex items-center gap-1">
-                <button
-                  disabled={dueInvoicesPage.page <= 1}
-                  onClick={() => dueInvoicesPage.setPage(dueInvoicesPage.page - 1)}
-                  aria-label="Previous page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  disabled={dueInvoicesPage.page >= dueInvoicesPage.pages}
-                  onClick={() => dueInvoicesPage.setPage(dueInvoicesPage.page + 1)}
-                  aria-label="Next page" type="button" className="p-1 border border-line rounded text-ink-muted hover:text-ink disabled:opacity-40">
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={dueInvoicesPage.rows.length}
+            total={filteredDueInvoices.length}
+            hasMore={dueInvoicesPage.hasMore}
+            onLoadMore={dueInvoicesPage.loadMore}
+            noun="invoices"
+          />
         </div>
       )}
 
@@ -1598,7 +1514,7 @@ export default function SupplierPaymentsPage() {
           {/* Filters */}
           <div className="shrink-0 flex flex-wrap items-end gap-3 text-xs bg-canvas/50 p-2 rounded border border-line">
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">Supplier</label>
+              <label className="block text-[12px] text-ink-faint mb-1">Supplier</label>
               <input
                 type="text"
                 placeholder="Select/Search Supplier (min 3 letters)"
@@ -1608,7 +1524,7 @@ export default function SupplierPaymentsPage() {
               />
             </div>
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">From</label>
+              <label className="block text-[12px] text-ink-faint mb-1">From</label>
               <NativeDateInput
                 type="date"
                 value={tab5FromDate}
@@ -1617,7 +1533,7 @@ export default function SupplierPaymentsPage() {
               />
             </div>
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">To</label>
+              <label className="block text-[12px] text-ink-faint mb-1">To</label>
               <NativeDateInput
                 type="date"
                 value={tab5ToDate}
@@ -1648,7 +1564,7 @@ export default function SupplierPaymentsPage() {
           <div className="flex-1 min-h-0 border border-line-strong bg-surface rounded shadow-2xs overflow-auto">
             {tab5DetailsCheck ? (
               <table className="erp-table erp-table-compact w-full text-left text-xs border-collapse">
-                <thead className="bg-grid-head text-ink font-semibold text-[11px] border-b border-line-strong select-none">
+                <thead className="bg-grid-head text-ink font-semibold text-[12px] border-b border-line-strong select-none">
                   <tr>
                     <th className="p-2 border border-line-strong w-12 text-center">SL</th>
                     <th className="p-2 border border-line-strong w-32">Voucher No</th>
@@ -1661,7 +1577,7 @@ export default function SupplierPaymentsPage() {
                     <th className="p-2 border border-line-strong w-36 text-right">Amount</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line text-[11px] text-ink">
+                <tbody className="divide-y divide-line text-[12px] text-ink">
                   {filteredAdvanceDetails.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="p-6 text-center text-ink-faint">No advance payment vouchers found.</td>
@@ -1693,7 +1609,7 @@ export default function SupplierPaymentsPage() {
               </table>
             ) : (
             <table className="erp-table erp-table-compact w-full text-left text-xs border-collapse">
-              <thead className="bg-grid-head text-ink font-semibold text-[11px] border-b border-line-strong select-none">
+              <thead className="bg-grid-head text-ink font-semibold text-[12px] border-b border-line-strong select-none">
                 <tr>
                   <th className="p-2 border border-line-strong w-12 text-center">SL</th>
                   <th className="p-2 border border-line-strong">Supplier Name</th>
@@ -1702,7 +1618,7 @@ export default function SupplierPaymentsPage() {
                   <th className="p-2 border border-line-strong w-44 text-right">Remaining Advance</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {filteredAdvanceList.map((row) => (
                   <tr key={row.sl} className="hover:bg-canvas/80 transition-colors">
                     <td className="p-2 border border-line-strong text-center font-mono text-ink-muted">
@@ -1753,7 +1669,7 @@ export default function SupplierPaymentsPage() {
           {/* Filters Bar: From, To, View */}
           <div className="shrink-0 flex flex-wrap items-end gap-3 text-xs p-2">
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">From</label>
+              <label className="block text-[12px] text-ink-faint mb-1">From</label>
               <NativeDateInput
                 type="date"
                 value={tab6FromDate}
@@ -1762,7 +1678,7 @@ export default function SupplierPaymentsPage() {
               />
             </div>
             <div>
-              <label className="block text-[11px] text-ink-faint mb-1">To</label>
+              <label className="block text-[12px] text-ink-faint mb-1">To</label>
               <NativeDateInput
                 type="date"
                 value={tab6ToDate}
@@ -1782,7 +1698,7 @@ export default function SupplierPaymentsPage() {
           {/* Table Container with All Borders */}
           <div className="flex-1 min-h-0 border border-line-strong bg-surface rounded shadow-2xs overflow-auto">
             <table className="erp-table erp-table-compact w-full text-left text-xs border-collapse">
-              <thead className="bg-grid-head text-ink font-semibold text-[11px] border-b border-line-strong select-none">
+              <thead className="bg-grid-head text-ink font-semibold text-[12px] border-b border-line-strong select-none">
                 <tr>
                   <th className="p-2 border border-line-strong w-12 text-center">SL</th>
                   <th className="p-2 border border-line-strong w-36">Supplier Code</th>
@@ -1793,7 +1709,7 @@ export default function SupplierPaymentsPage() {
                   <th className="p-2 border border-line-strong w-36 text-right">Difference</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-[11px] text-ink">
+              <tbody className="divide-y divide-line text-[12px] text-ink">
                 {ledgerPage.rows.map((row) => (
                   <tr key={row.sl} className="hover:bg-canvas/80 transition-colors">
                     <td className="p-2 border border-line-strong text-center font-mono text-ink-muted">
@@ -1840,49 +1756,14 @@ export default function SupplierPaymentsPage() {
           </div>
 
           {/* Pagination */}
-          <div className="shrink-0 flex items-center justify-end gap-6 text-xs text-ink-muted px-2 pt-1">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage6}
-                onChange={(e) => {
-                  setRowsPerPage6(Number(e.target.value));
-                  ledgerPage.setPage(1);
-                }}
-                className="border-0 bg-transparent font-medium text-ink focus:ring-0 cursor-pointer text-xs"
-              >
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-            <span>
-              {ledgerPage.from}-{ledgerPage.to} of {filteredLedgerReconList.length}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                  disabled={ledgerPage.page <= 1}
-                  onClick={() => ledgerPage.setPage(ledgerPage.page - 1)}
-                  aria-label="Previous page"
-                type="button"
-                className="p-1 text-ink-faint hover:text-ink-muted disabled:opacity-50"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                  disabled={ledgerPage.page >= ledgerPage.pages}
-                  onClick={() => ledgerPage.setPage(ledgerPage.page + 1)}
-                  aria-label="Next page"
-                type="button"
-                className="p-1 text-ink-faint hover:text-ink-muted disabled:opacity-50"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={ledgerPage.rows.length}
+            total={filteredLedgerReconList.length}
+            hasMore={ledgerPage.hasMore}
+            onLoadMore={ledgerPage.loadMore}
+            noun="entries"
+          />
         </div>
       )}
 
@@ -1900,19 +1781,19 @@ export default function SupplierPaymentsPage() {
           <form onSubmit={handleConfirmQuickPay} className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3 bg-canvas p-3 rounded border border-line">
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">Total Invoiced</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">Total Invoiced</span>
                 <span className="font-bold text-ink font-mono">{formatCurrency(quickPayTarget.totalAmount)}</span>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">Previously Paid</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">Previously Paid</span>
                 <span className="font-bold text-emerald-700 dark:text-emerald-300 font-mono">{formatCurrency(quickPayTarget.paymentAmount)}</span>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">Returns / Adjustments</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">Returns / Adjustments</span>
                 <span className="font-bold text-rose-600 dark:text-rose-400 font-mono">{formatCurrency(quickPayTarget.returnAmount)}</span>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint block font-bold uppercase">Balance Due to Settle</span>
+                <span className="text-[11px] text-ink-faint block font-bold uppercase">Balance Due to Settle</span>
                 <span className="font-bold text-sky-800 dark:text-sky-300 font-mono text-sm">{formatCurrency(quickPayTarget.dueAmount)}</span>
               </div>
             </div>

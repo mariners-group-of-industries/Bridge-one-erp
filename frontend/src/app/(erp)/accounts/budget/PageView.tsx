@@ -8,8 +8,6 @@ import Image from "next/image";
 import {
   ArrowLeft,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Eye,
   FolderOpen,
@@ -31,6 +29,7 @@ import { localToday } from "@/features/purchase/lib/client";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { formatDate } from "@/lib/format";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 /** Budget types as iBOS lists them. */
 const BUDGET_TYPES = ["OverHeads/Expense Budget", "Sales/Revenue Budget", "Purchase Budget", "Capital Expenditure Budget"];
@@ -93,7 +92,7 @@ export default function BudgetManagementPage() {
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const [rowsPerPage, setRowsPerPage] = useState(50);
+  const [rowsPerPage] = useState(50);
 
   // Accordion Expand State
   const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
@@ -227,11 +226,10 @@ export default function BudgetManagementPage() {
 
   // Paginated List
   const paginatedBudgets = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return filteredBudgets.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredBudgets.slice(0, currentPage * rowsPerPage);
   }, [filteredBudgets, currentPage, rowsPerPage]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredBudgets.length / rowsPerPage));
 
   // Handle Save Create
   const handleSaveBudget = async (e?: React.FormEvent) => {
@@ -489,7 +487,7 @@ export default function BudgetManagementPage() {
                   <div className="flex flex-wrap items-end gap-2.5 pt-1">
                     {periodMonths.map((k) => (
                       <div key={k} className="w-24">
-                        <label className="mb-1 block text-[11px] font-semibold text-slate-600">{monthLabel(k)}</label>
+                        <label className="mb-1 block text-[12px] font-semibold text-slate-600">{monthLabel(k)}</label>
                         <input
                           type="number"
                           min="0"
@@ -516,7 +514,7 @@ export default function BudgetManagementPage() {
               <div className="overflow-x-auto border border-slate-200 rounded">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[11px]">
+                    <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[12px]">
                       <th className="py-2.5 px-3 whitespace-nowrap">Account Head</th>
                       <th className="py-2.5 px-3 whitespace-nowrap">Expense Name</th>
                       {periodMonths.map((k) => (
@@ -643,7 +641,7 @@ export default function BudgetManagementPage() {
       {/* ------------------------------------------------------------- */}
       <div className="px-4 pt-3 pb-2.5 shrink-0">
         <div className="space-y-1">
-          <label className="block text-[11px] font-semibold text-ink-muted">Filter By Type</label>
+          <label className="block text-[12px] font-semibold text-ink-muted">Filter By Type</label>
           <div className="relative w-72">
             <select
               value={filterType}
@@ -674,7 +672,7 @@ export default function BudgetManagementPage() {
             <table className="w-full text-left text-xs border-collapse">
               {/* Table Head */}
               <thead>
-                <tr className="bg-canvas border-b border-line text-[11px] font-semibold text-ink-muted">
+                <tr className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                   <th className="w-10 px-2 py-2 text-center border-r border-line"></th>
                   <th className="w-12 px-2.5 py-2 text-center border-r border-line">SL</th>
                   <th className="w-28 px-3 py-2 text-center border-r border-line">Action</th>
@@ -699,7 +697,7 @@ export default function BudgetManagementPage() {
                 ) : (
                   paginatedBudgets.map((b, idx) => {
                     const isExpanded = !!expandedRowIds[b.id];
-                    const sl = (currentPage - 1) * rowsPerPage + idx + 1;
+                    const sl = idx + 1;
                     const totalAmt = b.totalBudgetAmount ?? b.allocatedAmount;
 
                     return (
@@ -835,11 +833,11 @@ export default function BudgetManagementPage() {
                                     <span className="text-xs font-bold text-ink">
                                       Budget Breakdown — {b.budgetCode}
                                     </span>
-                                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
+                                    <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
                                       {b.costCenterName || "—"}
                                     </span>
                                   </div>
-                                  <div className="text-[11px] text-ink-faint">
+                                  <div className="text-[12px] text-ink-faint">
                                     Fiscal Period: <span className="font-medium text-ink-muted">{b.budgetYear}</span>
                                   </div>
                                 </div>
@@ -848,7 +846,7 @@ export default function BudgetManagementPage() {
                                 <div className="overflow-x-auto">
                                   <table className="w-full text-left text-xs border border-line">
                                     <thead>
-                                      <tr className="bg-control/70 border-b border-line text-[11px] font-semibold text-ink-muted">
+                                      <tr className="bg-control/70 border-b border-line text-[12px] font-semibold text-ink-muted">
                                         <th className="px-2.5 py-1.5 text-center w-10">#</th>
                                         <th className="px-2.5 py-1.5 w-24">Code</th>
                                         <th className="px-3 py-1.5">Account Head / Description</th>
@@ -863,16 +861,16 @@ export default function BudgetManagementPage() {
                                       {(b.items && b.items.length > 0) ? (
                                         b.items.map((it, itemIdx) => (
                                           <tr key={it.id || itemIdx} className="hover:bg-canvas/50">
-                                            <td className="px-2.5 py-1.5 text-center text-ink-faint text-[11px]">
+                                            <td className="px-2.5 py-1.5 text-center text-ink-faint text-[12px]">
                                               {itemIdx + 1}
                                             </td>
-                                            <td className="px-2.5 py-1.5 font-mono text-[11px] text-ink-muted">
+                                            <td className="px-2.5 py-1.5 font-mono text-[12px] text-ink-muted">
                                               {it.accountCode}
                                             </td>
                                             <td className="px-3 py-1.5 font-medium text-ink">
                                               {it.accountName}
                                             </td>
-                                            <td className="px-3 py-1.5 text-ink-muted text-[11px]">
+                                            <td className="px-3 py-1.5 text-ink-muted text-[12px]">
                                               {it.costCenterName || b.costCenterName}
                                             </td>
                                             <td className="px-3 py-1.5 text-right font-medium text-ink">
@@ -884,7 +882,7 @@ export default function BudgetManagementPage() {
                                             <td className="px-3 py-1.5 text-right font-semibold text-emerald-700 dark:text-emerald-300">
                                               {formatAmount(it.remainingAmount ?? it.allocatedAmount)}
                                             </td>
-                                            <td className="px-3 py-1.5 text-ink-faint text-[11px]">
+                                            <td className="px-3 py-1.5 text-ink-faint text-[12px]">
                                               {it.remarks || "—"}
                                             </td>
                                           </tr>
@@ -899,7 +897,7 @@ export default function BudgetManagementPage() {
                                     </tbody>
                                     <tfoot>
                                       <tr className="bg-canvas font-bold border-t border-line text-ink">
-                                        <td colSpan={4} className="px-3 py-2 text-right text-[11px] uppercase tracking-wider">
+                                        <td colSpan={4} className="px-3 py-2 text-right text-[12px] uppercase tracking-wider">
                                           Total Allocated:
                                         </td>
                                         <td className="px-3 py-2 text-right">
@@ -931,80 +929,14 @@ export default function BudgetManagementPage() {
           {/* ------------------------------------------------------------- */}
           {/* 4. FOOTER PAGINATION */}
           {/* ------------------------------------------------------------- */}
-          <div className="px-4 py-2.5 border-t border-line bg-surface flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-muted shrink-0">
-            {/* Rows text & Rows dropdown */}
-            <div className="flex items-center gap-4">
-              <span>
-                Showing{" "}
-                <span className="font-semibold text-ink">
-                  {filteredBudgets.length === 0
-                    ? 0
-                    : `${(currentPage - 1) * rowsPerPage + 1}-${Math.min(
-                        currentPage * rowsPerPage,
-                        filteredBudgets.length,
-                      )}`}
-                </span>{" "}
-                of <span className="font-semibold text-ink">{filteredBudgets.length}</span> Rows
-              </span>
-
-              <div className="flex items-center gap-1.5">
-                <span className="text-ink-faint text-[11px]">Rows</span>
-                <select
-                  value={rowsPerPage}
-                  onChange={(e) => {
-                    setRowsPerPage(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  className="h-6 px-1.5 border border-line-strong rounded text-xs bg-surface text-ink-muted focus:outline-none focus:ring-1 focus:ring-[#2563eb]"
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Pagination Controls */}
-            <div className="flex items-center gap-1">
-              <button aria-label="Previous page"
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage <= 1}
-                className="w-7 h-7 flex items-center justify-center border border-line rounded text-ink-faint hover:text-ink-muted hover:bg-canvas disabled:opacity-40 disabled:pointer-events-none transition"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-
-              {Array.from({ length: totalPages }).map((_, i) => {
-                const pageNum = i + 1;
-                const isActive = pageNum === currentPage;
-                return (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    onClick={() => setCurrentPage(pageNum)}
-                    className={`w-7 h-7 flex items-center justify-center rounded text-xs font-semibold transition ${
-                      isActive
-                        ? "bg-[#2563eb] text-white shadow-2xs"
-                        : "border border-line text-ink-muted hover:bg-canvas"
-                    }`}
-                  >
-                    {pageNum}
-                  </button>
-                );
-              })}
-
-              <button aria-label="Next page"
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage >= totalPages}
-                className="w-7 h-7 flex items-center justify-center border border-line rounded text-ink-faint hover:text-ink-muted hover:bg-canvas disabled:opacity-40 disabled:pointer-events-none transition"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedBudgets.length}
+            total={filteredBudgets.length}
+            hasMore={paginatedBudgets.length < filteredBudgets.length}
+            onLoadMore={() => setCurrentPage((p) => p + 1)}
+            noun="budgets"
+          />
         </div>
       </div>
 
@@ -1025,7 +957,7 @@ export default function BudgetManagementPage() {
         {editTarget && (
           <form onSubmit={handleSaveEdit} className="space-y-3.5 text-xs">
             <div>
-              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+              <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                 Budget Name
               </label>
               <input
@@ -1039,7 +971,7 @@ export default function BudgetManagementPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                   Budget Year / Period
                 </label>
                 <input
@@ -1052,7 +984,7 @@ export default function BudgetManagementPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                   Budget Type
                 </label>
                 <select
@@ -1070,7 +1002,7 @@ export default function BudgetManagementPage() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+              <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                 Total Budget Amount (৳)
               </label>
               <input
@@ -1130,49 +1062,49 @@ export default function BudgetManagementPage() {
                   <h4 className="text-sm font-bold text-ink uppercase tracking-tight">
                     Bridge One ERP — Financial Budget Allocation
                   </h4>
-                  <p className="text-[11px] text-ink-faint">Corporate Finance & Accounts Division</p>
+                  <p className="text-[12px] text-ink-faint">Corporate Finance & Accounts Division</p>
                 </div>
               </div>
               <div className="text-right">
                 <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                   {viewTarget.status || "Approved"}
                 </span>
-                <p className="text-[10px] text-ink-faint mt-1 font-mono">{viewTarget.budgetCode}</p>
+                <p className="text-[11px] text-ink-faint mt-1 font-mono">{viewTarget.budgetCode}</p>
               </div>
             </div>
 
             {/* Metadata Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-canvas/70 p-3 rounded border border-line">
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase">Budget Name</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase">Budget Name</span>
                 <p className="font-semibold text-ink">{viewTarget.budgetName}</p>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase">Budget Type</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase">Budget Type</span>
                 <p className="font-semibold text-ink">{viewTarget.budgetType}</p>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase">Fiscal Period</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase">Fiscal Period</span>
                 <p className="font-semibold text-ink">{viewTarget.budgetYear}</p>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase">Create Date</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase">Create Date</span>
                 <p className="font-semibold text-ink">{viewTarget.createDate || "19-09-2026"}</p>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase">Cost Center</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase">Cost Center</span>
                 <p className="font-semibold text-ink">{viewTarget.costCenterName || "—"}</p>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase">Primary Head</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase">Primary Head</span>
                 <p className="font-semibold text-ink">{viewTarget.accountName || "Operating Expenses"}</p>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase">Version</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase">Version</span>
                 <p className="font-semibold text-blue-600 dark:text-blue-400 font-mono">v{viewTarget.version || 1}</p>
               </div>
               <div>
-                <span className="text-[10px] text-ink-faint font-bold uppercase">Created By</span>
+                <span className="text-[11px] text-ink-faint font-bold uppercase">Created By</span>
                 <p className="font-semibold text-ink">{viewTarget.createdBy || "Finance Controller"}</p>
               </div>
             </div>
@@ -1180,7 +1112,7 @@ export default function BudgetManagementPage() {
             {/* Breakdown Table */}
             <div className="border border-line rounded overflow-hidden">
               <table className="w-full text-left text-xs">
-                <thead className="bg-control/70 border-b border-line text-[11px] font-semibold text-ink-muted">
+                <thead className="bg-control/70 border-b border-line text-[12px] font-semibold text-ink-muted">
                   <tr>
                     <th className="p-2 text-center w-8">#</th>
                     <th className="p-2 w-20">Code</th>
@@ -1207,7 +1139,7 @@ export default function BudgetManagementPage() {
                         <td className="p-2 text-right font-bold text-emerald-700 dark:text-emerald-300">
                           {formatAmount(it.remainingAmount ?? it.allocatedAmount)}
                         </td>
-                        <td className="p-2 text-ink-faint text-[11px]">{it.remarks || "—"}</td>
+                        <td className="p-2 text-ink-faint text-[12px]">{it.remarks || "—"}</td>
                       </tr>
                     ))
                   ) : (
@@ -1220,7 +1152,7 @@ export default function BudgetManagementPage() {
                 </tbody>
                 <tfoot>
                   <tr className="bg-canvas font-bold border-t border-line">
-                    <td colSpan={4} className="p-2.5 text-right uppercase text-[11px] text-ink-muted">
+                    <td colSpan={4} className="p-2.5 text-right uppercase text-[12px] text-ink-muted">
                       Total Allocation:
                     </td>
                     <td className="p-2.5 text-right text-ink text-sm">
@@ -1247,18 +1179,18 @@ export default function BudgetManagementPage() {
             </div>
 
             {/* Signature Block */}
-            <div className="pt-8 pb-3 grid grid-cols-3 gap-6 text-center text-[11px] text-ink-faint">
+            <div className="pt-8 pb-3 grid grid-cols-3 gap-6 text-center text-[12px] text-ink-faint">
               <div>
                 <div className="border-t border-line-strong pt-1 font-semibold text-ink-muted">Prepared By</div>
-                <div className="text-[10px] text-ink-faint">Budget Analyst</div>
+                <div className="text-[11px] text-ink-faint">Budget Analyst</div>
               </div>
               <div>
                 <div className="border-t border-line-strong pt-1 font-semibold text-ink-muted">Verified By</div>
-                <div className="text-[10px] text-ink-faint">Chief Accountant</div>
+                <div className="text-[11px] text-ink-faint">Chief Accountant</div>
               </div>
               <div>
                 <div className="border-t border-line-strong pt-1 font-semibold text-ink-muted">Approved By</div>
-                <div className="text-[10px] text-ink-faint">Chief Financial Officer (CFO)</div>
+                <div className="text-[11px] text-ink-faint">Chief Financial Officer (CFO)</div>
               </div>
             </div>
 
@@ -1316,7 +1248,7 @@ export default function BudgetManagementPage() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+              <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                 New Revised Budget Ceiling (৳) *
               </label>
               <input
@@ -1330,7 +1262,7 @@ export default function BudgetManagementPage() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+              <label className="block text-[12px] font-semibold text-ink-muted mb-1">
                 Revision Justification / Notes
               </label>
               <textarea

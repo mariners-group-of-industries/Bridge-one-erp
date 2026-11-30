@@ -207,6 +207,13 @@ export function territoryOptions(
  * The customer's place in Sales Setup › Territory: one field per layer above the
  * Territory layer (National, Region …), filled from the chosen territory's parents.
  */
+/** Group options, plus the record's current group when it is not (or no longer) in Sales Setup. */
+function groupOptions(list: { id: string; name: string }[], others: { id: string; name: string }[], current: string) {
+  const options = list.map((group) => ({ value: group.id, label: group.name }));
+  const old = current && !list.some((group) => group.id === current) ? others.find((group) => group.id === current) : undefined;
+  return old ? [...options, { value: old.id, label: `${old.name} (not in Sales Setup)` }] : options;
+}
+
 export function territoryHierarchy(options: Pick<CustomerFormOptions, "territories" | "territoryLayers">, businessUnitId: string | undefined, territoryId: string) {
   const territory = territoryId ? options.territories.find((t) => t.id === territoryId) : undefined;
   return options.territoryLayers
@@ -323,8 +330,34 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
   const unit = options.offices.find((office) => office.id === form.officeId)?.businessUnitId;
   const ofUnit = <T extends { businessUnitId: string }>(list: T[]) => list.filter((item) => item.businessUnitId === unit);
   const toOptions = (list: { id: string; name: string }[]) => list.map((item) => ({ value: item.id, label: item.name }));
-  const groups = ofUnit(options.groups).filter((group) => !group.parentId);
-  const subGroups = options.groups.filter((group) => form.groupId && group.parentId === form.groupId);
+  // Partner Group = a Sales Setup Division; Sub Group = a Base under the chosen Division.
+  const groups = groupOptions(ofUnit(options.groups).filter((group) => !group.parentId), options.otherGroups, form.groupId);
+  const subGroups = groupOptions(
+    options.groups.filter((group) => form.groupId && group.parentId === form.groupId),
+    options.otherGroups,
+    form.subGroupId,
+  );
+  const noDivisions = unit && ofUnit(options.groups).length === 0 ? "No divisions yet: add them in Sales Setup." : undefined;
+  // Partner Group, Sub Group and Base are one Sales Setup path (Division › Base): keep them in step.
+  const subGroupOfBase = (territoryId: string) => options.groups.find((group) => group.parentId && group.territoryId === territoryId);
+  const basesOfGroup = new Set(options.groups.filter((group) => form.groupId && group.parentId === form.groupId).map((group) => group.territoryId));
+  // Only a Sales Setup Division narrows the Bases; an older group (no Bases under it) does not.
+  // The saved Base always stays listed, even if it sits under another division.
+  const baseChoices = ofUnit(options.territories).filter(
+    (territory) => basesOfGroup.size === 0 || basesOfGroup.has(territory.id) || territory.id === form.territoryId,
+  );
+  const chooseGroup = (groupId: string) => {
+    const keepsBase = !!form.territoryId && options.groups.some((group) => group.parentId === groupId && group.territoryId === form.territoryId);
+    patch({ groupId, subGroupId: keepsBase ? (subGroupOfBase(form.territoryId)?.id ?? "") : "", territoryId: keepsBase ? form.territoryId : "" });
+  };
+  const chooseSubGroup = (subGroupId: string) => {
+    const base = options.groups.find((group) => group.id === subGroupId)?.territoryId;
+    patch({ subGroupId, ...(base ? { territoryId: base } : {}) });
+  };
+  const chooseBase = (territoryId: string) => {
+    const sub = territoryId ? subGroupOfBase(territoryId) : undefined;
+    patch(sub ? { territoryId, groupId: sub.parentId!, subGroupId: sub.id } : { territoryId, subGroupId: territoryId ? form.subGroupId : "" });
+  };
   const officeMissing = form.officeId ? undefined : "Select an office first.";
 
   const changeOffice = (officeId: string) => {
@@ -348,11 +381,6 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
 
   // ─── "+ Add new" ────────────────────────────────────────────────────────
 
-  const addGroup = async (name: string, parentId = "") => {
-    const created = await customerApi.addGroup({ officeId: form.officeId, name, parentId });
-    onOptionsChange((current) => ({ ...current, groups: [...current.groups, created] }));
-    return created.id;
-  };
   const addThana = async (districtId: string, name: string) => {
     const created = await customerApi.addThana({ districtId: Number(districtId), name });
     onOptionsChange((current) => ({ ...current, thanas: [...current.thanas, created] }));
@@ -509,24 +537,34 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
               <Field label="Email" error={err("email")}>
                 {(id) => <Input id={id} type="email" value={form.email} maxLength={254} aria-invalid={invalid("email")} onChange={text("email")} />}
               </Field>
-              <AddableSelect
-                label="Partner Group"
-                value={form.groupId}
-                options={toOptions(groups)}
-                onChange={(value) => patch({ groupId: value, subGroupId: "" })}
-                onAdd={(name) => addGroup(name)}
-                disabledReason={officeMissing}
-                error={err("groupId")}
-              />
-              <AddableSelect
+              <Field label="Partner Group" error={err("groupId")} hint={officeMissing ?? noDivisions ?? "Divisions from Sales Setup."}>
+                {(id) => (
+                  <Select
+                    id={id}
+                    value={form.groupId}
+                    disabled={!unit}
+                    options={groups}
+                    aria-invalid={invalid("groupId")}
+                    onChange={(event) => chooseGroup(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field
                 label="Sub Group"
-                value={form.subGroupId}
-                options={toOptions(subGroups)}
-                onChange={(value) => set("subGroupId", value)}
-                onAdd={(name) => addGroup(name, form.groupId)}
-                disabledReason={officeMissing ?? (form.groupId ? undefined : "Select a partner group first.")}
                 error={err("subGroupId")}
-              />
+                hint={officeMissing ?? (form.groupId ? "Bases of the selected division." : "Select a partner group first.")}
+              >
+                {(id) => (
+                  <Select
+                    id={id}
+                    value={form.subGroupId}
+                    disabled={!unit || !form.groupId}
+                    options={subGroups}
+                    aria-invalid={invalid("subGroupId")}
+                    onChange={(event) => chooseSubGroup(event.target.value)}
+                  />
+                )}
+              </Field>
               <Field label="Credit Days" error={err("creditDays")}>
                 {(id) => (
                   <Input id={id} inputMode="numeric" value={form.creditDays} aria-invalid={invalid("creditDays")} onChange={decimal("creditDays", /^\d{0,4}$/)} />
@@ -546,24 +584,31 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
                 )}
               </Field>
               <Field
-                label="Territory"
+                label="Base"
                 error={err("territoryId")}
-                hint={officeMissing ?? (unit && ofUnit(options.territories).length === 0 ? "No territories yet: add them in Sales Setup › Territory." : undefined)}
+                hint={
+                  officeMissing ??
+                  (unit && ofUnit(options.territories).length === 0
+                    ? "No bases yet: add them in Sales Setup › Base."
+                    : form.groupId && basesOfGroup.size > 0
+                      ? "Bases of the selected division."
+                      : undefined)
+                }
               >
                 {(id) => (
                   <Select
                     id={id}
                     value={form.territoryId}
                     disabled={!unit}
-                    options={territoryOptions(ofUnit(options.territories), options.otherTerritories, form.territoryId)}
+                    options={territoryOptions(baseChoices, options.otherTerritories, form.territoryId)}
                     aria-invalid={invalid("territoryId")}
-                    onChange={text("territoryId")}
+                    onChange={(event) => chooseBase(event.target.value)}
                   />
                 )}
               </Field>
               {territoryHierarchy(options, unit, form.territoryId).map((level) => (
-                <Field key={level.layerId} label={level.label} hint="From the selected territory in Sales Setup › Territory.">
-                  {(id) => <Input id={id} value={level.value} readOnly tabIndex={-1} placeholder={form.territoryId ? "—" : "Select a territory"} />}
+                <Field key={level.layerId} label={level.label} hint="From the selected base in Sales Setup › Base.">
+                  {(id) => <Input id={id} value={level.value} readOnly tabIndex={-1} placeholder={form.territoryId ? "—" : "Select a base"} />}
                 </Field>
               ))}
               <Field label="Default Sales Representative" error={err("salesPersonId")} hint={officeMissing}>
@@ -723,7 +768,7 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
                       <li key={`${file.name}-${index}`} className="flex items-center gap-2 px-3 py-1.5 text-xs">
                         <Paperclip aria-hidden="true" className="size-3.5 text-ink-faint" />
                         <span className="min-w-0 flex-1 truncate text-ink">{file.name}</span>
-                        <span className="rounded border border-warning/30 bg-warning/10 px-1.5 text-[10px] font-semibold text-warning uppercase">Not uploaded</span>
+                        <span className="rounded border border-warning/30 bg-warning/10 px-1.5 text-[11px] font-semibold text-warning uppercase">Not uploaded</span>
                         <span className="text-ink-faint tabular-nums">{formatSize(file.size)}</span>
                         <Button variant="ghost" size="icon" className="hover:text-danger" aria-label={`Remove ${file.name}`} onClick={() => setQueued((current) => current.filter((_, i) => i !== index))}>
                           <X />
@@ -872,7 +917,7 @@ function ShippingPanel({
       description="Delivery outlets for this customer. The first row is the default address in Sales."
       actions={
         rows.length > 0 && (
-          <span className="rounded border border-accent-line bg-accent-soft px-1.5 text-[10px] font-semibold text-accent-strong tabular-nums dark:text-accent">
+          <span className="rounded border border-accent-line bg-accent-soft px-1.5 text-[11px] font-semibold text-accent-strong tabular-nums dark:text-accent">
             {rows.length} in list
           </span>
         )

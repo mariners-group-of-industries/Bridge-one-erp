@@ -13,9 +13,8 @@ import {
   CheckCircle,
   Calendar,
   Trash2,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 /** A random counter token; called from the "Generate Token" button only. */
 const randomToken = () => "TKN-" + Math.random().toString(36).substring(2, 10).toUpperCase();
@@ -204,7 +203,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
   const [filterOffice, setFilterOffice] = useState("All");
   const [filterStatus, setFilterStatus] = useState("Active");
   const [searchQuery, setSearchQuery] = useState("");
-  const [rowsPerPage, setRowsPerPage] = useState(50);
+  const [rowsPerPage] = useState(50);
   const [currentPage, setCurrentPage] = useState(1);
 
   // Filters for Sequence Setup
@@ -573,10 +572,9 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
   }, [sequences, activeSequenceSubTab, seqFilterOffice, seqFilterTarget]);
 
   // Pagination for Counters
-  const totalCounterPages = Math.max(1, Math.ceil(filteredCounters.length / rowsPerPage));
   const paginatedCounters = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return filteredCounters.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredCounters.slice(0, currentPage * rowsPerPage);
   }, [filteredCounters, currentPage, rowsPerPage]);
 
   // -------------------------------------------------------------
@@ -1175,7 +1173,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                   >
                     <td className="p-3 text-slate-600 dark:text-slate-400 font-medium">
-                      {(currentPage - 1) * rowsPerPage + idx + 1}
+                      {idx + 1}
                     </td>
                     <td className="p-3 font-mono font-medium text-slate-800 dark:text-slate-200">
                       {row.counterCode}
@@ -1262,49 +1260,14 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
           </div>
 
           {/* Pagination Footer */}
-          <div className="flex items-center justify-end gap-6 text-xs text-slate-600 dark:text-slate-400 pt-2">
-            <div className="flex items-center gap-2">
-              <span>Rows per page:</span>
-              <select
-                value={rowsPerPage}
-                onChange={(e) => {
-                  setRowsPerPage(Number(e.target.value));
-                  setCurrentPage(1);
-                }}
-                className="h-7 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-xs focus:outline-none"
-              >
-                <option value={15}>15</option>
-                <option value={30}>30</option>
-                <option value={50}>50</option>
-              </select>
-            </div>
-            <div>
-              {filteredCounters.length === 0
-                ? "0-0 of 0"
-                : `${(currentPage - 1) * rowsPerPage + 1}-${Math.min(
-                    currentPage * rowsPerPage,
-                    filteredCounters.length
-                  )} of ${filteredCounters.length}`}
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                disabled={currentPage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:hover:bg-transparent cursor-pointer"
-              >
-                <ChevronLeft className="size-4" />
-              </button>
-              <button
-                type="button"
-                disabled={currentPage >= totalCounterPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalCounterPages, p + 1))}
-                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:hover:bg-transparent cursor-pointer"
-              >
-                <ChevronRight className="size-4" />
-              </button>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedCounters.length}
+            total={filteredCounters.length}
+            hasMore={paginatedCounters.length < filteredCounters.length}
+            onLoadMore={() => setCurrentPage((p) => p + 1)}
+            noun="counters"
+          />
         </div>
       )}
 
@@ -1473,7 +1436,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
                       <td className="p-3 font-medium text-slate-900 dark:text-slate-100">{n.noteName}</td>
                       <td className="p-3 font-mono font-bold text-blue-600">{n.noteValue}</td>
                       <td className="p-3 text-center">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                           {n.status}
                         </span>
                       </td>
@@ -1503,7 +1466,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
         <div className="space-y-4">
           {/* Sub Navigation Bar for Sequence Setup (Images 2 & 4) */}
           <div className="border-b border-slate-200 dark:border-slate-800">
-            <nav className="flex items-center gap-6 -mb-px overflow-x-auto text-[11px] font-bold tracking-wide">
+            <nav className="flex items-center gap-6 -mb-px overflow-x-auto text-[12px] font-bold tracking-wide">
               {SEQUENCE_SUB_TABS.map((tab) => (
                 <button
                   key={tab.id}
@@ -1645,7 +1608,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
                     <td className="p-3 font-mono text-slate-700 dark:text-slate-300">{s.fromDateTime}</td>
                     <td className="p-3 font-mono text-slate-700 dark:text-slate-300">{s.toDateTime}</td>
                     <td className="p-3 text-center">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[12px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                         {s.status}
                       </span>
                     </td>

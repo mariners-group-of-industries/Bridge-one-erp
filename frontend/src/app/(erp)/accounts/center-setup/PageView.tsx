@@ -7,8 +7,6 @@ import React, { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Eye,
   Inbox,
@@ -25,6 +23,7 @@ import type { CostCenterItem } from "@/features/accounts/types";
 import { localToday } from "@/features/purchase/lib/client";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 export default function CenterSetupPage() {
   const perms = useFeaturePermissions("/accounts/center-setup");
@@ -52,7 +51,7 @@ export default function CenterSetupPage() {
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rowsPerPage] = useState(10);
 
   // Modal dialog states
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -111,11 +110,10 @@ export default function CenterSetupPage() {
 
   // Paginated List
   const paginatedCenters = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    return filteredCenters.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredCenters.slice(0, currentPage * rowsPerPage);
   }, [filteredCenters, currentPage, rowsPerPage]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredCenters.length / rowsPerPage));
 
   const handleSaveCenter = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -367,7 +365,7 @@ export default function CenterSetupPage() {
         <div className="flex flex-wrap items-end gap-3 text-xs">
           {/* Office */}
           <div className="w-44">
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">Office</label>
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">Office</label>
             <div className="relative">
               <select
                 value={selectedOffice}
@@ -387,7 +385,7 @@ export default function CenterSetupPage() {
 
           {/* Center Type */}
           <div className="w-44">
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">Center Type</label>
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">Center Type</label>
             <div className="relative">
               <select
                 value={selectedCenterType}
@@ -407,7 +405,7 @@ export default function CenterSetupPage() {
 
           {/* From Date */}
           <div className="w-36">
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">From Date</label>
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</label>
             <NativeDateInput
               type="date"
               value={fromDate}
@@ -418,7 +416,7 @@ export default function CenterSetupPage() {
 
           {/* To Date */}
           <div className="w-36">
-            <label className="block text-[11px] font-semibold text-ink-muted mb-1">To Date</label>
+            <label className="block text-[12px] font-semibold text-ink-muted mb-1">To Date</label>
             <NativeDateInput
               type="date"
               value={toDate}
@@ -449,7 +447,7 @@ export default function CenterSetupPage() {
             <table className="w-full text-left text-xs border-collapse">
               {/* Table Head */}
               <thead>
-                <tr className="bg-canvas border-b border-line text-[11px] font-semibold text-ink-muted">
+                <tr className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                   <th className="w-12 px-2.5 py-2.5 text-center border-r border-line">SL</th>
                   <th className="w-20 px-3 py-2.5 text-center border-r border-line">Action</th>
                   <th className="px-3.5 py-2.5 border-r border-line">Create Date</th>
@@ -477,7 +475,7 @@ export default function CenterSetupPage() {
                   </tr>
                 ) : (
                   paginatedCenters.map((c, idx) => {
-                    const sl = (currentPage - 1) * rowsPerPage + idx + 1;
+                    const sl = idx + 1;
                     return (
                       <tr key={c.id} className="hover:bg-canvas/80 transition-colors">
                         <td className="px-2.5 py-2.5 text-center border-r border-line/80 text-ink-muted font-medium">
@@ -518,11 +516,11 @@ export default function CenterSetupPage() {
                         <td className="px-3.5 py-2.5 border-r border-line/80 font-medium text-ink">
                           {c.name}
                         </td>
-                        <td className="px-3.5 py-2.5 border-r border-line/80 text-ink-faint text-[11px]">
+                        <td className="px-3.5 py-2.5 border-r border-line/80 text-ink-faint text-[12px]">
                           {c.description || "—"}
                         </td>
                         {/* Not recorded for cost centers yet. */}
-                        <td className="px-3.5 py-2.5 text-ink-faint text-[11px]">—</td>
+                        <td className="px-3.5 py-2.5 text-ink-faint text-[12px]">—</td>
                       </tr>
                     );
                   })
@@ -534,80 +532,14 @@ export default function CenterSetupPage() {
           {/* ------------------------------------------------------------- */}
           {/* 4. FOOTER PAGINATION */}
           {/* ------------------------------------------------------------- */}
-          <div className="px-4 py-2.5 border-t border-line bg-surface flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-muted shrink-0">
-            {/* Rows info */}
-            <div className="flex items-center gap-4">
-              <span>
-                Showing{" "}
-                <span className="font-semibold text-ink">
-                  {filteredCenters.length === 0
-                    ? "0–0"
-                    : `${(currentPage - 1) * rowsPerPage + 1}–${Math.min(
-                        currentPage * rowsPerPage,
-                        filteredCenters.length,
-                      )}`}
-                </span>{" "}
-                of <span className="font-semibold text-ink">{filteredCenters.length}</span> Rows
-              </span>
-
-              <div className="flex items-center gap-1.5">
-                <span className="text-ink-faint text-[11px]">Rows</span>
-                <select
-                  value={rowsPerPage}
-                  onChange={(e) => {
-                    setRowsPerPage(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  className="h-6 px-1.5 border border-line-strong rounded text-xs bg-surface text-ink-muted focus:outline-none focus:ring-1 focus:ring-[#2563eb]"
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Pagination buttons */}
-            <div className="flex items-center gap-1">
-              <button aria-label="Previous page"
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage <= 1}
-                className="w-7 h-7 flex items-center justify-center border border-line rounded text-ink-faint hover:text-ink-muted hover:bg-canvas disabled:opacity-40 disabled:pointer-events-none transition"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-
-              {Array.from({ length: totalPages }).map((_, i) => {
-                const pageNum = i + 1;
-                const isActive = pageNum === currentPage;
-                return (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    onClick={() => setCurrentPage(pageNum)}
-                    className={`w-7 h-7 flex items-center justify-center rounded text-xs font-semibold transition ${
-                      isActive
-                        ? "bg-[#2563eb] text-white shadow-2xs"
-                        : "border border-line text-ink-muted hover:bg-canvas"
-                    }`}
-                  >
-                    {pageNum}
-                  </button>
-                );
-              })}
-
-              <button aria-label="Next page"
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage >= totalPages}
-                className="w-7 h-7 flex items-center justify-center border border-line rounded text-ink-faint hover:text-ink-muted hover:bg-canvas disabled:opacity-40 disabled:pointer-events-none transition"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+          <InfiniteScrollFooter
+            className="shrink-0"
+            shown={paginatedCenters.length}
+            total={filteredCenters.length}
+            hasMore={paginatedCenters.length < filteredCenters.length}
+            onLoadMore={() => setCurrentPage((p) => p + 1)}
+            noun="centers"
+          />
         </div>
       </div>
 
@@ -637,12 +569,12 @@ export default function CenterSetupPage() {
               ["Created", (viewTarget.createdAt || "").slice(0, 10) || "—"],
             ].map(([label, value]) => (
               <div key={label}>
-                <dt className="text-[11px] text-ink-faint">{label}</dt>
+                <dt className="text-[12px] text-ink-faint">{label}</dt>
                 <dd className="font-medium text-ink">{value}</dd>
               </div>
             ))}
             <div className="col-span-2">
-              <dt className="text-[11px] text-ink-faint">Description</dt>
+              <dt className="text-[12px] text-ink-faint">Description</dt>
               <dd className="font-medium text-ink">{viewTarget.description || "—"}</dd>
             </div>
           </dl>

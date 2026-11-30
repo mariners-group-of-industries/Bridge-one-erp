@@ -8,6 +8,7 @@ import { PageContainer, PageHead } from "@/components/layout/page";
 import { ALLOWED_SUPPLIER_ATTACHMENT_TYPES, MAX_SUPPLIER_ATTACHMENT_BYTES } from "@/features/configuration/entity-master-data/supplier/schemas/supplier.schema";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { CONTROL, CheckboxField, SelectField, TextAreaField, TextField } from "@/components/ui/form-field";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 import { Indicator } from "@/components/ui/indicator";
 import { Card, ErrorState, LoadingState, Section } from "@/components/ui/section";
 import { EmptyState } from "@/features/sales/components/EmptyState";
@@ -893,7 +894,7 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
                   <Paperclip aria-hidden="true" />
                   <span className="sr-only">Attach files</span>
                   {attachmentCount > 0 && (
-                    <span className="absolute -top-1 -right-1 rounded-full bg-accent px-1 text-[10px] leading-4 text-primary-fg">{attachmentCount}</span>
+                    <span className="absolute -top-1 -right-1 rounded-full bg-accent px-1 text-[11px] leading-4 text-primary-fg">{attachmentCount}</span>
                   )}
                   <input
                     type="file"
@@ -1323,6 +1324,7 @@ export function ItemEntry({
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
+        <BatchItemMark itemId={item?.id} withLabel />
         {item && (
           <Indicator color="blue">
             {item.uom}
@@ -1424,6 +1426,7 @@ export function LinesGrid({
                 <td className="px-2 py-1.5 pt-2.5 text-ink-faint tabular-nums">{index + 1}</td>
                 <td className="px-2 py-1.5 pt-2.5 whitespace-nowrap text-ink-muted">{item?.code ?? stored?.itemCode}</td>
                 <td className="px-2 py-1.5 pt-2.5 text-ink">
+                  <BatchItemMark itemId={line.itemId} />
                   {item?.name ?? stored?.itemName ?? "Unknown item"}
                   {rowError && <p className="text-xs text-danger">{rowError}</p>}
                 </td>

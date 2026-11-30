@@ -12,8 +12,6 @@ import {
   Plus,
   Printer,
   Eye,
-  ChevronLeft,
-  ChevronRight,
   X,
   FileSpreadsheet,
   Upload,
@@ -21,6 +19,7 @@ import {
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
 // ============================================================================
 // TYPES
@@ -119,7 +118,7 @@ export default function StockUpdatePage() {
   };
 
   // Pagination
-  const [rowsPerPage, setRowsPerPage] = useState(50);
+  const [rowsPerPage] = useState(50);
   const [page, setPage] = useState(1);
 
   // + Create Modal State
@@ -145,10 +144,9 @@ export default function StockUpdatePage() {
     });
   }, [rowsAll, office, type, status, searchTerm]);
 
-  const totalPages = Math.ceil(filteredRows.length / rowsPerPage) || 1;
   const paginatedRows = useMemo(() => {
-    const start = (page - 1) * rowsPerPage;
-    return filteredRows.slice(start, start + rowsPerPage);
+    // Infinite scroll: each "page" adds a batch below the rows already shown.
+    return filteredRows.slice(0, page * rowsPerPage);
   }, [filteredRows, page, rowsPerPage]);
 
   // Export CSV / Excel
@@ -218,7 +216,7 @@ export default function StockUpdatePage() {
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           {/* Office */}
           <div>
-            <label className="block text-[11px] text-ink-muted mb-1 font-medium">Office</label>
+            <label className="block text-[12px] text-ink-muted mb-1 font-medium">Office</label>
             <div className="relative">
               <select
                 value={office}
@@ -245,7 +243,7 @@ export default function StockUpdatePage() {
 
           {/* Type */}
           <div>
-            <label className="block text-[11px] text-ink-muted mb-1 font-medium">Type</label>
+            <label className="block text-[12px] text-ink-muted mb-1 font-medium">Type</label>
             <div className="relative">
               <select
                 value={type}
@@ -272,7 +270,7 @@ export default function StockUpdatePage() {
 
           {/* From Date */}
           <div>
-            <label className="block text-[11px] text-ink-muted mb-1 font-medium">From Date</label>
+            <label className="block text-[12px] text-ink-muted mb-1 font-medium">From Date</label>
             <NativeDateInput
               type="date"
               value={fromDate}
@@ -283,7 +281,7 @@ export default function StockUpdatePage() {
 
           {/* To Date */}
           <div>
-            <label className="block text-[11px] text-ink-muted mb-1 font-medium">To Date</label>
+            <label className="block text-[12px] text-ink-muted mb-1 font-medium">To Date</label>
             <NativeDateInput
               type="date"
               value={toDate}
@@ -297,7 +295,7 @@ export default function StockUpdatePage() {
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           {/* Status */}
           <div>
-            <label className="block text-[11px] text-ink-muted mb-1 font-medium">Status</label>
+            <label className="block text-[12px] text-ink-muted mb-1 font-medium">Status</label>
             <div className="relative">
               <select
                 value={status}
@@ -371,7 +369,7 @@ export default function StockUpdatePage() {
               <th className="px-2.5 py-2 border-b border-line w-32">Review Comment</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-line text-[11px] text-ink">
+          <tbody className="divide-y divide-line text-[12px] text-ink">
             {paginatedRows.length === 0 ? (
               <tr>
                 <td colSpan={11} className="p-12 text-center text-ink-faint">
@@ -395,7 +393,7 @@ export default function StockUpdatePage() {
                             type="button"
                             disabled={(busyId === row.id) || !perms.approve}
                             onClick={() => review(row, "approve")}
-                            className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-semibold disabled:opacity-50"
+                            className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-50"
                             title={!perms.approve ? needsPermission("approve") : "Approve and post to stock"}
                           >
                             Approve
@@ -404,7 +402,7 @@ export default function StockUpdatePage() {
                             type="button"
                             disabled={(busyId === row.id) || !perms.approve}
                             onClick={() => review(row, "reject")}
-                            className="px-1.5 py-0.5 rounded border border-red-300 dark:border-red-500/30 text-red-600 dark:text-red-400 text-[10px] font-semibold disabled:opacity-50"
+                            className="px-1.5 py-0.5 rounded border border-red-300 dark:border-red-500/30 text-red-600 dark:text-red-400 text-[11px] font-semibold disabled:opacity-50"
                             title={!perms.approve ? needsPermission("approve") : "Reject"}
                           >
                             Reject
@@ -452,10 +450,10 @@ export default function StockUpdatePage() {
                     <span
                       className={
                         row.status === "Approved"
-                          ? "text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]"
+                          ? "text-emerald-600 dark:text-emerald-400 font-semibold text-[12px]"
                           : row.status === "Rejected"
-                            ? "text-red-600 dark:text-red-400 font-semibold text-[11px]"
-                            : "text-amber-600 dark:text-amber-400 font-semibold text-[11px]"
+                            ? "text-red-600 dark:text-red-400 font-semibold text-[12px]"
+                            : "text-amber-600 dark:text-amber-400 font-semibold text-[12px]"
                       }
                     >
                       {row.status}
@@ -474,48 +472,14 @@ export default function StockUpdatePage() {
       {/* ─────────────────────────────────────────────────── */}
       {/* 5. PAGINATION                                       */}
       {/* ─────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row items-center justify-end gap-6 text-xs text-ink-muted pt-1 shrink-0">
-        <div className="flex items-center gap-2">
-          <span>Rows per page:</span>
-          <select
-            value={rowsPerPage}
-            onChange={(e) => {
-              setRowsPerPage(Number(e.target.value));
-              setPage(1);
-            }}
-            className="border border-line-strong rounded px-1.5 py-0.5 bg-surface text-xs"
-          >
-            <option value={20}>20</option>
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-          </select>
-        </div>
-        <div className="flex items-center gap-4">
-          <span>
-            {filteredRows.length === 0
-              ? "0-0 of 0"
-              : `${(page - 1) * rowsPerPage + 1}-${Math.min(page * rowsPerPage, filteredRows.length)} of ${filteredRows.length}`}
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="p-1 border border-line rounded text-ink-faint hover:text-ink-muted disabled:opacity-40"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
+      <InfiniteScrollFooter
+        className="shrink-0"
+        shown={paginatedRows.length}
+        total={filteredRows.length}
+        hasMore={paginatedRows.length < filteredRows.length}
+        onLoadMore={() => setPage((p) => p + 1)}
+        noun="adjustments"
+      />
 
       {/* ─────────────────────────────────────────────────── */}
       {/* 6. + CREATE MODAL                                   */}

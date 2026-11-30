@@ -5,7 +5,7 @@ import { useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useResource } from "@/hooks/use-resource";
 import { deviceName } from "@/lib/audit/device";
@@ -13,10 +13,9 @@ import { cn } from "@/lib/cn";
 import { entityMasterDataBreadcrumbs } from "@/features/configuration/entity-master-data/breadcrumbs";
 import { EmptyBlock, Field, FormGrid, Input, Notice, Select } from "@/features/configuration/entity-master-data/employee/components/kit";
 import { systemLogsPaths } from "../paths";
-import { ACTION_LABELS, AUDIT_ACTIONS, type AuditLogList, type AuditLogRow } from "../schemas/audit-log.schema";
+import { ACTION_LABELS, AUDIT_ACTIONS, type AuditLogRow } from "../schemas/audit-log.schema";
 import { auditLogApi } from "../services/audit-log.api";
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const BREADCRUMBS = entityMasterDataBreadcrumbs(systemLogsPaths.auditLogs);
 const HEADERS = ["SL", "Action", "Feature Name", "User", "Action Type", "IP Address", "Device", "Action Date"];
 const EMPTY = { feature: "", userId: "", actionType: "", from: "", to: "" };
@@ -47,15 +46,10 @@ export function AuditLogView() {
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [applied, setApplied] = useState<Filters>(EMPTY);
   const [filterError, setFilterError] = useState<string | null>(null);
-  const [pageSize, setPageSize] = useState<number>(25);
-  const [paging, setPaging] = useState({ page: 1, key: "" });
   const key = JSON.stringify(applied);
-  const page = paging.key === key ? paging.page : 1;
-  const list = useResource(`audit-logs?${key}&p=${page}&s=${pageSize}`, () => auditLogApi.list({ ...applied, actionType: applied.actionType as never, page, pageSize }));
-  const [shown, setShown] = useState<AuditLogList>();
-  if (list.data && list.data !== shown) setShown(list.data);
+  const list = useInfiniteRows(`audit-logs?${key}`, (page, pageSize) => auditLogApi.list({ ...applied, actionType: applied.actionType as never, page, pageSize }));
+  const shown = list.data;
   const [viewing, setViewing] = useState<AuditLogRow | null>(null);
-  const goToPage = (next: number) => setPaging({ page: next, key });
 
   const view = () => {
     if (filters.from && filters.to && filters.from > filters.to) {
@@ -133,7 +127,7 @@ export function AuditLogView() {
       </section>
 
       <section aria-label="Audit log" className="rounded border border-line bg-surface shadow-xs">
-        {list.error ? (
+        {list.error && !shown ? (
           <ErrorState message={list.error.message} onRetry={list.reload} />
         ) : !shown ? (
           <LoadingState label="Loading audit log…" />
@@ -145,7 +139,7 @@ export function AuditLogView() {
           </div>
         ) : (
           <>
-            <div className={cn("overflow-x-auto transition-opacity", list.loading && "opacity-60")}>
+            <div className="overflow-x-auto">
               <table className="data-grid w-full min-w-max">
                 <thead>
                   <tr>
@@ -159,7 +153,7 @@ export function AuditLogView() {
                 <tbody>
                   {shown.rows.map((row, index) => (
                     <tr key={row.id}>
-                      <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{(shown.page - 1) * shown.pageSize + index + 1}</td>
+                      <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
                       <td className="w-16 px-1.5 py-1 text-center">
                         <Button variant="ghost" size="icon" className="hover:text-accent-strong" aria-label={`View log entry ${index + 1}`} title="View" onClick={() => setViewing(row)}>
                           <Eye />
@@ -180,22 +174,15 @@ export function AuditLogView() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-line bg-canvas px-5 py-2.5">
-              <Pagination
-                page={shown.page}
-                pageSize={pageSize}
-                totalRecords={shown.total}
-                totalPages={Math.max(1, Math.ceil(shown.total / shown.pageSize))}
-                pageSizes={PAGE_SIZES}
-                onPageChange={goToPage}
-                onPageSizeChange={(next) => {
-                  setPageSize(next);
-                  goToPage(1);
-                }}
-                disabled={list.loading}
-                noun="entries"
-              />
-            </div>
+            <InfiniteScrollFooter
+              className="px-5"
+              shown={shown.rows.length}
+              total={shown.total}
+              hasMore={list.hasMore}
+              loading={list.loadingMore}
+              onLoadMore={list.loadMore}
+              noun="entries"
+            />
           </>
         )}
       </section>
@@ -231,7 +218,7 @@ export function AuditLogView() {
 function Detail({ label: title, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] font-semibold tracking-wider text-ink-faint uppercase">{title}</dt>
+      <dt className="text-[12px] font-semibold tracking-wider text-ink-faint uppercase">{title}</dt>
       <dd className="text-sm break-words text-ink">{children}</dd>
     </div>
   );

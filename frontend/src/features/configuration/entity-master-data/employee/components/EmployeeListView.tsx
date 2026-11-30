@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, ScrollSentinel, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
@@ -14,11 +14,8 @@ import { entityMasterDataBreadcrumbs } from "../../breadcrumbs";
 import { entityMasterDataPaths } from "../../paths";
 import type { EmployeeActionDefinition, EmployeeActionTarget } from "../actions/employee-actions";
 import {
-  DEFAULT_EMPLOYEE_PAGE_SIZE,
   EMPLOYEE_EXPORT_PAGE_SIZE,
-  EMPLOYEE_PAGE_SIZES,
   USER_ROLE_LABELS,
-  type EmployeeList,
   type EmployeeListParams,
   type EmployeeListRow,
 } from "../schemas/employee.schema";
@@ -93,32 +90,23 @@ export function EmployeeListView() {
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<EmployeeFilters>({});
   const [applied, setApplied] = useState<AppliedQuery>({ search: "", filters: {} });
-  const [pageSize, setPageSize] = useState<number>(DEFAULT_EMPLOYEE_PAGE_SIZE);
-  const [page, setPage] = useState(1);
   const [openAction, setOpenAction] = useState<OpenEmployeeAction | null>(null);
   const [detailEmployee, setDetailEmployee] = useState<EmployeeListRow | null>(null);
   const [profileTarget, setProfileTarget] = useState<EmployeeActionTarget | null>(null);
   const [exporting, setExporting] = useState(false);
 
-  const params: EmployeeListParams = { page, pageSize, search: applied.search, ...applied.filters };
-  const list = useResource(`employees?${employeeListSearch(params)}`, () => employeeApi.list(params));
+  const base: EmployeeListParams = { page: 1, pageSize: 50, search: applied.search, ...applied.filters };
+  // New search or filters are a new key, so the list starts again from the top.
+  const list = useInfiniteRows(`employees?${employeeListSearch(base)}`, (page, pageSize) =>
+    employeeApi.list({ ...base, page, pageSize }).then((result) => ({ rows: result.rows, total: result.pagination.totalRecords })),
+  );
   const [uploadOpen, setUploadOpen] = useState(false);
   const options = useResource("employee-filter-options", employeeApi.filterOptions);
 
-  // Keep the last page on screen while the next one loads (no flashing).
-  const [shown, setShown] = useState<EmployeeList>();
-  if (list.data && list.data !== shown) setShown(list.data);
+  const shown = list.data;
 
-  const goToPage = setPage;
-  /** Loads the list with the given search and filters (page 1). */
-  const apply = (next: AppliedQuery) => {
-    setApplied(next);
-    setPage(1);
-  };
-  const changePageSize = (next: number) => {
-    setPageSize(next);
-    setPage(1);
-  };
+  /** Loads the list with the given search and filters (from the top). */
+  const apply = (next: AppliedQuery) => setApplied(next);
   const draft: AppliedQuery = { search: search.trim(), filters };
   const pending = queryKey(draft) !== queryKey(applied);
   const filtered = queryKey(applied) !== "" || queryKey(draft) !== "";
@@ -150,7 +138,7 @@ export function EmployeeListView() {
     }
   };
 
-  const total = shown?.pagination.totalRecords;
+  const total = shown?.total;
 
   return (
     <PageContainer full>
@@ -197,12 +185,12 @@ export function EmployeeListView() {
         />
 
         <div className="border-t border-line">
-          {list.error ? (
+          {list.error && !shown ? (
             <ErrorState message={list.error.message} onRetry={list.reload} />
           ) : !shown ? (
             <LoadingState label="Loading employees…" />
-          ) : shown.pagination.totalRecords === 0 ? (
-            <div className={list.loading ? "p-5 opacity-60" : "p-5"}>
+          ) : shown.total === 0 ? (
+            <div className="p-5">
               {filtered ? (
                 <EmptyBlock icon={<Search />} title="No matching employees">
                   <p>Try a different search or filter.</p>
@@ -222,28 +210,25 @@ export function EmployeeListView() {
           ) : (
             <EmployeeTable
               rows={shown.rows}
-              firstSerial={(shown.pagination.page - 1) * shown.pagination.pageSize + 1}
-              busy={list.loading}
+              firstSerial={1}
+              end={<ScrollSentinel shown={shown.rows.length} hasMore={list.hasMore} loading={list.loadingMore} onLoadMore={list.loadMore} />}
               onAction={openEmployeeAction}
               onRowClick={setDetailEmployee}
             />
           )}
         </div>
 
-        {shown && shown.pagination.totalRecords > 0 && !list.error && (
-          <div className="border-t border-line bg-canvas px-5 py-2.5">
-            <Pagination
-              page={shown.pagination.page}
-              pageSize={pageSize}
-              totalRecords={shown.pagination.totalRecords}
-              totalPages={shown.pagination.totalPages}
-              pageSizes={EMPLOYEE_PAGE_SIZES}
-              onPageChange={goToPage}
-              onPageSizeChange={changePageSize}
-              disabled={list.loading}
-              noun="employees"
-            />
-          </div>
+        {shown && (
+          <InfiniteScrollFooter
+            className="px-5"
+            shown={shown.rows.length}
+            total={shown.total}
+            hasMore={list.hasMore}
+            loading={list.loadingMore}
+            onLoadMore={list.loadMore}
+            noun="employees"
+            observe={false}
+          />
         )}
       </section>
 

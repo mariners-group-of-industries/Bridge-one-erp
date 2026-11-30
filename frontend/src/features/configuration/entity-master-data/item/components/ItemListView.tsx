@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Pagination } from "@/components/ui/pagination";
+import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
@@ -17,11 +17,10 @@ import { entityMasterDataBreadcrumbs } from "../../breadcrumbs";
 import { BulkUploadDialog } from "../../components/BulkUploadDialog";
 import { CONTROL_CLASS, EmptyBlock, Field, Select, StatusBadge } from "../../employee/components/kit";
 import { entityMasterDataPaths } from "../../paths";
-import { ITEM_TYPES, MAX_ITEM_IMPORT_ROWS, type ItemFilters, type ItemList, type ItemListRow } from "../schemas/item.schema";
+import { ITEM_TYPES, MAX_ITEM_IMPORT_ROWS, type ItemFilters, type ItemListRow } from "../schemas/item.schema";
 import { itemApi } from "../services/item.api";
 import { CategoryTab } from "./CategoryTab";
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const BREADCRUMBS = entityMasterDataBreadcrumbs(entityMasterDataPaths.itemProfile);
 const NONE = <span className="text-ink-faint">—</span>;
 const TABS = [
@@ -269,15 +268,10 @@ function ItemFilterBar({ applied, onApply }: { applied: ItemFilters; onApply: (f
 
 function ItemsTab({ search, filters, refresh, onRefresh }: { search: string; filters: ItemFilters; refresh: number; onRefresh: () => void }) {
   const toast = useToast();
-  const [pageSize, setPageSize] = useState<number>(10);
-  const key = `${search}|${filterKey(filters)}`;
-  const [paging, setPaging] = useState({ page: 1, key });
-  const page = paging.key === key ? paging.page : 1;
-  const list = useResource(`items?${key}&${page}&${pageSize}&r=${refresh}`, () => itemApi.list({ ...filters, search, page, pageSize }));
-  const [shown, setShown] = useState<ItemList>();
-  if (list.data && list.data !== shown) setShown(list.data);
+  // A new search, filter or refresh is a new key, so the list starts again from the top.
+  const list = useInfiniteRows(`items?${search}|${filterKey(filters)}&r=${refresh}`, (page, pageSize) => itemApi.list({ ...filters, search, page, pageSize }));
+  const shown = list.data;
   const [busyId, setBusyId] = useState<string | null>(null);
-  const goToPage = (next: number) => setPaging({ page: next, key });
   const filtered = !!search || Object.values(filters).some(Boolean);
 
   const toggle = async (row: ItemListRow) => {
@@ -293,7 +287,7 @@ function ItemsTab({ search, filters, refresh, onRefresh }: { search: string; fil
     }
   };
 
-  if (list.error) return <ErrorState message={list.error.message} onRetry={list.reload} />;
+  if (list.error && !shown) return <ErrorState message={list.error.message} onRetry={list.reload} />;
   if (!shown) return <LoadingState label="Loading items…" />;
   if (shown.total === 0) {
     return (
@@ -314,10 +308,9 @@ function ItemsTab({ search, filters, refresh, onRefresh }: { search: string; fil
     );
   }
 
-  const first = (shown.page - 1) * shown.pageSize + 1;
   return (
     <>
-      <div className={cn("overflow-x-auto transition-opacity", list.loading && "opacity-60")} aria-busy={list.loading || undefined}>
+      <div className="overflow-x-auto">
         <table className="data-grid w-full min-w-max">
           <caption className="sr-only">Items</caption>
           <thead>
@@ -334,7 +327,7 @@ function ItemsTab({ search, filters, refresh, onRefresh }: { search: string; fil
           <tbody>
             {shown.rows.map((row, index) => (
               <tr key={row.id}>
-                <td className="px-2.5 py-2 text-right text-ink-faint tabular-nums">{first + index}</td>
+                <td className="px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
                 <td className="px-1.5 py-1">
                   <div className="flex items-center justify-center gap-1">
                     <button
@@ -375,22 +368,15 @@ function ItemsTab({ search, filters, refresh, onRefresh }: { search: string; fil
           </tbody>
         </table>
       </div>
-      <div className="border-t border-line bg-canvas px-5 py-2.5">
-        <Pagination
-          page={shown.page}
-          pageSize={pageSize}
-          totalRecords={shown.total}
-          totalPages={Math.max(1, Math.ceil(shown.total / shown.pageSize))}
-          pageSizes={PAGE_SIZES}
-          onPageChange={goToPage}
-          onPageSizeChange={(next) => {
-            setPageSize(next);
-            goToPage(1);
-          }}
-          disabled={list.loading}
-          noun="items"
-        />
-      </div>
+      <InfiniteScrollFooter
+        className="px-5"
+        shown={shown.rows.length}
+        total={shown.total}
+        hasMore={list.hasMore}
+        loading={list.loadingMore}
+        onLoadMore={list.loadMore}
+        noun="items"
+      />
     </>
   );
 }

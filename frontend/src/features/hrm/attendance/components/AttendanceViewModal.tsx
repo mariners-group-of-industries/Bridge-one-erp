@@ -34,7 +34,7 @@ export function AttendanceViewModal({
             </div>
             <div>
               <h2 className="text-sm font-semibold text-ink">Attendance Log Details</h2>
-              <p className="text-[11px] text-ink-muted">
+              <p className="text-[12px] text-ink-muted">
                 {record.employeeName} • Code: {record.employeeCode}
               </p>
             </div>
@@ -52,21 +52,21 @@ export function AttendanceViewModal({
           {/* Header Summary */}
           <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-canvas border border-line">
             <div>
-              <span className="text-[10px] text-ink-muted">Designation</span>
+              <span className="text-[11px] text-ink-muted">Designation</span>
               <div className="font-semibold text-ink">{record.designation}</div>
             </div>
             <div>
-              <span className="text-[10px] text-ink-muted">Department</span>
+              <span className="text-[11px] text-ink-muted">Department</span>
               <div className="font-semibold text-ink">{record.department}</div>
             </div>
             <div>
-              <span className="text-[10px] text-ink-muted">Date & Day</span>
+              <span className="text-[11px] text-ink-muted">Date & Day</span>
               <div className="font-semibold text-ink">
                 {isoToDmy(record.date)} ({record.day})
               </div>
             </div>
             <div>
-              <span className="text-[10px] text-ink-muted">Assigned Calendar</span>
+              <span className="text-[11px] text-ink-muted">Assigned Calendar</span>
               <div className="font-semibold text-primary">{record.calendarName}</div>
             </div>
           </div>
@@ -81,7 +81,7 @@ export function AttendanceViewModal({
               <div className="text-sm font-bold text-ink">
                 {record.inTime || "—"}
               </div>
-              <div className="text-[10px] text-ink-faint flex items-center gap-1 mt-1">
+              <div className="text-[11px] text-ink-faint flex items-center gap-1 mt-1">
                 <MapPin className="size-3" />
                 {record.inTimeLocation || "No Location"}
               </div>
@@ -95,7 +95,7 @@ export function AttendanceViewModal({
               <div className="text-sm font-bold text-ink">
                 {record.outTime || "—"}
               </div>
-              <div className="text-[10px] text-ink-faint flex items-center gap-1 mt-1">
+              <div className="text-[11px] text-ink-faint flex items-center gap-1 mt-1">
                 <MapPin className="size-3" />
                 {record.outTimeLocation || "No Location"}
               </div>
@@ -125,7 +125,7 @@ export function AttendanceViewModal({
               </div>
             )}
             {record.lastActionBy && (
-              <div className="flex items-center justify-between text-[11px] text-ink-faint">
+              <div className="flex items-center justify-between text-[12px] text-ink-faint">
                 <span>Last Action By:</span>
                 <span>
                   {record.lastActionBy} ({record.lastActionTime})
