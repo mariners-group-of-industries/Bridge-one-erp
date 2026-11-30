@@ -468,7 +468,7 @@ const detailInclude = {
   lines: {
     orderBy: { lineNo: "asc" },
     include: {
-      item: { select: { code: true, name: true } },
+      item: { select: { code: true, name: true, brand: true } },
       returnLines: { where: { salesReturn: { status: "SUBMITTED" } }, select: { qty: true } },
     },
   },
@@ -579,6 +579,7 @@ function toDetail(record: DeliveryRecord): DeliveryDetail {
       itemId: line.itemId,
       itemCode: line.item.code,
       itemName: line.item.name,
+      brand: line.item.brand,
       orderLineId: line.orderLineId,
       uom: line.uom,
       altUom: line.altUom,

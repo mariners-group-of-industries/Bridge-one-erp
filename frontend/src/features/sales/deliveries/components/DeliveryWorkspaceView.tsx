@@ -42,7 +42,8 @@ import {
   type DeliveryListRow,
 } from "../schemas/delivery.schema";
 import { orderPdfUrl } from "../../orders/services/order.api";
-import { addPendingNote, challanPdfUrl, downloadDeliveryExcel, fetchApprovedOrders, fetchDeliveries, fetchPendingNotes, fetchVehicles, setPendingReason } from "../services/delivery.api";
+import { deliveryPrintMenu } from "./delivery-print-menu";
+import { addPendingNote, downloadDeliveryExcel, fetchApprovedOrders, fetchDeliveries, fetchPendingNotes, fetchVehicles, setPendingReason } from "../services/delivery.api";
 
 type Tab = "approved" | "deliveries" | "exchanges" | "challans";
 const TABS: { id: Tab; label: string }[] = [
@@ -557,12 +558,8 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
   const challans = tab === "challans";
   const viewHref = (row: DeliveryListRow) => (challans ? paths.deliveryChallan(row.id) : paths.delivery(row.id));
   const printItems = (row: DeliveryListRow): MenuItem[] => [
+    ...deliveryPrintMenu(row.id),
     { label: "Challan Details", icon: <Eye />, href: paths.deliveryChallan(row.id) },
-    { label: "Delivery Challan (PDF)", icon: <Printer />, onSelect: () => window.open(challanPdfUrl(row.id), "_blank", "noopener") },
-    { label: "Challan (with header)", icon: <Printer />, href: paths.printDelivery(row.id, "challan") },
-    { label: "Challan (without header)", icon: <Printer />, href: paths.printDelivery(row.id, "challan-plain") },
-    { label: "Mushak 6.3", icon: <Printer />, href: paths.printDelivery(row.id, "mushak") },
-    { label: "Sales Invoice", icon: <Printer />, href: paths.printDelivery(row.id, "invoice") },
   ];
   const sl: Column<DeliveryListRow> = { id: "sl", header: "SL", cell: (_row, index) => <span className="text-ink-faint tabular-nums">{index + 1}</span>, className: "w-10" };
   const actions: Column<DeliveryListRow> = {
@@ -584,7 +581,15 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
               <Pencil />
             </span>
           )}
-          <DropdownMenu trigger={<EllipsisVertical />} triggerLabel={`Print ${row.number}`} triggerClassName={buttonClasses("ghost", "icon")} items={printItems(row)} />
+          {/* Fixed + start: drawn over the table (not clipped by its scroll box) and opening to the right of the button. */}
+          <DropdownMenu
+            trigger={<EllipsisVertical />}
+            triggerLabel={`Print ${row.number}`}
+            triggerClassName={buttonClasses("ghost", "icon")}
+            items={printItems(row)}
+            strategy="fixed"
+            align="start"
+          />
         </span>
       );
     },
