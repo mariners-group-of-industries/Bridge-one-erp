@@ -41,6 +41,7 @@ import {
   type ReturnKind,
 } from "../schemas/return.schema";
 import { createReturn, fetchDeliveryForReturn, fetchReturn, updateReturn } from "../services/return.api";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 const toNumber = (value: string) => {
   const parsed = Number(value);
@@ -512,7 +513,7 @@ function ReferencedEditor({
                     return (
                       <tr key={line.deliveryLineId} className="align-top">
                         <td className="px-2 py-2 whitespace-nowrap text-ink-muted">{line.itemCode}</td>
-                        <td className="px-2 py-2 text-ink">{line.itemName}</td>
+                        <td className="px-2 py-2 text-ink"><BatchItemMark itemId={line.itemId} />{line.itemName}</td>
                         <td className="px-2 py-2 text-ink-muted">{line.uom ?? "—"}</td>
                         <td className="px-2 py-2 text-right tabular-nums">{formatQty(line.deliveredQty)}</td>
                         <td className="px-2 py-2 text-right text-ink-muted tabular-nums">{formatQty(line.returnedQty)}</td>

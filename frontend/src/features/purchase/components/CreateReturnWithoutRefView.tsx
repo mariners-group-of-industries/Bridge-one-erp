@@ -13,6 +13,7 @@ import { usePurchasePermissions } from "@/features/purchase/lib/usePurchasePermi
 import { SearchableCombobox, type PurchaseFormOptions } from "@/features/purchase/components/PurchaseFormShared";
 import type { Item, Office, PurchaseReturn, Supplier, Warehouse } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 interface ReturnDraftLine {
   key: string;
@@ -451,7 +452,7 @@ export function CreateReturnWithoutRefView() {
                         <tr key={row.key} className="hover:bg-canvas">
                           <td className="px-3 py-2 text-ink-faint">{idx + 1}</td>
                           <td className="px-3 py-2 font-mono text-sky-700 dark:text-sky-300">{row.itemCode}</td>
-                          <td className="px-3 py-2 font-medium text-ink">{row.itemName}</td>
+                          <td className="px-3 py-2 font-medium text-ink"><BatchItemMark itemId={row.itemId} />{row.itemName}</td>
                           <td className="px-3 py-2 text-ink-muted">{row.uom}</td>
                           <td className="px-3 py-2 text-right font-mono text-ink-faint">{row.availableStock}</td>
                           <td className="px-3 py-2 text-right font-mono">{row.quantity}</td>

@@ -267,6 +267,18 @@ export async function getFilterOptions(actor: Actor): Promise<ItemFilterOptions>
   return { suppliers, customers };
 }
 
+/**
+ * Ids of the batch-tracked items (Item Profile Tracking = BATCH) the actor can see.
+ * Ids only, so every module can mark batch items without reading the item master.
+ */
+export async function listBatchItemIds(actor: Actor): Promise<string[]> {
+  const rows = await db().item.findMany({
+    where: { ...itemScope(actor), tracking: "BATCH" },
+    select: { id: true },
+  });
+  return rows.map((row) => row.id);
+}
+
 export async function listItems(actor: Actor, query: ItemListQuery): Promise<ItemList> {
   const search = query.search ? { contains: escapeLike(query.search), mode: "insensitive" as const } : undefined;
   const where: Prisma.ItemWhereInput = {

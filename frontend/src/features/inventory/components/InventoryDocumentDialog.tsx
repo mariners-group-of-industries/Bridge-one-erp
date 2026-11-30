@@ -4,6 +4,7 @@ import { ArrowLeft, Paperclip, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 import { CONTROL, SelectField, TextField } from "@/components/ui/form-field";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
@@ -248,6 +249,7 @@ function ItemCascade({
           onChange={(e) => onChange(e.target.value)}
           options={[{ value: "", label: `Select item (${pickable.length})` }, ...pickable.map((i) => ({ value: i.id, label: `${i.code} - ${i.name} (${i.uom})` }))]}
         />
+        <BatchItemMark itemId={value} withLabel className="mt-1" />
       </div>
     </>
   );
@@ -768,7 +770,7 @@ function DocumentForm({
                         <tr key={line.itemId} className="border-t border-line">
                           <td className="px-2 py-1.5 text-ink-muted">{index + 1}</td>
                           <td className="px-2 py-1.5 font-mono text-xs whitespace-nowrap">{item?.code ?? "—"}</td>
-                          <td className="min-w-40 px-2 py-1.5">{item?.name ?? "—"}</td>
+                          <td className="min-w-40 px-2 py-1.5"><BatchItemMark itemId={line.itemId} />{item?.name ?? "—"}</td>
                           <td className="px-2 py-1.5 text-ink-muted">{item?.uom ?? "—"}</td>
                           <td className={numCell}>{money(item?.costPrice)}</td>
                           <td className="px-2 py-1.5 text-right">
@@ -934,7 +936,7 @@ function GridCell({
     case "category":
       return <td className="px-2 py-1.5 whitespace-nowrap text-ink-muted">{item?.category ?? "—"}</td>;
     case "name":
-      return <td className="px-2 py-1.5 min-w-40">{item?.name ?? "—"}</td>;
+      return <td className="px-2 py-1.5 min-w-40"><BatchItemMark itemId={line.itemId} />{item?.name ?? "—"}</td>;
     case "cost":
       return <td className={numCell}>{money(item?.costPrice)}</td>;
     case "trade":

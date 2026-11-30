@@ -20,6 +20,7 @@ import { useToday } from "@/features/sales/lib/use-today";
 import { paths } from "../../paths";
 import { SHIFTS, entryInputSchema, type EntryForm, type EntryInput } from "../schemas/entry.schema";
 import { createEntry, fetchEntryForm } from "../services/entry.api";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 /** Text → number for live figures ("" and junk count as 0). */
 const n = (value: string) => {
@@ -345,7 +346,7 @@ function EntryFormBody({ form, today }: { form: EntryForm; today: string }) {
               return [
                 index + 1,
                 line.code,
-                <span key="name" className="text-ink">{line.name}</span>,
+                <span key="name" className="text-ink"><BatchItemMark itemId={line.itemId} />{line.name}</span>,
                 line.uom,
                 qty2(line.standardQty),
                 cell(line.itemId, "actualQty", line.actualText, `Actual consumed ${line.name}`, line.short || !!errors[`materials.${index}.actualQty`]),

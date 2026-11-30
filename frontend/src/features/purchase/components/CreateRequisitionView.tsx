@@ -22,6 +22,7 @@ import { usePurchasePermissions } from "@/features/purchase/lib/usePurchasePermi
 import { categoryNamesAt, type PurchaseFormOptions } from "@/features/purchase/components/PurchaseFormShared";
 import type { Office, Warehouse, Item, Supplier, PurchaseRequisition } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 interface DirectoryEmployee {
   id: string;
@@ -1280,7 +1281,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                               {line.itemCode}
                             </td>
                             <td className="py-2 px-3 text-ink dark:text-slate-200 font-medium">
-                              {line.itemName}
+                              <BatchItemMark itemId={line.itemId} />{line.itemName}
                             </td>
                             <td className="py-2 px-3 text-center text-ink-muted dark:text-slate-400">
                               {line.uom}
@@ -1515,7 +1516,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                               className="px-3 py-1.5 text-xs hover:bg-blue-50 dark:hover:bg-slate-700 cursor-pointer border-b border-line dark:border-slate-700/50 flex items-center justify-between"
                             >
                               <div>
-                                <div className="font-semibold text-ink dark:text-slate-100">{it.name}</div>
+                                <div className="font-semibold text-ink dark:text-slate-100"><BatchItemMark itemId={it.id} />{it.name}</div>
                                 <div className="text-[10px] text-ink-faint">
                                   Code: {it.code} | UOM: {it.uom} | Cat: {it.category}
                                 </div>
@@ -1660,7 +1661,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                         <tr key={item.id} className="hover:bg-canvas/80 dark:hover:bg-slate-800/50 transition">
                           <td className="py-2 px-3 text-center text-ink-faint font-medium">{idx + 1}</td>
                           <td className="py-2 px-3">
-                            <div className="font-semibold text-ink dark:text-white">{item.itemName}</div>
+                            <div className="font-semibold text-ink dark:text-white"><BatchItemMark itemId={item.itemId} />{item.itemName}</div>
                             <div className="text-[10px] text-ink-faint">{item.itemCode}</div>
                           </td>
                           <td className="py-2 px-3 text-ink-muted dark:text-slate-300">{item.category}</td>

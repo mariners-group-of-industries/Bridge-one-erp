@@ -22,6 +22,7 @@ import {
 import type { Item, Office, PurchaseOrder, PurchaseRequisition, Supplier, Warehouse } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { formatDate } from "@/lib/format";
+import { BatchItemMark } from "@/components/ui/batch-mark";
 
 interface OrderDraftLine {
   key: string;
@@ -1433,7 +1434,7 @@ function CreatePurchaseOrderForm({
                                     <CreditCard className="h-3 w-3 shrink-0" />
                                   </span>
                                 )}
-                                <span>{row.itemName}</span>
+                                <span><BatchItemMark itemId={row.itemId} />{row.itemName}</span>
                               </span>
                             </td>
                             <td className="text-right font-mono text-ink">{fmtNum(stockQty)}</td>

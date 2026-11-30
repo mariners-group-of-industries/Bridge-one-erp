@@ -4,6 +4,7 @@ import React, { useMemo, useState, useRef, useEffect } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ModalDialog } from "@/components/purchase/ModalDialog";
+import { BatchMark, useBatchItemIds } from "@/components/ui/batch-mark";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { fetchApi } from "@/lib/api";
@@ -197,6 +198,8 @@ export function SearchableCombobox({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+  // Item pickers use the item id as value: batch-tracked items get the batch icon.
+  const batchItems = useBatchItemIds();
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.value === value) ?? null,
@@ -235,6 +238,7 @@ export function SearchableCombobox({
               : "border-line-strong hover:border-line-strong"
         }`}
       >
+        {!open && selectedOption && batchItems.has(selectedOption.value) && <BatchMark className="mr-1.5" />}
         <input
           type="text"
           disabled={disabled}
@@ -302,7 +306,10 @@ export function SearchableCombobox({
                   opt.value === value ? "bg-blue-50/70 dark:bg-blue-500/10 font-medium text-blue-700 dark:text-blue-300" : "text-ink-muted"
                 }`}
               >
-                <span className="truncate">{opt.label}</span>
+                <span className="flex min-w-0 items-center">
+                  {batchItems.has(opt.value) && <BatchMark />}
+                  <span className="truncate">{opt.label}</span>
+                </span>
                 {opt.sublabel && <span className="truncate text-[10px] text-ink-faint">{opt.sublabel}</span>}
               </button>
             ))
