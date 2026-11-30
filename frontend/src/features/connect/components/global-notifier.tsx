@@ -98,7 +98,7 @@ export function ConnectGlobalNotifier() {
     }
     return "default";
   });
-  const [hidePermissionBanner, setHidePermissionBanner] = useState(false);
+  const [hidePermissionBanner, setHidePermissionBanner] = useState(true);
 
   // WhatsApp Floating Messenger State
   const [isOpen, setIsOpen] = useState(false);
