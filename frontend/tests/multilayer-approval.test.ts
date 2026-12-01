@@ -175,5 +175,24 @@ describe("multilayer approval engine", () => {
     expect((await approvalTrail(FEATURE, "so-1")).map((s) => s.status)).toEqual(["APPROVED", "APPROVED"]);
     expect(await clear({ ...adminActor, id: managerId, isMaster: true }, "so-2")).toMatchObject({ final: true, stages: 2 });
   });
+
+  it("recordApproval (Stage): the super approver approves stage by stage past a no-login stage, which stays closed to everyone else", async () => {
+    const office = await createOffice(adminActor, unitId, officeInput);
+    const rsm = await testPrisma().employee.create({ data: { officeId: office.id, employeeCode: "RSM-2", name: "RSM Md. Humayun Kabir", joiningDate: new Date("2024-01-01"), userId: null } });
+    await createPipeline(
+      adminActor,
+      pipeline({
+        stages: [
+          { name: "Manager", approvalOrder: "ANY", requiredCount: 1, approvers: [approver(managerId)] },
+          { name: "RSM", approvalOrder: "ANY", requiredCount: 1, approvers: [{ userType: "EMPLOYEE", businessUnitId: "", approverId: rsm.id, authorizationType: "APPROVAL" }] },
+        ],
+      }),
+    );
+    // The super approver's Stage approves the current stage (Manager) …
+    expect(await approve(as(superId), "so-3")).toMatchObject({ final: false, stage: { stageNo: 1, done: true }, next: { stageNo: 2, name: "RSM" } });
+    // … the no-login RSM stage was given to the super approver, not left open to anyone.
+    await expect(approve(as(financeA), "so-3")).rejects.toThrow(/stage 2 \(RSM\)/);
+    expect(await approve(as(superId), "so-3")).toMatchObject({ final: true, stage: { stageNo: 2, done: true } });
+  });
 });
 
