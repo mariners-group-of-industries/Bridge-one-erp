@@ -454,23 +454,33 @@ export default function InventoryReportPage() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(50);
 
-  // Figures are loaded for the selected warehouse(s), period, and view.
+  // Figures are loaded for the selected warehouse(s) (or All), period, and view.
   const [applied, setApplied] = useState({ from: fromDate, to: toDate, view: viewBy });
   const view = VIEWS[applied.view] || VIEWS["Inventory Report"];
   const usesLedger = view.source === "ledger" || view.source === "issue";
   const hasWarehouse = warehouseIds.length > 0;
-  const warehouseKey = useMemo(() => [...warehouseIds].sort().join(","), [warehouseIds]);
+  const warehouseKey = useMemo(() => [...warehouseIds].sort().join(",") || "all", [warehouseIds]);
 
   const masters = useResource("inventory-masters", () => inventoryApi.masters());
   const report = useResource(
-    !hasWarehouse || usesLedger ? null : `inventory-report-${applied.from}-${applied.to}-${warehouseKey}`,
-    () => inventoryApi.inventoryReport({ from: applied.from, to: applied.to, warehouseIds })
+    usesLedger ? null : `inventory-report-${applied.from}-${applied.to}-${warehouseKey}`,
+    () =>
+      inventoryApi.inventoryReport({
+        from: applied.from,
+        to: applied.to,
+        warehouseIds: hasWarehouse ? warehouseIds : undefined,
+      })
   );
   const ledger = useResource(
-    !hasWarehouse || !usesLedger ? null : `inventory-ledger-${applied.from}-${applied.to}-${warehouseKey}`,
-    () => inventoryApi.ledger({ from: applied.from, to: applied.to, warehouseIds })
+    usesLedger ? `inventory-ledger-${applied.from}-${applied.to}-${warehouseKey}` : null,
+    () =>
+      inventoryApi.ledger({
+        from: applied.from,
+        to: applied.to,
+        warehouseIds: hasWarehouse ? warehouseIds : undefined,
+      })
   );
-  const loading = hasWarehouse && (usesLedger ? ledger.loading : report.loading);
+  const loading = usesLedger ? ledger.loading : report.loading;
 
   // Filter choices.
   const warehouses = useMemo(() => masters.data?.warehouses ?? [], [masters.data]);
@@ -527,15 +537,14 @@ export default function InventoryReportPage() {
   const days = Math.max(1, Math.round((Date.parse(applied.to) - Date.parse(applied.from)) / DAY) + 1);
   const warehouseOfficeById = useMemo(() => new Map(warehouses.map((w) => [w.id, w.officeId])), [warehouses]);
 
-  // Stock rows after the filters (strictly for the selected warehouse(s)).
+  // Stock rows after the filters (per warehouse and item).
   const detail = useMemo<Rec[]>(() => {
-    if (!hasWarehouse) return [];
     const officeOf = (r: InventoryReportRow) => r.officeId;
     return (report.data ?? [])
       .filter(
         (r) =>
-          warehouseIds.includes(r.warehouseId) &&
-          (!officeIds.length || officeIds.includes(officeOf(r)))
+          (!officeIds.length || officeIds.includes(officeOf(r))) &&
+          (!warehouseIds.length || warehouseIds.includes(r.warehouseId))
       )
       .filter(
         (r) =>
@@ -557,14 +566,11 @@ export default function InventoryReportPage() {
       )
       .filter((r) => !supplier || r.supplier === supplier)
       .map(flatten);
-  }, [hasWarehouse, report.data, officeIds, warehouseIds, view.includePipelineOnly, itemTypeSel, category, subCategory, minorCategory, supplier]);
+  }, [report.data, officeIds, warehouseIds, view.includePipelineOnly, itemTypeSel, category, subCategory, minorCategory, supplier]);
 
   const { rows, columns } = useMemo(() => {
     let rows: Rec[];
     let columns = [...view.columns];
-    if (!hasWarehouse) {
-      return { rows: [], columns };
-    }
     switch (view.source) {
       case "ledger":
       case "issue": {
@@ -573,8 +579,8 @@ export default function InventoryReportPage() {
           .filter((l: LedgerRow) => view.source === "ledger" || l.movement === "Store Issue")
           .filter(
             (l) =>
-              warehouseIds.includes(l.warehouseId) &&
-              (!officeIds.length || officeIds.includes(warehouseOfficeById.get(l.warehouseId) ?? ""))
+              (!officeIds.length || officeIds.includes(warehouseOfficeById.get(l.warehouseId) ?? "")) &&
+              (!warehouseIds.length || warehouseIds.includes(l.warehouseId))
           )
           .filter((l) => {
             const it = byCategory.get(l.itemCode);
@@ -649,7 +655,6 @@ export default function InventoryReportPage() {
   }, [
     view,
     applied,
-    hasWarehouse,
     detail,
     ledger.data,
     items,
@@ -730,7 +735,7 @@ export default function InventoryReportPage() {
     : "All";
   const warehouseSummary = warehouseIds.length
     ? warehouseIds.map((id) => warehouses.find((w) => w.id === id)?.name ?? id).join(", ")
-    : "Select Warehouse";
+    : "All";
   const itemTypeSummary = itemTypeSel.length ? itemTypeSel.join(", ") : "All";
 
   const exportCsv = () => {
@@ -899,15 +904,13 @@ export default function InventoryReportPage() {
               <ChipSelect
                 id="f-wh"
                 label="Warehouse (Location)"
-                required
-                placeholder="Select Warehouse…"
-                allowAll={false}
                 options={officeWarehouses.map((w) => ({ value: w.id, label: w.name }))}
                 value={warehouseIds}
                 onChange={(v) => {
                   setWarehouseIds(v);
                   setPage(1);
                 }}
+                showAllByDefault
               />
 
               <ChipSelect
@@ -1055,8 +1058,7 @@ export default function InventoryReportPage() {
                 <button
                   type="button"
                   onClick={apply}
-                  disabled={!hasWarehouse || !fromDate || !toDate || fromDate > toDate || loading}
-                  title={!hasWarehouse ? "Select at least one warehouse" : undefined}
+                  disabled={!fromDate || !toDate || fromDate > toDate || loading}
                   className="h-8 px-5 rounded-md bg-blue-600 text-white font-semibold text-xs hover:bg-blue-700 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-1.5 shadow-2xs"
                 >
                   {loading && <Spinner className="size-3.5" />} View
@@ -1161,9 +1163,7 @@ export default function InventoryReportPage() {
               {!loading && !sortedRows.length && (
                 <tr>
                   <td colSpan={visibleColumns.length + 2} className="py-10 text-center text-ink-faint">
-                    {!hasWarehouse
-                      ? "Select a warehouse (location) above to view its items."
-                      : "No items found in the selected warehouse."}
+                    {hasWarehouse ? "No items found in the selected warehouse." : "No data found"}
                   </td>
                 </tr>
               )}
