@@ -222,13 +222,15 @@ function ApprovedOrdersTab({ today, search, onQuery }: { today: string; search: 
     zoneId: "",
     routeId: "",
     sectionId: "",
-    from: monthStart(today),
+    // No start date: an approved order waiting for delivery stays listed however old it is
+    // (a month start would hide last month's orders on the 1st).
+    from: "",
     to: today,
     salesPersonId: "",
     customerId: "",
   };
   const [filters, setFilters] = useState(initial);
-  const [query, setQuery] = useState<ApprovedOrderQuery>({ from: initial.from, to: initial.to });
+  const [query, setQuery] = useState<ApprovedOrderQuery>({ to: initial.to });
   const [filterError, setFilterError] = useState<string>();
   const effective: ApprovedOrderQuery = { ...query, ...(search ? { search } : {}) };
   const list = useResource(`approved:${JSON.stringify(effective)}`, () => fetchApprovedOrders(effective), { refreshOnFocus: true });
