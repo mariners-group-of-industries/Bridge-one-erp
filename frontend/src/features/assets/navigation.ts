@@ -135,7 +135,7 @@ export const assetWorkspace: Workspace = {
   href: assetPaths.dashboard,
   description: "Complete fixed asset lifecycle: registry, requisitions, allocation, maintenance, audit, and reports.",
   status: "active",
-  shortcuts: [assetDashboardLink, assetRegistryLink, assetRequisitionsLink, assetMaintenanceLink],
+  shortcuts: [assetDashboardLink, assetRequisitionsLink, assetRegistryLink, assetMaintenanceLink],
   routes: [
     {
       pattern: "/assets/registry/[id]",
@@ -150,10 +150,10 @@ export const assetWorkspace: Workspace = {
     },
     {
       label: "Asset Operations",
-      links: [assetRegistryLink, assetRequisitionsLink, assetAllocationLink, assetTransfersLink, assetReturnsLink],
+      links: [assetRequisitionsLink, assetRegistryLink, assetAllocationLink, assetTransfersLink, assetReturnsLink],
     },
     {
-      label: "Maintenance & Tracking",
+      label: "Asset Maintenance",
       links: [
         assetMaintenanceLink,
         assetMaintenanceScheduleLink,
