@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { Field, FormGrid, Input, Notice, Select, TABLE } from "@/features/configuration/entity-master-data/employee/components/kit";
-import type { AssignmentDto } from "../schemas/territory.schema";
+import type { AssignmentDto, NodeSalesReps } from "../schemas/territory.schema";
 import { territoryApi } from "../services/territory.api";
 
 /**
@@ -316,7 +316,124 @@ export function AssignEmployeesDialog({ node, onClose, onChanged }: { node: { id
             </table>
           </div>
         )}
+        {node && <SalesRepsSection nodeId={node.id} onChanged={onChanged} />}
       </div>
     </Dialog>
+  );
+}
+
+// ─── Sales representatives ────────────────────────────────────────────────────
+
+/**
+ * Sales representatives linked to this node (SR on a Base Point, TSM on a
+ * Territory, RSM on a Division). Customer Profile offers a customer's Base the
+ * reps linked at, below or above it.
+ */
+function SalesRepsSection({ nodeId, onChanged }: { nodeId: string; onChanged: () => void }) {
+  const toast = useToast();
+  const reps = useResource(`sales-reps:${nodeId}`, () => territoryApi.salesReps(nodeId));
+  const [salesPersonId, setSalesPersonId] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const run = async (key: string, action: () => Promise<NodeSalesReps>, message: string) => {
+    setBusy(key);
+    try {
+      const next = await action();
+      reps.mutate(() => next);
+      toast.success(message);
+      onChanged();
+    } catch (err) {
+      toast.error(errorMessage(err));
+      reps.reload();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const picked = reps.data?.options.find((rep) => rep.id === salesPersonId);
+  return (
+    <section aria-labelledby={`sales-reps-${nodeId}`} className="flex flex-col gap-3 border-t border-line pt-4">
+      <div>
+        <h3 id={`sales-reps-${nodeId}`} className="text-sm font-semibold text-ink">
+          Sales Representatives
+        </h3>
+        <p className="text-xs text-ink-faint">Customers on this point (and below it) can pick these reps as their Default Sales Representative.</p>
+      </div>
+      <div className="flex flex-wrap items-end gap-2 rounded-md border border-line p-3">
+        <Field label="Sales Representative" className="min-w-64 flex-1" hint={picked?.nodeName ? `Now linked to ${picked.nodeName}; adding moves them here.` : undefined}>
+          {(id) => (
+            <Select
+              id={id}
+              value={salesPersonId}
+              disabled={!reps.data}
+              placeholder="Select sales representative…"
+              options={(reps.data?.options ?? []).map((rep) => ({
+                value: rep.id,
+                label: `${rep.code} · ${rep.name}${rep.designation ? ` (${rep.designation})` : ""}${rep.nodeName ? ` · ${rep.nodeName}` : ""}`,
+              }))}
+              onChange={(e) => setSalesPersonId(e.target.value)}
+            />
+          )}
+        </Field>
+        <Button
+          variant="accent"
+          disabled={!salesPersonId || busy !== null}
+          loading={busy === "add"}
+          onClick={() =>
+            run("add", async () => {
+              const result = await territoryApi.linkSalesRep(nodeId, { salesPersonId });
+              setSalesPersonId("");
+              return result;
+            }, "Sales representative linked.")
+          }
+        >
+          {busy !== "add" && <UserPlus />} Add
+        </Button>
+      </div>
+      {reps.error ? (
+        <ErrorState message={reps.error.message} onRetry={reps.reload} />
+      ) : !reps.data ? (
+        <LoadingState />
+      ) : reps.data.linked.length === 0 ? (
+        <p className="py-2 text-center text-sm text-ink-faint">No sales representatives linked yet.</p>
+      ) : (
+        <div className={TABLE.wrap}>
+          <table className={TABLE.table}>
+            <thead className={TABLE.head}>
+              <tr>
+                {["Code", "Name", "Designation", "Phone No", "Action"].map((h) => (
+                  <th key={h} scope="col" className={TABLE.th}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {reps.data.linked.map((rep) => (
+                <tr key={rep.id} className={TABLE.row}>
+                  <td className={`${TABLE.td} tabular-nums`}>{rep.code}</td>
+                  <td className={`${TABLE.td} font-medium`}>{rep.name}</td>
+                  <td className={TABLE.td}>{rep.designation ?? "—"}</td>
+                  <td className={`${TABLE.td} tabular-nums`}>{rep.phone ?? "—"}</td>
+                  <td className={`${TABLE.td} text-center`}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="hover:text-danger"
+                      aria-label={`Remove ${rep.name}`}
+                      disabled={busy !== null}
+                      loading={busy === rep.id}
+                      onClick={() => run(rep.id, () => territoryApi.unlinkSalesRep(nodeId, rep.id), `${rep.name} removed.`)}
+                    >
+                      {busy !== rep.id && <Trash2 />}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

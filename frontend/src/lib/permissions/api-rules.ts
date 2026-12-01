@@ -124,6 +124,7 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/configuration/sales-config/customer-prices/options": { feature: PAGE.customerPrice, read: { anyViewIn: SALES_READERS } },
   "/api/configuration/sales-config/territories": { feature: PAGE.salesSetup },
   "/api/configuration/sales-config/territories/nodes/*/employees": { feature: PAGE.salesSetup, action: "edit" },
+  "/api/configuration/sales-config/territories/nodes/*/sales-reps": { feature: PAGE.salesSetup, action: "edit" },
   "/api/configuration/sales-config/territories/customers": { feature: PAGE.salesSetup, read: { anyViewIn: SALES_READERS } },
   "/api/configuration/sales-config/standard-prices": { feature: PAGE.standardPrice },
   "/api/configuration/sales-config/standard-prices/options": { feature: PAGE.standardPrice, read: { anyViewIn: SALES_READERS } },
