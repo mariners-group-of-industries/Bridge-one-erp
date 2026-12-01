@@ -4,6 +4,7 @@ export const APPROVAL_MODULE_ORDER: readonly string[] = [
   "HR & Payroll",
   "Inventory",
   "Asset",
+  "Asset Management",
   "Purchase",
   "Accounts",
   "Production",
