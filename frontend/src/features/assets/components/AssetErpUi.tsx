@@ -1,7 +1,21 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronUp, Loader2, Plus, Search } from "lucide-react";
+
+/** Hydration-safe hook to read URL query parameters once on mount (e.g. `?create=1&assetId=...`). */
+export function useUrlPrefill(onParams: (sp: URLSearchParams) => void) {
+  const cbRef = useRef(onParams);
+  useEffect(() => {
+    cbRef.current = onParams;
+  });
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      cbRef.current(new URLSearchParams(window.location.search));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+}
 
 /**
  * Shared BridgeOne ERP Enterprise Form & Table UI Kit for Asset Management.
@@ -366,6 +380,17 @@ const STATUS_STYLES: Record<string, string> = {
   REJECTED: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800",
   EXPIRED: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800",
   DISPOSED: "bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
+  WRITTEN_OFF: "bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
+  FULFILLED: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800",
+  ORDERED: "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800",
+  PARTIAL_RECEIVED: "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800",
+  RECEIVED: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800",
+  PROCUREMENT_REQUESTED: "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800",
+  PENDING_APPROVAL: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800",
+  PENDING_DISPOSAL: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800",
+  TRANSFERRED: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/50 dark:text-violet-300 dark:border-violet-800",
+  OPEN: "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800",
+  CLOSED: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800",
   URGENT: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800",
   HIGH: "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800",
   NORMAL: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800",
@@ -383,5 +408,15 @@ export function AssetStatusPill({ status }: { status?: string | null }) {
     >
       {key.replace(/_/g, " ")}
     </span>
+  );
+}
+
+/** "Stage 1/3: Manager" under the status of a document waiting for multilayer approval. */
+export function AssetApprovalStage({ status, stage }: { status: string; stage?: { stageNo: number; stages: number; name: string } | null }) {
+  if (status !== "PENDING_APPROVAL" || !stage) return null;
+  return (
+    <div className="mt-0.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-300">
+      Stage {stage.stageNo}/{stage.stages}: {stage.name}
+    </div>
   );
 }

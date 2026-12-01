@@ -23,7 +23,14 @@ export default function InventoryDashboardPage() {
   const [fromDate, setFromDate] = useState(monthAgo());
   const [toDate, setToDate] = useState(today());
   const [period, setPeriod] = useState({ from: fromDate, to: toDate });
-  const overview = useResource(`inventory-overview-${period.from}-${period.to}`, () => inventoryApi.overview(period));
+  // Office filter: "" = all offices; applies to every card on the dashboard.
+  const [officeId, setOfficeId] = useState("");
+  const masters = useResource("inventory-masters", inventoryApi.masters);
+  const offices = [...new Map((masters.data?.warehouses ?? []).filter((w) => w.officeId).map((w) => [w.officeId, w.officeName || "Office"])).entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const office = officeId || undefined;
+  const overview = useResource(`inventory-overview-${period.from}-${period.to}-${officeId}`, () => inventoryApi.overview({ ...period, officeId: office }));
   const data = overview.data;
   const kpis = data?.kpis ?? { totalBalance: 0, openingBalance: 0, inventoryOut: 0, inventoryIn: 0 };
 
@@ -37,13 +44,13 @@ export default function InventoryDashboardPage() {
     return last > today() ? today() : last;
   })();
   const futureMonth = monthStart > today();
-  const valuation = useResource(futureMonth ? null : `inventory-valuation-${monthStart}-${monthEnd}`, () => inventoryApi.overview({ from: monthStart, to: monthEnd }));
+  const valuation = useResource(futureMonth ? null : `inventory-valuation-${monthStart}-${monthEnd}-${officeId}`, () => inventoryApi.overview({ from: monthStart, to: monthEnd, officeId: office }));
   const types = valuation.data?.valuationByType ?? [];
   const totalValuation = valuation.data?.totalValuation ?? 0;
 
   // Coverage Days for one item category (iBOS "Item Category" on the card).
   const [category, setCategory] = useState("");
-  const coverageSource = useResource(category ? `inventory-coverage-${period.from}-${period.to}-${category}` : null, () => inventoryApi.overview({ ...period, category }));
+  const coverageSource = useResource(category ? `inventory-coverage-${period.from}-${period.to}-${category}-${officeId}` : null, () => inventoryApi.overview({ ...period, category, officeId: office }));
   const coverage = (category ? coverageSource.data : data)?.coverage ?? [];
   const coverageLoading = category ? coverageSource.loading : overview.loading;
 
@@ -55,6 +62,17 @@ export default function InventoryDashboardPage() {
     <div className="space-y-4 p-1 text-ink sm:p-2">
       {/* Period */}
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-2xs">
+        <label className="flex flex-col gap-1 text-xs font-medium">
+          Office
+          <select value={officeId} onChange={(e) => setOfficeId(e.target.value)} className={`${field} w-48`}>
+            <option value="">All offices</option>
+            {offices.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="flex flex-col gap-1 text-xs font-medium">
           From Date
           <NativeDateInput type="date" value={fromDate} max={toDate} onChange={(e) => setFromDate(e.target.value)} className={`${field} w-44`} />

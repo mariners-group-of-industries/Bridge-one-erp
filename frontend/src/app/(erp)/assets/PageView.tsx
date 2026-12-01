@@ -71,7 +71,7 @@ export default function AssetDashboardPage() {
           </select>
 
           <Link
-            href={assetPaths.registry}
+            href={`${assetPaths.registry}?create=1`}
             className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 shadow-2xs"
           >
             <Plus className="size-3.5" /> Add New Asset
@@ -82,9 +82,9 @@ export default function AssetDashboardPage() {
       {/* Quick Action Shortcuts */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         {[
-          { label: "Asset Registry", href: assetPaths.registry, icon: Boxes, color: "text-blue-600 bg-blue-50 dark:bg-blue-500/10" },
-          { label: "Assign Asset", href: assetPaths.allocations, icon: UserCheck, color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-500/10" },
-          { label: "Transfer Asset", href: assetPaths.transfers, icon: ArrowLeftRight, color: "text-amber-600 bg-amber-50 dark:bg-amber-500/10" },
+          { label: "Asset Requisitions", href: assetPaths.requisitions, icon: Boxes, color: "text-blue-600 bg-blue-50 dark:bg-blue-500/10" },
+          { label: "Assign Asset", href: `${assetPaths.allocations}?create=1`, icon: UserCheck, color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-500/10" },
+          { label: "Transfer Asset", href: `${assetPaths.transfers}?create=1`, icon: ArrowLeftRight, color: "text-amber-600 bg-amber-50 dark:bg-amber-500/10" },
           { label: "QR / Barcode Labels", href: assetPaths.labels, icon: QrCode, color: "text-violet-600 bg-violet-50 dark:bg-violet-500/10" },
           { label: "Asset Reports", href: assetPaths.reports, icon: FileBarChart2, color: "text-rose-600 bg-rose-50 dark:bg-rose-500/10" },
         ].map((q) => (
@@ -164,14 +164,14 @@ export default function AssetDashboardPage() {
                   icon={ShieldAlert}
                   label="Warranty expiring within 30 days"
                   count={data?.alerts.warrantyExpiring30d ?? 0}
-                  href={assetPaths.registry}
+                  href={assetPaths.warrantyInsurance}
                   tone="amber"
                 />
                 <AlertRow
                   icon={ShieldAlert}
                   label="Insurance expiring within 30 days"
                   count={data?.alerts.insuranceExpiring30d ?? 0}
-                  href={assetPaths.registry}
+                  href={assetPaths.warrantyInsurance}
                   tone="amber"
                 />
                 <AlertRow

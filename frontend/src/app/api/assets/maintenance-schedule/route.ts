@@ -2,6 +2,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { assertAssetInService, nonNegative } from "@/features/assets/server/validate";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -48,6 +49,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 
   const asset = await prisma.asset.findFirst({ where: { id: assetId, businessUnitId: { in: unitIds } } });
   if (!asset) throw notFound("Asset not found.");
+  assertAssetInService(asset, "scheduled for maintenance");
 
   const nextDueDate = typeof body.nextDueDate === "string" && body.nextDueDate ? new Date(body.nextDueDate) : new Date();
   const created = await prisma.assetMaintenanceSchedule.create({
@@ -62,7 +64,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
       intervalValue: Math.max(1, Number(body.intervalValue ?? 1) || 1),
       nextDueDate,
       assignedTo: typeof body.assignedTo === "string" && body.assignedTo.trim() ? body.assignedTo.trim() : null,
-      estimatedCost: Number(body.estimatedCost ?? 0) || 0,
+      estimatedCost: nonNegative(body.estimatedCost, "Estimated cost"),
       notes: typeof body.notes === "string" && body.notes.trim() ? body.notes.trim() : null,
     },
   });

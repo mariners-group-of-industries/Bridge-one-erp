@@ -1,23 +1,27 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
+import { assetPaths } from "@/features/assets/paths";
 import { assetsApi } from "@/features/assets/services/assets.api";
 import { fmtBdt, type AssetWarrantyInsuranceDto } from "@/features/assets/types";
 import {
   AssetDataTable,
   AssetField,
   AssetFormHeader,
-  AssetListHeader,
   AssetPageShell,
   AssetSectionCard,
   assetInputCls,
   assetSelectCls,
+  useUrlPrefill,
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
 
-const initialForm = () => ({
+const emptyForm = () => ({
   assetId: "",
   recordType: "WARRANTY",
   provider: "",
@@ -30,18 +34,27 @@ const initialForm = () => ({
 
 export default function WarrantyInsurancePage() {
   const [filterType, setFilterType] = useState("");
-  const [createMode, setCreateMode] = useState(false);
+  const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(initialForm);
+  const [nowMs] = useState(() => Date.now());
+  const [form, setForm] = useState(emptyForm);
+
+  useUrlPrefill((sp) => {
+    if (sp.get("create") === "1") {
+      setViewMode("create");
+      const assetId = sp.get("assetId") ?? "";
+      if (assetId) setForm((f) => ({ ...f, assetId }));
+    }
+  });
 
   const assets = useResource("asset-wi-assets", () => assetsApi.listAssets());
   const records = useResource(`asset-wi-${filterType}`, () =>
     assetsApi.listWarrantyInsurance(filterType || undefined)
   );
 
-  const handleSave = async (keepOpen: boolean) => {
-    if (!form.assetId || !form.provider.trim() || !form.expiryDate) {
-      toast.error("Asset, Provider, and Expiry Date are required.");
+  const submit = async (keepOpen: boolean) => {
+    if (!form.assetId || !form.provider.trim() || !form.startDate || !form.expiryDate) {
+      toast.error("Asset, Provider, Start Date, and Expiry Date are required.");
       return;
     }
     setSaving(true);
@@ -52,9 +65,9 @@ export default function WarrantyInsurancePage() {
         premiumAmount: Number(form.premiumAmount || 0),
       });
       toast.success("Warranty / Insurance record added!");
-      setForm(initialForm());
+      setForm(emptyForm());
       records.reload();
-      if (!keepOpen) setCreateMode(false);
+      if (!keepOpen) setViewMode("list");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save record");
     } finally {
@@ -72,22 +85,15 @@ export default function WarrantyInsurancePage() {
     }
   };
 
-  const daysLeft = (expiry: string) => Math.ceil((Date.parse(expiry) - Date.now()) / 86_400_000);
+  const daysLeft = (expiry: string) => Math.ceil((Date.parse(expiry) - nowMs) / 86_400_000);
   const list = records.data ?? [];
 
-  const columns: AssetTableColumn<AssetWarrantyInsuranceDto>[] = [
+  const embeddedColumns: AssetTableColumn<AssetWarrantyInsuranceDto>[] = [
     {
       key: "type",
       header: "Type",
-      align: "center",
       render: (w) => (
-        <span
-          className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold ${
-            w.recordType === "INSURANCE"
-              ? "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800"
-              : "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800"
-          }`}
-        >
+        <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${w.recordType === "INSURANCE" ? "bg-indigo-100 text-indigo-700" : "bg-teal-100 text-teal-700"}`}>
           {w.recordType}
         </span>
       ),
@@ -97,7 +103,7 @@ export default function WarrantyInsurancePage() {
       header: "Asset",
       render: (w) => (
         <div>
-          <div className="font-mono font-semibold text-blue-700 dark:text-blue-400">{w.assetTag}</div>
+          <Link href={assetPaths.assetDetail(w.assetId)} className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline">{w.assetTag}</Link>
           <div className="text-[11px] text-ink-muted">{w.assetName}</div>
         </div>
       ),
@@ -107,207 +113,173 @@ export default function WarrantyInsurancePage() {
       header: "Provider & Policy No",
       render: (w) => (
         <div>
-          <div className="font-semibold text-ink dark:text-slate-100">{w.provider}</div>
+          <div className="font-semibold text-ink">{w.provider}</div>
           <div className="text-[11px] text-ink-muted">{w.policyNumber || "—"}</div>
         </div>
       ),
     },
-    {
-      key: "coverage",
-      header: "Coverage",
-      align: "right",
-      render: (w) => <span className="tabular-nums whitespace-nowrap">{fmtBdt(w.coverageAmount)}</span>,
-    },
-    {
-      key: "premium",
-      header: "Premium",
-      align: "right",
-      render: (w) => <span className="tabular-nums whitespace-nowrap">{fmtBdt(w.premiumAmount)}</span>,
-    },
-    {
-      key: "period",
-      header: "Start – Expiry",
-      render: (w) => (
-        <span className="whitespace-nowrap">
-          {w.startDate} → {w.expiryDate}
-        </span>
-      ),
-    },
-    {
-      key: "alert",
-      header: "Expiry Alert",
-      align: "center",
-      render: (w) => {
-        const left = daysLeft(w.expiryDate);
-        return (
-          <span
-            className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold whitespace-nowrap ${
-              left < 0
-                ? "bg-rose-50 text-rose-700 border-rose-200"
-                : left <= 30
-                  ? "bg-amber-50 text-amber-800 border-amber-200"
-                  : left <= 60
-                    ? "bg-blue-50 text-blue-700 border-blue-200"
-                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
-            }`}
-          >
-            {left < 0 ? "Expired" : `${left} days left`}
-          </span>
-        );
-      },
-    },
-    {
-      key: "claim",
-      header: "Claim Status",
-      align: "center",
-      render: (w) => (
-        <select
-          value={w.claimStatus}
-          onChange={(e) => updateClaim(w.id, e.target.value)}
-          className="h-7 rounded border border-line-strong dark:border-slate-700 bg-surface dark:bg-slate-800 px-2 text-[11px] font-semibold text-ink dark:text-slate-100"
-        >
-          <option value="NONE">No Claim</option>
-          <option value="CLAIMED">Claim Submitted</option>
-          <option value="APPROVED">Claim Approved</option>
-          <option value="SETTLED">Claim Settled</option>
-          <option value="REJECTED">Claim Rejected</option>
-        </select>
-      ),
-    },
+    { key: "cov", header: "Coverage", align: "right", render: (w) => <span className="tabular-nums">{fmtBdt(w.coverageAmount)}</span> },
+    { key: "prem", header: "Premium", align: "right", render: (w) => <span className="tabular-nums">{fmtBdt(w.premiumAmount)}</span> },
+    { key: "dates", header: "Start – Expiry", render: (w) => `${w.startDate} → ${w.expiryDate}` },
+    { key: "claim", header: "Claim", render: (w) => w.claimStatus },
   ];
 
-  if (createMode) {
+  if (viewMode === "create") {
     return (
       <AssetPageShell>
         <AssetFormHeader
           title="Add Warranty / Insurance Policy"
-          onBack={() => setCreateMode(false)}
-          onSave={() => handleSave(false)}
-          onSaveAndNew={() => handleSave(true)}
+          onBack={() => setViewMode("list")}
+          onSave={() => submit(false)}
+          onSaveAndNew={() => submit(true)}
           saving={saving}
         />
 
-        <AssetSectionCard title="Basic Information">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-            <AssetField label="Asset" required className="lg:col-span-2">
-              <select
-                value={form.assetId}
-                onChange={(e) => setForm({ ...form, assetId: e.target.value })}
-                className={assetSelectCls}
-              >
+        <AssetSectionCard title="Policy & Coverage Details">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <AssetField label="Asset" required className="sm:col-span-2">
+              <select value={form.assetId} onChange={(e) => setForm({ ...form, assetId: e.target.value })} className={assetSelectCls}>
                 <option value="">Select Asset</option>
-                {(assets.data ?? []).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.assetTag} — {a.assetName}
-                  </option>
-                ))}
+                {(assets.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.assetTag} — {a.assetName}</option>)}
               </select>
             </AssetField>
-            <AssetField label="Record Type" required>
-              <select
-                value={form.recordType}
-                onChange={(e) => setForm({ ...form, recordType: e.target.value })}
-                className={assetSelectCls}
-              >
+
+            <AssetField label="Record Type">
+              <select value={form.recordType} onChange={(e) => setForm({ ...form, recordType: e.target.value })} className={assetSelectCls}>
                 <option value="WARRANTY">Warranty</option>
                 <option value="INSURANCE">Insurance Policy</option>
               </select>
             </AssetField>
+
             <AssetField label="Provider" required>
-              <input
-                value={form.provider}
-                onChange={(e) => setForm({ ...form, provider: e.target.value })}
-                placeholder="e.g. Dell BD / Green Delta"
-                className={assetInputCls}
-              />
+              <input value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value })} placeholder="e.g. Dell BD / Green Delta" className={assetInputCls} />
             </AssetField>
+
             <AssetField label="Policy / Warranty No">
-              <input
-                value={form.policyNumber}
-                onChange={(e) => setForm({ ...form, policyNumber: e.target.value })}
-                placeholder="POL-2026-001"
-                className={assetInputCls}
-              />
+              <input value={form.policyNumber} onChange={(e) => setForm({ ...form, policyNumber: e.target.value })} placeholder="POL-2026-001" className={assetInputCls} />
             </AssetField>
+
             <AssetField label="Coverage Amount (৳)">
-              <input
-                type="number"
-                min="0"
-                value={form.coverageAmount}
-                onChange={(e) => setForm({ ...form, coverageAmount: e.target.value })}
-                className={assetInputCls}
-              />
+              <input type="number" min="0" step="0.01" value={form.coverageAmount} onChange={(e) => setForm({ ...form, coverageAmount: e.target.value })} className={assetInputCls} />
             </AssetField>
 
             <AssetField label="Premium Amount (৳)">
-              <input
-                type="number"
-                min="0"
-                value={form.premiumAmount}
-                onChange={(e) => setForm({ ...form, premiumAmount: e.target.value })}
-                className={assetInputCls}
-              />
+              <input type="number" min="0" step="0.01" value={form.premiumAmount} onChange={(e) => setForm({ ...form, premiumAmount: e.target.value })} className={assetInputCls} />
             </AssetField>
+
             <AssetField label="Start Date" required>
-              <input
-                type="date"
-                value={form.startDate}
-                onChange={(e) => setForm({ ...form, startDate: e.target.value })}
-                className={assetInputCls}
-              />
+              <input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} className={assetInputCls} />
             </AssetField>
+
             <AssetField label="Expiry Date" required>
-              <input
-                type="date"
-                value={form.expiryDate}
-                onChange={(e) => setForm({ ...form, expiryDate: e.target.value })}
-                className={assetInputCls}
-              />
+              <input type="date" value={form.expiryDate} onChange={(e) => setForm({ ...form, expiryDate: e.target.value })} className={assetInputCls} />
             </AssetField>
           </div>
         </AssetSectionCard>
 
-        <AssetSectionCard title="Warranty & Insurance Records" collapsible={false}>
-          <AssetDataTable
-            columns={columns}
-            rows={list}
-            loading={records.loading}
-            emptyText="No warranty or insurance policies registered yet."
-          />
+        <AssetSectionCard title="Warranty & Insurance Policies" noPadding>
+          <AssetDataTable columns={embeddedColumns} rows={list} loading={records.loading} emptyText="No warranty or insurance policies registered yet." />
         </AssetSectionCard>
       </AssetPageShell>
     );
   }
 
   return (
-    <AssetPageShell>
-      <AssetListHeader
-        title="Warranty & Insurance Register"
-        subtitle="Centralized warranty certificates, insurance policies, claims & 7/15/30/60-day expiry tracking"
-        count={list.length}
-        createLabel="Add Record"
-        onCreate={() => setCreateMode(true)}
-        extraActions={
-          <select
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-            className="h-8 rounded border border-line-strong dark:border-slate-700 bg-surface dark:bg-slate-800 px-2.5 text-xs text-ink dark:text-slate-100"
-          >
+    <div className="bg-[#eff4fa] dark:bg-canvas min-h-[calc(100dvh-3.5rem)] p-4 space-y-3 text-ink">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-[15px] font-bold text-ink">Warranty &amp; Insurance Register</h1>
+          <p className="text-[11px] text-ink-muted">Centralized warranty certificates, insurance policies, claims &amp; 7/15/30/60-day expiry tracking</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className="h-8 rounded-md border border-line bg-surface px-2.5 text-xs text-ink">
             <option value="">All Records</option>
             <option value="WARRANTY">Warranties Only</option>
             <option value="INSURANCE">Insurance Policies Only</option>
           </select>
-        }
-      />
+          <button
+            type="button"
+            onClick={() => setViewMode("create")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 shadow-2xs"
+          >
+            <Plus className="size-3.5" /> Add Record
+          </button>
+        </div>
+      </div>
 
-      <AssetSectionCard title="Warranty & Insurance Records" collapsible={false}>
-        <AssetDataTable
-          columns={columns}
-          rows={list}
-          loading={records.loading}
-          emptyText="No warranty or insurance policies registered yet."
-        />
-      </AssetSectionCard>
-    </AssetPageShell>
+      <div className="overflow-hidden rounded-lg border border-line/80 bg-surface shadow-2xs">
+        <div className="overflow-auto">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#edf3fb] dark:bg-blue-950/40 border-b border-line text-left text-[11.5px] font-semibold">
+                <th className="px-3 py-2">Type</th>
+                <th className="px-3 py-2">Asset</th>
+                <th className="px-3 py-2">Provider &amp; Policy No</th>
+                <th className="px-3 py-2 text-right">Coverage</th>
+                <th className="px-3 py-2 text-right">Premium</th>
+                <th className="px-3 py-2">Start – Expiry</th>
+                <th className="px-3 py-2">Expiry Alert</th>
+                <th className="px-3 py-2">Claim Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {records.loading ? (
+                <tr><td colSpan={8} className="py-10 text-center"><Spinner label="Loading records..." /></td></tr>
+              ) : !list.length ? (
+                <tr><td colSpan={8} className="py-10 text-center text-ink-faint">No warranty or insurance policies registered yet.</td></tr>
+              ) : (
+                list.map((w) => {
+                  const left = daysLeft(w.expiryDate);
+                  return (
+                    <tr key={w.id} className="border-b border-line/60 hover:bg-[#f8fbff] dark:hover:bg-blue-950/20">
+                      <td className="px-3 py-2">
+                        <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${w.recordType === "INSURANCE" ? "bg-indigo-100 text-indigo-700" : "bg-teal-100 text-teal-700"}`}>
+                          {w.recordType}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2">
+                        <Link href={assetPaths.assetDetail(w.assetId)} className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline">
+                          {w.assetTag}
+                        </Link>
+                        <div className="text-[11px] text-ink-muted">{w.assetName}</div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="font-semibold">{w.provider}</div>
+                        <div className="text-[11px] text-ink-muted">{w.policyNumber || "—"}</div>
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{fmtBdt(w.coverageAmount)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{fmtBdt(w.premiumAmount)}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{w.startDate} → {w.expiryDate}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
+                          left < 0 ? "bg-rose-100 text-rose-700" :
+                          left <= 30 ? "bg-amber-100 text-amber-800" :
+                          left <= 60 ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"
+                        }`}>
+                          {left < 0 ? "Expired" : `${left} days left`}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2">
+                        <select
+                          value={w.claimStatus}
+                          onChange={(e) => updateClaim(w.id, e.target.value)}
+                          className="h-7 rounded border border-line bg-surface px-2 text-[11px] font-semibold"
+                        >
+                          <option value="NONE">No Claim</option>
+                          <option value="CLAIMED">Claim Submitted</option>
+                          <option value="APPROVED">Claim Approved</option>
+                          <option value="SETTLED">Claim Settled</option>
+                          <option value="REJECTED">Claim Rejected</option>
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   );
 }

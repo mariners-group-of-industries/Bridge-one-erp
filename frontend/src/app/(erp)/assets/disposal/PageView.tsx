@@ -1,26 +1,30 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, XCircle } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, Plus, XCircle } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
+import { assetPaths } from "@/features/assets/paths";
 import { assetsApi } from "@/features/assets/services/assets.api";
 import { DISPOSAL_METHODS, fmtBdt, type AssetDisposalDto } from "@/features/assets/types";
 import {
   AssetDataTable,
   AssetField,
   AssetFormHeader,
-  AssetListHeader,
   AssetPageShell,
   AssetSectionCard,
+  AssetApprovalStage,
   AssetStatusPill,
   assetInputCls,
   assetReadonlyCls,
   assetSelectCls,
+  useUrlPrefill,
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
 
-const initialForm = () => ({
+const emptyForm = () => ({
   assetId: "",
   disposalMethod: "SALE",
   disposalDate: new Date().toISOString().slice(0, 10),
@@ -31,9 +35,17 @@ const initialForm = () => ({
 });
 
 export default function AssetDisposalPage() {
-  const [createMode, setCreateMode] = useState(false);
+  const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState(emptyForm);
+
+  useUrlPrefill((sp) => {
+    if (sp.get("create") === "1") {
+      setViewMode("create");
+      const assetId = sp.get("assetId") ?? "";
+      if (assetId) setForm((f) => ({ ...f, assetId }));
+    }
+  });
 
   const assets = useResource("asset-disp-assets", () => assetsApi.listAssets({ lifecycleStatus: "ACTIVE" }));
   const disposals = useResource("asset-disposals-list", () => assetsApi.listDisposals());
@@ -42,9 +54,9 @@ export default function AssetDisposalPage() {
   const nbv = selectedAsset?.netBookValue ?? 0;
   const gainOrLoss = (Number(form.saleProceeds) || 0) - (Number(form.disposalExpenses) || 0) - nbv;
 
-  const handleSave = async (keepOpen: boolean) => {
+  const submit = async (keepOpen: boolean) => {
     if (!form.assetId || !form.disposalReason.trim()) {
-      toast.error("Asset and Disposal Reason are required.");
+      toast.error("Select an asset and enter the Disposal Reason.");
       return;
     }
     setSaving(true);
@@ -55,10 +67,10 @@ export default function AssetDisposalPage() {
         disposalExpenses: Number(form.disposalExpenses || 0),
       });
       toast.success("Disposal request submitted for approval!");
-      setForm(initialForm());
+      setForm(emptyForm());
       disposals.reload();
       assets.reload();
-      if (!keepOpen) setCreateMode(false);
+      if (!keepOpen) setViewMode("list");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to submit disposal");
     } finally {
@@ -68,8 +80,8 @@ export default function AssetDisposalPage() {
 
   const updateStatus = async (id: string, status: string) => {
     try {
-      await assetsApi.updateDisposal({ id, status });
-      toast.success(status === "APPROVED" ? "Disposal approved, JV posted & Asset retired!" : "Disposal request rejected");
+      const res = await assetsApi.updateDisposal({ id, status });
+      toast.success(res.final === false && res.approvalNote ? res.approvalNote : status === "APPROVED" ? "Disposal approved, JV posted & Asset retired!" : "Disposal request rejected");
       disposals.reload();
       assets.reload();
     } catch (err) {
@@ -79,231 +91,179 @@ export default function AssetDisposalPage() {
 
   const list = disposals.data ?? [];
 
-  const columns: AssetTableColumn<AssetDisposalDto>[] = [
-    {
-      key: "no",
-      header: "Disposal No",
-      render: (d) => <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">{d.disposalNo}</span>,
-    },
+  const embeddedColumns: AssetTableColumn<AssetDisposalDto>[] = [
+    { key: "no", header: "Disposal No", render: (d) => <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">{d.disposalNo}</span> },
     {
       key: "asset",
       header: "Asset",
       render: (d) => (
         <div>
-          <div className="font-mono font-semibold text-ink dark:text-slate-100">{d.assetTag}</div>
+          <Link href={assetPaths.assetDetail(d.assetId)} className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline">{d.assetTag}</Link>
           <div className="text-[11px] text-ink-muted">{d.assetName}</div>
         </div>
       ),
     },
-    {
-      key: "method",
-      header: "Method",
-      render: (d) => <span className="whitespace-nowrap">{d.disposalMethod.replace(/_/g, " ")}</span>,
-    },
-    {
-      key: "date",
-      header: "Date",
-      render: (d) => <span className="whitespace-nowrap">{d.disposalDate}</span>,
-    },
-    {
-      key: "nbv",
-      header: "Book Value",
-      align: "right",
-      render: (d) => <span className="tabular-nums whitespace-nowrap">{fmtBdt(d.netBookValue)}</span>,
-    },
-    {
-      key: "proceeds",
-      header: "Sale Proceeds",
-      align: "right",
-      render: (d) => <span className="tabular-nums whitespace-nowrap">{fmtBdt(d.saleProceeds)}</span>,
-    },
+    { key: "method", header: "Method", render: (d) => d.disposalMethod.replace(/_/g, " ") },
+    { key: "date", header: "Date", render: (d) => d.disposalDate },
+    { key: "nbv", header: "Book Value", align: "right", render: (d) => <span className="tabular-nums">{fmtBdt(d.netBookValue)}</span> },
+    { key: "proceeds", header: "Proceeds", align: "right", render: (d) => <span className="tabular-nums">{fmtBdt(d.saleProceeds)}</span> },
     {
       key: "gl",
       header: "Gain / (Loss)",
       align: "right",
       render: (d) => (
-        <span
-          className={`font-bold tabular-nums whitespace-nowrap ${
-            d.gainOrLoss >= 0 ? "text-emerald-600" : "text-rose-600"
-          }`}
-        >
+        <span className={`font-bold tabular-nums ${d.gainOrLoss >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
           {d.gainOrLoss >= 0 ? `+${fmtBdt(d.gainOrLoss)}` : `(${fmtBdt(Math.abs(d.gainOrLoss))})`}
         </span>
       ),
     },
-    {
-      key: "status",
-      header: "Status / JV",
-      align: "center",
-      render: (d) => (
-        <div>
-          <AssetStatusPill status={d.status} />
-          {d.journalVoucherRef && (
-            <div className="mt-0.5 font-mono text-[10px] text-ink-muted">{d.journalVoucherRef}</div>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "action",
-      header: "Action",
-      align: "center",
-      render: (d) =>
-        d.status === "PENDING_APPROVAL" ? (
-          <div className="inline-flex gap-1">
-            <button
-              type="button"
-              onClick={() => updateStatus(d.id, "APPROVED")}
-              className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 transition"
-            >
-              <CheckCircle2 className="w-3 h-3" /> Approve
-            </button>
-            <button
-              type="button"
-              onClick={() => updateStatus(d.id, "REJECTED")}
-              className="rounded bg-rose-600 p-1 text-white hover:bg-rose-700 transition"
-            >
-              <XCircle className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        ) : (
-          <span className="text-[11px] text-ink-faint">{d.approvedBy || "Closed"}</span>
-        ),
-    },
+    { key: "status", header: "Status", render: (d) => <><AssetStatusPill status={d.status} /><AssetApprovalStage status={d.status} stage={d.currentStage} /></> },
   ];
 
-  if (createMode) {
+  if (viewMode === "create") {
     return (
       <AssetPageShell>
         <AssetFormHeader
-          title="Create Asset Disposal Request"
-          onBack={() => setCreateMode(false)}
-          onSave={() => handleSave(false)}
-          onSaveAndNew={() => handleSave(true)}
+          title="Request Asset Disposal / Retirement"
+          onBack={() => setViewMode("list")}
+          onSave={() => submit(false)}
+          onSaveAndNew={() => submit(true)}
           saving={saving}
         />
 
-        <AssetSectionCard title="Basic Information">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-            <AssetField label="Active Asset" required className="lg:col-span-2">
-              <select
-                value={form.assetId}
-                onChange={(e) => setForm({ ...form, assetId: e.target.value })}
-                className={assetSelectCls}
-              >
+        <AssetSectionCard title="Disposal & Financial Impact Details">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <AssetField label="Active Asset" required className="sm:col-span-2">
+              <select value={form.assetId} onChange={(e) => setForm({ ...form, assetId: e.target.value })} className={assetSelectCls}>
                 <option value="">Select Asset</option>
                 {(assets.data ?? []).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.assetTag} — {a.assetName} (NBV: {fmtBdt(a.netBookValue)})
-                  </option>
+                  <option key={a.id} value={a.id}>{a.assetTag} — {a.assetName} (NBV: {fmtBdt(a.netBookValue)})</option>
                 ))}
               </select>
-            </AssetField>
-            <AssetField label="Disposal Method" required>
-              <select
-                value={form.disposalMethod}
-                onChange={(e) => setForm({ ...form, disposalMethod: e.target.value })}
-                className={assetSelectCls}
-              >
-                {DISPOSAL_METHODS.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </AssetField>
-            <AssetField label="Disposal Date" required>
-              <input
-                type="date"
-                value={form.disposalDate}
-                onChange={(e) => setForm({ ...form, disposalDate: e.target.value })}
-                className={assetInputCls}
-              />
-            </AssetField>
-            <AssetField label="Sale Proceeds (৳)">
-              <input
-                type="number"
-                min="0"
-                value={form.saleProceeds}
-                onChange={(e) => setForm({ ...form, saleProceeds: e.target.value })}
-                className={assetInputCls}
-              />
-            </AssetField>
-            <AssetField label="Disposal Expenses (৳)">
-              <input
-                type="number"
-                min="0"
-                value={form.disposalExpenses}
-                onChange={(e) => setForm({ ...form, disposalExpenses: e.target.value })}
-                className={assetInputCls}
-              />
             </AssetField>
 
-            <AssetField label="Current Book Value">
+            <AssetField label="Disposal Method">
+              <select value={form.disposalMethod} onChange={(e) => setForm({ ...form, disposalMethod: e.target.value })} className={assetSelectCls}>
+                {DISPOSAL_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </select>
+            </AssetField>
+
+            <AssetField label="Disposal Date" required>
+              <input type="date" value={form.disposalDate} onChange={(e) => setForm({ ...form, disposalDate: e.target.value })} className={assetInputCls} />
+            </AssetField>
+
+            <AssetField label="Current Book Value (NBV)">
               <input readOnly value={selectedAsset ? fmtBdt(nbv) : "—"} className={assetReadonlyCls} />
             </AssetField>
-            <AssetField label="Est. Gain / (Loss)">
-              <input
-                readOnly
-                value={
-                  selectedAsset
-                    ? gainOrLoss >= 0
-                      ? `+${fmtBdt(gainOrLoss)}`
-                      : `(${fmtBdt(Math.abs(gainOrLoss))})`
-                    : "—"
-                }
-                className={assetReadonlyCls}
-              />
+
+            <AssetField label="Sale Proceeds (৳)">
+              <input type="number" min="0" step="0.01" value={form.saleProceeds} onChange={(e) => setForm({ ...form, saleProceeds: e.target.value })} className={assetInputCls} />
             </AssetField>
-            <AssetField label="Buyer / Recipient" className="lg:col-span-2">
-              <input
-                value={form.buyerName}
-                onChange={(e) => setForm({ ...form, buyerName: e.target.value })}
-                placeholder="Buyer or organization name"
-                className={assetInputCls}
-              />
+
+            <AssetField label="Disposal Expenses (৳)">
+              <input type="number" min="0" step="0.01" value={form.disposalExpenses} onChange={(e) => setForm({ ...form, disposalExpenses: e.target.value })} className={assetInputCls} />
             </AssetField>
-            <AssetField label="Disposal Reason" required className="lg:col-span-2">
-              <input
-                value={form.disposalReason}
-                onChange={(e) => setForm({ ...form, disposalReason: e.target.value })}
-                placeholder="End of useful life, damaged, upgraded..."
-                className={assetInputCls}
-              />
+
+            <AssetField label={`Estimated ${gainOrLoss >= 0 ? "Gain" : "Loss"}`}>
+              <input readOnly value={selectedAsset ? `${gainOrLoss >= 0 ? "+" : "-"}${fmtBdt(Math.abs(gainOrLoss))}` : "—"} className={assetReadonlyCls} />
+            </AssetField>
+
+            <AssetField label="Buyer / Recipient">
+              <input value={form.buyerName} onChange={(e) => setForm({ ...form, buyerName: e.target.value })} placeholder="Buyer or organization name" className={assetInputCls} />
+            </AssetField>
+
+            <AssetField label="Disposal Reason" required className="sm:col-span-2 lg:col-span-3">
+              <input value={form.disposalReason} onChange={(e) => setForm({ ...form, disposalReason: e.target.value })} placeholder="End of useful life, damaged beyond repair, upgraded..." className={assetInputCls} />
             </AssetField>
           </div>
         </AssetSectionCard>
 
-        <AssetSectionCard title="Disposal Records" collapsible={false}>
-          <AssetDataTable
-            columns={columns}
-            rows={list}
-            loading={disposals.loading}
-            emptyText="No asset disposal requests yet."
-          />
+        <AssetSectionCard title="Asset Disposals & Retirements" noPadding>
+          <AssetDataTable columns={embeddedColumns} rows={list} loading={disposals.loading} emptyText="No asset disposal requests yet." />
         </AssetSectionCard>
       </AssetPageShell>
     );
   }
 
   return (
-    <AssetPageShell>
-      <AssetListHeader
-        title="Asset Disposal & Retirement"
-        subtitle="Sale, scrap, donation, or write-off with automatic Gain/Loss calculation (records are never deleted)"
-        count={list.length}
-        createLabel="New Disposal Request"
-        onCreate={() => setCreateMode(true)}
-      />
+    <div className="bg-[#eff4fa] dark:bg-canvas min-h-[calc(100dvh-3.5rem)] p-4 space-y-3 text-ink">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-[15px] font-bold text-ink">Asset Disposal &amp; Retirement</h1>
+          <p className="text-[11px] text-ink-muted">Sale, scrap, donation, or write-off with automatic Gain/Loss calculation (records are never deleted)</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setViewMode("create")}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 shadow-2xs"
+        >
+          <Plus className="size-3.5" /> New Disposal Request
+        </button>
+      </div>
 
-      <AssetSectionCard title="Disposal Records" collapsible={false}>
-        <AssetDataTable
-          columns={columns}
-          rows={list}
-          loading={disposals.loading}
-          emptyText="No asset disposal requests yet."
-        />
-      </AssetSectionCard>
-    </AssetPageShell>
+      <div className="overflow-hidden rounded-lg border border-line/80 bg-surface shadow-2xs">
+        <div className="overflow-auto">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#edf3fb] dark:bg-blue-950/40 border-b border-line text-left text-[11.5px] font-semibold">
+                <th className="px-3 py-2">Disposal No</th>
+                <th className="px-3 py-2">Asset</th>
+                <th className="px-3 py-2">Method</th>
+                <th className="px-3 py-2">Date</th>
+                <th className="px-3 py-2 text-right">Book Value</th>
+                <th className="px-3 py-2 text-right">Sale Proceeds</th>
+                <th className="px-3 py-2 text-right">Gain / (Loss)</th>
+                <th className="px-3 py-2">Status / JV</th>
+                <th className="px-3 py-2 text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {disposals.loading ? (
+                <tr><td colSpan={9} className="py-10 text-center"><Spinner label="Loading disposals..." /></td></tr>
+              ) : !list.length ? (
+                <tr><td colSpan={9} className="py-10 text-center text-ink-faint">No asset disposal requests yet.</td></tr>
+              ) : (
+                list.map((d) => (
+                  <tr key={d.id} className="border-b border-line/60 hover:bg-[#f8fbff] dark:hover:bg-blue-950/20">
+                    <td className="px-3 py-2 font-mono font-semibold text-blue-700 dark:text-blue-400">{d.disposalNo}</td>
+                    <td className="px-3 py-2">
+                      <Link href={assetPaths.assetDetail(d.assetId)} className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline">
+                        {d.assetTag}
+                      </Link>
+                      <div className="text-[11px] text-ink-muted">{d.assetName}</div>
+                    </td>
+                    <td className="px-3 py-2">{d.disposalMethod.replace(/_/g, " ")}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{d.disposalDate}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{fmtBdt(d.netBookValue)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{fmtBdt(d.saleProceeds)}</td>
+                    <td className={`px-3 py-2 text-right font-bold tabular-nums ${d.gainOrLoss >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                      {d.gainOrLoss >= 0 ? `+${fmtBdt(d.gainOrLoss)}` : `(${fmtBdt(Math.abs(d.gainOrLoss))})`}
+                    </td>
+                    <td className="px-3 py-2">
+                      <AssetStatusPill status={d.status} /><AssetApprovalStage status={d.status} stage={d.currentStage} />
+                      {d.journalVoucherRef && <div className="mt-0.5 font-mono text-[10.5px] text-ink-muted">{d.journalVoucherRef}</div>}
+                    </td>
+                    <td className="px-3 py-2 text-center">
+                      {d.status === "PENDING_APPROVAL" ? (
+                        <div className="inline-flex gap-1">
+                          <button type="button" onClick={() => updateStatus(d.id, "APPROVED")} className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
+                            <CheckCircle2 className="size-3" /> Approve
+                          </button>
+                          <button type="button" onClick={() => updateStatus(d.id, "REJECTED")} className="rounded bg-rose-600 p-1 text-white hover:bg-rose-700">
+                            <XCircle className="size-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-ink-faint">{d.approvedBy || "Closed"}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   );
 }

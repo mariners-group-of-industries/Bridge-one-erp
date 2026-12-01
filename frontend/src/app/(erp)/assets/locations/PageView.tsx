@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { MapPin, Trash2 } from "lucide-react";
+import { MapPin, Plus, Trash2 } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
 import { assetsApi } from "@/features/assets/services/assets.api";
@@ -10,7 +11,6 @@ import {
   AssetDataTable,
   AssetField,
   AssetFormHeader,
-  AssetListHeader,
   AssetPageShell,
   AssetSectionCard,
   assetInputCls,
@@ -18,7 +18,7 @@ import {
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
 
-const initialForm = () => ({
+const emptyForm = () => ({
   code: "",
   name: "",
   officeId: "",
@@ -28,14 +28,14 @@ const initialForm = () => ({
 });
 
 export default function AssetLocationsPage() {
-  const [createMode, setCreateMode] = useState(false);
+  const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState(emptyForm);
 
   const masters = useResource("asset-masters", () => assetsApi.masters());
   const locations = useResource("asset-locations-list", () => assetsApi.listLocations());
 
-  const handleSave = async (keepOpen: boolean) => {
+  const submit = async (keepOpen: boolean) => {
     if (!form.code.trim() || !form.name.trim()) {
       toast.error("Location Code and Name are required.");
       return;
@@ -44,9 +44,9 @@ export default function AssetLocationsPage() {
     try {
       await assetsApi.createLocation(form);
       toast.success("Asset location created!");
-      setForm(initialForm());
+      setForm(emptyForm());
       locations.reload();
-      if (!keepOpen) setCreateMode(false);
+      if (!keepOpen) setViewMode("list");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create location");
     } finally {
@@ -66,77 +66,29 @@ export default function AssetLocationsPage() {
 
   const list = locations.data ?? [];
 
-  const columns: AssetTableColumn<AssetLocationDto>[] = [
-    {
-      key: "code",
-      header: "Code",
-      render: (l) => <span className="font-mono font-bold text-blue-700 dark:text-blue-400">{l.code}</span>,
-    },
-    {
-      key: "name",
-      header: "Location Name",
-      render: (l) => (
-        <span className="font-semibold text-ink dark:text-slate-100 inline-flex items-center gap-1.5">
-          <MapPin className="w-3.5 h-3.5 text-ink-muted" /> {l.name}
-        </span>
-      ),
-    },
-    {
-      key: "office",
-      header: "Branch / Office",
-      render: (l) => <span>{l.officeName || "—"}</span>,
-    },
-    {
-      key: "building",
-      header: "Building",
-      render: (l) => <span>{l.building || "—"}</span>,
-    },
-    {
-      key: "floor",
-      header: "Floor",
-      render: (l) => <span>{l.floor || "—"}</span>,
-    },
-    {
-      key: "room",
-      header: "Room",
-      render: (l) => <span>{l.room || "—"}</span>,
-    },
-    {
-      key: "assets",
-      header: "Assets",
-      align: "right",
-      render: (l) => <span className="font-semibold tabular-nums">{l.assetCount ?? 0}</span>,
-    },
-    {
-      key: "action",
-      header: "Action",
-      align: "center",
-      render: (l) => (
-        <button
-          type="button"
-          onClick={() => handleDelete(l.id)}
-          className="rounded p-1 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
-          title="Delete Location"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      ),
-    },
+  const embeddedColumns: AssetTableColumn<AssetLocationDto>[] = [
+    { key: "code", header: "Code", render: (l) => <span className="font-mono font-bold text-blue-700 dark:text-blue-400">{l.code}</span> },
+    { key: "name", header: "Location Name", render: (l) => <span className="font-semibold text-ink">{l.name}</span> },
+    { key: "office", header: "Branch / Office", render: (l) => l.officeName || "—" },
+    { key: "building", header: "Building", render: (l) => l.building || "—" },
+    { key: "floor", header: "Floor", render: (l) => l.floor || "—" },
+    { key: "room", header: "Room", render: (l) => l.room || "—" },
+    { key: "assets", header: "Assets", align: "right", render: (l) => <span className="font-semibold">{l.assetCount ?? 0}</span> },
   ];
 
-  if (createMode) {
+  if (viewMode === "create") {
     return (
       <AssetPageShell>
         <AssetFormHeader
-          title="Create Asset Location"
-          onBack={() => setCreateMode(false)}
-          onSave={() => handleSave(false)}
-          onSaveAndNew={() => handleSave(true)}
+          title="Add Asset Location"
+          onBack={() => setViewMode("list")}
+          onSave={() => submit(false)}
+          onSaveAndNew={() => submit(true)}
           saving={saving}
         />
 
-        <AssetSectionCard title="Basic Information">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <AssetSectionCard title="Location & Branch Details">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <AssetField label="Location Code" required>
               <input
                 value={form.code}
@@ -145,6 +97,7 @@ export default function AssetLocationsPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Location Name" required className="lg:col-span-2">
               <input
                 value={form.name}
@@ -153,77 +106,93 @@ export default function AssetLocationsPage() {
                 className={assetInputCls}
               />
             </AssetField>
-            <AssetField label="Branch / Office">
-              <select
-                value={form.officeId}
-                onChange={(e) => setForm({ ...form, officeId: e.target.value })}
-                className={assetSelectCls}
-              >
+
+            <AssetField label="Branch / Office" className="lg:col-span-3">
+              <select value={form.officeId} onChange={(e) => setForm({ ...form, officeId: e.target.value })} className={assetSelectCls}>
                 <option value="">Select Office</option>
-                {(masters.data?.offices ?? []).map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
+                {(masters.data?.offices ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
             </AssetField>
-            <AssetField label="Building">
-              <input
-                value={form.building}
-                onChange={(e) => setForm({ ...form, building: e.target.value })}
-                placeholder="Main Tower"
-                className={assetInputCls}
-              />
+
+            <AssetField label="Building" className="lg:col-span-2">
+              <input value={form.building} onChange={(e) => setForm({ ...form, building: e.target.value })} placeholder="Main Tower" className={assetInputCls} />
             </AssetField>
-            <AssetField label="Floor">
-              <input
-                value={form.floor}
-                onChange={(e) => setForm({ ...form, floor: e.target.value })}
-                placeholder="3rd Floor"
-                className={assetInputCls}
-              />
+
+            <AssetField label="Floor" className="lg:col-span-2">
+              <input value={form.floor} onChange={(e) => setForm({ ...form, floor: e.target.value })} placeholder="3rd Floor" className={assetInputCls} />
             </AssetField>
-            <AssetField label="Room">
-              <input
-                value={form.room}
-                onChange={(e) => setForm({ ...form, room: e.target.value })}
-                placeholder="Room 302"
-                className={assetInputCls}
-              />
+
+            <AssetField label="Room / Bay" className="lg:col-span-2">
+              <input value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} placeholder="Room 302" className={assetInputCls} />
             </AssetField>
           </div>
         </AssetSectionCard>
 
-        <AssetSectionCard title="Asset Locations" collapsible={false}>
-          <AssetDataTable
-            columns={columns}
-            rows={list}
-            loading={locations.loading}
-            emptyText="No asset locations added yet."
-          />
+        <AssetSectionCard title="Asset Locations" noPadding>
+          <AssetDataTable columns={embeddedColumns} rows={list} loading={locations.loading} emptyText="No asset locations added yet." />
         </AssetSectionCard>
       </AssetPageShell>
     );
   }
 
   return (
-    <AssetPageShell>
-      <AssetListHeader
-        title="Asset Locations"
-        subtitle="Manage offices, buildings, floors, rooms, factory lines, and project sites"
-        count={list.length}
-        createLabel="Add Location"
-        onCreate={() => setCreateMode(true)}
-      />
+    <div className="bg-[#eff4fa] dark:bg-canvas min-h-[calc(100dvh-3.5rem)] p-4 space-y-3 text-ink">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-[15px] font-bold text-ink">Asset Locations</h1>
+          <p className="text-[11px] text-ink-muted">Manage offices, buildings, floors, rooms, factory lines, and project sites</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setViewMode("create")}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 shadow-2xs"
+        >
+          <Plus className="size-3.5" /> Add Location
+        </button>
+      </div>
 
-      <AssetSectionCard title="Asset Locations" collapsible={false}>
-        <AssetDataTable
-          columns={columns}
-          rows={list}
-          loading={locations.loading}
-          emptyText="No asset locations added yet."
-        />
-      </AssetSectionCard>
-    </AssetPageShell>
+      <div className="overflow-hidden rounded-lg border border-line/80 bg-surface shadow-2xs">
+        <table className="w-full border-collapse text-xs">
+          <thead>
+            <tr className="bg-[#edf3fb] dark:bg-blue-950/40 border-b border-line text-left">
+              <th className="px-3 py-2">Code</th>
+              <th className="px-3 py-2">Location Name</th>
+              <th className="px-3 py-2">Branch / Office</th>
+              <th className="px-3 py-2">Building</th>
+              <th className="px-3 py-2">Floor</th>
+              <th className="px-3 py-2">Room</th>
+              <th className="px-3 py-2 text-right">Assets</th>
+              <th className="px-3 py-2 text-center">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {locations.loading ? (
+              <tr><td colSpan={8} className="py-10 text-center"><Spinner label="Loading locations..." /></td></tr>
+            ) : !list.length ? (
+              <tr><td colSpan={8} className="py-10 text-center text-ink-faint">No asset locations added yet.</td></tr>
+            ) : (
+              list.map((l) => (
+                <tr key={l.id} className="border-b border-line/60 hover:bg-[#f8fbff] dark:hover:bg-blue-950/20">
+                  <td className="px-3 py-2 font-mono font-bold text-blue-700 dark:text-blue-400">{l.code}</td>
+                  <td className="px-3 py-2 font-semibold flex items-center gap-1.5">
+                    <MapPin className="size-3.5 text-ink-muted" /> {l.name}
+                  </td>
+                  <td className="px-3 py-2">{l.officeName || "—"}</td>
+                  <td className="px-3 py-2">{l.building || "—"}</td>
+                  <td className="px-3 py-2">{l.floor || "—"}</td>
+                  <td className="px-3 py-2">{l.room || "—"}</td>
+                  <td className="px-3 py-2 text-right font-semibold">{l.assetCount ?? 0}</td>
+                  <td className="px-3 py-2 text-center">
+                    <button type="button" onClick={() => handleDelete(l.id)} className="rounded p-1 text-rose-600 hover:bg-rose-50" title="Delete Location">
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

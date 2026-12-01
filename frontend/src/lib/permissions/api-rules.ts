@@ -263,6 +263,7 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/assets/masters": { read: { anyViewIn: ["assets"] } },
   "/api/assets/overview": { feature: "/assets", read: { anyViewIn: ["assets"] } },
   "/api/assets/allocations": { feature: "/assets/allocations", alsoFeatures: ["/assets/returns"] },
+  "/api/assets/purchase-orders/*/receive": { feature: "/assets/purchase-orders", action: "edit" },
 };
 
 const segments = (path: string) => path.split("/").filter(Boolean);

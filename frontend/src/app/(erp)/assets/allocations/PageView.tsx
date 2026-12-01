@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { Plus, RotateCcw } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
 import { assetPaths } from "@/features/assets/paths";
@@ -11,57 +13,96 @@ import {
   AssetDataTable,
   AssetField,
   AssetFormHeader,
-  AssetListHeader,
   AssetPageShell,
   AssetSectionCard,
   AssetStatusPill,
   assetInputCls,
   assetSelectCls,
+  useUrlPrefill,
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
+import { AssetMultiPicker } from "@/features/assets/components/AssetMultiPicker";
 
-const initialForm = () => ({
-  assetId: "",
+const emptyForm = () => ({
+  requisitionId: "",
+  filterCategoryId: "",
+  assetIds: [] as string[],
   employeeId: "",
   employeeName: "",
   department: "",
   locationId: "",
   assignedDate: new Date().toISOString().slice(0, 10),
   expectedReturnDate: "",
-  handoverCondition: "GOOD",
+  /** "" keeps each asset's own condition. */
+  handoverCondition: "",
   accessories: "",
   acknowledged: true,
   remarks: "",
 });
 
 export default function AssetAllocationsPage() {
-  const [createMode, setCreateMode] = useState(false);
+  const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState(emptyForm);
+
+  useUrlPrefill((sp) => {
+    if (sp.get("create") === "1") {
+      setViewMode("create");
+      const assetId = sp.get("assetId") ?? "";
+      const requisitionId = sp.get("requisitionId") ?? "";
+      const employeeName = sp.get("employeeName") ?? "";
+      const department = sp.get("department") ?? "";
+      const categoryId = sp.get("categoryId") ?? "";
+      if (assetId || requisitionId || employeeName || department || categoryId) {
+        setForm((f) => ({
+          ...f,
+          assetIds: assetId ? [assetId] : f.assetIds,
+          requisitionId: requisitionId || f.requisitionId,
+          employeeName: employeeName || f.employeeName,
+          department: department || f.department,
+          filterCategoryId: categoryId || f.filterCategoryId,
+        }));
+      }
+    }
+  });
 
   const masters = useResource("asset-masters", () => assetsApi.masters());
-  const availableAssets = useResource("available-assets", () =>
-    assetsApi.listAssets({ allocationStatus: "AVAILABLE" })
+  const availableAssets = useResource("available-assets-active", () =>
+    assetsApi.listAssets({ allocationStatus: "AVAILABLE", lifecycleStatus: "ACTIVE" })
   );
   const assignments = useResource("asset-assignments-all", () => assetsApi.listAssignments());
 
-  const handleSave = async (keepOpen: boolean) => {
-    if (!form.assetId || !form.employeeName.trim()) {
-      toast.error("Select an available asset and custodian employee.");
+  const selectableAssets = form.filterCategoryId
+    ? (availableAssets.data ?? []).filter((a) => a.categoryId === form.filterCategoryId)
+    : availableAssets.data ?? [];
+
+  const submit = async (keepOpen: boolean) => {
+    if (!form.assetIds.length || !form.employeeName.trim()) {
+      toast.error("Add at least one available asset and enter the custodian name.");
+      return;
+    }
+    if (form.expectedReturnDate && form.expectedReturnDate < form.assignedDate) {
+      toast.error("Expected return date cannot be before the assignment date.");
       return;
     }
     setSaving(true);
     try {
       const loc = (masters.data?.locations ?? []).find((l) => l.id === form.locationId);
+      const { assetIds, filterCategoryId: _filter, ...rest } = form;
       await assetsApi.assignAsset({
-        ...form,
+        ...rest,
+        assetIds,
+        requisitionId: form.requisitionId || undefined,
+        locationId: form.locationId || null,
+        handoverCondition: form.handoverCondition || null,
         locationName: loc?.name ?? null,
       });
-      toast.success("Asset allocated successfully!");
-      setForm(initialForm());
+      const what = assetIds.length > 1 ? `${assetIds.length} assets allocated` : "Asset allocated";
+      toast.success(form.requisitionId ? `${what} & requisition fulfilled!` : `${what} successfully!`);
+      setForm(emptyForm());
       assignments.reload();
       availableAssets.reload();
-      if (!keepOpen) setCreateMode(false);
+      if (!keepOpen) setViewMode("list");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Allocation failed");
     } finally {
@@ -71,233 +112,239 @@ export default function AssetAllocationsPage() {
 
   const list = assignments.data ?? [];
 
-  const columns: AssetTableColumn<AssetAssignmentDto>[] = [
+  const embeddedColumns: AssetTableColumn<AssetAssignmentDto>[] = [
     {
       key: "tag",
       header: "Asset Tag",
       render: (a) => (
-        <Link
-          href={assetPaths.assetDetail(a.assetId)}
-          className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap"
-        >
+        <Link href={assetPaths.assetDetail(a.assetId)} className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline">
           {a.assetTag}
         </Link>
       ),
     },
-    {
-      key: "name",
-      header: "Asset Name",
-      render: (a) => <span className="font-semibold text-ink dark:text-slate-100">{a.assetName}</span>,
-    },
-    {
-      key: "custodian",
-      header: "Assigned Custodian",
-      render: (a) => <span className="font-medium text-ink dark:text-slate-100">{a.employeeName}</span>,
-    },
-    {
-      key: "dept",
-      header: "Department",
-      render: (a) => <span>{a.department || "—"}</span>,
-    },
-    {
-      key: "location",
-      header: "Location",
-      render: (a) => <span>{a.locationName || "—"}</span>,
-    },
-    {
-      key: "assignedDate",
-      header: "Assigned Date",
-      render: (a) => <span className="whitespace-nowrap">{a.assignedDate}</span>,
-    },
-    {
-      key: "expectedReturn",
-      header: "Expected Return",
-      render: (a) => <span className="whitespace-nowrap">{a.expectedReturnDate || "—"}</span>,
-    },
-    {
-      key: "condition",
-      header: "Condition",
-      align: "center",
-      render: (a) => <AssetStatusPill status={a.handoverCondition} />,
-    },
-    {
-      key: "status",
-      header: "Status",
-      align: "center",
-      render: (a) => <AssetStatusPill status={a.status} />,
-    },
+    { key: "name", header: "Asset Name", render: (a) => <span className="font-medium text-ink">{a.assetName}</span> },
+    { key: "custodian", header: "Custodian", render: (a) => <span className="font-semibold text-ink">{a.employeeName}</span> },
+    { key: "dept", header: "Department", render: (a) => a.department || "—" },
+    { key: "loc", header: "Location", render: (a) => a.locationName || "—" },
+    { key: "date", header: "Assigned Date", render: (a) => a.assignedDate },
+    { key: "exp", header: "Expected Return", render: (a) => a.expectedReturnDate || "—" },
+    { key: "cond", header: "Condition", render: (a) => a.handoverCondition },
+    { key: "status", header: "Status", render: (a) => <AssetStatusPill status={a.status} /> },
   ];
 
-  if (createMode) {
+  if (viewMode === "create") {
     return (
       <AssetPageShell>
         <AssetFormHeader
           title="Assign Asset to Custodian"
-          onBack={() => setCreateMode(false)}
-          onSave={() => handleSave(false)}
-          onSaveAndNew={() => handleSave(true)}
+          badge={form.requisitionId ? "Fulfilling Requisition" : undefined}
+          onBack={() => setViewMode("list")}
+          onSave={() => submit(false)}
+          onSaveAndNew={() => submit(true)}
           saving={saving}
         />
 
-        <AssetSectionCard title="Basic Information">
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-              <AssetField label="Available Asset" required className="lg:col-span-2">
-                <select
-                  value={form.assetId}
-                  onChange={(e) => setForm({ ...form, assetId: e.target.value })}
-                  className={assetSelectCls}
-                >
-                  <option value="">Select Available Asset</option>
-                  {(availableAssets.data ?? []).map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.assetTag} — {a.assetName}
-                    </option>
-                  ))}
-                </select>
-              </AssetField>
-              <AssetField label="Select Employee">
-                <select
-                  value={form.employeeId}
-                  onChange={(e) => {
-                    const emp = (masters.data?.employees ?? []).find((x) => x.id === e.target.value);
-                    setForm({
-                      ...form,
-                      employeeId: e.target.value,
-                      employeeName: emp?.name ?? form.employeeName,
-                      department: emp?.department ?? form.department,
-                    });
-                  }}
-                  className={assetSelectCls}
-                >
-                  <option value="">Pick Employee</option>
-                  {(masters.data?.employees ?? []).map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.name} ({emp.code})
-                    </option>
-                  ))}
-                </select>
-              </AssetField>
-              <AssetField label="Custodian Name" required>
-                <input
-                  value={form.employeeName}
-                  onChange={(e) => setForm({ ...form, employeeName: e.target.value })}
-                  placeholder="Employee / Team Name"
-                  className={assetInputCls}
-                />
-              </AssetField>
-              <AssetField label="Department">
-                <input
-                  value={form.department}
-                  onChange={(e) => setForm({ ...form, department: e.target.value })}
-                  placeholder="e.g. IT, Accounts"
-                  className={assetInputCls}
-                />
-              </AssetField>
-              <AssetField label="Location">
-                <select
-                  value={form.locationId}
-                  onChange={(e) => setForm({ ...form, locationId: e.target.value })}
-                  className={assetSelectCls}
-                >
-                  <option value="">Select Location</option>
-                  {(masters.data?.locations ?? []).map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
-              </AssetField>
-
-              <AssetField label="Assignment Date" required>
-                <input
-                  type="date"
-                  value={form.assignedDate}
-                  onChange={(e) => setForm({ ...form, assignedDate: e.target.value })}
-                  className={assetInputCls}
-                />
-              </AssetField>
-              <AssetField label="Expected Return Date">
-                <input
-                  type="date"
-                  value={form.expectedReturnDate}
-                  onChange={(e) => setForm({ ...form, expectedReturnDate: e.target.value })}
-                  className={assetInputCls}
-                />
-              </AssetField>
-              <AssetField label="Handover Condition">
-                <select
-                  value={form.handoverCondition}
-                  onChange={(e) => setForm({ ...form, handoverCondition: e.target.value })}
-                  className={assetSelectCls}
-                >
-                  {PHYSICAL_CONDITIONS.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </AssetField>
-              <AssetField label="Accessories Included" className="lg:col-span-2">
-                <input
-                  value={form.accessories}
-                  onChange={(e) => setForm({ ...form, accessories: e.target.value })}
-                  placeholder="e.g. Charger, Bag, Mouse"
-                  className={assetInputCls}
-                />
-              </AssetField>
-              <AssetField label="Remarks">
-                <input
-                  value={form.remarks}
-                  onChange={(e) => setForm({ ...form, remarks: e.target.value })}
-                  placeholder="Handover notes"
-                  className={assetInputCls}
-                />
-              </AssetField>
-            </div>
-
-            <label className="flex items-center gap-2 text-xs font-medium text-ink dark:text-slate-200 pt-1">
-              <input
-                type="checkbox"
-                checked={form.acknowledged}
-                onChange={(e) => setForm({ ...form, acknowledged: e.target.checked })}
-                className="w-4 h-4 text-blue-600 rounded border-line-strong focus:ring-blue-500"
+        <AssetSectionCard title="Asset & Custodian Selection">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <AssetField label={`Available Assets (${form.assetIds.length} added)`} required className="sm:col-span-2 lg:col-span-4">
+              <AssetMultiPicker
+                assets={selectableAssets}
+                value={form.assetIds}
+                onChange={(assetIds) => setForm({ ...form, assetIds })}
+                placeholder="Add available asset"
+                extraColumn={{ header: "Condition", render: (a) => a.physicalCondition }}
               />
-              <span>Employee digitally acknowledged receipt &amp; handover condition</span>
-            </label>
+            </AssetField>
+
+            <AssetField label="Select Employee">
+              <select
+                value={form.employeeId}
+                onChange={(e) => {
+                  const emp = (masters.data?.employees ?? []).find((x) => x.id === e.target.value);
+                  setForm({
+                    ...form,
+                    employeeId: e.target.value,
+                    employeeName: emp?.name ?? form.employeeName,
+                    department: emp?.department ?? form.department,
+                  });
+                }}
+                className={assetSelectCls}
+              >
+                <option value="">Pick Employee (or type name)</option>
+                {(masters.data?.employees ?? []).map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.name} ({emp.code})
+                  </option>
+                ))}
+              </select>
+            </AssetField>
+
+            <AssetField label="Custodian Name" required>
+              <input
+                value={form.employeeName}
+                onChange={(e) => setForm({ ...form, employeeName: e.target.value })}
+                placeholder="Employee or Team Name"
+                className={assetInputCls}
+              />
+            </AssetField>
+
+            <AssetField label="Department">
+              <input
+                value={form.department}
+                onChange={(e) => setForm({ ...form, department: e.target.value })}
+                placeholder="e.g. IT, Accounts"
+                className={assetInputCls}
+              />
+            </AssetField>
+
+            <AssetField label="Location">
+              <select value={form.locationId} onChange={(e) => setForm({ ...form, locationId: e.target.value })} className={assetSelectCls}>
+                <option value="">Keep each asset&apos;s location</option>
+                {(masters.data?.locations ?? []).map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </select>
+            </AssetField>
+
+            <AssetField label="Assignment Date" required>
+              <input
+                type="date"
+                value={form.assignedDate}
+                onChange={(e) => setForm({ ...form, assignedDate: e.target.value })}
+                className={assetInputCls}
+              />
+            </AssetField>
+
+            <AssetField label="Expected Return Date">
+              <input
+                type="date"
+                value={form.expectedReturnDate}
+                onChange={(e) => setForm({ ...form, expectedReturnDate: e.target.value })}
+                className={assetInputCls}
+              />
+            </AssetField>
           </div>
         </AssetSectionCard>
 
-        <AssetSectionCard title="Allocation Records" collapsible={false}>
-          <AssetDataTable
-            columns={columns}
-            rows={list}
-            loading={assignments.loading}
-            emptyText="No asset allocations yet."
-          />
+        <AssetSectionCard title="Handover Condition & Accessories">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <AssetField label="Handover Condition">
+              <select value={form.handoverCondition} onChange={(e) => setForm({ ...form, handoverCondition: e.target.value })} className={assetSelectCls}>
+                <option value="">Keep each asset&apos;s condition</option>
+                {PHYSICAL_CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </AssetField>
+
+            <AssetField label="Accessories Included">
+              <input
+                value={form.accessories}
+                onChange={(e) => setForm({ ...form, accessories: e.target.value })}
+                placeholder="e.g. Charger, Bag, Mouse"
+                className={assetInputCls}
+              />
+            </AssetField>
+
+            <AssetField label="Remarks" className="sm:col-span-2">
+              <input
+                value={form.remarks}
+                onChange={(e) => setForm({ ...form, remarks: e.target.value })}
+                placeholder="Handover notes..."
+                className={assetInputCls}
+              />
+            </AssetField>
+
+            <div className="sm:col-span-2 lg:col-span-4">
+              <label className="inline-flex items-center gap-2 text-xs text-ink cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.acknowledged}
+                  onChange={(e) => setForm({ ...form, acknowledged: e.target.checked })}
+                  className="size-3.5 rounded"
+                />
+                <span>Employee digitally acknowledged receipt &amp; handover condition</span>
+              </label>
+            </div>
+          </div>
+        </AssetSectionCard>
+
+        <AssetSectionCard title="Asset Allocations" noPadding>
+          <AssetDataTable columns={embeddedColumns} rows={list} loading={assignments.loading} emptyText="No asset allocations yet." />
         </AssetSectionCard>
       </AssetPageShell>
     );
   }
 
   return (
-    <AssetPageShell>
-      <AssetListHeader
-        title="Asset Allocation"
-        subtitle="Assign available assets to employees, departments, or locations"
-        count={list.length}
-        createLabel="Assign Asset"
-        onCreate={() => setCreateMode(true)}
-      />
+    <div className="bg-[#eff4fa] dark:bg-canvas min-h-[calc(100dvh-3.5rem)] p-4 space-y-3 text-ink">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-[15px] font-bold text-ink">Asset Allocation</h1>
+          <p className="text-[11px] text-ink-muted">Assign available assets to employees, departments, or locations</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setViewMode("create")}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 shadow-2xs"
+        >
+          <Plus className="size-3.5" /> Assign Asset
+        </button>
+      </div>
 
-      <AssetSectionCard title="Allocation Records" collapsible={false}>
-        <AssetDataTable
-          columns={columns}
-          rows={list}
-          loading={assignments.loading}
-          emptyText="No asset allocations yet."
-        />
-      </AssetSectionCard>
-    </AssetPageShell>
+      <div className="overflow-hidden rounded-lg border border-line/80 bg-surface shadow-2xs">
+        <div className="overflow-auto">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#edf3fb] dark:bg-blue-950/40 border-b border-line text-left text-[11.5px] font-semibold">
+                <th className="px-3 py-2">Asset Tag</th>
+                <th className="px-3 py-2">Asset Name</th>
+                <th className="px-3 py-2">Assigned Custodian</th>
+                <th className="px-3 py-2">Department</th>
+                <th className="px-3 py-2">Location</th>
+                <th className="px-3 py-2">Assigned Date</th>
+                <th className="px-3 py-2">Expected Return</th>
+                <th className="px-3 py-2">Condition</th>
+                <th className="px-3 py-2">Status</th>
+                <th className="px-3 py-2 text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {assignments.loading ? (
+                <tr><td colSpan={10} className="py-10 text-center"><Spinner label="Loading allocations..." /></td></tr>
+              ) : !list.length ? (
+                <tr><td colSpan={10} className="py-10 text-center text-ink-faint">No asset allocations yet.</td></tr>
+              ) : (
+                list.map((a) => (
+                  <tr key={a.id} className="border-b border-line/60 hover:bg-[#f8fbff] dark:hover:bg-blue-950/20">
+                    <td className="px-3 py-2 font-mono font-semibold text-blue-700 dark:text-blue-400">
+                      <Link href={assetPaths.assetDetail(a.assetId)} className="hover:underline">{a.assetTag}</Link>
+                    </td>
+                    <td className="px-3 py-2 font-medium">{a.assetName}</td>
+                    <td className="px-3 py-2 font-semibold">{a.employeeName}</td>
+                    <td className="px-3 py-2">{a.department || "—"}</td>
+                    <td className="px-3 py-2">{a.locationName || "—"}</td>
+                    <td className="px-3 py-2">{a.assignedDate}</td>
+                    <td className="px-3 py-2">{a.expectedReturnDate || "—"}</td>
+                    <td className="px-3 py-2">{a.handoverCondition}</td>
+                    <td className="px-3 py-2"><AssetStatusPill status={a.status} /></td>
+                    <td className="px-3 py-2 text-center">
+                      {a.status === "ACTIVE" ? (
+                        <Link
+                          href={`${assetPaths.returns}?create=1&assignmentId=${encodeURIComponent(a.id)}`}
+                          className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50"
+                        >
+                          <RotateCcw className="size-3" /> Return
+                        </Link>
+                      ) : (
+                        <span className="text-[11px] text-ink-faint">{a.returnedDate || "Closed"}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   );
 }

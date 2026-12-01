@@ -19,8 +19,15 @@ export const assetRegistryLink: NavLink = {
 export const assetRequisitionsLink: NavLink = {
   label: "Asset Requisitions",
   href: assetPaths.requisitions,
-  description: "Employee and department asset requests, availability check, and approval workflow.",
+  description: "Employee and department asset requests, availability check, and multilayer approval workflow.",
   keywords: ["asset requisition", "request", "procurement", "approval"],
+};
+
+export const assetPurchaseOrdersLink: NavLink = {
+  label: "Asset Purchase Orders",
+  href: assetPaths.purchaseOrders,
+  description: "Issue asset purchase orders to vendors with multilayer approval and direct receive into Asset Registry.",
+  keywords: ["asset purchase order", "po", "procurement", "vendor", "approval"],
 };
 
 export const assetAllocationLink: NavLink = {
@@ -145,12 +152,21 @@ export const assetWorkspace: Workspace = {
   ],
   cards: [
     {
-      label: "Overview",
+      label: "",
       links: [assetDashboardLink],
     },
     {
       label: "Asset Operations",
-      links: [assetRequisitionsLink, assetRegistryLink, assetAllocationLink, assetTransfersLink, assetReturnsLink],
+      links: [
+        assetRequisitionsLink,
+        assetPurchaseOrdersLink,
+        assetRegistryLink,
+        assetCapitalizationLink,
+        assetAllocationLink,
+        assetTransfersLink,
+        assetReturnsLink,
+        assetDisposalLink,
+      ],
     },
     {
       label: "Asset Maintenance",
@@ -163,17 +179,12 @@ export const assetWorkspace: Workspace = {
       ],
     },
     {
-      label: "Financial Management",
+      label: "Reports & Analytics",
       links: [
-        assetCapitalizationLink,
         assetDepreciationLink,
         assetRevaluationLink,
-        assetDisposalLink,
+        assetReportsLink,
       ],
-    },
-    {
-      label: "Reports & Analytics",
-      links: [assetReportsLink],
     },
     {
       label: "Configuration",

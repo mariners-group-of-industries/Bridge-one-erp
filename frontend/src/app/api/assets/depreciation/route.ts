@@ -2,6 +2,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { nextDocNo } from "@/features/assets/server/doc-number";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -140,8 +141,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   if (!lines.length) throw badRequest("No depreciable active assets with remaining book value found.");
 
   const totalDep = r2(lines.reduce((s, l) => s + l.amount, 0));
-  const count = await prisma.assetDepreciationRun.count();
-  const runNo = `DEP-${periodKey.replace(/[^0-9A-Z]/gi, "")}-${String(count + 1).padStart(3, "0")}`;
+  const runNo = await nextDocNo(`DEP-${periodKey.replace(/[^0-9A-Z]/gi, "")}-`, 3, async (p) => (await prisma.assetDepreciationRun.findFirst({ where: { runNo: { startsWith: p } }, orderBy: { runNo: "desc" }, select: { runNo: true } }))?.runNo);
   const jvRef = `JV-${runNo}`;
 
   const created = await prisma.$transaction(async (tx) => {

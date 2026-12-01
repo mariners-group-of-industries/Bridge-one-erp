@@ -72,6 +72,9 @@ function renderPiePercentLabel({
 export default function PurchaseDashboardPage() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  // Office filter: "" = all offices the user may see.
+  const [officeId, setOfficeId] = useState("");
+  const { data: offices = [] } = useQuery<{ id: string; name: string }[]>({ queryKey: ["offices"], queryFn: () => fetchApi("/master/offices") });
   const [typeMode, setTypeMode] = useState<"freq" | "val">("freq");
   const [supplierMode, setSupplierMode] = useState<"freq" | "val">("freq");
   const [itemMode, setItemMode] = useState<"freq" | "val">("freq");
@@ -79,9 +82,10 @@ export default function PurchaseDashboardPage() {
   const [periodYear, setPeriodYear] = useState(String(new Date().getFullYear()));
 
   const { data, refetch } = useQuery<DashboardAnalytics>({
-    queryKey: ["purchaseDashboard", fromDate, toDate],
+    queryKey: ["purchaseDashboard", fromDate, toDate, officeId],
     queryFn: () => {
       const params = new URLSearchParams();
+      if (officeId) params.append("officeId", officeId);
       if (fromDate) params.append("fromDate", fromDate);
       if (toDate) params.append("toDate", toDate);
       return fetchApi(`/purchase/dashboard?${params.toString()}`);
@@ -249,7 +253,26 @@ export default function PurchaseDashboardPage() {
       {/* 1. Top Date Filter Bar */}
       <div className="rounded border border-line dark:border-slate-800 bg-surface dark:bg-slate-900 px-4 py-3 shadow-2xs">
         <div className="grid grid-cols-1 sm:grid-cols-12 items-end gap-3">
-          <div className="sm:col-span-5 flex flex-col gap-1">
+          <div className="sm:col-span-4 flex flex-col gap-1">
+            <label htmlFor="purchase-dashboard-office" className="text-[12px] font-medium text-ink-faint dark:text-slate-400">
+              Office
+            </label>
+            <select
+              id="purchase-dashboard-office"
+              value={officeId}
+              onChange={(e) => setOfficeId(e.target.value)}
+              className="h-8 w-full border-b border-line-strong dark:border-slate-700 bg-transparent px-1 text-xs text-ink-muted dark:text-slate-200 focus:border-blue-600 focus:outline-none"
+            >
+              <option value="">All offices</option>
+              {offices.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sm:col-span-3 flex flex-col gap-1">
             <label className="text-[12px] font-medium text-ink-faint dark:text-slate-400">
               From Date
             </label>
@@ -264,7 +287,7 @@ export default function PurchaseDashboardPage() {
             </div>
           </div>
 
-          <div className="sm:col-span-5 flex flex-col gap-1">
+          <div className="sm:col-span-3 flex flex-col gap-1">
             <label className="text-[12px] font-medium text-ink-faint dark:text-slate-400">
               To Date
             </label>

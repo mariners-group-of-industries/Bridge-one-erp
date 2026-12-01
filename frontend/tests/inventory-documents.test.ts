@@ -6,8 +6,8 @@ vi.mock("@/lib/prisma/client", async () => {
 });
 
 import { createItem } from "@/features/sales/masters/services/masters.service";
-import { approveDocument, createDocument } from "@/features/inventory/server/inventory.service";
-import { inventoryReport, stockLedger } from "@/features/inventory/server/overview.service";
+import { approveDocument, createDocument, receiveTransfer } from "@/features/inventory/server/inventory.service";
+import { inventoryReport, itemStockDetails, stockLedger } from "@/features/inventory/server/overview.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
 
@@ -79,6 +79,28 @@ describe("iBOS inventory forms", () => {
     expect(main.aging).toEqual({ d0_30: 70, d31_60: 0, d61_90: 0, d91_180: 0, d181: 0 });
     // The store has nothing yet, but its 30 in transit still shows.
     expect(rows.find((r) => r.warehouseId === storeWh)).toMatchObject({ closingQty: 0, inTransitQty: 30 });
+  });
+
+  it("a received transfer shows in the inventory report: out at the source, in at the destination, short qty back", async () => {
+    const transfer = await createDocument(adminActor, "TRANSFER", {
+      docDate: "2026-11-15",
+      warehouseId: mainWh,
+      toWarehouseId: storeWh,
+      lines: [{ itemId: flourId, qty: 40 }],
+    });
+    // On the road: out of the source, in transit for the destination.
+    let rows = await inventoryReport(adminActor, { from: "2026-11-10", to: "2026-11-20" });
+    expect(rows.find((r) => r.warehouseId === mainWh)).toMatchObject({ outQty: 40, closingQty: 60 });
+    expect(rows.find((r) => r.warehouseId === storeWh)).toMatchObject({ inQty: 0, inTransitQty: 40 });
+
+    // 35 arrive on the 16th; the 5 short go back to the source warehouse.
+    await receiveTransfer(adminActor, transfer.id, { receiveDate: "2026-11-16", lines: [{ lineId: transfer.lines[0].id, receivedQty: 35 }] });
+    rows = await inventoryReport(adminActor, { from: "2026-11-10", to: "2026-11-20" });
+    expect(rows.find((r) => r.warehouseId === storeWh)).toMatchObject({ inQty: 35, closingQty: 35, inTransitQty: 0, lastInDate: "2026-11-16" });
+    expect(rows.find((r) => r.warehouseId === mainWh)).toMatchObject({ inQty: 5, outQty: 40, closingQty: 65 });
+    // The ledger lists every movement of the transfer.
+    const ledger = await stockLedger(adminActor, { from: "2026-11-10", to: "2026-11-20" });
+    expect(ledger.filter((l) => l.reference === transfer.number).length).toBe(3);
   });
 
   it("a direct transfer in is received at once, with nothing left in transit", async () => {
@@ -159,5 +181,57 @@ describe("iBOS inventory forms", () => {
     const rows = await inventoryReport(adminActor, { from: "2026-11-10", to: "2026-11-15", warehouseIds: [mainWh] });
     // Zebra Pipe (deducted Nov 14) → Wheat Flour (deducted Nov 12) → Alpha Cable (no deduction)
     expect(rows.map((r) => r.itemId)).toEqual([zItemId, flourId, aItemId]);
+  });
+
+  it("returns dated item stock details with Opening Balance, chronological transactions, running balance, and totals", async () => {
+    const prisma = testPrisma();
+    await prisma.stockEntry.createMany({
+      data: [
+        { businessUnitId, warehouseId: mainWh, itemId: flourId, qty: 20, source: "PURCHASE_RECEIPT", postingDate: new Date("2026-11-11"), remarks: "GRN-2026-001", createdBy: "test" },
+        { businessUnitId, warehouseId: mainWh, itemId: flourId, qty: -15, source: "STORE_ISSUE", postingDate: new Date("2026-11-13"), remarks: "SI-2026-002", createdBy: "test" },
+      ],
+    });
+
+    const details = await itemStockDetails(adminActor, {
+      from: "2026-11-10",
+      to: "2026-11-15",
+      itemId: flourId,
+      warehouseIds: [mainWh],
+    });
+
+    expect(details.openingQty).toBe(100);
+    expect(details.totalInQty).toBe(120);
+    expect(details.totalOutQty).toBe(15);
+    expect(details.closingQty).toBe(105);
+    expect(details.rows).toEqual([
+      expect.objectContaining({
+        date: "2026-11-10",
+        reference: "NA",
+        office: "MG Sirajganj Factory",
+        transactionType: "Opening Balance",
+        inQty: 100,
+        outQty: 0,
+        balance: 100,
+        isOpening: true,
+      }),
+      expect.objectContaining({
+        date: "2026-11-11",
+        reference: "GRN-2026-001",
+        office: "MG Sirajganj Factory",
+        transactionType: "Purchase",
+        inQty: 20,
+        outQty: 0,
+        balance: 120,
+      }),
+      expect.objectContaining({
+        date: "2026-11-13",
+        reference: "SI-2026-002",
+        office: "MG Sirajganj Factory",
+        transactionType: "Store Issue",
+        inQty: 0,
+        outQty: 15,
+        balance: 105,
+      }),
+    ]);
   });
 });

@@ -159,64 +159,80 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const salvageValue = Number(body.salvageValue ?? 0) || 0;
   const accumulatedDepreciation = Number(body.accumulatedDepreciation ?? 0) || 0;
   const netBookValue = Math.max(0, capitalizedCost - accumulatedDepreciation);
+  const requisitionId = typeof body.requisitionId === "string" && body.requisitionId.trim() ? body.requisitionId.trim() : null;
 
-  const created = await prisma.asset.create({
-    data: {
-      businessUnitId,
-      officeId: typeof body.officeId === "string" && body.officeId ? body.officeId : null,
-      department: typeof body.department === "string" && body.department.trim() ? body.department.trim() : null,
-      assetTag,
-      assetName,
-      categoryId,
-      subCategory: typeof body.subCategory === "string" && body.subCategory.trim() ? body.subCategory.trim() : null,
-      description: typeof body.description === "string" && body.description.trim() ? body.description.trim() : null,
-      brand: typeof body.brand === "string" && body.brand.trim() ? body.brand.trim() : null,
-      model: typeof body.model === "string" && body.model.trim() ? body.model.trim() : null,
-      serialNumber,
-      barcode: typeof body.barcode === "string" && body.barcode.trim() ? body.barcode.trim() : assetTag,
-      locationId: typeof body.locationId === "string" && body.locationId ? body.locationId : null,
-      supplierId: typeof body.supplierId === "string" && body.supplierId ? body.supplierId : null,
-      supplierName: typeof body.supplierName === "string" && body.supplierName.trim() ? body.supplierName.trim() : null,
-      acquisitionType: typeof body.acquisitionType === "string" && body.acquisitionType ? body.acquisitionType : "DIRECT_PURCHASE",
-      poNumber: typeof body.poNumber === "string" && body.poNumber.trim() ? body.poNumber.trim() : null,
-      grnNumber: typeof body.grnNumber === "string" && body.grnNumber.trim() ? body.grnNumber.trim() : null,
-      invoiceNumber: typeof body.invoiceNumber === "string" && body.invoiceNumber.trim() ? body.invoiceNumber.trim() : null,
-      purchaseDate: parseDate(body.purchaseDate),
-      capitalizationDate: parseDate(body.capitalizationDate) ?? parseDate(body.purchaseDate),
-      purchaseCost,
-      capitalizedCost,
-      salvageValue,
-      usefulLifeYears: Number(body.usefulLifeYears ?? category.usefulLifeYears) || category.usefulLifeYears,
-      depreciationMethod: typeof body.depreciationMethod === "string" && body.depreciationMethod ? body.depreciationMethod : category.depreciationMethod,
-      depreciationRate: Number(body.depreciationRate ?? category.depreciationRate) || Number(category.depreciationRate),
-      accumulatedDepreciation,
-      netBookValue,
-      warrantyProvider: typeof body.warrantyProvider === "string" && body.warrantyProvider.trim() ? body.warrantyProvider.trim() : null,
-      warrantyStartDate: parseDate(body.warrantyStartDate),
-      warrantyExpiryDate: parseDate(body.warrantyExpiryDate),
-      insurancePolicyNo: typeof body.insurancePolicyNo === "string" && body.insurancePolicyNo.trim() ? body.insurancePolicyNo.trim() : null,
-      insuranceProvider: typeof body.insuranceProvider === "string" && body.insuranceProvider.trim() ? body.insuranceProvider.trim() : null,
-      insuranceCoverage: body.insuranceCoverage ? Number(body.insuranceCoverage) : null,
-      insuranceExpiryDate: parseDate(body.insuranceExpiryDate),
-      lifecycleStatus: typeof body.lifecycleStatus === "string" && body.lifecycleStatus ? body.lifecycleStatus : "ACTIVE",
-      allocationStatus: "AVAILABLE",
-      physicalCondition: typeof body.physicalCondition === "string" && body.physicalCondition ? body.physicalCondition : "NEW",
-      remarks: typeof body.remarks === "string" && body.remarks.trim() ? body.remarks.trim() : null,
-      tags: typeof body.tags === "string" && body.tags.trim() ? body.tags.trim() : null,
-      createdBy: actor.name ?? actor.id,
-      updatedBy: actor.name ?? actor.id,
-      activityLogs: {
-        create: {
-          action: "REGISTERED",
-          description: `Asset ${assetTag} (${assetName}) registered with purchase cost ৳${purchaseCost.toLocaleString("en-IN")}.`,
-          actorName: actor.name ?? actor.id,
+  const created = await prisma.$transaction(async (tx) => {
+    const reqRec = requisitionId
+      ? await tx.assetRequisition.findFirst({ where: { id: requisitionId, businessUnitId: { in: unitIds } } })
+      : null;
+
+    const asset = await tx.asset.create({
+      data: {
+        businessUnitId,
+        officeId: typeof body.officeId === "string" && body.officeId ? body.officeId : null,
+        department: typeof body.department === "string" && body.department.trim() ? body.department.trim() : null,
+        assetTag,
+        assetName,
+        categoryId,
+        subCategory: typeof body.subCategory === "string" && body.subCategory.trim() ? body.subCategory.trim() : null,
+        description: typeof body.description === "string" && body.description.trim() ? body.description.trim() : null,
+        brand: typeof body.brand === "string" && body.brand.trim() ? body.brand.trim() : null,
+        model: typeof body.model === "string" && body.model.trim() ? body.model.trim() : null,
+        serialNumber,
+        barcode: typeof body.barcode === "string" && body.barcode.trim() ? body.barcode.trim() : assetTag,
+        locationId: typeof body.locationId === "string" && body.locationId ? body.locationId : null,
+        supplierId: typeof body.supplierId === "string" && body.supplierId ? body.supplierId : null,
+        supplierName: typeof body.supplierName === "string" && body.supplierName.trim() ? body.supplierName.trim() : null,
+        acquisitionType: typeof body.acquisitionType === "string" && body.acquisitionType ? body.acquisitionType : "DIRECT_PURCHASE",
+        poNumber: typeof body.poNumber === "string" && body.poNumber.trim() ? body.poNumber.trim() : null,
+        grnNumber: typeof body.grnNumber === "string" && body.grnNumber.trim() ? body.grnNumber.trim() : null,
+        invoiceNumber: typeof body.invoiceNumber === "string" && body.invoiceNumber.trim() ? body.invoiceNumber.trim() : null,
+        purchaseDate: parseDate(body.purchaseDate),
+        capitalizationDate: parseDate(body.capitalizationDate) ?? parseDate(body.purchaseDate),
+        purchaseCost,
+        capitalizedCost,
+        salvageValue,
+        usefulLifeYears: Number(body.usefulLifeYears ?? category.usefulLifeYears) || category.usefulLifeYears,
+        depreciationMethod: typeof body.depreciationMethod === "string" && body.depreciationMethod ? body.depreciationMethod : category.depreciationMethod,
+        depreciationRate: Number(body.depreciationRate ?? category.depreciationRate) || Number(category.depreciationRate),
+        accumulatedDepreciation,
+        netBookValue,
+        warrantyProvider: typeof body.warrantyProvider === "string" && body.warrantyProvider.trim() ? body.warrantyProvider.trim() : null,
+        warrantyStartDate: parseDate(body.warrantyStartDate),
+        warrantyExpiryDate: parseDate(body.warrantyExpiryDate),
+        insurancePolicyNo: typeof body.insurancePolicyNo === "string" && body.insurancePolicyNo.trim() ? body.insurancePolicyNo.trim() : null,
+        insuranceProvider: typeof body.insuranceProvider === "string" && body.insuranceProvider.trim() ? body.insuranceProvider.trim() : null,
+        insuranceCoverage: body.insuranceCoverage ? Number(body.insuranceCoverage) : null,
+        insuranceExpiryDate: parseDate(body.insuranceExpiryDate),
+        lifecycleStatus: typeof body.lifecycleStatus === "string" && body.lifecycleStatus ? body.lifecycleStatus : "ACTIVE",
+        allocationStatus: "AVAILABLE",
+        physicalCondition: typeof body.physicalCondition === "string" && body.physicalCondition ? body.physicalCondition : "NEW",
+        remarks: typeof body.remarks === "string" && body.remarks.trim() ? body.remarks.trim() : null,
+        tags: typeof body.tags === "string" && body.tags.trim() ? body.tags.trim() : null,
+        createdBy: actor.name ?? actor.id,
+        updatedBy: actor.name ?? actor.id,
+        activityLogs: {
+          create: {
+            action: "REGISTERED",
+            description: `Asset ${assetTag} (${assetName}) registered with purchase cost ৳${purchaseCost.toLocaleString("en-IN")}${reqRec ? ` against Requisition ${reqRec.requisitionNo}` : ""}.`,
+            actorName: actor.name ?? actor.id,
+          },
         },
       },
-    },
-    include: {
-      category: { select: { name: true, code: true } },
-      location: { select: { name: true } },
-    },
+      include: {
+        category: { select: { name: true, code: true } },
+        location: { select: { name: true } },
+      },
+    });
+
+    if (reqRec && reqRec.status !== "FULFILLED") {
+      await tx.assetRequisition.update({
+        where: { id: reqRec.id },
+        data: { status: "FULFILLED", stockAvailable: true, approvedBy: reqRec.approvedBy ?? actor.name ?? actor.id, approvedAt: reqRec.approvedAt ?? new Date() },
+      });
+    }
+
+    return asset;
   });
 
   return ok({

@@ -2,6 +2,9 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { nextDocNo } from "@/features/assets/server/doc-number";
+import { nonNegative } from "@/features/assets/server/validate";
+import { approvalNote, currentStages, decideWithPipeline } from "@/lib/approval/engine";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -12,6 +15,11 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
     where: { businessUnitId: { in: unitIds } },
     orderBy: { createdAt: "desc" },
   });
+  // Stage each pending record is waiting on (multilayer approval, Approval Setup).
+  const pending = list.filter((d) => d.status === "PENDING_APPROVAL");
+  const stageMap = pending.length
+    ? await currentStages("Asset Disposal", pending.map((d) => ({ documentId: d.id, businessUnitId: d.businessUnitId, amount: Number(d.netBookValue) })))
+    : new Map();
   return ok(
     list.map((d) => ({
       ...d,
@@ -22,6 +30,7 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
       gainOrLoss: Number(d.gainOrLoss),
       approvedAt: d.approvedAt ? d.approvedAt.toISOString() : null,
       createdAt: d.createdAt.toISOString(),
+      currentStage: d.status === "PENDING_APPROVAL" ? stageMap.get(d.id) ?? null : null,
     }))
   );
 });
@@ -43,14 +52,14 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   }
 
   const netBookValue = Number(asset.netBookValue);
-  const saleProceeds = Number(body.saleProceeds ?? 0) || 0;
-  const disposalExpenses = Number(body.disposalExpenses ?? 0) || 0;
+  if (asset.lifecycleStatus === "PENDING_DISPOSAL") throw badRequest(`Asset ${asset.assetTag} already has a disposal waiting for approval.`);
+  const saleProceeds = nonNegative(body.saleProceeds, "Sale proceeds");
+  const disposalExpenses = nonNegative(body.disposalExpenses, "Disposal expenses");
   // Gain / Loss = Net Disposal Proceeds - Net Book Value
   const gainOrLoss = Math.round((saleProceeds - disposalExpenses - netBookValue) * 100) / 100;
 
   const year = new Date().getFullYear();
-  const count = await prisma.assetDisposal.count();
-  const disposalNo = `DSP-${year}-${String(count + 1).padStart(5, "0")}`;
+  const disposalNo = await nextDocNo(`DSP-${year}-`, 5, async (p) => (await prisma.assetDisposal.findFirst({ where: { disposalNo: { startsWith: p } }, orderBy: { disposalNo: "desc" }, select: { disposalNo: true } }))?.disposalNo);
 
   const created = await prisma.$transaction(async (tx) => {
     const rec = await tx.assetDisposal.create({
@@ -96,7 +105,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
   const unitIds = await scopedBusinessUnitIds(actor);
   const prisma = db();
-  const body = (await request.json()) as { id?: string; status?: string };
+  const body = (await request.json()) as { id?: string; status?: string; comment?: string };
   if (!body.id || !body.status) throw badRequest("Disposal id and status are required.");
 
   const rec = await prisma.assetDisposal.findFirst({ where: { id: body.id, businessUnitId: { in: unitIds } } });
@@ -105,46 +114,69 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
 
   const jvRef = body.status === "APPROVED" ? `JV-DSP-${rec.disposalNo.slice(-5)}` : null;
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const u = await tx.assetDisposal.update({
-      where: { id: rec.id },
-      data: {
-        status: body.status,
-        ...(body.status === "APPROVED"
-          ? { approvedBy: actor.name ?? actor.id, approvedAt: new Date(), journalVoucherRef: jvRef }
-          : {}),
-      },
-    });
-
-    if (body.status === "APPROVED") {
-      const nextLifecycle = rec.disposalMethod.includes("WRITE_OFF") ? "WRITTEN_OFF" : "DISPOSED";
-      await tx.asset.update({
-        where: { id: rec.assetId },
+  // Approve / reject go through Approval Setup's pipeline for "Asset Disposal"; the record is
+  // only approved (asset updated, voucher referenced) when the last stage approves.
+  if (rec.status !== "PENDING_APPROVAL") throw badRequest(`This disposal is already ${rec.status.replace(/_/g, " ").toLowerCase()}.`);
+  if (body.status !== "APPROVED" && body.status !== "REJECTED") throw badRequest("Status must be APPROVED or REJECTED.");
+  const result = await decideWithPipeline(
+    actor,
+    {
+      feature: "Asset Disposal",
+      documentId: rec.id,
+      businessUnitId: rec.businessUnitId,
+      amount: Number(rec.netBookValue),
+      comment: body.comment?.trim() || null,
+    },
+    body.status === "REJECTED" ? "reject" : "approve",
+    async (tx) => {
+      await tx.assetDisposal.update({
+        where: { id: rec.id },
         data: {
-          lifecycleStatus: nextLifecycle,
-          allocationStatus: "UNASSIGNED",
-          custodianEmployeeId: null,
-          custodianName: null,
-          netBookValue: 0,
-          updatedBy: actor.name ?? actor.id,
-          activityLogs: {
-            create: {
-              action: "DISPOSED",
-              description: `Asset ${nextLifecycle} (${rec.disposalNo}, Method: ${rec.disposalMethod}). Proceeds: ৳${Number(rec.saleProceeds).toLocaleString("en-IN")}, Gain/Loss: ৳${Number(rec.gainOrLoss).toLocaleString("en-IN")} · ${jvRef}.`,
-              actorName: actor.name ?? actor.id,
-            },
-          },
+          status: body.status,
+          ...(body.status === "APPROVED"
+            ? { approvedBy: actor.name ?? actor.id, approvedAt: new Date(), journalVoucherRef: jvRef }
+            : {}),
         },
       });
-    } else if (body.status === "REJECTED") {
-      await tx.asset.update({
-        where: { id: rec.assetId },
-        data: { lifecycleStatus: "ACTIVE" },
-      });
-    }
 
-    return u;
-  });
+      if (body.status === "APPROVED") {
+        const nextLifecycle = rec.disposalMethod.includes("WRITE_OFF") ? "WRITTEN_OFF" : "DISPOSED";
+        await tx.assetAssignment.updateMany({
+          where: { assetId: rec.assetId, status: "ACTIVE" },
+          data: {
+            status: "RETURNED",
+            returnedDate: new Date(),
+            damageNotes: `Closed automatically upon asset ${nextLifecycle.toLowerCase()} (${rec.disposalNo})`,
+          },
+        });
+        await tx.asset.update({
+          where: { id: rec.assetId },
+          data: {
+            lifecycleStatus: nextLifecycle,
+            allocationStatus: "UNASSIGNED",
+            custodianEmployeeId: null,
+            custodianName: null,
+            netBookValue: 0,
+            updatedBy: actor.name ?? actor.id,
+            activityLogs: {
+              create: {
+                action: "DISPOSED",
+                description: `Asset ${nextLifecycle} (${rec.disposalNo}, Method: ${rec.disposalMethod}). Proceeds: ৳${Number(rec.saleProceeds).toLocaleString("en-IN")}, Gain/Loss: ৳${Number(rec.gainOrLoss).toLocaleString("en-IN")} · ${jvRef}.`,
+                actorName: actor.name ?? actor.id,
+              },
+            },
+          },
+        });
+      } else if (body.status === "REJECTED") {
+        await tx.asset.update({
+          where: { id: rec.assetId },
+          data: { lifecycleStatus: "ACTIVE" },
+        });
+      }
+
+    },
+  );
+  const updated = await prisma.assetDisposal.findUniqueOrThrow({ where: { id: rec.id } });
 
   return ok({
     ...updated,
@@ -155,5 +187,7 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
     gainOrLoss: Number(updated.gainOrLoss),
     approvedAt: updated.approvedAt ? updated.approvedAt.toISOString() : null,
     createdAt: updated.createdAt.toISOString(),
+    final: result?.final ?? true,
+    approvalNote: result ? approvalNote(result) : null,
   });
 });

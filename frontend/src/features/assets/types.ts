@@ -131,6 +131,8 @@ export interface AssetTransferDto {
   receivedBy: string | null;
   createdBy: string | null;
   createdAt: string;
+  /** Stage a document waiting for approval is on (multilayer approval). */
+  currentStage?: AssetApprovalStageInfo | null;
 }
 
 export interface AssetActivityLogDto {
@@ -146,6 +148,8 @@ export interface AssetDetailDto extends AssetDto {
   assignments: AssetAssignmentDto[];
   transfers: AssetTransferDto[];
   activityLogs: AssetActivityLogDto[];
+  maintenances?: AssetMaintenanceDto[];
+  warranties?: AssetWarrantyInsuranceDto[];
 }
 
 export interface AssetMastersDto {
@@ -238,6 +242,13 @@ export function fmtBdt(amount: number): string {
 
 // ── Phase 2 Types ────────────────────────────────────────────────────────────
 
+export interface AssetApprovalStageInfo {
+  stageNo: number;
+  name: string;
+  approvalOrder: string;
+  stages: number;
+}
+
 export interface AssetRequisitionDto {
   id: string;
   requisitionNo: string;
@@ -257,7 +268,70 @@ export interface AssetRequisitionDto {
   approvedBy: string | null;
   approvedAt: string | null;
   rejectionReason: string | null;
+  currentStage?: AssetApprovalStageInfo | null;
   createdAt: string;
+  /** Requested items; the header itemName/quantity/estimatedBudget summarise them. */
+  lines?: AssetRequisitionLineDto[];
+}
+
+export interface AssetRequisitionLineDto {
+  id: string;
+  lineNo: number;
+  categoryId: string | null;
+  categoryName: string | null;
+  itemName: string;
+  specification: string | null;
+  quantity: number;
+  estimatedBudget: number;
+  stockAvailable: boolean;
+}
+
+export interface AssetPurchaseOrderLineDto {
+  id: string;
+  orderId: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  itemName: string;
+  brand: string | null;
+  model: string | null;
+  specification: string | null;
+  quantity: number;
+  receivedQuantity: number;
+  unitPrice: number;
+  vatPercent: number;
+  lineTotal: number;
+}
+
+export interface AssetPurchaseOrderDto {
+  id: string;
+  businessUnitId: string;
+  poNumber: string;
+  requisitionId: string | null;
+  requisitionNo: string | null;
+  officeId: string | null;
+  officeName: string | null;
+  locationId: string | null;
+  locationName: string | null;
+  department: string | null;
+  supplierId: string | null;
+  supplierName: string;
+  orderDate: string;
+  expectedDeliveryDate: string | null;
+  paymentTerms: string | null;
+  currencyCode: string;
+  subtotal: number;
+  vatAmount: number;
+  discountAmount: number;
+  totalAmount: number;
+  status: string;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  rejectionReason: string | null;
+  remarks: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  currentStage?: AssetApprovalStageInfo | null;
+  lines: AssetPurchaseOrderLineDto[];
 }
 
 export interface AssetMaintenanceDto {
@@ -372,6 +446,8 @@ export interface AssetCapitalizationDto {
   approvedBy: string | null;
   approvedAt: string | null;
   remarks: string | null;
+  /** Stage a document waiting for approval is on (multilayer approval). */
+  currentStage?: AssetApprovalStageInfo | null;
 }
 
 export interface AssetDepreciationEntryDto {
@@ -424,6 +500,8 @@ export interface AssetValuationDto {
   status: string;
   approvedBy: string | null;
   remarks: string | null;
+  /** Stage a document waiting for approval is on (multilayer approval). */
+  currentStage?: AssetApprovalStageInfo | null;
 }
 
 export interface AssetDisposalDto {
@@ -443,6 +521,8 @@ export interface AssetDisposalDto {
   journalVoucherRef: string | null;
   status: string;
   approvedBy: string | null;
+  /** Stage a document waiting for approval is on (multilayer approval). */
+  currentStage?: AssetApprovalStageInfo | null;
 }
 
 export const DISPOSAL_METHODS = [

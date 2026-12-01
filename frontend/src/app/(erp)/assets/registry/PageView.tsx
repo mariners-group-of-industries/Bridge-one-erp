@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Eye, FileSpreadsheet, QrCode } from "lucide-react";
+import { Eye, FileSpreadsheet, Plus, QrCode, Search } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
 import { assetPaths } from "@/features/assets/paths";
@@ -19,17 +20,18 @@ import {
   AssetDataTable,
   AssetField,
   AssetFormHeader,
-  AssetListHeader,
   AssetPageShell,
-  AssetSearchInput,
   AssetSectionCard,
-  AssetStatusPill,
   assetInputCls,
   assetSelectCls,
+  useUrlPrefill,
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
 
-const initialForm = () => ({
+const field = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-blue-500";
+
+const emptyForm = () => ({
+  requisitionId: "",
   assetName: "",
   categoryId: "",
   subCategory: "",
@@ -49,19 +51,12 @@ const initialForm = () => ({
   salvageValue: "0",
   usefulLifeYears: "5",
   depreciationMethod: "STRAIGHT_LINE",
+  depreciationRate: "20",
   warrantyProvider: "",
   warrantyExpiryDate: "",
   physicalCondition: "NEW",
   remarks: "",
 });
-
-export function AllocationBadge({ status }: { status?: string | null }) {
-  return <AssetStatusPill status={status} />;
-}
-
-export function ConditionBadge({ condition }: { condition?: string | null }) {
-  return <AssetStatusPill status={condition} />;
-}
 
 export default function AssetRegistryPage() {
   const [search, setSearch] = useState("");
@@ -70,9 +65,30 @@ export default function AssetRegistryPage() {
   const [locationId, setLocationId] = useState("");
   const [allocationStatus, setAllocationStatus] = useState("");
   const [physicalCondition, setPhysicalCondition] = useState("");
-  const [createMode, setCreateMode] = useState(false);
+  const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState(emptyForm);
+
+  useUrlPrefill((sp) => {
+    if (sp.get("create") === "1") {
+      setViewMode("create");
+      const reqId = sp.get("requisitionId") ?? "";
+      const itemName = sp.get("itemName") ?? "";
+      const catId = sp.get("categoryId") ?? "";
+      const dept = sp.get("department") ?? "";
+      const cost = sp.get("cost") ?? "";
+      if (reqId || itemName || catId || dept || cost) {
+        setForm((f) => ({
+          ...f,
+          requisitionId: reqId,
+          assetName: itemName || f.assetName,
+          categoryId: catId || f.categoryId,
+          department: dept || f.department,
+          purchaseCost: cost || f.purchaseCost,
+        }));
+      }
+    }
+  });
 
   const masters = useResource("asset-masters", () => assetsApi.masters());
   const assets = useResource(
@@ -89,30 +105,30 @@ export default function AssetRegistryPage() {
   );
 
   const list = assets.data ?? [];
+  const formLocations = form.officeId
+    ? (masters.data?.locations ?? []).filter((l) => !l.officeId || l.officeId === form.officeId)
+    : masters.data?.locations ?? [];
 
-  const handleSave = async (keepOpen: boolean) => {
+  const submit = async (keepOpen: boolean) => {
     if (!form.assetName.trim() || !form.categoryId) {
-      toast.error("Asset Name and Category are required.");
+      toast.error("Asset Name and Asset Category are required.");
       return;
     }
     setSaving(true);
     try {
       await assetsApi.createAsset({
         ...form,
+        requisitionId: form.requisitionId || undefined,
         purchaseCost: Number(form.purchaseCost || 0),
         capitalizedCost: Number(form.purchaseCost || 0),
         salvageValue: Number(form.salvageValue || 0),
         usefulLifeYears: Number(form.usefulLifeYears || 5),
+        depreciationRate: Number(form.depreciationRate || 0),
       });
-      toast.success("Asset registered successfully!");
-      setForm((f) => ({
-        ...initialForm(),
-        categoryId: keepOpen ? f.categoryId : "",
-        officeId: keepOpen ? f.officeId : "",
-        locationId: keepOpen ? f.locationId : "",
-      }));
+      toast.success(form.requisitionId ? "Asset registered & requisition fulfilled!" : "Asset registered successfully!");
+      setForm(emptyForm());
       assets.reload();
-      if (!keepOpen) setCreateMode(false);
+      if (!keepOpen) setViewMode("list");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to register asset");
     } finally {
@@ -122,21 +138,7 @@ export default function AssetRegistryPage() {
 
   const exportCsv = () => {
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const headers = [
-      "Asset Tag",
-      "Asset Name",
-      "Category",
-      "Brand",
-      "Model",
-      "Serial No",
-      "Office",
-      "Location",
-      "Custodian",
-      "Purchase Cost",
-      "Net Book Value",
-      "Allocation",
-      "Condition",
-    ];
+    const headers = ["Asset Tag", "Asset Name", "Category", "Brand", "Model", "Serial No", "Office", "Location", "Custodian", "Purchase Cost", "Net Book Value", "Allocation", "Condition"];
     const lines = [
       headers.map(esc).join(","),
       ...list.map((a) =>
@@ -160,23 +162,17 @@ export default function AssetRegistryPage() {
       ),
     ];
     const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" }));
-    const a = Object.assign(document.createElement("a"), {
-      href: url,
-      download: `asset_registry_${new Date().toISOString().slice(0, 10)}.csv`,
-    });
+    const a = Object.assign(document.createElement("a"), { href: url, download: `asset_registry_${new Date().toISOString().slice(0, 10)}.csv` });
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  const columns: AssetTableColumn<AssetDto>[] = [
+  const embeddedColumns: AssetTableColumn<AssetDto>[] = [
     {
       key: "tag",
       header: "Asset Tag",
       render: (a) => (
-        <Link
-          href={assetPaths.assetDetail(a.id)}
-          className="font-mono text-[11.5px] font-semibold text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap"
-        >
+        <Link href={assetPaths.assetDetail(a.id)} className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap">
           {a.assetTag}
         </Link>
       ),
@@ -185,98 +181,49 @@ export default function AssetRegistryPage() {
       key: "name",
       header: "Asset Name & Spec",
       render: (a) => (
-        <div className="min-w-[180px]">
-          <div className="font-semibold text-ink dark:text-slate-100">{a.assetName}</div>
+        <div>
+          <div className="font-semibold text-ink">{a.assetName}</div>
           {(a.brand || a.model || a.serialNumber) && (
-            <div className="text-[11px] text-ink-muted dark:text-slate-400">
+            <div className="text-[11px] text-ink-muted">
               {[a.brand, a.model, a.serialNumber ? `SN: ${a.serialNumber}` : null].filter(Boolean).join(" · ")}
             </div>
           )}
         </div>
       ),
     },
-    {
-      key: "category",
-      header: "Category",
-      render: (a) => <span className="whitespace-nowrap">{a.categoryName}</span>,
-    },
-    {
-      key: "assigned",
-      header: "Assigned To / Dept",
-      render: (a) =>
-        a.custodianName ? (
-          <div className="whitespace-nowrap">
-            <div className="font-medium text-ink dark:text-slate-100">{a.custodianName}</div>
-            {a.department && <div className="text-[11px] text-ink-muted">{a.department}</div>}
-          </div>
-        ) : (
-          <span className="text-ink-faint">{a.department || "Unassigned"}</span>
-        ),
-    },
-    {
-      key: "location",
-      header: "Location",
-      render: (a) => <span className="whitespace-nowrap">{a.locationName || a.officeName || "—"}</span>,
-    },
-    {
-      key: "cost",
-      header: "Purchase Cost",
-      align: "right",
-      render: (a) => <span className="tabular-nums whitespace-nowrap">{fmtBdt(a.purchaseCost)}</span>,
-    },
-    {
-      key: "nbv",
-      header: "Net Book Value",
-      align: "right",
-      render: (a) => (
-        <span className="font-semibold text-ink dark:text-slate-100 tabular-nums whitespace-nowrap">
-          {fmtBdt(a.netBookValue)}
-        </span>
-      ),
-    },
-    {
-      key: "allocation",
-      header: "Allocation",
-      align: "center",
-      render: (a) => <AssetStatusPill status={a.allocationStatus} />,
-    },
-    {
-      key: "condition",
-      header: "Condition",
-      align: "center",
-      render: (a) => <AssetStatusPill status={a.physicalCondition} />,
-    },
+    { key: "cat", header: "Category", render: (a) => a.categoryName },
+    { key: "custodian", header: "Assigned To / Dept", render: (a) => a.custodianName || a.department || "Unassigned" },
+    { key: "loc", header: "Location", render: (a) => a.locationName || a.officeName || "—" },
+    { key: "cost", header: "Purchase Cost", align: "right", render: (a) => <span className="tabular-nums">{fmtBdt(a.purchaseCost)}</span> },
+    { key: "nbv", header: "Net Book Value", align: "right", render: (a) => <span className="font-semibold tabular-nums">{fmtBdt(a.netBookValue)}</span> },
+    { key: "alloc", header: "Allocation", render: (a) => <AllocationBadge status={a.allocationStatus} /> },
+    { key: "cond", header: "Condition", render: (a) => <ConditionBadge condition={a.physicalCondition} /> },
     {
       key: "action",
       header: "Action",
       align: "center",
       render: (a) => (
-        <Link
-          href={assetPaths.assetDetail(a.id)}
-          className="inline-flex items-center gap-1 rounded border border-line-strong dark:border-slate-700 bg-surface dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition whitespace-nowrap"
-        >
-          <Eye className="w-3 h-3" /> Profile
+        <Link href={assetPaths.assetDetail(a.id)} className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50">
+          <Eye className="size-3" /> Profile
         </Link>
       ),
     },
   ];
 
-  const totalCost = list.reduce((s, a) => s + Number(a.purchaseCost || 0), 0);
-  const totalNbv = list.reduce((s, a) => s + Number(a.netBookValue || 0), 0);
-
-  if (createMode) {
+  if (viewMode === "create") {
     return (
       <AssetPageShell>
         <AssetFormHeader
           title="Register New Asset"
-          onBack={() => setCreateMode(false)}
-          onSave={() => handleSave(false)}
-          onSaveAndNew={() => handleSave(true)}
+          badge={form.requisitionId ? "Linked to Requisition" : undefined}
+          onBack={() => setViewMode("list")}
+          onSave={() => submit(false)}
+          onSaveAndNew={() => submit(true)}
           saving={saving}
         />
 
         <AssetSectionCard title="Basic Information">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <AssetField label="Asset Name" required className="lg:col-span-2">
               <input
                 value={form.assetName}
@@ -285,20 +232,32 @@ export default function AssetRegistryPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Asset Category" required>
               <select
                 value={form.categoryId}
-                onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+                onChange={(e) => {
+                  const cat = (masters.data?.categories ?? []).find((c) => c.id === e.target.value);
+                  const cost = Number(form.purchaseCost || 0);
+                  const computedSalvage = cat && cost > 0 ? String(Math.round((cost * cat.salvagePercent) / 100)) : form.salvageValue;
+                  setForm({
+                    ...form,
+                    categoryId: e.target.value,
+                    usefulLifeYears: cat ? String(cat.usefulLifeYears) : form.usefulLifeYears,
+                    depreciationMethod: cat ? cat.depreciationMethod : form.depreciationMethod,
+                    depreciationRate: cat ? String(cat.depreciationRate) : form.depreciationRate,
+                    salvageValue: computedSalvage,
+                  });
+                }}
                 className={assetSelectCls}
               >
                 <option value="">Select Category</option>
                 {(masters.data?.categories ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.code})
-                  </option>
+                  <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
                 ))}
               </select>
             </AssetField>
+
             <AssetField label="Sub Category">
               <input
                 value={form.subCategory}
@@ -307,31 +266,25 @@ export default function AssetRegistryPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Office / Branch">
               <select
                 value={form.officeId}
-                onChange={(e) => setForm({ ...form, officeId: e.target.value })}
+                onChange={(e) => setForm({ ...form, officeId: e.target.value, locationId: "" })}
                 className={assetSelectCls}
               >
                 <option value="">Select Office</option>
                 {(masters.data?.offices ?? []).map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
+                  <option key={o.id} value={o.id}>{o.name}</option>
                 ))}
               </select>
             </AssetField>
+
             <AssetField label="Location">
-              <select
-                value={form.locationId}
-                onChange={(e) => setForm({ ...form, locationId: e.target.value })}
-                className={assetSelectCls}
-              >
+              <select value={form.locationId} onChange={(e) => setForm({ ...form, locationId: e.target.value })} className={assetSelectCls}>
                 <option value="">Select Location</option>
-                {(masters.data?.locations ?? []).map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
+                {formLocations.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
                 ))}
               </select>
             </AssetField>
@@ -344,6 +297,7 @@ export default function AssetRegistryPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Brand">
               <input
                 value={form.brand}
@@ -352,6 +306,7 @@ export default function AssetRegistryPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Model">
               <input
                 value={form.model}
@@ -360,6 +315,7 @@ export default function AssetRegistryPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Serial Number">
               <input
                 value={form.serialNumber}
@@ -368,29 +324,19 @@ export default function AssetRegistryPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Condition">
-              <select
-                value={form.physicalCondition}
-                onChange={(e) => setForm({ ...form, physicalCondition: e.target.value })}
-                className={assetSelectCls}
-              >
+              <select value={form.physicalCondition} onChange={(e) => setForm({ ...form, physicalCondition: e.target.value })} className={assetSelectCls}>
                 {PHYSICAL_CONDITIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
+                  <option key={c} value={c}>{c}</option>
                 ))}
               </select>
             </AssetField>
+
             <AssetField label="Acquisition Type">
-              <select
-                value={form.acquisitionType}
-                onChange={(e) => setForm({ ...form, acquisitionType: e.target.value })}
-                className={assetSelectCls}
-              >
+              <select value={form.acquisitionType} onChange={(e) => setForm({ ...form, acquisitionType: e.target.value })} className={assetSelectCls}>
                 {ACQUISITION_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
+                  <option key={t.value} value={t.value}>{t.label}</option>
                 ))}
               </select>
             </AssetField>
@@ -398,7 +344,7 @@ export default function AssetRegistryPage() {
         </AssetSectionCard>
 
         <AssetSectionCard title="Purchase, Financials & Warranty">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <AssetField label="Purchase Date">
               <input
                 type="date"
@@ -407,56 +353,68 @@ export default function AssetRegistryPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Purchase Cost (৳)" required>
               <input
                 type="number"
                 min="0"
+                step="0.01"
                 value={form.purchaseCost}
-                onChange={(e) => setForm({ ...form, purchaseCost: e.target.value })}
+                onChange={(e) => {
+                  const costStr = e.target.value;
+                  const cat = (masters.data?.categories ?? []).find((c) => c.id === form.categoryId);
+                  const computedSalvage = cat && Number(costStr) > 0 ? String(Math.round((Number(costStr) * cat.salvagePercent) / 100)) : form.salvageValue;
+                  setForm({ ...form, purchaseCost: costStr, salvageValue: computedSalvage });
+                }}
                 placeholder="0.00"
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Salvage Value (৳)">
               <input
                 type="number"
                 min="0"
+                step="0.01"
                 value={form.salvageValue}
                 onChange={(e) => setForm({ ...form, salvageValue: e.target.value })}
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Useful Life (Years)">
               <input
                 type="number"
-                min="1"
+                min="0"
                 value={form.usefulLifeYears}
                 onChange={(e) => setForm({ ...form, usefulLifeYears: e.target.value })}
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Depreciation Method" className="lg:col-span-2">
-              <select
-                value={form.depreciationMethod}
-                onChange={(e) => setForm({ ...form, depreciationMethod: e.target.value })}
-                className={assetSelectCls}
-              >
+              <select value={form.depreciationMethod} onChange={(e) => setForm({ ...form, depreciationMethod: e.target.value })} className={assetSelectCls}>
                 {DEPRECIATION_METHODS.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
+                  <option key={m.value} value={m.value}>{m.label}</option>
                 ))}
               </select>
             </AssetField>
 
             <AssetField label="Supplier / Vendor">
               <input
+                list="asset-suppliers-list"
                 value={form.supplierName}
                 onChange={(e) => setForm({ ...form, supplierName: e.target.value })}
                 placeholder="Vendor Name"
                 className={assetInputCls}
               />
+              <datalist id="asset-suppliers-list">
+                {(masters.data?.suppliers ?? []).map((s) => (
+                  <option key={s.id} value={s.name} />
+                ))}
+              </datalist>
             </AssetField>
+
             <AssetField label="PO Number">
               <input
                 value={form.poNumber}
@@ -465,6 +423,7 @@ export default function AssetRegistryPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="GRN / Invoice No">
               <input
                 value={form.invoiceNumber}
@@ -473,6 +432,7 @@ export default function AssetRegistryPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Warranty Provider">
               <input
                 value={form.warrantyProvider}
@@ -481,6 +441,7 @@ export default function AssetRegistryPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Warranty Expiry">
               <input
                 type="date"
@@ -489,6 +450,7 @@ export default function AssetRegistryPage() {
                 className={assetInputCls}
               />
             </AssetField>
+
             <AssetField label="Remarks">
               <input
                 value={form.remarks}
@@ -500,137 +462,213 @@ export default function AssetRegistryPage() {
           </div>
         </AssetSectionCard>
 
-        <AssetSectionCard title="Registered Assets" collapsible={false}>
-          <AssetDataTable
-            columns={columns}
-            rows={list}
-            loading={assets.loading}
-            emptyText="No assets registered yet."
-          />
+        <AssetSectionCard title="Registered Assets" noPadding>
+          <AssetDataTable columns={embeddedColumns} rows={list} loading={assets.loading} emptyText="No registered assets yet." />
         </AssetSectionCard>
       </AssetPageShell>
     );
   }
 
   return (
-    <AssetPageShell>
-      <AssetListHeader
-        title="Asset Registry"
-        subtitle="Central Master Database of all company fixed assets"
-        count={list.length}
-        createLabel="Add Asset"
-        onCreate={() => setCreateMode(true)}
-        extraActions={
-          <>
-            <AssetSearchInput
-              value={search}
-              onChange={setSearch}
-              placeholder="Search tag, name, serial..."
-              className="w-56"
-            />
-            <button
-              type="button"
-              onClick={exportCsv}
-              disabled={!list.length}
-              className="inline-flex h-8 items-center gap-1.5 rounded border border-line-strong dark:border-slate-700 bg-surface dark:bg-slate-800 px-3 text-xs font-medium text-ink dark:text-slate-200 hover:bg-control dark:hover:bg-slate-700 disabled:opacity-50 transition"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Excel
-            </button>
-            <Link
-              href={assetPaths.labels}
-              className="inline-flex h-8 items-center gap-1.5 rounded border border-line-strong dark:border-slate-700 bg-surface dark:bg-slate-800 px-3 text-xs font-medium text-ink dark:text-slate-200 hover:bg-control dark:hover:bg-slate-700 transition"
-            >
-              <QrCode className="w-3.5 h-3.5 text-blue-600" /> QR Labels
-            </Link>
-          </>
-        }
-      />
-
-      <AssetSectionCard title="Filter By">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <AssetField label="Office / Branch">
-            <select value={officeId} onChange={(e) => setOfficeId(e.target.value)} className={assetSelectCls}>
-              <option value="">All Branches / Offices</option>
-              {(masters.data?.offices ?? []).map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </AssetField>
-          <AssetField label="Category">
-            <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={assetSelectCls}>
-              <option value="">All Categories</option>
-              {(masters.data?.categories ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </AssetField>
-          <AssetField label="Location">
-            <select value={locationId} onChange={(e) => setLocationId(e.target.value)} className={assetSelectCls}>
-              <option value="">All Locations</option>
-              {(masters.data?.locations ?? []).map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </AssetField>
-          <AssetField label="Allocation Status">
-            <select
-              value={allocationStatus}
-              onChange={(e) => setAllocationStatus(e.target.value)}
-              className={assetSelectCls}
-            >
-              <option value="">All Statuses</option>
-              {ALLOCATION_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s.replace(/_/g, " ")}
-                </option>
-              ))}
-            </select>
-          </AssetField>
-          <AssetField label="Physical Condition">
-            <select
-              value={physicalCondition}
-              onChange={(e) => setPhysicalCondition(e.target.value)}
-              className={assetSelectCls}
-            >
-              <option value="">All Conditions</option>
-              {PHYSICAL_CONDITIONS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </AssetField>
+    <div className="bg-[#eff4fa] dark:bg-canvas space-y-3 p-4 text-ink flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden">
+      {/* Header */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between shrink-0">
+        <div>
+          <h1 className="text-[15px] font-bold text-ink">Asset Registry</h1>
+          <p className="text-[11px] text-ink-muted">Central Master Database of all company fixed assets</p>
         </div>
-      </AssetSectionCard>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-muted" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search tag, name, serial..."
+              className="h-8 w-52 rounded-md border border-line bg-surface pl-8 pr-2.5 text-xs text-ink shadow-2xs"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={exportCsv}
+            disabled={!list.length}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink shadow-2xs hover:bg-control disabled:opacity-50"
+          >
+            <FileSpreadsheet className="size-3.5 text-emerald-600" /> Excel
+          </button>
+          <Link
+            href={assetPaths.labels}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink shadow-2xs hover:bg-control"
+          >
+            <QrCode className="size-3.5 text-blue-600" /> QR Labels
+          </Link>
+          <button
+            type="button"
+            onClick={() => setViewMode("create")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 shadow-2xs"
+          >
+            <Plus className="size-3.5" /> Add Asset
+          </button>
+        </div>
+      </div>
 
-      <AssetSectionCard title="Asset Registry List" collapsible={false}>
-        <AssetDataTable
-          columns={columns}
-          rows={list}
-          loading={assets.loading}
-          emptyText='No assets found. Click "Add Asset" to register your first asset.'
-          footer={
-            list.length > 0 ? (
-              <tr>
-                <td colSpan={6} className="py-2.5 px-3 text-right text-xs uppercase tracking-wide">
-                  Grand Total ({list.length} Assets)
-                </td>
-                <td className="py-2.5 px-3 text-right tabular-nums text-xs">{fmtBdt(totalCost)}</td>
-                <td className="py-2.5 px-3 text-right tabular-nums text-xs text-blue-700 dark:text-blue-300">
-                  {fmtBdt(totalNbv)}
-                </td>
-                <td colSpan={3} />
+      {/* Filters Card */}
+      <div className="rounded-lg border border-line/80 bg-surface p-3 shadow-2xs shrink-0">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          <select value={officeId} onChange={(e) => setOfficeId(e.target.value)} className={field}>
+            <option value="">All Branches / Offices</option>
+            {(masters.data?.offices ?? []).map((o) => (
+              <option key={o.id} value={o.id}>{o.name}</option>
+            ))}
+          </select>
+          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={field}>
+            <option value="">All Categories</option>
+            {(masters.data?.categories ?? []).map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+          <select value={locationId} onChange={(e) => setLocationId(e.target.value)} className={field}>
+            <option value="">All Locations</option>
+            {(masters.data?.locations ?? []).map((l) => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </select>
+          <select value={allocationStatus} onChange={(e) => setAllocationStatus(e.target.value)} className={field}>
+            <option value="">All Allocation Status</option>
+            {ALLOCATION_STATUSES.map((s) => (
+              <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
+            ))}
+          </select>
+          <select value={physicalCondition} onChange={(e) => setPhysicalCondition(e.target.value)} className={field}>
+            <option value="">All Conditions</option>
+            {PHYSICAL_CONDITIONS.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Table Card */}
+      <div className="overflow-hidden rounded-lg border border-line/80 bg-surface shadow-2xs flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 min-h-0 overflow-auto [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#edf3fb] dark:bg-blue-950/40 text-left text-[11.5px] font-semibold text-slate-700 dark:text-blue-100 border-b border-line">
+                <th className="px-3 py-2 border-r border-line/50 whitespace-nowrap">Asset Tag</th>
+                <th className="px-3 py-2 border-r border-line/50 whitespace-nowrap">Asset Name</th>
+                <th className="px-3 py-2 border-r border-line/50 whitespace-nowrap">Category</th>
+                <th className="px-3 py-2 border-r border-line/50 whitespace-nowrap">Assigned To / Dept</th>
+                <th className="px-3 py-2 border-r border-line/50 whitespace-nowrap">Location</th>
+                <th className="px-3 py-2 border-r border-line/50 text-right whitespace-nowrap">Purchase Cost</th>
+                <th className="px-3 py-2 border-r border-line/50 text-right whitespace-nowrap">Net Book Value</th>
+                <th className="px-3 py-2 border-r border-line/50 whitespace-nowrap">Allocation</th>
+                <th className="px-3 py-2 border-r border-line/50 whitespace-nowrap">Condition</th>
+                <th className="px-3 py-2 text-center whitespace-nowrap">Action</th>
               </tr>
-            ) : undefined
-          }
-        />
-      </AssetSectionCard>
-    </AssetPageShell>
+            </thead>
+            <tbody>
+              {assets.loading ? (
+                <tr>
+                  <td colSpan={10} className="py-12 text-center">
+                    <Spinner label="Loading asset registry..." />
+                  </td>
+                </tr>
+              ) : !list.length ? (
+                <tr>
+                  <td colSpan={10} className="py-12 text-center text-ink-faint">
+                    No assets found. Click &ldquo;Add Asset&rdquo; to register your first asset.
+                  </td>
+                </tr>
+              ) : (
+                list.map((a) => (
+                  <tr key={a.id} className="border-b border-line/60 hover:bg-[#f8fbff] dark:hover:bg-blue-950/20">
+                    <td className="px-3 py-2 border-r border-line/40 font-mono text-[11.5px] font-semibold text-blue-700 dark:text-blue-400 whitespace-nowrap">
+                      <Link href={assetPaths.assetDetail(a.id)} className="hover:underline">
+                        {a.assetTag}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2 border-r border-line/40 whitespace-nowrap">
+                      <div className="font-semibold text-ink">{a.assetName}</div>
+                      {(a.brand || a.model || a.serialNumber) && (
+                        <div className="text-[11px] text-ink-muted">
+                          {[a.brand, a.model, a.serialNumber ? `SN: ${a.serialNumber}` : null].filter(Boolean).join(" · ")}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 border-r border-line/40 whitespace-nowrap">{a.categoryName}</td>
+                    <td className="px-3 py-2 border-r border-line/40 whitespace-nowrap">
+                      {a.custodianName ? (
+                        <div>
+                          <div className="font-medium text-ink">{a.custodianName}</div>
+                          {a.department && <div className="text-[11px] text-ink-muted">{a.department}</div>}
+                        </div>
+                      ) : (
+                        <span className="text-ink-faint">{a.department || "Unassigned"}</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 border-r border-line/40 whitespace-nowrap">
+                      {a.locationName || a.officeName || "—"}
+                    </td>
+                    <td className="px-3 py-2 border-r border-line/40 text-right tabular-nums whitespace-nowrap">
+                      {fmtBdt(a.purchaseCost)}
+                    </td>
+                    <td className="px-3 py-2 border-r border-line/40 text-right font-semibold tabular-nums whitespace-nowrap">
+                      {fmtBdt(a.netBookValue)}
+                    </td>
+                    <td className="px-3 py-2 border-r border-line/40 whitespace-nowrap">
+                      <AllocationBadge status={a.allocationStatus} />
+                    </td>
+                    <td className="px-3 py-2 border-r border-line/40 whitespace-nowrap">
+                      <ConditionBadge condition={a.physicalCondition} />
+                    </td>
+                    <td className="px-3 py-2 text-center whitespace-nowrap">
+                      <Link
+                        href={assetPaths.assetDetail(a.id)}
+                        className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10"
+                      >
+                        <Eye className="size-3" /> Profile
+                      </Link>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="border-t border-line px-3 py-2 text-xs text-ink-muted shrink-0">
+          Total Registered Assets: <strong className="text-ink">{list.length}</strong>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AllocationBadge({ status }: { status: AssetDto["allocationStatus"] }) {
+  const styles: Record<string, string> = {
+    ALLOCATED: "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300",
+    AVAILABLE: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
+    UNASSIGNED: "bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300",
+    IN_TRANSIT: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
+    RETURNED: "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300",
+  };
+  return (
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${styles[status] ?? styles.UNASSIGNED}`}>
+      {status.replace(/_/g, " ")}
+    </span>
+  );
+}
+
+export function ConditionBadge({ condition }: { condition: AssetDto["physicalCondition"] }) {
+  const styles: Record<string, string> = {
+    NEW: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
+    GOOD: "bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300",
+    FAIR: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
+    POOR: "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300",
+    DAMAGED: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300",
+    UNSERVICEABLE: "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-300",
+  };
+  return (
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${styles[condition] ?? styles.GOOD}`}>
+      {condition}
+    </span>
   );
 }

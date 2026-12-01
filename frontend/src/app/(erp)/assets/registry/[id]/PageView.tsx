@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Printer, QrCode } from "lucide-react";
+import { ArchiveX, ArrowLeft, ArrowLeftRight, Printer, QrCode, ShieldCheck, UserCheck, Wrench } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -12,7 +12,7 @@ import { assetsApi } from "@/features/assets/services/assets.api";
 import { LIFECYCLE_STATUSES, PHYSICAL_CONDITIONS, fmtBdt } from "@/features/assets/types";
 import { AllocationBadge, ConditionBadge } from "../PageView";
 
-type Tab = "overview" | "financials" | "assignments" | "transfers" | "timeline";
+type Tab = "overview" | "financials" | "assignments" | "transfers" | "maintenance" | "warranty" | "timeline";
 
 export default function AssetDetailPage() {
   const params = useParams<{ id: string }>();
@@ -116,6 +116,46 @@ export default function AssetDetailPage() {
         </div>
       </div>
 
+      {/* Connected Quick Lifecycle Actions */}
+      {asset.lifecycleStatus !== "DISPOSED" && asset.lifecycleStatus !== "WRITTEN_OFF" && (
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          {asset.allocationStatus !== "ALLOCATED" && asset.allocationStatus !== "IN_TRANSIT" && (
+            <Link
+              href={`${assetPaths.allocations}?create=1&assetId=${encodeURIComponent(asset.id)}`}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"
+            >
+              <UserCheck className="size-3.5" /> Allocate
+            </Link>
+          )}
+          {asset.allocationStatus !== "IN_TRANSIT" && (
+            <Link
+              href={`${assetPaths.transfers}?create=1&assetId=${encodeURIComponent(asset.id)}`}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-control"
+            >
+              <ArrowLeftRight className="size-3.5 text-amber-600" /> Transfer
+            </Link>
+          )}
+          <Link
+            href={`${assetPaths.maintenance}?create=1&assetId=${encodeURIComponent(asset.id)}`}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-control"
+          >
+            <Wrench className="size-3.5 text-blue-600" /> Maintenance
+          </Link>
+          <Link
+            href={`${assetPaths.warrantyInsurance}?create=1&assetId=${encodeURIComponent(asset.id)}`}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-control"
+          >
+            <ShieldCheck className="size-3.5 text-teal-600" /> Warranty / Insurance
+          </Link>
+          <Link
+            href={`${assetPaths.disposal}?create=1&assetId=${encodeURIComponent(asset.id)}`}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-rose-200 bg-surface px-3 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+          >
+            <ArchiveX className="size-3.5" /> Dispose
+          </Link>
+        </div>
+      )}
+
       {/* Quick Summary Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
@@ -142,6 +182,8 @@ export default function AssetDetailPage() {
               { id: "financials", label: "Financials & Depreciation" },
               { id: "assignments", label: `Assignments (${asset.assignments.length})` },
               { id: "transfers", label: `Transfers (${asset.transfers.length})` },
+              { id: "maintenance", label: `Maintenance (${(asset.maintenances ?? []).length})` },
+              { id: "warranty", label: `Warranty & Insurance (${(asset.warranties ?? []).length})` },
               { id: "timeline", label: `Activity Timeline (${asset.activityLogs.length})` },
             ] as const
           ).map((t) => (
@@ -275,6 +317,74 @@ export default function AssetDetailPage() {
                         <td className="px-3 py-2">{t.toEmployeeName || t.toLocationName || t.toDepartment || "—"}</td>
                         <td className="px-3 py-2">{t.transferDate}</td>
                         <td className="px-3 py-2 font-semibold">{t.status}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === "maintenance" && (
+            <div className="overflow-auto">
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="bg-[#edf3fb] dark:bg-blue-950/40 border-b border-line text-left">
+                    <th className="px-3 py-2">Work Order</th>
+                    <th className="px-3 py-2">Type</th>
+                    <th className="px-3 py-2">Problem / Service</th>
+                    <th className="px-3 py-2">Technician / Vendor</th>
+                    <th className="px-3 py-2">Scheduled</th>
+                    <th className="px-3 py-2 text-right">Total Cost</th>
+                    <th className="px-3 py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {!(asset.maintenances ?? []).length ? (
+                    <tr><td colSpan={7} className="py-8 text-center text-ink-faint">No maintenance work orders yet.</td></tr>
+                  ) : (
+                    (asset.maintenances ?? []).map((m) => (
+                      <tr key={m.id} className="border-b border-line/60">
+                        <td className="px-3 py-2 font-mono font-semibold">{m.workOrderNo}</td>
+                        <td className="px-3 py-2">{m.maintenanceType.replace(/_/g, " ")}</td>
+                        <td className="px-3 py-2">{m.problemDescription}</td>
+                        <td className="px-3 py-2">{m.assignedTechnician || m.serviceVendor || "—"}</td>
+                        <td className="px-3 py-2">{m.scheduledDate}</td>
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums">{fmtBdt(m.totalCost)}</td>
+                        <td className="px-3 py-2 font-semibold">{m.status.replace(/_/g, " ")}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === "warranty" && (
+            <div className="overflow-auto">
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="bg-[#edf3fb] dark:bg-blue-950/40 border-b border-line text-left">
+                    <th className="px-3 py-2">Type</th>
+                    <th className="px-3 py-2">Provider</th>
+                    <th className="px-3 py-2">Policy No</th>
+                    <th className="px-3 py-2 text-right">Coverage</th>
+                    <th className="px-3 py-2">Start – Expiry</th>
+                    <th className="px-3 py-2">Claim Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {!(asset.warranties ?? []).length ? (
+                    <tr><td colSpan={6} className="py-8 text-center text-ink-faint">No warranty or insurance records yet.</td></tr>
+                  ) : (
+                    (asset.warranties ?? []).map((w) => (
+                      <tr key={w.id} className="border-b border-line/60">
+                        <td className="px-3 py-2 font-semibold">{w.recordType}</td>
+                        <td className="px-3 py-2">{w.provider}</td>
+                        <td className="px-3 py-2 font-mono">{w.policyNumber || "—"}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{fmtBdt(w.coverageAmount)}</td>
+                        <td className="px-3 py-2">{w.startDate} → {w.expiryDate}</td>
+                        <td className="px-3 py-2 font-semibold">{w.claimStatus}</td>
                       </tr>
                     ))
                   )}

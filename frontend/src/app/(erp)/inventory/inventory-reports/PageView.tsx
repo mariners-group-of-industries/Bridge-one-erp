@@ -19,7 +19,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useResource } from "@/hooks/use-resource";
 import { dmy, inventoryApi, monthAgo, today } from "@/features/inventory/services/inventory.api";
-import type { InventoryReportRow, LedgerRow } from "@/features/inventory/server/overview.service";
+import type { InventoryReportRow, ItemDetailLine, ItemStockDetails, LedgerRow } from "@/features/inventory/server/overview.service";
 import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 import { ITEM_TYPES } from "@/features/configuration/entity-master-data/item/schemas/item.schema";
 import { DateInput } from "@/components/ui/date-input";
@@ -78,6 +78,8 @@ const VIEWS: Record<string, View> = {
       Q("inQty", "In Qty/+"),
       Q("outQty", "Out Qty/-"),
       CLOSING,
+      // Sent from another warehouse, not received yet: shown so a transfer never "disappears".
+      Q("inTransitQty", "In Transit Qty"),
       PRICE,
       VALUE,
     ],
@@ -453,6 +455,14 @@ export default function InventoryReportPage() {
   const [withoutZero, setWithoutZero] = useState(false);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(50);
+  const [detailTarget, setDetailTarget] = useState<{
+    itemId: string;
+    itemCode: string;
+    itemName: string;
+    uom: string;
+    warehouseIds?: string[];
+    officeIds?: string[];
+  } | null>(null);
 
   // Figures are loaded for the selected warehouse(s) (or All), period, and view.
   const [applied, setApplied] = useState({ from: fromDate, to: toDate, view: viewBy });
@@ -469,7 +479,9 @@ export default function InventoryReportPage() {
         from: applied.from,
         to: applied.to,
         warehouseIds: hasWarehouse ? warehouseIds : undefined,
-      })
+      }),
+    // Stock moved in another tab (transfer, issue, receipt) shows when coming back.
+    { refreshOnFocus: true }
   );
   const ledger = useResource(
     usesLedger ? `inventory-ledger-${applied.from}-${applied.to}-${warehouseKey}` : null,
@@ -478,7 +490,8 @@ export default function InventoryReportPage() {
         from: applied.from,
         to: applied.to,
         warehouseIds: hasWarehouse ? warehouseIds : undefined,
-      })
+      }),
+    { refreshOnFocus: true }
   );
   const loading = usesLedger ? ledger.loading : report.loading;
 
@@ -549,6 +562,8 @@ export default function InventoryReportPage() {
       .filter(
         (r) =>
           view.includePipelineOnly ||
+          // Goods on the road to this warehouse (transfer not received yet).
+          r.inTransitQty !== 0 ||
           r.openingQty !== 0 ||
           r.inQty !== 0 ||
           r.outQty !== 0 ||
@@ -636,7 +651,8 @@ export default function InventoryReportPage() {
           .sort(compareDeductedFirst);
     }
     if (view.only) rows = rows.filter(view.only);
-    if (withoutZero && !usesLedger) rows = rows.filter((r) => Math.abs(Number(r.closingQty)) > 1e-9);
+    // "Without zero" hides empty rows, not stock still on its way here.
+    if (withoutZero && !usesLedger) rows = rows.filter((r) => Math.abs(Number(r.closingQty)) > 1e-9 || Math.abs(Number(r.inTransitQty ?? 0)) > 1e-9);
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       rows = rows.filter((r) => columns.some((c) => String(r[c.key] ?? "").toLowerCase().includes(q)));
@@ -756,9 +772,29 @@ export default function InventoryReportPage() {
   };
 
   const apply = () => {
+    // Same period and view: the key does not change, so load again explicitly
+    // (transfers / issues saved since the last View must show).
+    if (applied.from === fromDate && applied.to === toDate && applied.view === viewBy) {
+      if (usesLedger) ledger.reload();
+      else report.reload();
+    }
     setApplied({ from: fromDate, to: toDate, view: viewBy });
     setPage(1);
   };
+  const openItemDetails = (row: Rec) => {
+    const itemId = typeof row.itemId === "string" ? row.itemId : "";
+    if (!itemId) return;
+    const rowWhId = view.source === "detail" && typeof row.warehouseId === "string" && row.warehouseId ? [row.warehouseId] : undefined;
+    setDetailTarget({
+      itemId,
+      itemCode: String(row.itemCode ?? ""),
+      itemName: String(row.itemName ?? ""),
+      uom: String(row.uom ?? ""),
+      warehouseIds: rowWhId ?? (warehouseIds.length ? warehouseIds : undefined),
+      officeIds: rowWhId ? undefined : officeIds.length ? officeIds : undefined,
+    });
+  };
+
   const error = (usesLedger ? ledger.error : report.error)?.message;
   const isRight = (c: Col) => c.format === "qty" || c.format === "money" || c.format === "int";
 
@@ -1205,6 +1241,15 @@ export default function InventoryReportPage() {
                               )}
                               <span>{fmt(row[c.key], c.format)}</span>
                             </span>
+                          ) : c.key === "closingQty" && typeof row.itemId === "string" && row.itemId ? (
+                            <button
+                              type="button"
+                              onClick={() => openItemDetails(row)}
+                              title="View item transaction details"
+                              className="font-medium text-ink underline decoration-slate-500/80 underline-offset-2 hover:text-blue-600 hover:decoration-blue-600 cursor-pointer tabular-nums"
+                            >
+                              {fmt(row[c.key], c.format)}
+                            </button>
                           ) : (
                             fmt(row[c.key], c.format)
                           )}
@@ -1314,6 +1359,438 @@ export default function InventoryReportPage() {
           >
             <ChevronRight className="size-3.5" />
           </button>
+        </div>
+      </div>
+
+      {detailTarget && (
+        <ItemDetailsModal
+          target={detailTarget}
+          from={applied.from}
+          to={applied.to}
+          canExport={perms.export}
+          onClose={() => setDetailTarget(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+type DetailColKey = keyof Pick<
+  ItemDetailLine,
+  "date" | "reference" | "office" | "warehouse" | "transactionType" | "inQty" | "outQty" | "unitCost" | "balance"
+>;
+
+const DETAIL_COLS: { key: DetailColKey; label: string; align?: "right" }[] = [
+  { key: "date", label: "Date" },
+  { key: "reference", label: "Reference" },
+  { key: "office", label: "Office" },
+  { key: "warehouse", label: "Warehouse" },
+  { key: "transactionType", label: "Transaction Type" },
+  { key: "inQty", label: "In Quantity", align: "right" },
+  { key: "outQty", label: "Out Quantity", align: "right" },
+  { key: "unitCost", label: "Unit Cost", align: "right" },
+  { key: "balance", label: "Balance ( QTY )", align: "right" },
+];
+
+const fmtQty2 = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+const fmtCost4 = (n: number) => n.toFixed(4);
+
+const escHtml = (v: string) =>
+  v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function ItemDetailsModal({
+  target,
+  from,
+  to,
+  canExport,
+  onClose,
+}: {
+  target: {
+    itemId: string;
+    itemCode: string;
+    itemName: string;
+    uom: string;
+    warehouseIds?: string[];
+    officeIds?: string[];
+  };
+  from: string;
+  to: string;
+  canExport: boolean;
+  onClose: () => void;
+}) {
+  const [sortCol, setSortCol] = useState<DetailColKey | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [hiddenCols, setHiddenCols] = useState<DetailColKey[]>([]);
+  const [colMenuOpen, setColMenuOpen] = useState(false);
+
+  const whKey = (target.warehouseIds ?? []).slice().sort().join(",") || "all";
+  const offKey = (target.officeIds ?? []).slice().sort().join(",") || "all";
+
+  const resource = useResource<ItemStockDetails>(
+    `inventory-item-details-${target.itemId}-${from}-${to}-${whKey}-${offKey}`,
+    () =>
+      inventoryApi.itemDetails({
+        from,
+        to,
+        itemId: target.itemId,
+        warehouseIds: target.warehouseIds,
+        officeIds: target.officeIds,
+      }),
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const data = resource.data;
+  const itemCode = data?.itemCode || target.itemCode;
+  const itemName = data?.itemName || target.itemName;
+  const uom = data?.uom || target.uom;
+
+  const visibleCols = useMemo(
+    () => DETAIL_COLS.filter((c) => !hiddenCols.includes(c.key)),
+    [hiddenCols],
+  );
+
+  const rows = useMemo(() => {
+    const list = data?.rows ?? [];
+    if (!sortCol) return list;
+    const numeric = sortCol === "inQty" || sortCol === "outQty" || sortCol === "unitCost" || sortCol === "balance";
+    return [...list].sort((a, b) => {
+      if (numeric) {
+        const diff = Number(a[sortCol]) - Number(b[sortCol]);
+        return sortDir === "asc" ? diff : -diff;
+      }
+      const diff = String(a[sortCol] ?? "").localeCompare(String(b[sortCol] ?? ""));
+      return sortDir === "asc" ? diff : -diff;
+    });
+  }, [data?.rows, sortCol, sortDir]);
+
+  const toggleSort = (key: DetailColKey) => {
+    if (sortCol === key) {
+      if (sortDir === "asc") setSortDir("desc");
+      else {
+        setSortCol(null);
+        setSortDir("asc");
+      }
+    } else {
+      setSortCol(key);
+      setSortDir("asc");
+    }
+  };
+
+  const toggleCol = (key: DetailColKey) => {
+    setHiddenCols((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
+
+  const cellText = (row: ItemDetailLine, key: DetailColKey) => {
+    if (key === "date") return dmy(row.date);
+    if (key === "inQty") return fmtQty2(row.inQty);
+    if (key === "outQty") return fmtQty2(row.outQty);
+    if (key === "unitCost") return fmtCost4(row.unitCost);
+    if (key === "balance") return fmtQty2(row.balance);
+    return row[key] || "";
+  };
+
+  const exportExcel = () => {
+    if (!data) return;
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const csvLines = [
+      [`Item Code: ${itemCode}`, `Item Name: ${itemName}`, `UoM: ${uom}`, `Period: ${dmy(from)} to ${dmy(to)}`].map(esc).join(","),
+      "",
+      DETAIL_COLS.map((c) => c.label).map(esc).join(","),
+      ...rows.map((r) => DETAIL_COLS.map((c) => cellText(r, c.key)).map(esc).join(",")),
+      [
+        "",
+        "",
+        "",
+        "",
+        "Total",
+        fmtQty2(data.totalInQty),
+        fmtQty2(data.totalOutQty),
+        "Closing Balance",
+        fmtQty2(data.closingQty),
+      ]
+        .map(esc)
+        .join(","),
+    ];
+    const url = URL.createObjectURL(new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8" }));
+    const a = Object.assign(document.createElement("a"), {
+      href: url,
+      download: `item_details_${(itemCode || "item").replace(/[^\w-]+/g, "_")}_${to}.csv`,
+    });
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportPdf = () => {
+    if (!data) return;
+    const win = window.open("", "_blank", "width=1000,height=720");
+    if (!win) return;
+    const head = visibleCols.map((c) => `<th style="text-align:${c.align === "right" ? "right" : "left"}">${escHtml(c.label)}</th>`).join("");
+    const bodyHtml = rows
+      .map(
+        (r) =>
+          `<tr>${visibleCols
+            .map((c) => `<td style="text-align:${c.align === "right" ? "right" : "left"}">${escHtml(cellText(r, c.key))}</td>`)
+            .join("")}</tr>`,
+      )
+      .join("");
+    const footerHtml = `<tr>${visibleCols
+      .map((c) => {
+        if (c.key === "transactionType") return `<td style="text-align:right;font-weight:700">Total</td>`;
+        if (c.key === "inQty") return `<td style="text-align:right;font-weight:700">${escHtml(fmtQty2(data.totalInQty))}</td>`;
+        if (c.key === "outQty") return `<td style="text-align:right;font-weight:700">${escHtml(fmtQty2(data.totalOutQty))}</td>`;
+        if (c.key === "unitCost") return `<td style="text-align:left;font-weight:700">Closing Balance</td>`;
+        if (c.key === "balance") return `<td style="text-align:right;font-weight:700">${escHtml(fmtQty2(data.closingQty))}</td>`;
+        return `<td></td>`;
+      })
+      .join("")}</tr>`;
+    win.document.write(`<!doctype html><html><head><title>Item Details - ${escHtml(itemCode)}</title>
+      <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; padding: 24px; font-size: 12px; }
+        h1 { font-size: 16px; margin: 0 0 8px; }
+        .meta { margin-bottom: 14px; font-size: 12px; color: #334155; display: flex; flex-wrap: wrap; gap: 16px; }
+        .meta strong { color: #0f172a; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #dbe4f0; padding: 7px 10px; }
+        th { background: #edf3fb; font-weight: 600; color: #334155; }
+        tfoot td { background: #f8fafc; border-top: 2px solid #cbd5e1; }
+      </style>
+    </head><body>
+      <h1>Item Details</h1>
+      <div class="meta">
+        <span><strong>Item Code :</strong> ${escHtml(itemCode)}</span>
+        <span><strong>Item Name :</strong> ${escHtml(itemName)}</span>
+        <span><strong>Uom :</strong> ${escHtml(uom)}</span>
+        <span><strong>Period :</strong> ${escHtml(dmy(from))} to ${escHtml(dmy(to))}</span>
+      </div>
+      <table><thead><tr>${head}</tr></thead><tbody>${bodyHtml}</tbody><tfoot>${footerHtml}</tfoot></table>
+    </body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="item-details-title"
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-3 sm:p-6 backdrop-blur-[1px] print:hidden"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-6xl max-h-[88vh] flex flex-col rounded-xl border border-line/80 bg-surface shadow-2xl overflow-hidden"
+      >
+        {/* Modal Header */}
+        <div className="flex items-center justify-between border-b border-line/70 px-5 py-3.5 shrink-0">
+          <h2 id="item-details-title" className="text-[15px] font-bold text-ink">
+            Item Details
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close item details"
+            className="inline-flex size-7 items-center justify-center rounded-md text-ink-muted hover:bg-control hover:text-ink transition-colors"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        {/* Modal Body */}
+        <div className="flex-1 min-h-0 overflow-auto px-5 py-4 space-y-3">
+          {/* Top right Excel / PDF buttons */}
+          {canExport && (
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={exportExcel}
+                disabled={!data || resource.loading}
+                className={outlineBtn}
+              >
+                <FileSpreadsheet className="size-3.5 text-emerald-600" aria-hidden /> Excel
+              </button>
+              <button
+                type="button"
+                onClick={exportPdf}
+                disabled={!data || resource.loading}
+                className={outlineBtn}
+              >
+                <Printer className="size-3.5 text-ink-muted" aria-hidden /> PDF
+              </button>
+            </div>
+          )}
+
+          {/* Item Metadata Line */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink">
+            <span>
+              <strong className="font-semibold">Item Code :</strong> {itemCode || "N/A"}
+            </span>
+            <span>
+              <strong className="font-semibold">Item Name :</strong> {itemName || "N/A"}
+            </span>
+            <span>
+              <strong className="font-semibold">Uom :</strong> {uom || "N/A"}
+            </span>
+          </div>
+
+          {resource.error && (
+            <p className="rounded-md border border-rose-200 dark:border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+              {resource.error.message}
+            </p>
+          )}
+
+          {/* Detail Table */}
+          <div className="relative rounded-lg border border-line/80 bg-surface overflow-hidden">
+            {colMenuOpen && (
+              <div className="absolute right-2 top-9 z-30 w-48 rounded-lg border border-line bg-surface p-2 shadow-lg text-xs">
+                <div className="mb-1.5 flex items-center justify-between border-b border-line pb-1 font-semibold text-ink">
+                  <span>Show Columns</span>
+                  <button
+                    type="button"
+                    onClick={() => setColMenuOpen(false)}
+                    className="text-ink-muted hover:text-ink"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+                {DETAIL_COLS.map((c) => (
+                  <label key={c.key} className="flex items-center gap-2 py-1 cursor-pointer hover:bg-control rounded px-1">
+                    <input
+                      type="checkbox"
+                      checked={!hiddenCols.includes(c.key)}
+                      onChange={() => toggleCol(c.key)}
+                      className="size-3.5 rounded border-line text-blue-600"
+                    />
+                    <span className="truncate">{c.label}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+
+            <div className="overflow-x-auto max-h-[56vh]">
+              <table className="w-full border-collapse text-xs">
+                <thead className="sticky top-0 z-10">
+                  <tr className="bg-[#edf3fb] dark:bg-blue-950/40 text-[12.5px] font-semibold text-slate-700 dark:text-blue-100 border-b border-line">
+                    {visibleCols.map((c) => (
+                      <th
+                        key={c.key}
+                        onClick={() => toggleSort(c.key)}
+                        className={`px-3 py-2.5 border-r border-line/60 whitespace-nowrap cursor-pointer select-none hover:bg-blue-100/60 dark:hover:bg-blue-900/30 ${
+                          c.align === "right" ? "text-right" : "text-left"
+                        }`}
+                      >
+                        <span className={`inline-flex items-center gap-1.5 ${c.align === "right" ? "flex-row-reverse" : ""}`}>
+                          <span>{c.label}</span>
+                          <ChevronsUpDown
+                            className={`size-3 shrink-0 ${sortCol === c.key ? "text-blue-600" : "text-slate-400"}`}
+                          />
+                        </span>
+                      </th>
+                    ))}
+                    <th className="px-2 py-2.5 w-9 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setColMenuOpen((o) => !o)}
+                        title="Toggle Columns"
+                        className="inline-flex size-6 items-center justify-center rounded text-blue-600 hover:bg-blue-100/70 dark:text-blue-400"
+                      >
+                        <Columns3 className="size-3.5" />
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resource.loading && (
+                    <tr>
+                      <td colSpan={visibleCols.length + 1} className="py-10 text-center">
+                        <Spinner label="Loading item details…" />
+                      </td>
+                    </tr>
+                  )}
+                  {!resource.loading && rows.length === 0 && (
+                    <tr>
+                      <td colSpan={visibleCols.length + 1} className="py-10 text-center text-ink-faint">
+                        No transactions found for this item in the selected period.
+                      </td>
+                    </tr>
+                  )}
+                  {!resource.loading &&
+                    rows.map((r, idx) => (
+                      <tr
+                        key={`${r.date}-${r.reference}-${r.transactionType}-${idx}`}
+                        className="border-b border-line/60 hover:bg-[#f8fbff] dark:hover:bg-blue-950/20"
+                      >
+                        {visibleCols.map((c) => (
+                          <td
+                            key={c.key}
+                            className={`px-3 py-2.5 border-r border-line/40 whitespace-nowrap ${
+                              c.align === "right" ? "text-right tabular-nums" : "text-left"
+                            } ${r.isOpening ? "text-ink" : "text-ink"}`}
+                          >
+                            {cellText(r, c.key)}
+                          </td>
+                        ))}
+                        <td />
+                      </tr>
+                    ))}
+                </tbody>
+                {!resource.loading && data && rows.length > 0 && (
+                  <tfoot>
+                    <tr className="border-t border-line bg-surface font-bold text-ink">
+                      {visibleCols.map((c) => {
+                        if (c.key === "transactionType") {
+                          return (
+                            <td key={c.key} className="px-3 py-3 text-right border-r border-line/40 whitespace-nowrap">
+                              Total
+                            </td>
+                          );
+                        }
+                        if (c.key === "inQty") {
+                          return (
+                            <td key={c.key} className="px-3 py-3 text-right tabular-nums border-r border-line/40 whitespace-nowrap">
+                              {fmtQty2(data.totalInQty)}
+                            </td>
+                          );
+                        }
+                        if (c.key === "outQty") {
+                          return (
+                            <td key={c.key} className="px-3 py-3 text-right tabular-nums border-r border-line/40 whitespace-nowrap">
+                              {fmtQty2(data.totalOutQty)}
+                            </td>
+                          );
+                        }
+                        if (c.key === "unitCost") {
+                          return (
+                            <td key={c.key} className="px-3 py-3 text-left leading-tight border-r border-line/40">
+                              Closing
+                              <br />
+                              Balance
+                            </td>
+                          );
+                        }
+                        if (c.key === "balance") {
+                          return (
+                            <td key={c.key} className="px-3 py-3 text-right tabular-nums border-r border-line/40 whitespace-nowrap">
+                              {fmtQty2(data.closingQty)}
+                            </td>
+                          );
+                        }
+                        return <td key={c.key} className="px-3 py-3" />;
+                      })}
+                      <td />
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          </div>
         </div>
       </div>
     </div>

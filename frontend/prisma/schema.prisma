@@ -6007,8 +6007,88 @@ model AssetRequisition {
   createdAt        DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
 
+  /// One line per requested asset. The header itemName/quantity/estimatedBudget/categoryId
+  /// summarise the lines (first item name, total quantity, total budget, first category).
+  lines AssetRequisitionLine[]
+
   @@index([businessUnitId, status])
   @@map("asset_requisitions")
+}
+
+model AssetRequisitionLine {
+  id              String  @id @default(uuid()) @db.Uuid
+  requisitionId   String  @db.Uuid
+  lineNo          Int     @default(1)
+  categoryId      String? @db.Uuid
+  categoryName    String? @db.VarChar(120)
+  itemName        String  @db.VarChar(200)
+  specification   String? @db.Text
+  quantity        Int     @default(1)
+  estimatedBudget Decimal @default(0) @db.Decimal(14, 2)
+  stockAvailable  Boolean @default(false)
+
+  requisition AssetRequisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+
+  @@index([requisitionId])
+  @@map("asset_requisition_lines")
+}
+
+model AssetPurchaseOrder {
+  id                   String    @id @default(uuid()) @db.Uuid
+  businessUnitId       String    @db.Uuid
+  poNumber             String    @unique @db.VarChar(50)
+  requisitionId        String?   @db.Uuid
+  requisitionNo        String?   @db.VarChar(50)
+  officeId             String?   @db.Uuid
+  officeName           String?   @db.VarChar(150)
+  locationId           String?   @db.Uuid
+  locationName         String?   @db.VarChar(150)
+  department           String?   @db.VarChar(120)
+  supplierId           String?   @db.Uuid
+  supplierName         String    @db.VarChar(200)
+  orderDate            DateTime  @db.Date
+  expectedDeliveryDate DateTime? @db.Date
+  paymentTerms         String?   @db.VarChar(120)
+  currencyCode         String    @default("BDT") @db.VarChar(10)
+  subtotal             Decimal   @default(0) @db.Decimal(14, 2)
+  vatAmount            Decimal   @default(0) @db.Decimal(14, 2)
+  discountAmount       Decimal   @default(0) @db.Decimal(14, 2)
+  totalAmount          Decimal   @default(0) @db.Decimal(14, 2)
+  status               String    @default("PENDING") @db.VarChar(30)
+  approvedBy           String?   @db.VarChar(150)
+  approvedAt           DateTime? @db.Timestamptz(3)
+  rejectionReason      String?   @db.Text
+  remarks              String?   @db.Text
+  createdBy            String?   @db.VarChar(150)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
+
+  lines AssetPurchaseOrderLine[]
+
+  @@index([businessUnitId, status])
+  @@index([requisitionId])
+  @@map("asset_purchase_orders")
+}
+
+model AssetPurchaseOrderLine {
+  id               String  @id @default(uuid()) @db.Uuid
+  orderId          String  @db.Uuid
+  categoryId       String? @db.Uuid
+  categoryName     String? @db.VarChar(120)
+  itemName         String  @db.VarChar(200)
+  brand            String? @db.VarChar(100)
+  model            String? @db.VarChar(100)
+  specification    String? @db.Text
+  quantity         Int     @default(1)
+  receivedQuantity Int     @default(0)
+  unitPrice        Decimal @default(0) @db.Decimal(14, 2)
+  vatPercent       Decimal @default(0) @db.Decimal(5, 2)
+  lineTotal        Decimal @default(0) @db.Decimal(14, 2)
+
+  order AssetPurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("asset_purchase_order_lines")
 }
 
 model AssetMaintenance {

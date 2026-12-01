@@ -3,6 +3,7 @@ export const assetPaths = {
   registry: "/assets/registry",
   assetDetail: (id: string) => `/assets/registry/${id}`,
   requisitions: "/assets/requisitions",
+  purchaseOrders: "/assets/purchase-orders",
   allocations: "/assets/allocations",
   transfers: "/assets/transfers",
   returns: "/assets/returns",

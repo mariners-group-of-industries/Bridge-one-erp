@@ -1,26 +1,30 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, XCircle } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, Plus, XCircle } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
+import { assetPaths } from "@/features/assets/paths";
 import { assetsApi } from "@/features/assets/services/assets.api";
 import { fmtBdt, type AssetValuationDto } from "@/features/assets/types";
 import {
   AssetDataTable,
   AssetField,
   AssetFormHeader,
-  AssetListHeader,
   AssetPageShell,
   AssetSectionCard,
+  AssetApprovalStage,
   AssetStatusPill,
   assetInputCls,
   assetReadonlyCls,
   assetSelectCls,
+  useUrlPrefill,
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
 
-const initialForm = () => ({
+const emptyForm = () => ({
   assetId: "",
   valuationType: "REVALUATION",
   valuationDate: new Date().toISOString().slice(0, 10),
@@ -31,9 +35,17 @@ const initialForm = () => ({
 });
 
 export default function AssetRevaluationPage() {
-  const [createMode, setCreateMode] = useState(false);
+  const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState(emptyForm);
+
+  useUrlPrefill((sp) => {
+    if (sp.get("create") === "1") {
+      setViewMode("create");
+      const assetId = sp.get("assetId") ?? "";
+      if (assetId) setForm((f) => ({ ...f, assetId }));
+    }
+  });
 
   const assets = useResource("asset-val-assets", () => assetsApi.listAssets({ lifecycleStatus: "ACTIVE" }));
   const valuations = useResource("asset-valuations-list", () => assetsApi.listValuations());
@@ -42,8 +54,8 @@ export default function AssetRevaluationPage() {
   const prevNbv = selectedAsset?.netBookValue ?? 0;
   const diff = (Number(form.newValue) || 0) - prevNbv;
 
-  const handleSave = async (keepOpen: boolean) => {
-    if (!form.assetId || !form.newValue) {
+  const submit = async (keepOpen: boolean) => {
+    if (!form.assetId || form.newValue === "") {
       toast.error("Select an asset and enter the New Value.");
       return;
     }
@@ -54,9 +66,9 @@ export default function AssetRevaluationPage() {
         newValue: Number(form.newValue || 0),
       });
       toast.success("Valuation adjustment submitted for approval!");
-      setForm(initialForm());
+      setForm(emptyForm());
       valuations.reload();
-      if (!keepOpen) setCreateMode(false);
+      if (!keepOpen) setViewMode("list");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to submit valuation");
     } finally {
@@ -66,8 +78,8 @@ export default function AssetRevaluationPage() {
 
   const updateStatus = async (id: string, status: string) => {
     try {
-      await assetsApi.updateValuation({ id, status });
-      toast.success(status === "POSTED" ? "Valuation posted & Asset NBV updated!" : "Valuation rejected");
+      const res = await assetsApi.updateValuation({ id, status });
+      toast.success(res.final === false && res.approvalNote ? res.approvalNote : status === "POSTED" ? "Valuation posted & Asset NBV updated!" : "Valuation rejected");
       valuations.reload();
       assets.reload();
     } catch (err) {
@@ -77,227 +89,184 @@ export default function AssetRevaluationPage() {
 
   const list = valuations.data ?? [];
 
-  const columns: AssetTableColumn<AssetValuationDto>[] = [
-    {
-      key: "no",
-      header: "Val No",
-      render: (v) => <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">{v.valuationNo}</span>,
-    },
+  const embeddedColumns: AssetTableColumn<AssetValuationDto>[] = [
+    { key: "no", header: "Val No", render: (v) => <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">{v.valuationNo}</span> },
     {
       key: "asset",
       header: "Asset",
       render: (v) => (
         <div>
-          <div className="font-mono font-semibold text-ink dark:text-slate-100">{v.assetTag}</div>
+          <Link href={assetPaths.assetDetail(v.assetId)} className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline">{v.assetTag}</Link>
           <div className="text-[11px] text-ink-muted">{v.assetName}</div>
         </div>
       ),
     },
-    {
-      key: "type",
-      header: "Type",
-      align: "center",
-      render: (v) => (
-        <span
-          className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold ${
-            v.valuationType === "IMPAIRMENT"
-              ? "bg-rose-50 text-rose-700 border-rose-200"
-              : "bg-indigo-50 text-indigo-700 border-indigo-200"
-          }`}
-        >
-          {v.valuationType}
-        </span>
-      ),
-    },
-    {
-      key: "date",
-      header: "Date",
-      render: (v) => <span className="whitespace-nowrap">{v.valuationDate}</span>,
-    },
-    {
-      key: "prev",
-      header: "Previous NBV",
-      align: "right",
-      render: (v) => <span className="tabular-nums whitespace-nowrap">{fmtBdt(v.previousNbv)}</span>,
-    },
-    {
-      key: "new",
-      header: "New Value",
-      align: "right",
-      render: (v) => <span className="font-semibold tabular-nums whitespace-nowrap">{fmtBdt(v.newValue)}</span>,
-    },
+    { key: "type", header: "Type", render: (v) => v.valuationType },
+    { key: "date", header: "Date", render: (v) => v.valuationDate },
+    { key: "prev", header: "Previous NBV", align: "right", render: (v) => <span className="tabular-nums">{fmtBdt(v.previousNbv)}</span> },
+    { key: "new", header: "New Value", align: "right", render: (v) => <span className="font-semibold tabular-nums">{fmtBdt(v.newValue)}</span> },
     {
       key: "adj",
       header: "Adjustment",
       align: "right",
       render: (v) => (
-        <span
-          className={`font-bold tabular-nums whitespace-nowrap ${
-            v.adjustmentAmount >= 0 ? "text-emerald-600" : "text-rose-600"
-          }`}
-        >
-          {v.adjustmentAmount >= 0 ? "+" : ""}
-          {fmtBdt(v.adjustmentAmount)}
+        <span className={`font-bold tabular-nums ${v.adjustmentAmount >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+          {v.adjustmentAmount >= 0 ? "+" : ""}{fmtBdt(v.adjustmentAmount)}
         </span>
       ),
     },
-    {
-      key: "status",
-      header: "Status / JV",
-      align: "center",
-      render: (v) => (
-        <div>
-          <AssetStatusPill status={v.status} />
-          {v.journalVoucherRef && (
-            <div className="mt-0.5 font-mono text-[10px] text-ink-muted">{v.journalVoucherRef}</div>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "action",
-      header: "Action",
-      align: "center",
-      render: (v) =>
-        v.status === "PENDING_APPROVAL" ? (
-          <div className="inline-flex gap-1">
-            <button
-              type="button"
-              onClick={() => updateStatus(v.id, "POSTED")}
-              className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 transition"
-            >
-              <CheckCircle2 className="w-3 h-3" /> Post
-            </button>
-            <button
-              type="button"
-              onClick={() => updateStatus(v.id, "REJECTED")}
-              className="rounded bg-rose-600 p-1 text-white hover:bg-rose-700 transition"
-            >
-              <XCircle className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        ) : (
-          <span className="text-[11px] text-ink-faint">{v.approvedBy || "Locked"}</span>
-        ),
-    },
+    { key: "status", header: "Status", render: (v) => <><AssetStatusPill status={v.status} /><AssetApprovalStage status={v.status} stage={v.currentStage} /></> },
   ];
 
-  if (createMode) {
+  if (viewMode === "create") {
     return (
       <AssetPageShell>
         <AssetFormHeader
           title="Record Revaluation / Impairment"
-          onBack={() => setCreateMode(false)}
-          onSave={() => handleSave(false)}
-          onSaveAndNew={() => handleSave(true)}
+          onBack={() => setViewMode("list")}
+          onSave={() => submit(false)}
+          onSaveAndNew={() => submit(true)}
           saving={saving}
         />
 
-        <AssetSectionCard title="Basic Information">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-            <AssetField label="Active Asset" required className="lg:col-span-2">
-              <select
-                value={form.assetId}
-                onChange={(e) => setForm({ ...form, assetId: e.target.value })}
-                className={assetSelectCls}
-              >
+        <AssetSectionCard title="Valuation & Appraisal Details">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <AssetField label="Active Asset" required className="sm:col-span-2">
+              <select value={form.assetId} onChange={(e) => setForm({ ...form, assetId: e.target.value })} className={assetSelectCls}>
                 <option value="">Select Asset</option>
                 {(assets.data ?? []).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.assetTag} — {a.assetName} (NBV: {fmtBdt(a.netBookValue)})
-                  </option>
+                  <option key={a.id} value={a.id}>{a.assetTag} — {a.assetName} (NBV: {fmtBdt(a.netBookValue)})</option>
                 ))}
               </select>
             </AssetField>
-            <AssetField label="Valuation Type" required>
-              <select
-                value={form.valuationType}
-                onChange={(e) => setForm({ ...form, valuationType: e.target.value })}
-                className={assetSelectCls}
-              >
+
+            <AssetField label="Valuation Type">
+              <select value={form.valuationType} onChange={(e) => setForm({ ...form, valuationType: e.target.value })} className={assetSelectCls}>
                 <option value="REVALUATION">Revaluation</option>
                 <option value="IMPAIRMENT">Impairment</option>
               </select>
             </AssetField>
+
             <AssetField label="Valuation Date" required>
-              <input
-                type="date"
-                value={form.valuationDate}
-                onChange={(e) => setForm({ ...form, valuationDate: e.target.value })}
-                className={assetInputCls}
-              />
+              <input type="date" value={form.valuationDate} onChange={(e) => setForm({ ...form, valuationDate: e.target.value })} className={assetInputCls} />
             </AssetField>
-            <AssetField label="Current NBV">
+
+            <AssetField label="Current Book Value (NBV)">
               <input readOnly value={selectedAsset ? fmtBdt(prevNbv) : "—"} className={assetReadonlyCls} />
             </AssetField>
-            <AssetField label="New Fair Value (৳)" required>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.newValue}
-                onChange={(e) => setForm({ ...form, newValue: e.target.value })}
-                placeholder="0.00"
-                className={assetInputCls}
-              />
+
+            <AssetField label="New Fair / Recoverable Value (৳)" required>
+              <input type="number" min="0" step="0.01" value={form.newValue} onChange={(e) => setForm({ ...form, newValue: e.target.value })} placeholder="0.00" className={assetInputCls} />
             </AssetField>
 
             <AssetField label="Estimated Adjustment">
-              <input
-                readOnly
-                value={selectedAsset && form.newValue ? `${diff >= 0 ? "+" : ""}${fmtBdt(diff)}` : "—"}
-                className={assetReadonlyCls}
-              />
+              <input readOnly value={selectedAsset && form.newValue !== "" ? `${diff >= 0 ? "+" : ""}${fmtBdt(diff)}` : "—"} className={assetReadonlyCls} />
             </AssetField>
-            <AssetField label="Valuer / Appraiser" className="lg:col-span-2">
-              <input
-                value={form.valuerName}
-                onChange={(e) => setForm({ ...form, valuerName: e.target.value })}
-                placeholder="Certified Valuer"
-                className={assetInputCls}
-              />
+
+            <AssetField label="Valuer / Appraiser Name">
+              <input value={form.valuerName} onChange={(e) => setForm({ ...form, valuerName: e.target.value })} placeholder="Certified Valuer" className={assetInputCls} />
             </AssetField>
-            <AssetField label="Report Reference / Remarks" className="lg:col-span-3">
-              <input
-                value={form.remarks}
-                onChange={(e) => setForm({ ...form, remarks: e.target.value })}
-                placeholder="Basis of valuation or impairment evidence..."
-                className={assetInputCls}
-              />
+
+            <AssetField label="Report Reference">
+              <input value={form.reportReference} onChange={(e) => setForm({ ...form, reportReference: e.target.value })} placeholder="Appraisal Ref No" className={assetInputCls} />
+            </AssetField>
+
+            <AssetField label="Basis / Remarks" className="sm:col-span-2 lg:col-span-3">
+              <input value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} placeholder="Basis of valuation or impairment evidence..." className={assetInputCls} />
             </AssetField>
           </div>
         </AssetSectionCard>
 
-        <AssetSectionCard title="Valuation Records" collapsible={false}>
-          <AssetDataTable
-            columns={columns}
-            rows={list}
-            loading={valuations.loading}
-            emptyText="No revaluation or impairment records yet."
-          />
+        <AssetSectionCard title="Revaluation & Impairment History" noPadding>
+          <AssetDataTable columns={embeddedColumns} rows={list} loading={valuations.loading} emptyText="No revaluation or impairment records yet." />
         </AssetSectionCard>
       </AssetPageShell>
     );
   }
 
   return (
-    <AssetPageShell>
-      <AssetListHeader
-        title="Revaluation & Impairment"
-        subtitle="Adjust asset carrying values for fair-value revaluations or recoverable-value impairments"
-        count={list.length}
-        createLabel="New Valuation"
-        onCreate={() => setCreateMode(true)}
-      />
+    <div className="bg-[#eff4fa] dark:bg-canvas min-h-[calc(100dvh-3.5rem)] p-4 space-y-3 text-ink">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-[15px] font-bold text-ink">Revaluation &amp; Impairment</h1>
+          <p className="text-[11px] text-ink-muted">Adjust asset carrying values for fair-value revaluations or recoverable-value impairments</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setViewMode("create")}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 shadow-2xs"
+        >
+          <Plus className="size-3.5" /> New Valuation
+        </button>
+      </div>
 
-      <AssetSectionCard title="Valuation Records" collapsible={false}>
-        <AssetDataTable
-          columns={columns}
-          rows={list}
-          loading={valuations.loading}
-          emptyText="No revaluation or impairment records yet."
-        />
-      </AssetSectionCard>
-    </AssetPageShell>
+      <div className="overflow-hidden rounded-lg border border-line/80 bg-surface shadow-2xs">
+        <div className="overflow-auto">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#edf3fb] dark:bg-blue-950/40 border-b border-line text-left text-[11.5px] font-semibold">
+                <th className="px-3 py-2">Val No</th>
+                <th className="px-3 py-2">Asset</th>
+                <th className="px-3 py-2">Type</th>
+                <th className="px-3 py-2">Date</th>
+                <th className="px-3 py-2 text-right">Previous NBV</th>
+                <th className="px-3 py-2 text-right">New Value</th>
+                <th className="px-3 py-2 text-right">Adjustment</th>
+                <th className="px-3 py-2">Status / JV</th>
+                <th className="px-3 py-2 text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {valuations.loading ? (
+                <tr><td colSpan={9} className="py-10 text-center"><Spinner label="Loading valuations..." /></td></tr>
+              ) : !list.length ? (
+                <tr><td colSpan={9} className="py-10 text-center text-ink-faint">No revaluation or impairment records yet.</td></tr>
+              ) : (
+                list.map((v) => (
+                  <tr key={v.id} className="border-b border-line/60 hover:bg-[#f8fbff] dark:hover:bg-blue-950/20">
+                    <td className="px-3 py-2 font-mono font-semibold text-blue-700 dark:text-blue-400">{v.valuationNo}</td>
+                    <td className="px-3 py-2">
+                      <Link href={assetPaths.assetDetail(v.assetId)} className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline">
+                        {v.assetTag}
+                      </Link>
+                      <div className="text-[11px] text-ink-muted">{v.assetName}</div>
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${v.valuationType === "IMPAIRMENT" ? "bg-rose-100 text-rose-700" : "bg-indigo-100 text-indigo-700"}`}>
+                        {v.valuationType}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">{v.valuationDate}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{fmtBdt(v.previousNbv)}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{fmtBdt(v.newValue)}</td>
+                    <td className={`px-3 py-2 text-right font-bold tabular-nums ${v.adjustmentAmount >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                      {v.adjustmentAmount >= 0 ? "+" : ""}{fmtBdt(v.adjustmentAmount)}
+                    </td>
+                    <td className="px-3 py-2">
+                      <AssetStatusPill status={v.status} /><AssetApprovalStage status={v.status} stage={v.currentStage} />
+                      {v.journalVoucherRef && <div className="mt-0.5 font-mono text-[10.5px] text-ink-muted">{v.journalVoucherRef}</div>}
+                    </td>
+                    <td className="px-3 py-2 text-center">
+                      {v.status === "PENDING_APPROVAL" ? (
+                        <div className="inline-flex gap-1">
+                          <button type="button" onClick={() => updateStatus(v.id, "POSTED")} className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
+                            <CheckCircle2 className="size-3" /> Post
+                          </button>
+                          <button type="button" onClick={() => updateStatus(v.id, "REJECTED")} className="rounded bg-rose-600 p-1 text-white hover:bg-rose-700">
+                            <XCircle className="size-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-ink-faint">{v.approvedBy || "Locked"}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   );
 }

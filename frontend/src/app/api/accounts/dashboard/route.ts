@@ -16,13 +16,6 @@ async function handleGET(request: Request, _context: unknown, actor: Actor) {
     const year = yearParam ? Number(yearParam) : undefined;
 
     const prisma = db();
-    const data = await computeAccountsDashboard(prisma, {
-      officeId,
-      fromDate,
-      toDate,
-      year: year && Number.isFinite(year) ? year : undefined,
-    });
-
     // The Office filter lists the offices of the user's companies and Org Access (Configuration).
     const [unitIds, orgScope, placed] = await Promise.all([
       scopedBusinessUnitIds(actor),
@@ -32,6 +25,17 @@ async function handleGET(request: Request, _context: unknown, actor: Actor) {
     const allowed = new Set(
       placed.filter((o) => unitIds.includes(o.businessUnitId) && isPlaceInOrgScope(orgScope, { officeId: o.id, businessUnitId: o.businessUnitId })).map((o) => o.id),
     );
+    // One office at a time only for an office the user may see.
+    if (officeId && officeId !== "ALL" && !allowed.has(officeId)) {
+      return NextResponse.json({ success: false, error: "You do not have access to this office." }, { status: 403 });
+    }
+
+    const data = await computeAccountsDashboard(prisma, {
+      officeId,
+      fromDate,
+      toDate,
+      year: year && Number.isFinite(year) ? year : undefined,
+    });
     data.filters.offices = data.filters.offices.filter((o) => allowed.has(o.id));
 
     return NextResponse.json({ success: true, data });

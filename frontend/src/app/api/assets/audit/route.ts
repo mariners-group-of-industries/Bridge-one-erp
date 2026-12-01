@@ -2,6 +2,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { nextDocNo } from "@/features/assets/server/doc-number";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -57,8 +58,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   ]);
 
   const year = new Date().getFullYear();
-  const count = await prisma.assetAudit.count();
-  const auditNo = `AUD-${year}-${String(count + 1).padStart(4, "0")}`;
+  const auditNo = await nextDocNo(`AUD-${year}-`, 4, async (p) => (await prisma.assetAudit.findFirst({ where: { auditNo: { startsWith: p } }, orderBy: { auditNo: "desc" }, select: { auditNo: true } }))?.auditNo);
 
   const created = await prisma.assetAudit.create({
     data: {
@@ -127,11 +127,18 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
     });
 
     if (item.assetId) {
+      const syncedCondition = body.physicalCondition || (body.result === "DAMAGED" ? "DAMAGED" : undefined);
+      if (syncedCondition) {
+        await prisma.asset.update({
+          where: { id: item.assetId },
+          data: { physicalCondition: syncedCondition, updatedBy: actor.name ?? actor.id },
+        });
+      }
       await prisma.assetActivityLog.create({
         data: {
           assetId: item.assetId,
           action: "AUDIT_VERIFIED",
-          description: `Audit ${item.audit.auditNo}: marked ${body.result.replace(/_/g, " ")}${body.physicalCondition ? ` (${body.physicalCondition})` : ""}.`,
+          description: `Audit ${item.audit.auditNo}: marked ${body.result.replace(/_/g, " ")}${syncedCondition ? ` (${syncedCondition})` : ""}.`,
           actorName: actor.name ?? actor.id,
         },
       });
