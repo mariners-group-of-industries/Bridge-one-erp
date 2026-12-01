@@ -115,8 +115,8 @@ describe("permission registry and API rules", () => {
     expect(actionForRequest("PUT", "/api/sales/orders/1")).toBe("edit");
     expect(actionForRequest("DELETE", "/api/sales/orders/1")).toBe("delete");
     expect(actionForRequest("POST", "/api/hrm/bonus/1/approve")).toBe("approve");
-    expect(actionForRequest("GET", "/api/sales/orders/export")).toBe("export");
-    expect(actionForRequest("POST", "/api/configuration/entity-master-data/items/import")).toBe("import");
+    expect(actionForRequest("GET", "/api/sales/orders/export")).toBe("view");
+    expect(actionForRequest("POST", "/api/configuration/entity-master-data/items/import")).toBe("create");
     expect(actionForRequest("POST", "/api/sales/orders/1/status")).toBe("edit");
   });
 
@@ -260,7 +260,7 @@ describe("groups, overrides and effective permissions", () => {
 describe("protection against privilege escalation", () => {
   async function permissionAdmin() {
     const admin = await user();
-    const g = await group({ [PERMISSION_ADMIN_FEATURE]: ["view", "manage", "assign"], [ORDERS]: ["view"] });
+    const g = await group({ [PERMISSION_ADMIN_FEATURE]: ["view", "manage"], [ORDERS]: ["view"] });
     await updateUserAccess(MASTER, admin.id, { erpAccess: true, status: "ACTIVE", groupIds: [g.id], overrides: [] });
     admin.signIn();
     return { ...admin, actor: await current(), groupId: g.id };

@@ -6,8 +6,8 @@ import { usePathname } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useSession } from "@/lib/auth/session";
-import { findWorkspace, PINNED_WORKSPACES, workspaces as allWorkspaces } from "@/lib/navigation/registry";
-import type { NavLink } from "@/lib/navigation/types";
+import { findWorkspace, MY_WORKSPACE_ID, PINNED_WORKSPACES, SETUP_WORKSPACES, TOP_WORKSPACES, workspaces as allWorkspaces } from "@/lib/navigation/registry";
+import type { NavCard, NavLink, Workspace } from "@/lib/navigation/types";
 import { essNavigation, essPaths } from "@/features/ess/navigation";
 
 const isWithin = (pathname: string | null, href: string) => pathname === href || !!pathname?.startsWith(`${href}/`);
@@ -27,7 +27,14 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
   // Only modules and pages the user may open.
   const { workspaces: visible, user } = useSession();
   const pinned = visible.filter((workspace) => PINNED_WORKSPACES.has(workspace.id));
-  const workspaces = visible.filter((workspace) => !PINNED_WORKSPACES.has(workspace.id));
+  // BRG Connect sits at the top, after My Workspace, not in the module list.
+  const top = visible.filter((workspace) => TOP_WORKSPACES.has(workspace.id));
+  const rest = visible.filter((workspace) => !PINNED_WORKSPACES.has(workspace.id) && !TOP_WORKSPACES.has(workspace.id) && workspace.id !== MY_WORKSPACE_ID);
+  // My Workspace pages this login may open (Account Settings is always there).
+  const myPages = visible.find((workspace) => workspace.id === MY_WORKSPACE_ID)?.cards ?? [];
+  // Configuration (setup for every module) stands apart, above the Modules divider.
+  const setup = rest.filter((workspace) => SETUP_WORKSPACES.has(workspace.id));
+  const workspaces = rest.filter((workspace) => !SETUP_WORKSPACES.has(workspace.id));
 
   return (
     <nav aria-label="Modules" className="flex flex-col bg-surface px-2.5 py-3 text-[14px]">
@@ -72,8 +79,30 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
         );
       })}
 
-      {/* Employee Self Service: for any login linked to an employee record, whatever its module permissions. */}
-      {user?.employee && <MyWorkspace pathname={pathname} onNavigate={onNavigate} />}
+      {/* My Workspace for every login; its self-service pages explain how to get linked when the login has no employee record. */}
+      {user && <MyWorkspace pathname={pathname} onNavigate={onNavigate} cards={myPages} />}
+
+      {top.length > 0 && (
+        <ul className="mt-0.5 flex flex-col gap-0.5">
+          {top.map((workspace) => (
+            <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
+          ))}
+        </ul>
+      )}
+
+      {setup.length > 0 && (
+        <>
+          <p className="mt-5 mb-1.5 flex items-center gap-2 px-2 text-[11.5px] font-semibold tracking-[0.1em] text-ink-faint uppercase">
+            Setup
+            <span aria-hidden="true" className="h-px flex-1 bg-line" />
+          </p>
+          <ul className="flex flex-col gap-0.5">
+            {setup.map((workspace) => (
+              <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
+            ))}
+          </ul>
+        </>
+      )}
 
       <p className="mt-5 mb-1.5 flex items-center gap-2 px-2 text-[11.5px] font-semibold tracking-[0.1em] text-ink-faint uppercase">
         Modules
@@ -81,87 +110,98 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
       </p>
 
       <ul className="flex flex-col gap-0.5">
-        {workspaces.map((workspace) => {
-          const Icon = workspace.icon;
-          if (workspace.status === "planned") {
-            return (
-              <li key={workspace.id}>
-                <span aria-disabled="true" title={`${workspace.label} is coming soon`} className="flex h-8 cursor-default items-center gap-2 rounded-md px-1.5 text-ink-faint">
-                  <IconTile muted>
-                    <Icon />
-                  </IconTile>
-                  <span className="flex-1 truncate">{workspace.label}</span>
-                  <span className="rounded-full border border-line px-1.5 text-[10.5px] font-semibold tracking-wide uppercase">Soon</span>
-                </span>
-              </li>
-            );
-          }
-
-          const active = current?.id === workspace.id;
-          const cards = workspace.cards ?? [];
-          // Flat page lists (Sales) and unnamed cards sit directly under the module.
-          const flat: readonly NavLink[] | null = workspace.sidebarLinks ?? null;
-          if (cards.length === 0 && (!flat || flat.length === 0)) {
-            const external = workspace.href.startsWith("http");
-            return (
-              <li key={workspace.id}>
-                <Link
-                  href={workspace.href}
-                  target={external ? "_blank" : undefined}
-                  rel={external ? "noopener noreferrer" : undefined}
-                  onClick={onNavigate}
-                  className={cn(
-                    "flex h-9 w-full items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
-                    active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink",
-                  )}
-                >
-                  <IconTile active={active}>
-                    <Icon />
-                  </IconTile>
-                  <span className={cn("flex-1 truncate text-left", active ? "font-semibold text-ink" : "font-medium")}>{workspace.label}</span>
-                  <Chevron open={false} />
-                </Link>
-              </li>
-            );
-          }
-          return (
-            <li key={workspace.id}>
-              <Collapsible
-                active={active}
-                trigger={(open) => (
-                  <>
-                    <IconTile active={active}>
-                      <Icon />
-                    </IconTile>
-                    <span className={cn("flex-1 truncate text-left", active ? "font-semibold text-ink" : "font-medium")}>{workspace.label}</span>
-                    <Chevron open={open} />
-                  </>
-                )}
-                triggerClass={cn("h-9 gap-2.5 px-2", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
-              >
-                {/* Guide line runs from the module icon down through its groups. */}
-                <ul className="mt-0.5 mb-1 ml-[1.25rem] flex flex-col gap-px border-l border-line pl-1.5">
-                  {flat
-                    ? flat.map((link) => <PageLink key={link.href} link={link} pathname={pathname} onNavigate={onNavigate} level={1} />)
-                    : cards.map((card) =>
-                        card.label ? (
-                          <GroupItem key={card.label} label={card.label} links={card.links} groupHref={card.href} pathname={pathname} onNavigate={onNavigate} />
-                        ) : (
-                          card.links.map((link) => <PageLink key={link.href} link={link} pathname={pathname} onNavigate={onNavigate} level={1} />)
-                        ),
-                      )}
-                </ul>
-              </Collapsible>
-            </li>
-          );
-        })}
+        {workspaces.map((workspace) => (
+          <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
+        ))}
       </ul>
     </nav>
   );
 }
 
+/** One module in the sidebar: a link, or a collapsible list of its groups and pages. */
+function WorkspaceItem({ workspace, active, pathname, onNavigate }: { workspace: Workspace; active: boolean; pathname: string | null; onNavigate?: () => void }) {
+  const Icon = workspace.icon;
+  if (workspace.status === "planned") {
+    return (
+      <li>
+        <span aria-disabled="true" title={`${workspace.label} is coming soon`} className="flex h-8 cursor-default items-center gap-2 rounded-md px-1.5 text-ink-faint">
+          <IconTile muted>
+            <Icon />
+          </IconTile>
+          <span className="flex-1 truncate">{workspace.label}</span>
+          <span className="rounded-full border border-line px-1.5 text-[10.5px] font-semibold tracking-wide uppercase">Soon</span>
+        </span>
+      </li>
+    );
+  }
+
+  const cards = workspace.cards ?? [];
+  // Flat page lists (Sales) and unnamed cards sit directly under the module.
+  const flat: readonly NavLink[] | null = workspace.sidebarLinks ?? null;
+  if (cards.length === 0 && (!flat || flat.length === 0)) {
+    const external = workspace.href.startsWith("http");
+    return (
+      <li>
+        <Link
+          href={workspace.href}
+          target={external ? "_blank" : undefined}
+          rel={external ? "noopener noreferrer" : undefined}
+          onClick={onNavigate}
+          className={cn(
+            "flex h-9 w-full items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
+            active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink",
+          )}
+        >
+          <IconTile active={active}>
+            <Icon />
+          </IconTile>
+          <span className={cn("flex-1 truncate text-left", active ? "font-semibold text-ink" : "font-medium")}>{workspace.label}</span>
+          <Chevron open={false} />
+        </Link>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <Collapsible
+        active={active}
+        trigger={(open) => (
+          <>
+            <IconTile active={active}>
+              <Icon />
+            </IconTile>
+            <span className={cn("flex-1 truncate text-left", active ? "font-semibold text-ink" : "font-medium")}>{workspace.label}</span>
+            <Chevron open={open} />
+          </>
+        )}
+        triggerClass={cn("h-9 gap-2.5 px-2", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
+      >
+        {/* Guide line runs from the module icon down through its groups. */}
+        <ul className="mt-0.5 mb-1 ml-[1.25rem] flex flex-col gap-px border-l border-line pl-1.5">
+          {flat
+            ? flat.map((link) => <PageLink key={link.href} link={link} pathname={pathname} onNavigate={onNavigate} level={1} />)
+            : cards.map((card) =>
+                card.label ? (
+                  <GroupItem key={card.label} label={card.label} links={card.links} groupHref={card.href} pathname={pathname} onNavigate={onNavigate} />
+                ) : (
+                  card.links.map((link) => <PageLink key={link.href} link={link} pathname={pathname} onNavigate={onNavigate} level={1} />)
+                ),
+              )}
+        </ul>
+      </Collapsible>
+    </li>
+  );
+}
+
 /** "My Workspace": the signed-in employee's own pages (Employee Self Service). */
-function MyWorkspace({ pathname, onNavigate }: { pathname: string | null; onNavigate?: () => void }) {
+function MyWorkspace({ pathname, onNavigate, cards }: { pathname: string | null; onNavigate?: () => void; cards: readonly NavCard[] }) {
+  // Permitted pages, in menu order, plus Account Settings for every login.
+  const menu = essNavigation
+    .map((card) => {
+      const allowed = new Set(cards.find((c) => c.label === card.label)?.links.map((l) => l.href) ?? []);
+      return { ...card, links: card.links.filter((l) => l.href === essPaths.account || allowed.has(l.href)) };
+    })
+    .filter((card) => card.links.length > 0);
   const active = isWithin(pathname, essPaths.root) || pathname === essPaths.account;
   return (
     <div className="mt-0.5">
@@ -179,7 +219,7 @@ function MyWorkspace({ pathname, onNavigate }: { pathname: string | null; onNavi
         triggerClass={cn("h-9 gap-2.5 px-2", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
       >
         <ul className="mt-0.5 mb-1 ml-[1.25rem] flex flex-col gap-px border-l border-line pl-1.5">
-          {essNavigation.map((card) =>
+          {menu.map((card) =>
             card.links.length === 1 ? (
               <PageLink key={card.label} link={card.links[0]} pathname={pathname} onNavigate={onNavigate} level={1} />
             ) : (

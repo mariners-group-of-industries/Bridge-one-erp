@@ -2,6 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { AppError } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
+import { customerBalances } from "@/features/sales/lib/receivables";
 import type { BusinessOverview, Named, SalesMonth, StockPoint } from "./overview.types";
 
 /**
@@ -155,6 +156,55 @@ export async function getBusinessOverview(actor: Actor): Promise<BusinessOvervie
     employees: { byOffice: tally(employees.map((e) => e.office.name)), byDesignation: tally(employees.map((e) => e.designation)) },
     finance,
     trading: await tradingMonths(businessUnitId),
+    sales: await salesInsights(businessUnitId.in),
+  };
+}
+
+/** Sales by office this month, the best-selling items over 12 months and today's receivables. */
+async function salesInsights(businessUnitIds: string[]): Promise<BusinessOverview["sales"]> {
+  const now = new Date();
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const yearAgo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+  const submitted = { businessUnitId: { in: businessUnitIds }, status: "SUBMITTED" as const };
+
+  const [byOffice, topLines, balances] = await Promise.all([
+    db().salesDelivery.groupBy({ by: ["officeId"], where: { ...submitted, deliveryDate: { gte: monthStart } }, _sum: { totalAmount: true } }),
+    db().salesDeliveryLine.groupBy({
+      by: ["itemId"],
+      where: { delivery: { ...submitted, deliveryDate: { gte: yearAgo } } },
+      _sum: { amount: true, qty: true },
+      orderBy: { _sum: { amount: "desc" } },
+      take: 10,
+    }),
+    customerBalances({ businessUnitIds, asOf: today }),
+  ]);
+
+  const owing = [...balances].filter(([, b]) => b.outstanding > 0).sort((a, b) => b[1].outstanding - a[1].outstanding);
+  const topOwing = owing.slice(0, 8);
+  const officeIds = byOffice.map((r) => r.officeId).filter((id): id is string => !!id);
+  const [offices, items, customers] = await Promise.all([
+    db().office.findMany({ where: { id: { in: officeIds } }, select: { id: true, name: true } }),
+    db().item.findMany({ where: { id: { in: topLines.map((l) => l.itemId) } }, select: { id: true, name: true } }),
+    db().customer.findMany({ where: { id: { in: topOwing.map(([id]) => id) } }, select: { id: true, name: true } }),
+  ]);
+  const officeName = new Map(offices.map((o) => [o.id, o.name]));
+  const itemName = new Map(items.map((i) => [i.id, i.name]));
+  const customerName = new Map(customers.map((c) => [c.id, c.name]));
+
+  return {
+    month: monthKey(monthStart),
+    byOffice: rank(
+      byOffice.map((r) => ({ name: (r.officeId && officeName.get(r.officeId)) || "No office", value: round(num(r._sum.totalAmount)) })).filter((r) => r.value > 0),
+      10,
+    ),
+    topItems: topLines.map((l) => ({ name: itemName.get(l.itemId) ?? "Item", value: round(num(l._sum.amount)), qty: round(num(l._sum.qty), 3) })),
+    receivables: {
+      total: round(owing.reduce((sum, [, b]) => sum + b.outstanding, 0)),
+      overdue: round(owing.reduce((sum, [, b]) => sum + b.overdue, 0)),
+      customers: owing.length,
+      top: topOwing.map(([id, b]) => ({ name: customerName.get(id) ?? "Customer", value: round(b.outstanding) })),
+    },
   };
 }
 

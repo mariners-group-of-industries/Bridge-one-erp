@@ -42,7 +42,7 @@ export function DailyAttendanceView({
   const { can } = useSession();
   const canAdjust = can(hrmPaths.attendance, "create");
   const canWithdraw = can(hrmPaths.attendance, "delete");
-  const canExport = can(hrmPaths.attendance, "export");
+  const canExport = can(hrmPaths.attendance, "view");
 
   const [records, setRecords] = useState<AttendanceRecord[]>(initialRecords);
   const [employees, setEmployees] = useState<EmployeeOption[]>(initialEmployees);
