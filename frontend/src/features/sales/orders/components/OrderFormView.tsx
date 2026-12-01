@@ -48,6 +48,7 @@ import { ManagedInConfigurationDialog } from "../../components/ManagedInConfigur
 import { SearchPick } from "../../components/SearchPick";
 import { altQty, orderTotals } from "../lib/order-totals";
 import {
+  EDITABLE_ORDER_STATUSES,
   ORDER_TYPES,
   ORDER_TYPE_LABELS,
   PAYMENT_METHODS,
@@ -83,12 +84,12 @@ export function EditOrderView({ id }: { id: string }) {
   const error = lookups.error ?? order.error;
   if (error) return <Failed title="Edit Sales Order" error={error} onRetry={order.reload} />;
   if (!today || !lookups.data || !order.data) return <Loading title="Edit Sales Order" />;
-  if (order.data.status !== "DRAFT") {
+  if (!EDITABLE_ORDER_STATUSES.includes(order.data.status)) {
     return (
       <PageContainer>
         <PageHead title={`Edit ${order.data.number}`} indicator={<OrderStatusIndicator status={order.data.status} />} />
         <Card>
-          <EmptyState title="Only draft orders can be edited">
+          <EmptyState title="Only pending orders and orders waiting for approval can be edited">
             <Link href={paths.order(id)} className="font-medium text-ink underline underline-offset-2">
               View the order
             </Link>

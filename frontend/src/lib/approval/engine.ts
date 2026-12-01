@@ -163,7 +163,11 @@ async function pipelineStages(tx: Tx, feature: string) {
     pipeline.superApproverUserId ??
     (pipeline.superApproverEmployeeId ? findUserIdByEmployee(pipeline.superApproverEmployee) : null);
 
-  return (target: ApprovalTarget, options: { strict?: boolean } = {}) => {
+  /**
+   * `strict`: refuse a stage whose approvers none can log in. `fallbackApprover`: give such a
+   * stage to this user instead (the super approver / master acting), so it is never open to anyone.
+   */
+  return (target: ApprovalTarget, options: { strict?: boolean; fallbackApprover?: string } = {}) => {
     const amount = target.amount ?? null;
     const applies = (stage: (typeof pipeline.stages)[number]) => {
       if (!stage.allowThreshold || amount === null) return true;
@@ -185,6 +189,7 @@ async function pipelineStages(tx: Tx, feature: string) {
         }
       }
       const approverUserIds = [...new Set(ids)];
+      if (options.fallbackApprover && approverUserIds.length === 0 && unlinked.length > 0) approverUserIds.push(options.fallbackApprover);
       // A stage with approvers none of whom can log in would otherwise open to anyone
       // holding the page's Approve permission: refuse instead, naming whom to link.
       if (options.strict && approverUserIds.length === 0 && unlinked.length > 0) {
@@ -226,9 +231,9 @@ const STAGE_SELECT = {
  * document back in approval after a rejection starts a new round.
  *
  * A stage whose approvers have no user login is refused (it would otherwise open
- * to anyone with the page's Approve permission), except for `trusted`: the master
- * account or the pipeline's super approver clearing every stage at once, which
- * leaves no stage open.
+ * to anyone with the page's Approve permission), except for `trusted` when it is
+ * the master account or the pipeline's super approver: such a stage is then given
+ * to that user alone, so it is never left open to everyone.
  */
 async function ensureStages(tx: Tx, target: ApprovalTarget, trusted?: ApprovalActor): Promise<StageRow[]> {
   const aliases = featureAliases(target.feature);
@@ -243,7 +248,7 @@ async function ensureStages(tx: Tx, target: ApprovalTarget, trusted?: ApprovalAc
   const loose = plan(target);
   const superUser = loose[0]?.superApproverUserId;
   const skipLoginCheck = !!trusted && (!!trusted.isMaster || (!!superUser && trusted.id === superUser));
-  const fresh = skipLoginCheck ? loose : plan(target, { strict: true });
+  const fresh = skipLoginCheck ? plan(target, { fallbackApprover: trusted!.id ?? superUser ?? undefined }) : plan(target, { strict: true });
   if (fresh.length === 0) return [];
   await tx.documentApproval.createMany({ data: fresh, skipDuplicates: true });
   return tx.documentApproval.findMany({ where, orderBy: { stageNo: "asc" }, select: STAGE_SELECT });
@@ -279,7 +284,8 @@ async function checkTurn(tx: Tx, actor: Required<Pick<ApprovalActor, "id">> & Ap
 export async function recordApproval(tx: Tx, by: ApprovalActor, target: ApprovalTarget): Promise<ApprovalResult> {
   if (!by.id) return SINGLE_LAYER;
   const actor = { ...by, id: by.id };
-  const stages = await ensureStages(tx, target);
+  // The master / super approver may approve stage by stage even where approvers have no login yet.
+  const stages = await ensureStages(tx, target, actor);
   if (stages.length === 0) return SINGLE_LAYER;
   const current = stages.find((s) => s.status === "PENDING");
   if (!current) return { final: true, stage: null, next: null, stages: stages.length };
@@ -312,7 +318,7 @@ export async function recordApproval(tx: Tx, by: ApprovalActor, target: Approval
 export async function recordRejection(tx: Tx, by: ApprovalActor, target: ApprovalTarget): Promise<void> {
   if (!by.id) return;
   const actor = { ...by, id: by.id };
-  const stages = await ensureStages(tx, target);
+  const stages = await ensureStages(tx, target, actor);
   const current = stages.find((s) => s.status === "PENDING");
   if (!current) return;
   await checkTurn(tx, actor, current);
