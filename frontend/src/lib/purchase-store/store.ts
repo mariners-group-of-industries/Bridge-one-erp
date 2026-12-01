@@ -2304,7 +2304,7 @@ class PurchaseDataStore {
     const officeId = filters?.officeId && filters.officeId !== "ALL" ? filters.officeId : undefined;
     const inRange = (date: string) => (!filters?.fromDate || date >= filters.fromDate) && (!filters?.toDate || date <= filters.toDate);
     const scope = await resolvePurchaseOrgScope(actor);
-    const [officeOrders, reqs, payments, invoices, itemsCatalog, receiptsRaw, returnsRowsRaw, linkedPayments] = await Promise.all([
+    const [officeOrders, reqs, payments, allInvoices, itemsCatalog, receiptsRaw, returnsRowsRaw, linkedPayments] = await Promise.all([
       this.getPurchaseOrders({ officeId }, actor),
       this.getRequisitions(filters || {}, actor),
       this.getSupplierPayments({}, actor),
@@ -2322,6 +2322,10 @@ class PurchaseDataStore {
     ]);
     const receipts = receiptsRaw.filter((g) => isPlaceInOrgScope(scope, { businessUnitId: g.businessUnitId, officeId: g.officeId, warehouseId: g.warehouseId }));
     const returnsRows = returnsRowsRaw.filter((r) => isPlaceInOrgScope(scope, { businessUnitId: r.businessUnitId, officeId: r.officeId, warehouseId: r.warehouseId }));
+    // Office filter: an invoice belongs to the office of its goods receipt (a receipt invoice
+    // has the receipt's id). Bills without a receipt belong to no office, so they drop out.
+    const officeReceiptIds = officeId ? new Set(receipts.filter((r) => r.officeId === officeId).map((r) => r.id)) : null;
+    const invoices = officeReceiptIds ? allInvoices.filter((i) => officeReceiptIds.has(i.id)) : allInvoices;
     const allPos = officeOrders.filter((p) => inRange(p.orderDate));
     // Cancelled orders are not spend.
     const pos = allPos.filter((p) => p.status !== "CANCELLED");
@@ -2337,7 +2341,10 @@ class PurchaseDataStore {
     const completedOrders = pos.filter((p) => p.status === "COMPLETED").length;
 
     const totalSpendAmount = round2(pos.reduce((sum, p) => sum + p.totalAmount, 0));
-    const totalOutstandingAmount = round2(payments.reduce((sum, s) => sum + s.dueAmount, 0));
+    // Supplier balances have no office; for one office, the due on its own invoices.
+    const totalOutstandingAmount = round2(
+      officeReceiptIds ? invoices.reduce((sum, i) => sum + i.dueAmount, 0) : payments.reduce((sum, s) => sum + s.dueAmount, 0),
+    );
     const pendingSupplierInvoices = invoices.filter((i) => i.status !== "PAID").length;
 
     const typeMap: Record<string, { count: number; amount: number }> = {};

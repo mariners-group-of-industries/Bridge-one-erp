@@ -13,6 +13,7 @@ import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import type { InventoryDocSlug, InventoryDocument } from "../schemas/document.schema";
 import { inventoryApi, today, type DocumentInput, type InventoryMasters, type ItemOption } from "../services/inventory.api";
+import { SearchableItemSelect } from "./SearchableItemSelect";
 
 /** Lists a header field can choose from (loaded with the inventory masters). */
 export type LookupKind = "employee" | "salesOrder" | "supplier" | "project" | "department" | "expenseHead" | "uom" | "office";
@@ -197,6 +198,7 @@ function ItemCascade({
   labels,
   itemClassName = "sm:col-span-2",
   required,
+  stockByItem,
 }: {
   items: ItemOption[];
   value: string;
@@ -206,6 +208,7 @@ function ItemCascade({
   labels?: { type?: string; category?: string; sub?: string; minor?: string };
   itemClassName?: string;
   required?: boolean;
+  stockByItem?: Map<string, number>;
 }) {
   const [type, setType] = useState("");
   const [category, setCategory] = useState("");
@@ -242,12 +245,13 @@ function ItemCascade({
         </>
       )}
       <div className={itemClassName}>
-        <SelectField
+        <SearchableItemSelect
           label="Select Item"
           required={required}
+          items={pickable}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          options={[{ value: "", label: `Select item (${pickable.length})` }, ...pickable.map((i) => ({ value: i.id, label: `${i.code} - ${i.name} (${i.uom})` }))]}
+          onChange={onChange}
+          stockByItem={stockByItem}
         />
         <BatchItemMark itemId={value} withLabel className="mt-1" />
       </div>
@@ -724,7 +728,7 @@ function DocumentForm({
               <section className="rounded border border-line bg-canvas/60 p-3">
                 <h3 className="mb-2 text-sm font-semibold text-ink">From Item</h3>
                 <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                  <ItemCascade items={unitItems} value={fromItem} onChange={setFromItem} labels={conversionLabels} required />
+                  <ItemCascade items={unitItems} value={fromItem} onChange={setFromItem} labels={conversionLabels} required stockByItem={stockWarehouseId ? onHand : undefined} />
                   <TextField label="Current Avg Rate" value={fromItem ? money(itemById.get(fromItem)?.costPrice) : ""} placeholder="Current Avg Rate" readOnly disabled />
                   <TextField label={`Require Qty${stockHint(fromItem)}`} required type="number" step="any" min={0} value={requireQty} placeholder="Require Qty" onChange={(e) => setRequireQty(e.target.value)} />
                 </div>
@@ -800,6 +804,7 @@ function DocumentForm({
                     showType={picker !== "simple"}
                     supplier={picker === "supplier" ? { value: pickSupplier, onChange: setPickSupplier, options: supplierOptions } : undefined}
                     itemClassName={picker === "simple" ? "sm:col-span-2 lg:col-span-3" : "sm:col-span-2"}
+                    stockByItem={stockWarehouseId ? onHand : undefined}
                   />
                   <TextField
                     label={`${config.qtyLabel ?? "Quantity"}${stockHint(pickItem)}`}

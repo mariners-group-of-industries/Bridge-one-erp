@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, FileSpreadsheet, FileText } from "lucide-rea
 import { Spinner } from "@/components/ui/spinner";
 import { useResource } from "@/hooks/use-resource";
 import { InventoryTabBar, tabBarOutlineButton } from "@/features/inventory/components/InventoryTabBar";
+import { SearchableItemSelect } from "@/features/inventory/components/SearchableItemSelect";
 import type { InventoryDocument, InventoryDocumentLine } from "@/features/inventory/schemas/document.schema";
 import { dmy, inventoryApi, monthAgo, today, type ItemOption } from "@/features/inventory/services/inventory.api";
 import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
@@ -296,11 +297,14 @@ export default function TransferReportPage() {
         )}
         {form.basedOn === "Item" && (
           <div className="sm:col-span-2">
-            <label className={labelCls} htmlFor="tr-item">Item</label>
-            <select id="tr-item" className={field} value={form.itemId} onChange={(e) => set("itemId", e.target.value)}>
-              <option value="">All Items</option>
-              {(data?.items ?? []).map((i) => <option key={i.id} value={i.id}>{i.code} - {i.name}</option>)}
-            </select>
+            <SearchableItemSelect
+              label="Item"
+              items={data?.items ?? []}
+              value={form.itemId}
+              onChange={(id) => set("itemId", id)}
+              emptyLabel="All Items"
+              placeholder="Type item code or name…"
+            />
           </div>
         )}
         {(form.basedOn === "Supplier" || form.basedOn === "Category") &&

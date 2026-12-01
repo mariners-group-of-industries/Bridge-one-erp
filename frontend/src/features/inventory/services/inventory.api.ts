@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api/client";
 import type { InventoryDocSlug, InventoryDocument } from "../schemas/document.schema";
-import type { InventoryOverview, InventoryReportRow, LedgerRow } from "../server/overview.service";
+import type { InventoryOverview, InventoryReportRow, ItemStockDetails, LedgerRow } from "../server/overview.service";
 
 export interface WarehouseOption {
   id: string;
@@ -108,17 +108,30 @@ export const inventoryApi = {
     return apiRequest<{ id: string; originalName: string; mimeType: string; size: number }>("/api/inventory/store-issue/attachments", { method: "POST", body: form });
   },
   completeGatePass: (id: string) => apiRequest<InventoryDocument>(`/api/inventory/gate-in-out/${id}/complete`, json("POST", {})),
-  overview: (q: { from: string; to: string; warehouseId?: string; category?: string }) =>
+  overview: (q: { from: string; to: string; warehouseId?: string; officeId?: string; category?: string }) =>
     apiRequest<InventoryOverview>(`/api/inventory/overview?${query(q)}`),
-  ledger: (q: { from: string; to: string; warehouseId?: string; warehouseIds?: string[]; category?: string; itemId?: string }) =>
+  ledger: (q: { from: string; to: string; warehouseId?: string; warehouseIds?: string[]; officeIds?: string[]; category?: string; itemId?: string }) =>
     apiRequest<LedgerRow[]>(
       `/api/inventory/stock-ledger?${query({
         from: q.from,
         to: q.to,
         warehouseId: q.warehouseId,
         warehouseIds: q.warehouseIds?.length ? q.warehouseIds.join(",") : undefined,
+        officeIds: q.officeIds?.length ? q.officeIds.join(",") : undefined,
         category: q.category,
         itemId: q.itemId,
+      })}`,
+    ),
+  itemDetails: (q: { from: string; to: string; itemId: string; warehouseId?: string; warehouseIds?: string[]; officeIds?: string[] }) =>
+    apiRequest<ItemStockDetails>(
+      `/api/inventory/stock-ledger?${query({
+        mode: "item-details",
+        from: q.from,
+        to: q.to,
+        itemId: q.itemId,
+        warehouseId: q.warehouseId,
+        warehouseIds: q.warehouseIds?.length ? q.warehouseIds.join(",") : undefined,
+        officeIds: q.officeIds?.length ? q.officeIds.join(",") : undefined,
       })}`,
     ),
   inventoryReport: (q: { from: string; to: string; warehouseId?: string; warehouseIds?: string[]; category?: string }) =>
@@ -150,5 +163,12 @@ export const inReview = (d: Pick<InventoryDocument, "status" | "reviewComment">)
 
 /** "YYYY-MM-DD" → "DD-MM-YYYY", as the inventory tables show dates. */
 export const dmy = (date: string | null | undefined) => (date ? date.split("-").reverse().join("-") : "");
-export const today = () => new Date().toISOString().slice(0, 10);
-export const monthAgo = () => new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+/** Local calendar date "YYYY-MM-DD". (toISOString is UTC: in Bangladesh, before 6 am it gave
+ * yesterday, so today's transfers and issues fell outside the default report period.) */
+const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export const today = () => localDay(new Date());
+export const monthAgo = () => {
+  const d = new Date();
+  d.setDate(d.getDate() - 30);
+  return localDay(d);
+};

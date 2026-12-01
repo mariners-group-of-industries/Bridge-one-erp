@@ -61,6 +61,16 @@ function idRoutes(base: string, body?: (input: DecisionInput) => unknown): Categ
   };
 }
 
+/** Asset documents decided with PATCH { id, status, comment } (the API applies the multilayer pipeline). */
+function assetStatusRoutes(path: string, approvedStatus: string): CategoryActions {
+  const patch = (doc: PendingListDocument, status: string, remarks: string | undefined) =>
+    apiRequest<unknown>(path, { method: "PATCH", body: JSON.stringify({ id: doc.id, status, comment: remarks || undefined }) });
+  return {
+    approve: ({ doc, remarks }) => patch(doc, approvedStatus, remarks),
+    reject: ({ doc, remarks }) => patch(doc, "REJECTED", remarks),
+  };
+}
+
 const inventory = (slug: string) => idRoutes(`/api/inventory/${slug}`, ({ remarks }) => ({ comment: remarks }));
 
 const ACTIONS: Record<string, CategoryActions> = {
@@ -82,6 +92,13 @@ const ACTIONS: Record<string, CategoryActions> = {
   "transfer-request": inventory("transfer-request"),
   "store-requisition": inventory("store-requisition"),
   "item-conversion": inventory("item-stock-conversion"),
+  // ── Asset Management ──
+  "asset-requisition": idRoutes("/api/assets/requisitions", ({ remarks }) => ({ comment: remarks })),
+  "asset-purchase-order": idRoutes("/api/assets/purchase-orders", ({ remarks }) => ({ comment: remarks })),
+  "asset-transfer": assetStatusRoutes("/api/assets/transfers", "APPROVED"),
+  "asset-capitalization": assetStatusRoutes("/api/assets/capitalization", "POSTED"),
+  "asset-revaluation": assetStatusRoutes("/api/assets/revaluation", "POSTED"),
+  "asset-disposal": assetStatusRoutes("/api/assets/disposal", "APPROVED"),
   // ── Production ──
   "production-order": {
     approve: ({ doc, remarks }) => post(`/api/production/orders/${id(doc)}/actions`, { action: "approve", version: needVersion(doc), comment: remarks || undefined }),

@@ -2,6 +2,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { nonNegative, percent } from "@/features/assets/server/validate";
 
 export const GET = apiHandler("purchase:read", async (_request, _context, actor) => {
   const unitIds = await scopedBusinessUnitIds(actor);
@@ -35,6 +36,8 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const code = String(body.code ?? "").trim().toUpperCase();
   const name = String(body.name ?? "").trim();
   if (!code || !name) throw badRequest("Category code and name are required.");
+  const usefulLifeYears = nonNegative(body.usefulLifeYears, "Useful life", 5);
+  if (!Number.isInteger(usefulLifeYears) || usefulLifeYears < 1) throw badRequest("Useful life must be a whole number of at least 1 year.");
 
   const prisma = db();
   const created = await prisma.assetCategory.create({
@@ -43,9 +46,9 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
       code,
       name,
       depreciationMethod: String(body.depreciationMethod ?? "STRAIGHT_LINE"),
-      usefulLifeYears: Number(body.usefulLifeYears ?? 5) || 5,
-      depreciationRate: Number(body.depreciationRate ?? 20) || 0,
-      salvagePercent: Number(body.salvagePercent ?? 0) || 0,
+      usefulLifeYears,
+      depreciationRate: percent(body.depreciationRate, "Depreciation rate", 20),
+      salvagePercent: percent(body.salvagePercent, "Salvage value", 0),
       description: typeof body.description === "string" && body.description.trim() ? body.description.trim() : null,
     },
   });

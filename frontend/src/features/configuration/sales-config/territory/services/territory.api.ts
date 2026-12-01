@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/api/client";
-import type { AssignEmployeeInput, AssignmentDto, AssignmentUpdateInput, EmployeeOption, LayerInput, NodeInput, NodeUpdate, TerritoryCustomerGroups, TerritoryCustomerList, TerritoryImportResult, TerritoryTree } from "../schemas/territory.schema";
+import type { AssignEmployeeInput, AssignmentDto, AssignmentUpdateInput, EmployeeOption, LayerInput, LinkSalesRepInput, NodeInput, NodeSalesReps, NodeUpdate, TerritoryCustomerGroups, TerritoryCustomerList, TerritoryImportResult, TerritoryTree } from "../schemas/territory.schema";
 
 const BASE = "/api/configuration/sales-config/territories";
 const json = (method: string, body: unknown): RequestInit => ({
@@ -22,6 +22,9 @@ export const territoryApi = {
   updateAssignment: (nodeId: string, assignmentId: string, input: AssignmentUpdateInput) =>
     apiRequest<AssignmentDto[]>(`${BASE}/nodes/${nodeId}/employees/${assignmentId}`, json("PUT", input)),
   unassign: (nodeId: string, assignmentId: string) => apiRequest<AssignmentDto[]>(`${BASE}/nodes/${nodeId}/employees/${assignmentId}`, { method: "DELETE" }),
+  salesReps: (nodeId: string) => apiRequest<NodeSalesReps>(`${BASE}/nodes/${nodeId}/sales-reps`),
+  linkSalesRep: (nodeId: string, input: LinkSalesRepInput) => apiRequest<NodeSalesReps>(`${BASE}/nodes/${nodeId}/sales-reps`, json("POST", input)),
+  unlinkSalesRep: (nodeId: string, salesPersonId: string) => apiRequest<NodeSalesReps>(`${BASE}/nodes/${nodeId}/sales-reps/${salesPersonId}`, { method: "DELETE" }),
   customers: (params: { businessUnitId: string; nodeId: string; customerId?: string; search?: string; page: number; pageSize?: number }) =>
     apiRequest<TerritoryCustomerList>(`${BASE}/customers?${qs(params)}`),
   customerGroups: (params: { businessUnitId: string; territoryId?: string; nodeId?: string; customerId?: string; search?: string }) =>

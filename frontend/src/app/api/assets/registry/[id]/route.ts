@@ -24,9 +24,11 @@ export const GET = apiHandler<{ params: Promise<{ id: string }> }>(
     });
     if (!asset) throw notFound("Asset not found.");
 
-    const office = asset.officeId
-      ? await prisma.office.findUnique({ where: { id: asset.officeId }, select: { name: true } })
-      : null;
+    const [office, maintenances, warranties] = await Promise.all([
+      asset.officeId ? prisma.office.findUnique({ where: { id: asset.officeId }, select: { name: true } }) : null,
+      prisma.assetMaintenance.findMany({ where: { assetId: asset.id }, orderBy: { createdAt: "desc" }, take: 30 }),
+      prisma.assetWarrantyInsurance.findMany({ where: { assetId: asset.id }, orderBy: { expiryDate: "asc" }, take: 20 }),
+    ]);
 
     return ok({
       id: asset.id,
@@ -101,6 +103,24 @@ export const GET = apiHandler<{ params: Promise<{ id: string }> }>(
         description: l.description,
         actorName: l.actorName,
         createdAt: l.createdAt.toISOString(),
+      })),
+      maintenances: maintenances.map((m) => ({
+        ...m,
+        scheduledDate: toIsoDate(m.scheduledDate) ?? "",
+        completionDate: toIsoDate(m.completionDate),
+        laborCost: Number(m.laborCost),
+        partsCost: Number(m.partsCost),
+        totalCost: Number(m.totalCost),
+        downtimeHours: Number(m.downtimeHours),
+        createdAt: m.createdAt.toISOString(),
+      })),
+      warranties: warranties.map((w) => ({
+        ...w,
+        coverageAmount: Number(w.coverageAmount),
+        premiumAmount: Number(w.premiumAmount),
+        startDate: toIsoDate(w.startDate) ?? "",
+        expiryDate: toIsoDate(w.expiryDate) ?? "",
+        createdAt: w.createdAt.toISOString(),
       })),
     });
   }

@@ -88,6 +88,8 @@ export const customerInputSchema = z
       .optional()
       .default(""),
     territoryId: optionalId,
+    /** Sales Setup Base Point under the territory. */
+    basePointId: optionalId,
     salesPersonId: optionalId,
     tolerancePercent: percent,
     binNumber: optionalText(30),
@@ -239,18 +241,21 @@ export interface TerritoryLevel {
 
 export interface CustomerFormOptions {
   offices: BuOption[];
-  /** Partner Groups (Sales Setup Divisions) and Sub Groups (their Bases), named as in Sales Setup. */
+  /** Partner Groups (Sales Setup Divisions) and Sub Groups (their Territories), named as in Sales Setup. */
   groups: (BuOption & { parentId: string | null; territoryId?: string | null })[];
   /** Groups not in Sales Setup: only to label a customer's existing value. */
   otherGroups: (BuOption & { parentId: string | null })[];
   /** Territories from Sales Setup › Territory; `path` is the tree above it (e.g. "National › Dhaka"). */
-  territories: (BuOption & { path: string; levels: TerritoryLevel[] })[];
+  territories: (BuOption & { path: string; levels: TerritoryLevel[]; chain?: string[] })[];
+  /** Base Points: active Sales Setup nodes on the layer below the Territory layer. `territoryId` is the territory (Sales area) above; `chain` is the node and every node above it. */
+  basePoints: (BuOption & { code: string; territoryId: string; chain: string[] })[];
   /** Sales Setup layers above the Territory layer (National, Region …), top first: the customer's hierarchy fields. */
   territoryLayers: { id: string; businessUnitId: string; name: string; level: number }[];
   /** Older sales territories not in the territory setup: shown only for customers that still use one. */
   otherTerritories: BuOption[];
   sections: BuOption[];
-  salesPersons: (BuOption & { code: string })[];
+  /** `chain`: the rep's Sales Setup node and every node above it (empty when not linked). */
+  salesPersons: (BuOption & { code: string; designation?: string | null; chain?: string[] })[];
   priceLists: BuOption[];
   taxBrackets: (BuOption & { ratePercent: string | null })[];
   districts: { id: number; name: string; division: string }[];

@@ -218,6 +218,109 @@ const SOURCES: readonly Source[] = [
   inventorySource("transfer-request", "Transfer Request", "/inventory/transfer-request", "TRANSFER_REQUEST", "Transfer Request"),
   inventorySource("store-requisition", "Store Requisition", "/inventory/store-requisition", "STORE_REQUISITION", "Store Requisition"),
   inventorySource("item-conversion", "Item Stock Conversion", "/inventory/item-stock-conversion", "CONVERSION", "Inventory Item Conversion"),
+  // ── Asset Management ──
+  {
+    id: "asset-requisition",
+    module: "Asset Management",
+    label: "Asset Requisition",
+    href: "/assets/requisitions",
+    pipelineFeature: "Asset Requisition",
+    pending: ["PENDING"],
+    approved: ["APPROVED", "ORDERED", "PROCUREMENT_REQUESTED", "FULFILLED"],
+    rejected: ["REJECTED"],
+    counts: async (units) => rows(await db().assetRequisition.groupBy({ ...groupArgs, where: inUnits(units) })),
+    oldest: async (units, take) =>
+      (await db().assetRequisition.findMany({ ...pick(take), where: { ...inUnits(units), status: "PENDING" }, select: { id: true, requisitionNo: true, itemName: true, createdAt: true } })).map((r) => ({
+        id: r.id,
+        reference: `${r.requisitionNo} — ${r.itemName}`,
+        createdAt: r.createdAt,
+      })),
+  },
+  {
+    id: "asset-purchase-order",
+    module: "Asset Management",
+    label: "Asset Purchase Order",
+    href: "/assets/purchase-orders",
+    pipelineFeature: "Asset Purchase Order",
+    pending: ["PENDING"],
+    approved: ["APPROVED", "PARTIAL_RECEIVED", "RECEIVED"],
+    rejected: ["REJECTED"],
+    counts: async (units) => rows(await db().assetPurchaseOrder.groupBy({ ...groupArgs, where: inUnits(units) })),
+    oldest: async (units, take) =>
+      (await db().assetPurchaseOrder.findMany({ ...pick(take), where: { ...inUnits(units), status: "PENDING" }, select: { id: true, poNumber: true, supplierName: true, createdAt: true } })).map((r) => ({
+        id: r.id,
+        reference: `${r.poNumber} — ${r.supplierName}`,
+        createdAt: r.createdAt,
+      })),
+  },
+  {
+    id: "asset-transfer",
+    module: "Asset Management",
+    label: "Asset Transfer",
+    href: "/assets/transfers",
+    pipelineFeature: "Asset Transfer",
+    pending: ["PENDING_APPROVAL"],
+    approved: ["IN_TRANSIT","COMPLETED"],
+    rejected: ["REJECTED"],
+    counts: async (units) => rows(await db().assetTransfer.groupBy({ ...groupArgs, where: inUnits(units) })),
+    oldest: async (units, take) =>
+      (await db().assetTransfer.findMany({ ...pick(take), where: { ...inUnits(units), status: { in: ["PENDING_APPROVAL"] } }, select: { id: true, transferNo: true, transferType: true, createdAt: true } })).map((r) => ({
+        id: r.id,
+        reference: `${r.transferNo} — ${r.transferType}`,
+        createdAt: r.createdAt,
+      })),
+  },
+  {
+    id: "asset-capitalization",
+    module: "Asset Management",
+    label: "Asset Capitalization",
+    href: "/assets/capitalization",
+    pipelineFeature: "Asset Capitalization",
+    pending: ["PENDING_APPROVAL"],
+    approved: ["POSTED"],
+    rejected: ["REJECTED"],
+    counts: async (units) => rows(await db().assetCapitalization.groupBy({ ...groupArgs, where: inUnits(units) })),
+    oldest: async (units, take) =>
+      (await db().assetCapitalization.findMany({ ...pick(take), where: { ...inUnits(units), status: { in: ["PENDING_APPROVAL"] } }, select: { id: true, capitalizationNo: true, assetName: true, createdAt: true } })).map((r) => ({
+        id: r.id,
+        reference: `${r.capitalizationNo} — ${r.assetName}`,
+        createdAt: r.createdAt,
+      })),
+  },
+  {
+    id: "asset-revaluation",
+    module: "Asset Management",
+    label: "Asset Revaluation",
+    href: "/assets/revaluation",
+    pipelineFeature: "Asset Revaluation",
+    pending: ["PENDING_APPROVAL"],
+    approved: ["POSTED"],
+    rejected: ["REJECTED"],
+    counts: async (units) => rows(await db().assetValuation.groupBy({ ...groupArgs, where: inUnits(units) })),
+    oldest: async (units, take) =>
+      (await db().assetValuation.findMany({ ...pick(take), where: { ...inUnits(units), status: { in: ["PENDING_APPROVAL"] } }, select: { id: true, valuationNo: true, assetName: true, createdAt: true } })).map((r) => ({
+        id: r.id,
+        reference: `${r.valuationNo} — ${r.assetName}`,
+        createdAt: r.createdAt,
+      })),
+  },
+  {
+    id: "asset-disposal",
+    module: "Asset Management",
+    label: "Asset Disposal",
+    href: "/assets/disposal",
+    pipelineFeature: "Asset Disposal",
+    pending: ["PENDING_APPROVAL"],
+    approved: ["APPROVED"],
+    rejected: ["REJECTED"],
+    counts: async (units) => rows(await db().assetDisposal.groupBy({ ...groupArgs, where: inUnits(units) })),
+    oldest: async (units, take) =>
+      (await db().assetDisposal.findMany({ ...pick(take), where: { ...inUnits(units), status: { in: ["PENDING_APPROVAL"] } }, select: { id: true, disposalNo: true, assetName: true, createdAt: true } })).map((r) => ({
+        id: r.id,
+        reference: `${r.disposalNo} — ${r.assetName}`,
+        createdAt: r.createdAt,
+      })),
+  },
   // ── Production ──
   {
     id: "production-order",

@@ -2,6 +2,9 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { nextDocNo } from "@/features/assets/server/doc-number";
+import { assertAssetInService, nonNegative } from "@/features/assets/server/validate";
+import { approvalNote, currentStages, decideWithPipeline } from "@/lib/approval/engine";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -12,6 +15,11 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
     where: { businessUnitId: { in: unitIds } },
     orderBy: { createdAt: "desc" },
   });
+  // Stage each pending record is waiting on (multilayer approval, Approval Setup).
+  const pending = list.filter((c) => c.status === "PENDING_APPROVAL");
+  const stageMap = pending.length
+    ? await currentStages("Asset Capitalization", pending.map((c) => ({ documentId: c.id, businessUnitId: c.businessUnitId, amount: Number(c.capitalizedValue) })))
+    : new Map();
   return ok(
     list.map((c) => ({
       ...c,
@@ -22,6 +30,7 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
       capitalizedValue: Number(c.capitalizedValue),
       approvedAt: c.approvedAt ? c.approvedAt.toISOString() : null,
       createdAt: c.createdAt.toISOString(),
+      currentStage: c.status === "PENDING_APPROVAL" ? stageMap.get(c.id) ?? null : null,
     }))
   );
 });
@@ -36,14 +45,15 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 
   const asset = await prisma.asset.findFirst({ where: { id: assetId, businessUnitId: { in: unitIds } } });
   if (!asset) throw notFound("Asset not found.");
+  assertAssetInService(asset, "capitalized");
 
-  const acquisitionCost = Number(body.acquisitionCost ?? asset.purchaseCost) || 0;
-  const additionalCosts = Number(body.additionalCosts ?? 0) || 0;
-  const capitalizedValue = acquisitionCost + additionalCosts;
+  const acquisitionCost = nonNegative(body.acquisitionCost, "Acquisition cost", Number(asset.purchaseCost) || 0);
+  const additionalCosts = nonNegative(body.additionalCosts, "Additional costs");
+  const capitalizedValue = Math.round((acquisitionCost + additionalCosts) * 100) / 100;
+  if (capitalizedValue <= 0) throw badRequest("Capitalized value must be more than 0.");
 
   const year = new Date().getFullYear();
-  const count = await prisma.assetCapitalization.count();
-  const capitalizationNo = `CAP-${year}-${String(count + 1).padStart(5, "0")}`;
+  const capitalizationNo = await nextDocNo(`CAP-${year}-`, 5, async (p) => (await prisma.assetCapitalization.findFirst({ where: { capitalizationNo: { startsWith: p } }, orderBy: { capitalizationNo: "desc" }, select: { capitalizationNo: true } }))?.capitalizationNo);
 
   const created = await prisma.assetCapitalization.create({
     data: {
@@ -81,7 +91,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
   const unitIds = await scopedBusinessUnitIds(actor);
   const prisma = db();
-  const body = (await request.json()) as { id?: string; status?: string };
+  const body = (await request.json()) as { id?: string; status?: string; comment?: string };
   if (!body.id || !body.status) throw badRequest("Capitalization id and status are required.");
 
   const rec = await prisma.assetCapitalization.findFirst({
@@ -92,44 +102,59 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
 
   const jvRef = body.status === "POSTED" ? `JV-CAP-${rec.capitalizationNo.slice(-5)}` : null;
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const u = await tx.assetCapitalization.update({
-      where: { id: rec.id },
-      data: {
-        status: body.status,
-        ...(body.status === "POSTED"
-          ? { approvedBy: actor.name ?? actor.id, approvedAt: new Date(), journalVoucherRef: jvRef }
-          : {}),
-      },
-    });
+  // Approve / reject go through Approval Setup's pipeline for "Asset Capitalization"; the record is
+  // only posted (asset updated, voucher referenced) when the last stage approves.
+  if (rec.status !== "PENDING_APPROVAL") throw badRequest(`This capitalization is already ${rec.status.replace(/_/g, " ").toLowerCase()}.`);
+  if (body.status !== "POSTED" && body.status !== "REJECTED") throw badRequest("Status must be POSTED or REJECTED.");
+  const result = await decideWithPipeline(
+    actor,
+    {
+      feature: "Asset Capitalization",
+      documentId: rec.id,
+      businessUnitId: rec.businessUnitId,
+      amount: Number(rec.capitalizedValue),
+      comment: body.comment?.trim() || null,
+    },
+    body.status === "REJECTED" ? "reject" : "approve",
+    async (tx) => {
+      await tx.assetCapitalization.update({
+        where: { id: rec.id },
+        data: {
+          status: body.status,
+          ...(body.status === "POSTED"
+            ? { approvedBy: actor.name ?? actor.id, approvedAt: new Date(), journalVoucherRef: jvRef }
+            : {}),
+        },
+      });
 
-    if (body.status === "POSTED") {
-      const asset = await tx.asset.findUnique({ where: { id: rec.assetId } });
-      if (asset) {
-        const capVal = Number(rec.capitalizedValue);
-        const nbv = Math.max(0, capVal - Number(asset.accumulatedDepreciation));
-        await tx.asset.update({
-          where: { id: asset.id },
-          data: {
-            capitalizationDate: rec.capitalizationDate,
-            availableForUseDate: rec.availableForUseDate,
-            capitalizedCost: capVal,
-            netBookValue: nbv,
-            lifecycleStatus: "ACTIVE",
-            updatedBy: actor.name ?? actor.id,
-            activityLogs: {
-              create: {
-                action: "CAPITALIZED",
-                description: `Capitalized (${rec.capitalizationNo}) for ৳${capVal.toLocaleString("en-IN")} · GL Voucher: ${jvRef}.`,
-                actorName: actor.name ?? actor.id,
+      if (body.status === "POSTED") {
+        const asset = await tx.asset.findUnique({ where: { id: rec.assetId } });
+        if (asset) {
+          const capVal = Number(rec.capitalizedValue);
+          const nbv = Math.max(0, capVal - Number(asset.accumulatedDepreciation));
+          await tx.asset.update({
+            where: { id: asset.id },
+            data: {
+              capitalizationDate: rec.capitalizationDate,
+              availableForUseDate: rec.availableForUseDate,
+              capitalizedCost: capVal,
+              netBookValue: nbv,
+              lifecycleStatus: "ACTIVE",
+              updatedBy: actor.name ?? actor.id,
+              activityLogs: {
+                create: {
+                  action: "CAPITALIZED",
+                  description: `Capitalized (${rec.capitalizationNo}) for ৳${capVal.toLocaleString("en-IN")} · GL Voucher: ${jvRef}.`,
+                  actorName: actor.name ?? actor.id,
+                },
               },
             },
-          },
-        });
+          });
+        }
       }
-    }
-    return u;
-  });
+    },
+  );
+  const updated = await prisma.assetCapitalization.findUniqueOrThrow({ where: { id: rec.id } });
 
   return ok({
     ...updated,
@@ -140,5 +165,7 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
     capitalizedValue: Number(updated.capitalizedValue),
     approvedAt: updated.approvedAt ? updated.approvedAt.toISOString() : null,
     createdAt: updated.createdAt.toISOString(),
+    final: result?.final ?? true,
+    approvalNote: result ? approvalNote(result) : null,
   });
 });

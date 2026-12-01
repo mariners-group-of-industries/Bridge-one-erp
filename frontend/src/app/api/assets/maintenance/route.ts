@@ -2,6 +2,8 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { nextDocNo } from "@/features/assets/server/doc-number";
+import { assertAssetInService, nonNegative } from "@/features/assets/server/validate";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -44,14 +46,15 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 
   const asset = await prisma.asset.findFirst({ where: { id: assetId, businessUnitId: { in: unitIds } } });
   if (!asset) throw notFound("Asset not found.");
+  assertAssetInService(asset, "sent for maintenance");
 
   const year = new Date().getFullYear();
-  const count = await prisma.assetMaintenance.count();
-  const workOrderNo = `MWO-${year}-${String(count + 1).padStart(5, "0")}`;
+  const workOrderNo = await nextDocNo(`MWO-${year}-`, 5, async (p) => (await prisma.assetMaintenance.findFirst({ where: { workOrderNo: { startsWith: p } }, orderBy: { workOrderNo: "desc" }, select: { workOrderNo: true } }))?.workOrderNo);
 
-  const laborCost = Number(body.laborCost ?? 0) || 0;
-  const partsCost = Number(body.partsCost ?? 0) || 0;
-  const totalCost = laborCost + partsCost;
+  const laborCost = nonNegative(body.laborCost, "Labor cost");
+  const partsCost = nonNegative(body.partsCost, "Parts cost");
+  const totalCost = Math.round((laborCost + partsCost) * 100) / 100;
+  const downtimeHours = nonNegative(body.downtimeHours, "Downtime hours");
 
   const created = await prisma.$transaction(async (tx) => {
     const rec = await tx.assetMaintenance.create({
@@ -70,7 +73,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
         laborCost,
         partsCost,
         totalCost,
-        downtimeHours: Number(body.downtimeHours ?? 0) || 0,
+        downtimeHours,
         status: "OPEN",
         createdBy: actor.name ?? actor.id,
       },
@@ -130,11 +133,24 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
   });
 
   if (nextStatus === "COMPLETED" || nextStatus === "CLOSED") {
+    const restoredCondition = typeof body.restoredCondition === "string" && body.restoredCondition ? body.restoredCondition : undefined;
+    const asset = await prisma.asset.findUnique({ where: { id: existing.assetId }, select: { physicalCondition: true } });
+    const nextCondition =
+      restoredCondition ??
+      (asset && (asset.physicalCondition === "DAMAGED" || asset.physicalCondition === "POOR" || asset.physicalCondition === "UNSERVICEABLE")
+        ? "GOOD"
+        : undefined);
+    if (nextCondition) {
+      await prisma.asset.update({
+        where: { id: existing.assetId },
+        data: { physicalCondition: nextCondition, updatedBy: actor.name ?? actor.id },
+      });
+    }
     await prisma.assetActivityLog.create({
       data: {
         assetId: existing.assetId,
         action: "MAINTENANCE_COMPLETED",
-        description: `Work Order ${existing.workOrderNo} marked ${nextStatus} (Total Cost: ৳${(laborCost + partsCost).toLocaleString("en-IN")}).`,
+        description: `Work Order ${existing.workOrderNo} marked ${nextStatus} (Total Cost: ৳${(laborCost + partsCost).toLocaleString("en-IN")}${nextCondition ? `, Condition → ${nextCondition}` : ""}).`,
         actorName: actor.name ?? actor.id,
       },
     });

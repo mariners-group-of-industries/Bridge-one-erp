@@ -2,6 +2,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { nonNegative, requiredDate } from "@/features/assets/server/validate";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -38,14 +39,16 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const assetId = String(body.assetId ?? "").trim();
   const provider = String(body.provider ?? "").trim();
   if (!assetId || !provider) throw badRequest("Asset and Provider are required.");
-  if (!body.startDate || !body.expiryDate) throw badRequest("Start Date and Expiry Date are required.");
 
   const asset = await prisma.asset.findFirst({ where: { id: assetId, businessUnitId: { in: unitIds } } });
   if (!asset) throw notFound("Asset not found.");
 
   const recordType = String(body.recordType ?? "WARRANTY");
-  const startDate = new Date(String(body.startDate));
-  const expiryDate = new Date(String(body.expiryDate));
+  const startDate = requiredDate(body.startDate, "Start Date");
+  const expiryDate = requiredDate(body.expiryDate, "Expiry Date");
+  if (expiryDate < startDate) throw badRequest("Expiry Date cannot be before the Start Date.");
+  const coverageAmount = nonNegative(body.coverageAmount, "Coverage amount");
+  const premiumAmount = nonNegative(body.premiumAmount, "Premium amount");
 
   const created = await prisma.assetWarrantyInsurance.create({
     data: {
@@ -56,8 +59,8 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
       recordType,
       provider,
       policyNumber: typeof body.policyNumber === "string" && body.policyNumber.trim() ? body.policyNumber.trim() : null,
-      coverageAmount: Number(body.coverageAmount ?? 0) || 0,
-      premiumAmount: Number(body.premiumAmount ?? 0) || 0,
+      coverageAmount,
+      premiumAmount,
       startDate,
       expiryDate,
       claimStatus: "NONE",

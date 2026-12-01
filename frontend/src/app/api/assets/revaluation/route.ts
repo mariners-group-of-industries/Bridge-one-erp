@@ -2,6 +2,8 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { nextDocNo } from "@/features/assets/server/doc-number";
+import { approvalNote, currentStages, decideWithPipeline } from "@/lib/approval/engine";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -12,6 +14,11 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
     where: { businessUnitId: { in: unitIds } },
     orderBy: { createdAt: "desc" },
   });
+  // Stage each pending record is waiting on (multilayer approval, Approval Setup).
+  const pending = list.filter((v) => v.status === "PENDING_APPROVAL");
+  const stageMap = pending.length
+    ? await currentStages("Asset Revaluation", pending.map((v) => ({ documentId: v.id, businessUnitId: v.businessUnitId, amount: Math.abs(Number(v.adjustmentAmount)) })))
+    : new Map();
   return ok(
     list.map((v) => ({
       ...v,
@@ -21,6 +28,7 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
       adjustmentAmount: Number(v.adjustmentAmount),
       approvedAt: v.approvedAt ? v.approvedAt.toISOString() : null,
       createdAt: v.createdAt.toISOString(),
+      currentStage: v.status === "PENDING_APPROVAL" ? stageMap.get(v.id) ?? null : null,
     }))
   );
 });
@@ -43,8 +51,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const valuationType = String(body.valuationType ?? (adjustmentAmount < 0 ? "IMPAIRMENT" : "REVALUATION"));
 
   const year = new Date().getFullYear();
-  const count = await prisma.assetValuation.count();
-  const valuationNo = `VAL-${year}-${String(count + 1).padStart(5, "0")}`;
+  const valuationNo = await nextDocNo(`VAL-${year}-`, 5, async (p) => (await prisma.assetValuation.findFirst({ where: { valuationNo: { startsWith: p } }, orderBy: { valuationNo: "desc" }, select: { valuationNo: true } }))?.valuationNo);
 
   const created = await prisma.assetValuation.create({
     data: {
@@ -80,7 +87,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
   const unitIds = await scopedBusinessUnitIds(actor);
   const prisma = db();
-  const body = (await request.json()) as { id?: string; status?: string };
+  const body = (await request.json()) as { id?: string; status?: string; comment?: string };
   if (!body.id || !body.status) throw badRequest("Valuation id and status are required.");
 
   const rec = await prisma.assetValuation.findFirst({ where: { id: body.id, businessUnitId: { in: unitIds } } });
@@ -89,35 +96,50 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
 
   const jvRef = body.status === "POSTED" ? `JV-VAL-${rec.valuationNo.slice(-5)}` : null;
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const u = await tx.assetValuation.update({
-      where: { id: rec.id },
-      data: {
-        status: body.status,
-        ...(body.status === "POSTED"
-          ? { approvedBy: actor.name ?? actor.id, approvedAt: new Date(), journalVoucherRef: jvRef }
-          : {}),
-      },
-    });
-
-    if (body.status === "POSTED") {
-      await tx.asset.update({
-        where: { id: rec.assetId },
+  // Approve / reject go through Approval Setup's pipeline for "Asset Revaluation"; the record is
+  // only posted (asset updated, voucher referenced) when the last stage approves.
+  if (rec.status !== "PENDING_APPROVAL") throw badRequest(`This valuation is already ${rec.status.replace(/_/g, " ").toLowerCase()}.`);
+  if (body.status !== "POSTED" && body.status !== "REJECTED") throw badRequest("Status must be POSTED or REJECTED.");
+  const result = await decideWithPipeline(
+    actor,
+    {
+      feature: "Asset Revaluation",
+      documentId: rec.id,
+      businessUnitId: rec.businessUnitId,
+      amount: Math.abs(Number(rec.adjustmentAmount)),
+      comment: body.comment?.trim() || null,
+    },
+    body.status === "REJECTED" ? "reject" : "approve",
+    async (tx) => {
+      await tx.assetValuation.update({
+        where: { id: rec.id },
         data: {
-          netBookValue: Number(rec.newValue),
-          updatedBy: actor.name ?? actor.id,
-          activityLogs: {
-            create: {
-              action: rec.valuationType,
-              description: `${rec.valuationType} (${rec.valuationNo}) posted: NBV adjusted from ৳${Number(rec.previousNbv).toLocaleString("en-IN")} to ৳${Number(rec.newValue).toLocaleString("en-IN")} · ${jvRef}.`,
-              actorName: actor.name ?? actor.id,
-            },
-          },
+          status: body.status,
+          ...(body.status === "POSTED"
+            ? { approvedBy: actor.name ?? actor.id, approvedAt: new Date(), journalVoucherRef: jvRef }
+            : {}),
         },
       });
-    }
-    return u;
-  });
+
+      if (body.status === "POSTED") {
+        await tx.asset.update({
+          where: { id: rec.assetId },
+          data: {
+            netBookValue: Number(rec.newValue),
+            updatedBy: actor.name ?? actor.id,
+            activityLogs: {
+              create: {
+                action: rec.valuationType,
+                description: `${rec.valuationType} (${rec.valuationNo}) posted: NBV adjusted from ৳${Number(rec.previousNbv).toLocaleString("en-IN")} to ৳${Number(rec.newValue).toLocaleString("en-IN")} · ${jvRef}.`,
+                actorName: actor.name ?? actor.id,
+              },
+            },
+          },
+        });
+      }
+    },
+  );
+  const updated = await prisma.assetValuation.findUniqueOrThrow({ where: { id: rec.id } });
 
   return ok({
     ...updated,
@@ -127,5 +149,7 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
     adjustmentAmount: Number(updated.adjustmentAmount),
     approvedAt: updated.approvedAt ? updated.approvedAt.toISOString() : null,
     createdAt: updated.createdAt.toISOString(),
+    final: result?.final ?? true,
+    approvalNote: result ? approvalNote(result) : null,
   });
 });

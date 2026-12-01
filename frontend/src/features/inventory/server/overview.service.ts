@@ -54,10 +54,18 @@ export interface OverviewFilters {
   warehouseId?: string;
   warehouseIds?: string[];
   category?: string;
+  /** Only stock held in this office's warehouses (dashboard Office filter). */
+  officeId?: string;
+  officeIds?: string[];
 }
 
 function resolveWarehouseIds(filters: Pick<OverviewFilters, "warehouseId" | "warehouseIds">): string[] | undefined {
   const list = [...(filters.warehouseIds ?? []), ...(filters.warehouseId ? [filters.warehouseId] : [])].filter(Boolean);
+  return list.length ? [...new Set(list)] : undefined;
+}
+
+function resolveOfficeIds(filters: Pick<OverviewFilters, "officeId" | "officeIds">): string[] | undefined {
+  const list = [...(filters.officeIds ?? []), ...(filters.officeId ? [filters.officeId] : [])].filter(Boolean);
   return list.length ? [...new Set(list)] : undefined;
 }
 
@@ -67,9 +75,18 @@ export async function inventoryOverview(actor: Actor, filters: OverviewFilters):
   const from = toDbDate(filters.from);
   const to = toDbDate(filters.to);
   const [warehouses, entries] = await Promise.all([
-    db().warehouse.findMany({ where: { office: { businessUnitId: { in: unitIds } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db().warehouse.findMany({
+      where: { office: { businessUnitId: { in: unitIds } }, ...(filters.officeId ? { officeId: filters.officeId } : {}) },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
     db().stockEntry.findMany({
-      where: { businessUnitId: { in: unitIds }, postingDate: { lte: to }, ...(filters.warehouseId ? { warehouseId: filters.warehouseId } : {}) },
+      where: {
+        businessUnitId: { in: unitIds },
+        postingDate: { lte: to },
+        ...(filters.warehouseId ? { warehouseId: filters.warehouseId } : {}),
+        ...(filters.officeId ? { warehouse: { officeId: filters.officeId } } : {}),
+      },
       select: {
         qty: true,
         source: true,
@@ -186,6 +203,8 @@ export async function inventoryOverview(actor: Actor, filters: OverviewFilters):
 
 export interface LedgerRow {
   date: string;
+  officeId: string;
+  office: string;
   warehouseId: string;
   warehouse: string;
   itemCode: string;
@@ -204,11 +223,13 @@ export interface LedgerRow {
 export async function stockLedger(actor: Actor, filters: OverviewFilters & { itemId?: string }): Promise<LedgerRow[]> {
   const unitIds = await scopedBusinessUnitIds(actor);
   const whIds = resolveWarehouseIds(filters);
+  const offIds = resolveOfficeIds(filters);
   const entries = await db().stockEntry.findMany({
     where: {
       businessUnitId: { in: unitIds },
       postingDate: { gte: toDbDate(filters.from), lte: toDbDate(filters.to) },
       ...(whIds ? { warehouseId: { in: whIds } } : {}),
+      ...(offIds ? { warehouse: { officeId: { in: offIds } } } : {}),
       ...(filters.itemId ? { itemId: filters.itemId } : {}),
       ...(filters.category ? { item: { category: { name: filters.category } } } : {}),
     },
@@ -217,7 +238,7 @@ export async function stockLedger(actor: Actor, filters: OverviewFilters & { ite
       source: true,
       postingDate: true,
       remarks: true,
-      warehouse: { select: { id: true, name: true } },
+      warehouse: { select: { id: true, name: true, officeId: true, office: { select: { name: true } } } },
       item: { select: { code: true, name: true, uom: true, purchasePrice: true, salesRate: true, category: { select: { name: true } } } },
     },
     orderBy: [{ postingDate: "desc" }, { createdAt: "desc" }],
@@ -228,6 +249,8 @@ export async function stockLedger(actor: Actor, filters: OverviewFilters & { ite
     const rate = Number(e.item.purchasePrice ?? e.item.salesRate ?? 0);
     return {
       date: fromDbDate(e.postingDate),
+      officeId: e.warehouse.officeId,
+      office: e.warehouse.office.name,
       warehouseId: e.warehouse.id,
       warehouse: e.warehouse.name,
       itemCode: e.item.code,
@@ -242,6 +265,161 @@ export async function stockLedger(actor: Actor, filters: OverviewFilters & { ite
       value: round(Math.abs(qty) * rate),
     };
   });
+}
+
+export interface ItemDetailLine {
+  date: string;
+  reference: string;
+  office: string;
+  warehouse: string;
+  transactionType: string;
+  inQty: number;
+  outQty: number;
+  unitCost: number;
+  balance: number;
+  isOpening?: boolean;
+}
+
+export interface ItemStockDetails {
+  itemId: string;
+  itemCode: string;
+  itemName: string;
+  uom: string;
+  from: string;
+  to: string;
+  openingQty: number;
+  totalInQty: number;
+  totalOutQty: number;
+  closingQty: number;
+  rows: ItemDetailLine[];
+}
+
+/**
+ * Chronological stock card for one item across the selected period (and optional office/warehouse scope):
+ * Opening Balance on `from` followed by every In/Out movement up to `to` with running balance.
+ */
+export async function itemStockDetails(
+  actor: Actor,
+  filters: OverviewFilters & { itemId: string },
+): Promise<ItemStockDetails> {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const from = toDbDate(filters.from);
+  const to = toDbDate(filters.to);
+  const whIds = resolveWarehouseIds(filters);
+  const offIds = resolveOfficeIds(filters);
+  const prisma = db();
+
+  const [item, entries, scopedWarehouse] = await Promise.all([
+    prisma.item.findFirst({
+      where: { id: filters.itemId, businessUnitId: { in: unitIds } },
+      select: { id: true, code: true, name: true, uom: true, purchasePrice: true, salesRate: true },
+    }),
+    prisma.stockEntry.findMany({
+      where: {
+        businessUnitId: { in: unitIds },
+        itemId: filters.itemId,
+        postingDate: { lte: to },
+        ...(whIds ? { warehouseId: { in: whIds } } : {}),
+        ...(offIds ? { warehouse: { officeId: { in: offIds } } } : {}),
+      },
+      select: {
+        qty: true,
+        source: true,
+        postingDate: true,
+        remarks: true,
+        warehouse: { select: { id: true, name: true, officeId: true, office: { select: { name: true } } } },
+      },
+      orderBy: [{ postingDate: "asc" }, { createdAt: "asc" }],
+    }),
+    whIds && whIds.length === 1
+      ? prisma.warehouse.findFirst({
+          where: { id: whIds[0], office: { businessUnitId: { in: unitIds } } },
+          select: { name: true, office: { select: { name: true } } },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  if (!item) {
+    return {
+      itemId: filters.itemId,
+      itemCode: "",
+      itemName: "",
+      uom: "",
+      from: filters.from,
+      to: filters.to,
+      openingQty: 0,
+      totalInQty: 0,
+      totalOutQty: 0,
+      closingQty: 0,
+      rows: [],
+    };
+  }
+
+  const rate = Number(item.purchasePrice ?? item.salesRate ?? 0);
+  let openingQty = 0;
+  const periodEntries: typeof entries = [];
+
+  for (const e of entries) {
+    if (e.postingDate < from) {
+      openingQty += Number(e.qty);
+    } else {
+      periodEntries.push(e);
+    }
+  }
+  openingQty = round(openingQty, 3);
+
+  const rows: ItemDetailLine[] = [];
+  let running = openingQty;
+
+  if (Math.abs(openingQty) > 1e-9 || periodEntries.length === 0) {
+    rows.push({
+      date: filters.from,
+      reference: "NA",
+      office: scopedWarehouse?.office.name ?? "",
+      warehouse: scopedWarehouse?.name ?? "",
+      transactionType: "Opening Balance",
+      inQty: openingQty >= 0 ? openingQty : 0,
+      outQty: openingQty < 0 ? round(Math.abs(openingQty), 3) : 0,
+      unitCost: rate,
+      balance: openingQty,
+      isOpening: true,
+    });
+  }
+
+  for (const e of periodEntries) {
+    const qty = Number(e.qty);
+    const inQty = qty > 0 ? round(qty, 3) : 0;
+    const outQty = qty < 0 ? round(-qty, 3) : 0;
+    running = round(running + qty, 3);
+    rows.push({
+      date: fromDbDate(e.postingDate),
+      reference: e.remarks?.trim() || "NA",
+      office: e.warehouse.office.name,
+      warehouse: e.warehouse.name,
+      transactionType: STOCK_SOURCE_LABELS[e.source],
+      inQty,
+      outQty,
+      unitCost: rate,
+      balance: running,
+    });
+  }
+
+  const totalInQty = round(rows.reduce((sum, r) => sum + r.inQty, 0), 3);
+  const totalOutQty = round(rows.reduce((sum, r) => sum + r.outQty, 0), 3);
+
+  return {
+    itemId: item.id,
+    itemCode: item.code,
+    itemName: item.name,
+    uom: item.uom,
+    from: filters.from,
+    to: filters.to,
+    openingQty,
+    totalInQty,
+    totalOutQty,
+    closingQty: running,
+    rows,
+  };
 }
 
 /** Stock on hand per warehouse and item (non-zero only). */

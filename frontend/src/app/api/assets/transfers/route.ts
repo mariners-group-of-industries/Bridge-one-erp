@@ -2,6 +2,9 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { nextDocNo } from "@/features/assets/server/doc-number";
+import { approvalNote, currentStages, decideWithPipeline, hasApprovalPipeline } from "@/lib/approval/engine";
+import type { Prisma } from "@/generated/prisma/client";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -16,9 +19,14 @@ export const GET = apiHandler("purchase:read", async (request, _context, actor) 
       businessUnitId: { in: unitIds },
       ...(status ? { status } : {}),
     },
-    include: { asset: { select: { assetTag: true, assetName: true } } },
+    include: { asset: { select: { assetTag: true, assetName: true, netBookValue: true } } },
     orderBy: { createdAt: "desc" },
   });
+  // Stage each transfer waiting for approval is on (multilayer approval, Approval Setup).
+  const pending = list.filter((t) => t.status === "PENDING_APPROVAL");
+  const stageMap = pending.length
+    ? await currentStages("Asset Transfer", pending.map((t) => ({ documentId: t.id, businessUnitId: t.businessUnitId, amount: Number(t.asset.netBookValue) })))
+    : new Map();
 
   return ok(
     list.map((t) => ({
@@ -46,6 +54,7 @@ export const GET = apiHandler("purchase:read", async (request, _context, actor) 
       receivedBy: t.receivedBy,
       createdBy: t.createdBy,
       createdAt: t.createdAt.toISOString(),
+      currentStage: t.status === "PENDING_APPROVAL" ? stageMap.get(t.id) ?? null : null,
     }))
   );
 });
@@ -55,102 +64,163 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const prisma = db();
   const body = (await request.json()) as Record<string, unknown>;
 
-  const assetId = String(body.assetId ?? "").trim();
-  if (!assetId) throw badRequest("Asset is required.");
+  // One or more assets moved to the same destination ("assetIds"; "assetId" for one).
+  const assetIds = [
+    ...new Set(
+      (Array.isArray(body.assetIds) ? body.assetIds : [body.assetId])
+        .map((id) => String(id ?? "").trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (!assetIds.length) throw badRequest("Select at least one asset to transfer.");
 
-  const asset = await prisma.asset.findFirst({
-    where: { id: assetId, businessUnitId: { in: unitIds } },
+  const assets = await prisma.asset.findMany({
+    where: { id: { in: assetIds }, businessUnitId: { in: unitIds } },
     include: { location: { select: { name: true } } },
   });
-  if (!asset) throw notFound("Asset not found.");
-
-  const year = new Date().getFullYear();
-  const count = await prisma.assetTransfer.count();
-  const transferNo = `TRF-${year}-${String(count + 1).padStart(5, "0")}`;
+  if (assets.length !== assetIds.length) throw notFound("One of the selected assets was not found.");
+  for (const asset of assets) {
+    if (asset.lifecycleStatus === "DISPOSED" || asset.lifecycleStatus === "WRITTEN_OFF") {
+      throw badRequest(`Asset ${asset.assetTag} is ${asset.lifecycleStatus.replace(/_/g, " ")} and cannot be transferred.`);
+    }
+    if (asset.allocationStatus === "IN_TRANSIT") {
+      throw badRequest(`Asset ${asset.assetTag} already has an active transfer in transit.`);
+    }
+  }
 
   const transferDate = typeof body.transferDate === "string" && body.transferDate ? new Date(body.transferDate) : new Date();
   const transferType = typeof body.transferType === "string" && body.transferType ? body.transferType : "LOCATION_TO_LOCATION";
+  const toOfficeId = typeof body.toOfficeId === "string" && body.toOfficeId ? body.toOfficeId : null;
   const toLocationId = typeof body.toLocationId === "string" && body.toLocationId ? body.toLocationId : null;
   const toLocationName = typeof body.toLocationName === "string" && body.toLocationName.trim() ? body.toLocationName.trim() : null;
   const toEmployeeId = typeof body.toEmployeeId === "string" && body.toEmployeeId ? body.toEmployeeId : null;
   const toEmployeeName = typeof body.toEmployeeName === "string" && body.toEmployeeName.trim() ? body.toEmployeeName.trim() : null;
   const toDepartment = typeof body.toDepartment === "string" && body.toDepartment.trim() ? body.toDepartment.trim() : null;
-  const initialStatus = typeof body.status === "string" && body.status ? body.status : "IN_TRANSIT";
+  if (!toOfficeId && !toLocationId && !toEmployeeName && !toDepartment) {
+    throw badRequest("Choose where the assets go: an office, location, employee or department.");
+  }
+  if (transferType.endsWith("TO_EMPLOYEE") && !toEmployeeName) {
+    throw badRequest("Choose the employee who receives the assets.");
+  }
+  // Only two modes exist: wait for the receiver, or complete at once.
+  const initialStatus = body.status === "COMPLETED" ? "COMPLETED" : "IN_TRANSIT";
+  const reason = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : null;
+  const prefix = `TRF-${new Date().getFullYear()}-`;
 
   const created = await prisma.$transaction(async (tx) => {
-    const rec = await tx.assetTransfer.create({
-      data: {
-        businessUnitId: asset.businessUnitId,
-        transferNo,
-        assetId: asset.id,
-        transferType,
-        fromOfficeId: asset.officeId,
-        toOfficeId: typeof body.toOfficeId === "string" && body.toOfficeId ? body.toOfficeId : asset.officeId,
-        fromLocationId: asset.locationId,
-        fromLocationName: asset.location?.name ?? null,
-        toLocationId,
-        toLocationName,
-        fromEmployeeId: asset.custodianEmployeeId,
-        fromEmployeeName: asset.custodianName,
-        toEmployeeId,
-        toEmployeeName,
-        fromDepartment: asset.department,
-        toDepartment,
-        transferDate,
-        receivedDate: initialStatus === "COMPLETED" ? transferDate : null,
-        status: initialStatus,
-        reason: typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : null,
-        createdBy: actor.name ?? actor.id,
-      },
-    });
+    const firstNo = await nextDocNo(prefix, 5, async (p) => (await tx.assetTransfer.findFirst({ where: { transferNo: { startsWith: p } }, orderBy: { transferNo: "desc" }, select: { transferNo: true } }))?.transferNo);
+    const firstSeq = Number(firstNo.slice(prefix.length));
 
-    await tx.asset.update({
-      where: { id: asset.id },
-      data:
-        initialStatus === "COMPLETED"
-          ? {
-              ...(toLocationId ? { locationId: toLocationId } : {}),
-              ...(toDepartment ? { department: toDepartment } : {}),
-              ...(toEmployeeName ? { custodianName: toEmployeeName, custodianEmployeeId: toEmployeeId, allocationStatus: "ALLOCATED" } : {}),
-              updatedBy: actor.name ?? actor.id,
-              activityLogs: {
-                create: {
-                  action: "TRANSFERRED",
-                  description: `Transfer ${transferNo} completed to ${toEmployeeName || toLocationName || toDepartment || "new destination"}.`,
-                  actorName: actor.name ?? actor.id,
-                },
-              },
-            }
-          : {
-              allocationStatus: "IN_TRANSIT",
-              updatedBy: actor.name ?? actor.id,
-              activityLogs: {
-                create: {
-                  action: "TRANSFER_INITIATED",
-                  description: `Transfer ${transferNo} (${transferType}) initiated (${initialStatus}).`,
-                  actorName: actor.name ?? actor.id,
-                },
-              },
-            },
-    });
+    const records = [];
+    for (const [index, asset] of assets.entries()) {
+      // One transfer document per asset, numbered in sequence.
+      const transferNo = `${prefix}${String(firstSeq + index).padStart(5, "0")}`;
+      // With an "Asset Transfer" approval pipeline the transfer waits for approval first;
+      // the asset is held (in transit) so nobody else moves it meanwhile.
+      const waits = await hasApprovalPipeline(tx, "Asset Transfer", { businessUnitId: asset.businessUnitId, amount: Number(asset.netBookValue) });
+      const status = waits ? "PENDING_APPROVAL" : initialStatus;
+      const rec = await tx.assetTransfer.create({
+        data: {
+          businessUnitId: asset.businessUnitId,
+          transferNo,
+          assetId: asset.id,
+          transferType,
+          fromOfficeId: asset.officeId,
+          toOfficeId: toOfficeId ?? asset.officeId,
+          fromLocationId: asset.locationId,
+          fromLocationName: asset.location?.name ?? null,
+          toLocationId,
+          toLocationName,
+          fromEmployeeId: asset.custodianEmployeeId,
+          fromEmployeeName: asset.custodianName,
+          toEmployeeId,
+          toEmployeeName,
+          fromDepartment: asset.department,
+          toDepartment,
+          transferDate,
+          receivedDate: status === "COMPLETED" ? transferDate : null,
+          status,
+          reason,
+          createdBy: actor.name ?? actor.id,
+        },
+      });
 
-    return rec;
+      // Guarded: fails if another transfer put the asset in transit since it was read.
+      const moved = await tx.asset.updateMany({
+        where: { id: asset.id, allocationStatus: { not: "IN_TRANSIT" } },
+        data:
+          status === "COMPLETED"
+            ? {
+                ...(toLocationId ? { locationId: toLocationId } : {}),
+                ...(toDepartment ? { department: toDepartment } : {}),
+                ...(toEmployeeName ? { custodianName: toEmployeeName, custodianEmployeeId: toEmployeeId, allocationStatus: "ALLOCATED" } : {}),
+                updatedBy: actor.name ?? actor.id,
+              }
+            : { allocationStatus: "IN_TRANSIT", updatedBy: actor.name ?? actor.id },
+      });
+      if (!moved.count) throw badRequest(`Asset ${asset.assetTag} was just put in transit by another transfer. Refresh and try again.`);
+      await tx.assetActivityLog.create({
+        data:
+          status === "COMPLETED"
+            ? {
+                assetId: asset.id,
+                action: "TRANSFERRED",
+                description: `Transfer ${transferNo} completed to ${toEmployeeName || toLocationName || toDepartment || "new destination"}.`,
+                actorName: actor.name ?? actor.id,
+              }
+            : {
+                assetId: asset.id,
+                action: "TRANSFER_INITIATED",
+                description: status === "PENDING_APPROVAL" ? `Transfer ${transferNo} (${transferType}) requested; waiting for approval.` : `Transfer ${transferNo} (${transferType}) initiated (${status}).`,
+                actorName: actor.name ?? actor.id,
+              },
+      });
+
+      if (status === "COMPLETED" && toEmployeeName) {
+        await tx.assetAssignment.updateMany({
+          where: { assetId: asset.id, status: "ACTIVE" },
+          data: { status: "TRANSFERRED", returnedDate: transferDate, remarks: `Transferred to ${toEmployeeName} (${transferNo})` },
+        });
+        await tx.assetAssignment.create({
+          data: {
+            businessUnitId: asset.businessUnitId,
+            assetId: asset.id,
+            employeeId: toEmployeeId,
+            employeeName: toEmployeeName,
+            department: toDepartment ?? asset.department,
+            locationId: toLocationId ?? asset.locationId,
+            locationName: toLocationName ?? asset.location?.name ?? null,
+            assignedDate: transferDate,
+            handoverCondition: asset.physicalCondition,
+            acknowledged: true,
+            status: "ACTIVE",
+            remarks: `Received via Transfer ${transferNo}`,
+            createdBy: actor.name ?? actor.id,
+          },
+        });
+      }
+      records.push(rec);
+    }
+    return records;
   });
 
-  return ok({
-    ...created,
-    assetTag: asset.assetTag,
-    assetName: asset.assetName,
-    transferDate: toIsoDate(created.transferDate),
-    receivedDate: toIsoDate(created.receivedDate),
-    createdAt: created.createdAt.toISOString(),
-  });
+  const byId = new Map(assets.map((a) => [a.id, a]));
+  const rows = created.map((rec) => ({
+    ...rec,
+    assetTag: byId.get(rec.assetId)?.assetTag ?? "",
+    assetName: byId.get(rec.assetId)?.assetName ?? "",
+    transferDate: toIsoDate(rec.transferDate),
+    receivedDate: toIsoDate(rec.receivedDate),
+    createdAt: rec.createdAt.toISOString(),
+  }));
+  // A single-asset request keeps its old single-record response.
+  return ok(Array.isArray(body.assetIds) ? rows : rows[0]);
 });
 
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
   const unitIds = await scopedBusinessUnitIds(actor);
   const prisma = db();
-  const body = (await request.json()) as { id?: string; status?: string; receivedBy?: string };
+  const body = (await request.json()) as { id?: string; status?: string; receivedBy?: string; comment?: string };
 
   if (!body.id || !body.status) throw badRequest("Transfer id and status are required.");
   const transfer = await prisma.assetTransfer.findFirst({
@@ -160,19 +230,32 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
   if (!transfer) throw notFound("Transfer not found.");
 
   const nextStatus = body.status;
-  const updated = await prisma.$transaction(async (tx) => {
-    const rec = await tx.assetTransfer.update({
+  // Allowed moves: waiting approval → approved (goes in transit) / rejected;
+  // in transit → completed (received) / rejected. Finished transfers stay as they are.
+  const allowed: Record<string, string[]> = {
+    PENDING_APPROVAL: ["APPROVED", "REJECTED"],
+    IN_TRANSIT: ["COMPLETED", "REJECTED"],
+  };
+  if (!(allowed[transfer.status] ?? []).includes(nextStatus)) {
+    throw badRequest(`Transfer ${transfer.transferNo} is ${transfer.status.replace(/_/g, " ").toLowerCase()} and cannot be marked ${nextStatus.replace(/_/g, " ").toLowerCase()}.`);
+  }
+
+  /** Writes the transfer's new status and moves / releases the asset. */
+  const applyStatus = async (tx: Prisma.TransactionClient, status: string) => {
+    await tx.assetTransfer.update({
       where: { id: transfer.id },
       data: {
-        status: nextStatus,
+        status,
         ...(nextStatus === "APPROVED" ? { approvedBy: actor.name ?? actor.id } : {}),
-        ...(nextStatus === "COMPLETED"
-          ? { receivedDate: new Date(), receivedBy: body.receivedBy?.trim() || actor.name || actor.id }
-          : {}),
+        ...(status === "COMPLETED" ? { receivedDate: new Date(), receivedBy: body.receivedBy?.trim() || actor.name || actor.id } : {}),
       },
     });
 
-    if (nextStatus === "COMPLETED") {
+    if (status === "IN_TRANSIT") {
+      await tx.assetActivityLog.create({
+        data: { assetId: transfer.assetId, action: "TRANSFER_APPROVED", description: `Transfer ${transfer.transferNo} approved; now in transit.`, actorName: actor.name ?? actor.id },
+      });
+    } else if (status === "COMPLETED") {
       await tx.asset.update({
         where: { id: transfer.assetId },
         data: {
@@ -192,25 +275,64 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
           },
         },
       });
-    } else if (nextStatus === "REJECTED") {
+      if (transfer.toEmployeeName) {
+        const now = new Date();
+        await tx.assetAssignment.updateMany({
+          where: { assetId: transfer.assetId, status: "ACTIVE" },
+          data: { status: "TRANSFERRED", returnedDate: now, remarks: `Transferred to ${transfer.toEmployeeName} (${transfer.transferNo})` },
+        });
+        await tx.assetAssignment.create({
+          data: {
+            businessUnitId: transfer.businessUnitId,
+            assetId: transfer.assetId,
+            employeeId: transfer.toEmployeeId,
+            employeeName: transfer.toEmployeeName,
+            department: transfer.toDepartment ?? transfer.asset.department,
+            locationId: transfer.toLocationId ?? transfer.asset.locationId,
+            locationName: transfer.toLocationName ?? null,
+            assignedDate: now,
+            handoverCondition: transfer.asset.physicalCondition,
+            acknowledged: true,
+            status: "ACTIVE",
+            remarks: `Received via Transfer ${transfer.transferNo}`,
+            createdBy: actor.name ?? actor.id,
+          },
+        });
+      }
+    } else if (status === "REJECTED") {
       await tx.asset.update({
         where: { id: transfer.assetId },
         data: {
           allocationStatus: transfer.asset.custodianName ? "ALLOCATED" : "AVAILABLE",
           activityLogs: {
-            create: {
-              action: "TRANSFER_REJECTED",
-              description: `Transfer ${transfer.transferNo} rejected.`,
-              actorName: actor.name ?? actor.id,
-            },
+            create: { action: "TRANSFER_REJECTED", description: `Transfer ${transfer.transferNo} rejected.`, actorName: actor.name ?? actor.id },
           },
         },
       });
     }
+  };
 
-    return rec;
-  });
+  let result: Awaited<ReturnType<typeof decideWithPipeline>> = null;
+  if (transfer.status === "PENDING_APPROVAL") {
+    // Multilayer approval ("Asset Transfer" in Approval Setup): the asset only goes in
+    // transit when the last stage approves; a rejection at any stage releases it.
+    result = await decideWithPipeline(
+      actor,
+      {
+        feature: "Asset Transfer",
+        documentId: transfer.id,
+        businessUnitId: transfer.businessUnitId,
+        amount: Number(transfer.asset.netBookValue),
+        comment: body.comment?.trim() || null,
+      },
+      nextStatus === "REJECTED" ? "reject" : "approve",
+      (tx) => applyStatus(tx, nextStatus === "REJECTED" ? "REJECTED" : "IN_TRANSIT"),
+    );
+  } else {
+    await prisma.$transaction((tx) => applyStatus(tx, nextStatus));
+  }
 
+  const updated = await prisma.assetTransfer.findUniqueOrThrow({ where: { id: transfer.id } });
   return ok({
     ...updated,
     assetTag: transfer.asset.assetTag,
@@ -218,5 +340,7 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
     transferDate: toIsoDate(updated.transferDate),
     receivedDate: toIsoDate(updated.receivedDate),
     createdAt: updated.createdAt.toISOString(),
+    final: result?.final ?? true,
+    approvalNote: result ? approvalNote(result) : null,
   });
 });
