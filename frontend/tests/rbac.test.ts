@@ -34,7 +34,7 @@ import {
 import { AppError } from "@/lib/api/errors";
 import { requireActor, resolveActor, type Actor } from "@/lib/auth/actor";
 import { actionForRequest, checkApiAccess, ruleForRequest } from "@/lib/permissions/api-rules";
-import { featureForPath, grantsFromList, pathAllowed, PERMISSION_ACTIONS, permissionFeatures, PERMISSION_ADMIN_FEATURE } from "@/lib/permissions/registry";
+import { defaultGrantedKeys, featureForPath, grantsFromList, pathAllowed, PERMISSION_ACTIONS, permissionFeatures, PERMISSION_ADMIN_FEATURE } from "@/lib/permissions/registry";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
 
 const ORDERS = "/sales/orders";
@@ -115,8 +115,8 @@ describe("permission registry and API rules", () => {
     expect(actionForRequest("PUT", "/api/sales/orders/1")).toBe("edit");
     expect(actionForRequest("DELETE", "/api/sales/orders/1")).toBe("delete");
     expect(actionForRequest("POST", "/api/hrm/bonus/1/approve")).toBe("approve");
-    expect(actionForRequest("GET", "/api/sales/orders/export")).toBe("export");
-    expect(actionForRequest("POST", "/api/configuration/entity-master-data/items/import")).toBe("import");
+    expect(actionForRequest("GET", "/api/sales/orders/export")).toBe("view");
+    expect(actionForRequest("POST", "/api/configuration/entity-master-data/items/import")).toBe("create");
     expect(actionForRequest("POST", "/api/sales/orders/1/status")).toBe("edit");
   });
 
@@ -161,10 +161,10 @@ describe("signing in and ERP access", () => {
     expect((await login(master.phone)).status).toBe(200);
   });
 
-  it("denies everything by default: an ERP user without groups or overrides has no permissions", async () => {
+  it("denies everything by default: an ERP user without groups or overrides holds only the My Workspace pages", async () => {
     const alice = await user();
     alice.signIn();
-    expect((await meRoute(request("GET", "/api/auth/me")).then((r) => r.json())).permissions).toEqual([]);
+    expect([...(await meRoute(request("GET", "/api/auth/me")).then((r) => r.json())).permissions].sort()).toEqual(defaultGrantedKeys().sort());
     expect(await status("GET", "/api/sales/orders")).toBe(403);
     expect(await status("GET", "/api/home/overview")).toBe(200);
   });
@@ -260,7 +260,7 @@ describe("groups, overrides and effective permissions", () => {
 describe("protection against privilege escalation", () => {
   async function permissionAdmin() {
     const admin = await user();
-    const g = await group({ [PERMISSION_ADMIN_FEATURE]: ["view", "manage", "assign"], [ORDERS]: ["view"] });
+    const g = await group({ [PERMISSION_ADMIN_FEATURE]: ["view", "manage"], [ORDERS]: ["view"] });
     await updateUserAccess(MASTER, admin.id, { erpAccess: true, status: "ACTIVE", groupIds: [g.id], overrides: [] });
     admin.signIn();
     return { ...admin, actor: await current(), groupId: g.id };

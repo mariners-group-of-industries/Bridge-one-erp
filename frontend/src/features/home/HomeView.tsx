@@ -27,13 +27,19 @@ export function HomeView() {
 
   if (toWorkspace) return <PageLoader label="Opening your workspace…" />;
 
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const firstName = user?.name?.split(/\s+/)[0];
+  const today = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
   return (
     <PageContainer full>
       <PageHead
-        title="Home"
-        subtitle="Business overview from your live data"
+        title={firstName ? `${greeting}, ${firstName}` : greeting}
+        subtitle={`${today} · Business overview from your live data`}
         actions={
-          user?.employee ? (
+          user ? (
             <Link href={essPaths.dashboard} className={buttonClasses("secondary", "md")}>
               <UserRound aria-hidden="true" />
               My Workspace

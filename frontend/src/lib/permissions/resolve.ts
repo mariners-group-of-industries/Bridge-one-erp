@@ -1,4 +1,4 @@
-import { ACTION_COLUMNS, allPermissionKeys, permissionFeatures, permissionKey, PERMISSION_ACTIONS, type AccessGrants, type PermissionAction } from "./registry";
+import { ACTION_COLUMNS, allPermissionKeys, defaultGrantedKeys, permissionFeatures, permissionKey, PERMISSION_ACTIONS, type AccessGrants, type PermissionAction } from "./registry";
 
 /**
  * Effective permissions, in priority order:
@@ -6,7 +6,8 @@ import { ACTION_COLUMNS, allPermissionKeys, permissionFeatures, permissionKey, P
  *   2. an explicit user Deny,
  *   3. an explicit user Allow,
  *   4. the union of the user's ACTIVE groups (a full-access group grants everything),
- *   5. otherwise denied.
+ *   5. the pages every login holds by default (My Workspace),
+ *   6. otherwise denied.
  */
 
 type EntryColumns = { [K in (typeof ACTION_COLUMNS)[PermissionAction]]: boolean };
@@ -25,7 +26,7 @@ export interface OverrideRow {
   effect: "ALLOW" | "DENY";
 }
 
-export type PermissionSource = "group" | "allow" | "deny" | "none";
+export type PermissionSource = "group" | "allow" | "deny" | "default" | "none";
 
 export interface EffectivePermission {
   key: string;
@@ -65,7 +66,7 @@ const isAction = (value: string): value is PermissionAction => (PERMISSION_ACTIO
 
 /** The grants a non-master user holds from their groups and overrides. */
 export function resolveGrants(groups: GroupGrants[], overrides: OverrideRow[]): AccessGrants {
-  const keys = new Set<string>();
+  const keys = new Set<string>(defaultGrantedKeys());
   for (const group of groups) for (const key of groupKeys(group)) keys.add(key);
   for (const o of overrides) {
     if (!isAction(o.action)) continue;
@@ -80,14 +81,15 @@ export function resolveGrants(groups: GroupGrants[], overrides: OverrideRow[]): 
 /** Every registry permission with whether it is granted and why (for the Effective Permissions view). */
 export function explainPermissions(groups: GroupGrants[], overrides: OverrideRow[]): EffectivePermission[] {
   const perGroup = groups.map((g) => ({ name: g.name ?? "Group", keys: groupKeys(g) }));
+  const defaults = new Set(defaultGrantedKeys());
   const override = new Map(overrides.filter((o) => isAction(o.action)).map((o) => [permissionKey(o.activityKey, o.action as PermissionAction), o.effect]));
   return permissionFeatures().flatMap((f) =>
     f.actions.map((action) => {
       const key = permissionKey(f.key, action);
       const granting = perGroup.filter((g) => g.keys.has(key)).map((g) => g.name);
       const effect = override.get(key);
-      const source: PermissionSource = effect === "DENY" ? "deny" : effect === "ALLOW" ? "allow" : granting.length ? "group" : "none";
-      return { key, featureKey: f.key, action, granted: source === "allow" || source === "group", source, groups: granting };
+      const source: PermissionSource = effect === "DENY" ? "deny" : effect === "ALLOW" ? "allow" : granting.length ? "group" : defaults.has(key) ? "default" : "none";
+      return { key, featureKey: f.key, action, granted: source === "allow" || source === "group" || source === "default", source, groups: granting };
     }),
   );
 }

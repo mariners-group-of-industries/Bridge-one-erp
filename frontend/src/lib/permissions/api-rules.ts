@@ -67,6 +67,15 @@ export const API_RULES: Record<string, ApiRule> = {
 
   // ── Employee Self Service (own records only; see ApiRule.self) ──
   "/api/ess": { self: true },
+  // Each My Workspace page's data needs that page (granted to everyone unless denied).
+  "/api/ess/dashboard": { self: true, feature: "/employee/dashboard" },
+  "/api/ess/profile": { self: true, feature: "/employee/profile" },
+  "/api/ess/attendance": { self: true, feature: "/employee/attendance", alsoFeatures: ["/employee/daily-attendance"] },
+  "/api/ess/attendance/day": { self: true, feature: "/employee/daily-attendance", alsoFeatures: ["/employee/attendance"] },
+  "/api/ess/calendar": { self: true, feature: "/employee/calendar" },
+  "/api/ess/attendance-corrections": { self: true, feature: "/employee/attendance-corrections" },
+  "/api/ess/leave": { self: true, feature: "/employee/leave/apply", alsoFeatures: ["/employee/leave/history", "/employee/leave"] },
+  "/api/ess/payslips": { self: true, feature: "/employee/payslips" },
 
   // ── BRG Connect file downloads (only `connect/` uploads are served; see the route) ──
   "/api/storage": { read: "signed-in" },
@@ -114,7 +123,7 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/configuration/sales-config/customer-prices": { feature: PAGE.customerPrice },
   "/api/configuration/sales-config/customer-prices/options": { feature: PAGE.customerPrice, read: { anyViewIn: SALES_READERS } },
   "/api/configuration/sales-config/territories": { feature: PAGE.salesSetup },
-  "/api/configuration/sales-config/territories/nodes/*/employees": { feature: PAGE.salesSetup, action: "assign" },
+  "/api/configuration/sales-config/territories/nodes/*/employees": { feature: PAGE.salesSetup, action: "edit" },
   "/api/configuration/sales-config/territories/customers": { feature: PAGE.salesSetup, read: { anyViewIn: SALES_READERS } },
   "/api/configuration/sales-config/standard-prices": { feature: PAGE.standardPrice },
   "/api/configuration/sales-config/standard-prices/options": { feature: PAGE.standardPrice, read: { anyViewIn: SALES_READERS } },
@@ -129,7 +138,7 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/configuration/security/user-groups": { feature: PAGE.userGroup },
   "/api/configuration/security/user-groups/user-options": { feature: PAGE.userGroup, read: { anyViewIn: ["configuration"] } },
   "/api/configuration/security/permission-groups": { feature: PAGE.permissionGroup },
-  "/api/configuration/security/permission-groups/*/users": { feature: PAGE.permissionGroup, action: "assign" },
+  "/api/configuration/security/permission-groups/*/users": { feature: PAGE.permissionGroup, action: "manage" },
   "/api/configuration/security/permissions/definitions": { read: "signed-in" },
   "/api/configuration/security/users": { feature: PAGE.permissionGroup, action: "manage" },
 
@@ -202,7 +211,7 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/v1/master/items": { feature: PAGE.item, read: { anyViewIn: ["purchase", "inventory"] } },
   "/api/v1/purchase/dashboard": { read: { anyViewIn: ["purchase"] } },
   "/api/v1/purchase/reports": { feature: "/purchase/reports" },
-  "/api/v1/purchase/reports/export-csv": { feature: "/purchase/reports", action: "export" },
+  "/api/v1/purchase/reports/export-csv": { feature: "/purchase/reports", action: "view" },
   "/api/v1/purchase/requisitions": { feature: "/purchase/requisitions" },
   "/api/v1/purchase/requisitions/*/cancel": { feature: "/purchase/requisitions", action: "delete" },
   "/api/v1/purchase/requisitions/*/reverse": { feature: "/purchase/requisitions", action: "edit" },
@@ -221,7 +230,7 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/v1/purchase/returns": { feature: "/purchase/returns" },
   "/api/v1/purchase/returns/*/cancel": { feature: "/purchase/returns", action: "delete" },
   "/api/v1/purchase/supplier-payments": { feature: "/purchase/supplier-payments" },
-  "/api/v1/purchase/supplier-payments/payables-pdf": { feature: "/purchase/supplier-payments", action: "export" },
+  "/api/v1/purchase/supplier-payments/payables-pdf": { feature: "/purchase/supplier-payments", action: "view" },
   "/api/v1/purchase/supplier-payments/*/cancel": { feature: "/purchase/supplier-payments", action: "delete" },
   "/api/v1/purchase/supplier-bills": { feature: "/purchase/supplier-payments" },
   // Approving bills releases them for payment.
@@ -237,20 +246,20 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/rtm/retail-order/*/cancel": { feature: "/rtm/retail-order", action: "edit" },
   "/api/rtm/territory": { read: { anyViewIn: ["rtm"] } },
   // Excel of the list on screen: reading the page's data, behind its Export permission.
-  "/api/rtm/retail-order/export": { feature: "/rtm/retail-order", action: "export" },
-  "/api/rtm/delivery/export": { feature: "/rtm/delivery", action: "export" },
-  "/api/rtm/collection/export": { feature: "/rtm/collection", action: "export" },
-  "/api/rtm/sales-return/export": { feature: "/rtm/sales-return", action: "export" },
-  "/api/rtm/direct-delivery/export": { feature: "/rtm/direct-delivery", action: "export" },
-  "/api/rtm/outlet-setup/export": { feature: "/rtm/outlet-setup", action: "export" },
-  "/api/rtm/outlet-setup/bulk": { feature: "/rtm/outlet-setup", action: "import" },
-  "/api/rtm/outlet-setup/bulk/template": { feature: "/rtm/outlet-setup", action: "import" },
+  "/api/rtm/retail-order/export": { feature: "/rtm/retail-order", action: "view" },
+  "/api/rtm/delivery/export": { feature: "/rtm/delivery", action: "view" },
+  "/api/rtm/collection/export": { feature: "/rtm/collection", action: "view" },
+  "/api/rtm/sales-return/export": { feature: "/rtm/sales-return", action: "view" },
+  "/api/rtm/direct-delivery/export": { feature: "/rtm/direct-delivery", action: "view" },
+  "/api/rtm/outlet-setup/export": { feature: "/rtm/outlet-setup", action: "view" },
+  "/api/rtm/outlet-setup/bulk": { feature: "/rtm/outlet-setup", action: "create" },
+  "/api/rtm/outlet-setup/bulk/template": { feature: "/rtm/outlet-setup", action: "create" },
   "/api/rtm/outlet-setup/*/status": { feature: "/rtm/outlet-setup", action: "edit" },
   "/api/rtm/outlet-setup/*/resubmit": { feature: "/rtm/outlet-setup", action: "edit" },
   // Rolling back reverses posted stock, like cancelling a document.
   "/api/rtm/distributor-stock-adjustment/*/rollback": { feature: "/rtm/distributor-stock-adjustment", action: "delete" },
-  "/api/rtm/distributor-stock-adjustment/bulk": { feature: "/rtm/distributor-stock-adjustment", action: "import" },
-  "/api/rtm/distributor-stock-adjustment/bulk/template": { feature: "/rtm/distributor-stock-adjustment", action: "import" },
+  "/api/rtm/distributor-stock-adjustment/bulk": { feature: "/rtm/distributor-stock-adjustment", action: "create" },
+  "/api/rtm/distributor-stock-adjustment/bulk/template": { feature: "/rtm/distributor-stock-adjustment", action: "create" },
 
   // ── Inventory (/api/inventory/<page>/… maps to its page automatically) ──
   "/api/inventory/stock": { read: { anyViewIn: ["inventory"] } },
@@ -292,8 +301,9 @@ export function actionForRequest(method: string, pathname: string): PermissionAc
   const last = parts.at(-1)?.toLowerCase() ?? "";
   const verb = method.toUpperCase();
   if (parts.some((p) => APPROVE.has(p.toLowerCase()))) return "approve";
-  if (last === "import") return "import";
-  if (EXPORT.has(last)) return "export";
+  // Uploads need Create; downloads (Excel, PDF …) need View.
+  if (last === "import") return "create";
+  if (EXPORT.has(last)) return "view";
   if (READ_METHODS.has(verb)) return "view";
   if (EDIT.has(last)) return "edit";
   if (verb === "DELETE") return "delete";
@@ -320,7 +330,11 @@ export function checkApiAccess(grants: AccessGrants | undefined, method: string,
   const rule = ruleForRequest(pathname);
   if (!rule || rule.masterOnly) return { allowed: false, required: { action: "manage" } };
   // Read-only API tokens never act as an employee.
-  if (rule.self) return { allowed: !!grants && !grants.readOnly, required: { action: "view" } };
+  if (rule.self) {
+    const signedIn = !!grants && !grants.readOnly;
+    const pages = rule.feature ? [rule.feature, ...(rule.alsoFeatures ?? [])] : [];
+    return { allowed: signedIn && (pages.length === 0 || pages.some((page) => grantsAllow(grants, page, "view"))), required: { feature: rule.feature, action: "view" } };
+  }
   const action = rule.action ?? actionForRequest(method, pathname);
   const isRead = READ_METHODS.has(method.toUpperCase()) || (rule.postIsRead && method.toUpperCase() === "POST");
   if (isRead && rule.read && !rule.action) {

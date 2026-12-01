@@ -53,7 +53,7 @@ export function TriCheckbox({ checked, mixed, disabled, label, onChange }: { che
 /** Header cells stick to the top of the scroll box; the shadow draws the header rule (collapsed borders scroll away). */
 const HEAD_CELL = "sticky top-0 bg-grid-head py-2 align-bottom shadow-[inset_0_-2px_0_var(--grid-head-rule)]";
 
-const SOURCE_TEXT = { group: "From group", allow: "Allowed individually", deny: "Denied individually", none: "Not granted", master: "Master account" } as const;
+const SOURCE_TEXT = { group: "From group", allow: "Allowed individually", deny: "Denied individually", default: "Everyone (default)", none: "Not granted", master: "Master account" } as const;
 
 export function PermissionMatrix(props: Props) {
   const modules = useMemo(() => permissionModules(), []);

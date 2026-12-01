@@ -1,4 +1,5 @@
-import type { NavCard, NavLink } from "@/lib/navigation/types";
+import { UserRound } from "lucide-react";
+import type { NavCard, NavLink, Workspace } from "@/lib/navigation/types";
 
 /**
  * Employee Self Service ("My Workspace"). Deliberately not a module workspace:
@@ -55,3 +56,20 @@ export const essNavigation: readonly NavCard[] = [
     ],
   },
 ];
+
+/**
+ * My Workspace as a permission module: every self-service page except Account
+ * Settings (always available). Its pages are granted to every login by default
+ * (DEFAULT_GRANTED_MODULES); an administrator takes one away with a Deny.
+ */
+export const essWorkspace: Workspace = {
+  id: "ess",
+  label: "My Workspace",
+  icon: UserRound,
+  href: essPaths.dashboard,
+  description: "Your own attendance, leave, payslips and profile.",
+  status: "active",
+  cards: essNavigation
+    .map((card) => ({ ...card, links: card.links.filter((l) => l.href !== essPaths.account) }))
+    .filter((card) => card.links.length > 0),
+};
