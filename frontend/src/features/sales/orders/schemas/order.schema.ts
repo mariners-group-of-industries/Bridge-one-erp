@@ -9,8 +9,9 @@ export const ORDER_STATUSES = ["DRAFT", "PENDING_APPROVAL", "APPROVED", "COMPLET
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 /** As in Managerium: "Pending" waits for approval, "Approved" waits for delivery. */
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  DRAFT: "Draft",
-  PENDING_APPROVAL: "Pending",
+  // A saved order not yet submitted shows as "Pending", as on Managerium.
+  DRAFT: "Pending",
+  PENDING_APPROVAL: "Waiting Approval",
   APPROVED: "Approved",
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",

@@ -40,7 +40,7 @@ export function OrderListView() {
 
 function OrderList({ today }: { today: string }) {
   const lookups = useResource("production-order-lookups", fetchOrderLookups);
-  const [filters, setFilters] = useState({ from: addDays(today, -6), to: today, status: "", bomId: "" });
+  const [filters, setFilters] = useState({ officeId: "", from: addDays(today, -6), to: today, status: "", bomId: "" });
   const toQuery = (values: typeof filters): OrderListQuery =>
     Object.fromEntries(Object.entries(values).filter(([, value]) => value)) as OrderListQuery;
   const [query, setQuery] = useState<OrderListQuery>(toQuery(filters));
@@ -97,6 +97,7 @@ function OrderList({ today }: { today: string }) {
       ),
       sortValue: (row) => row.number,
     },
+    { id: "office", header: "Office Name", cell: (row) => row.officeName, sortValue: (row) => row.officeName },
     { id: "item", header: "Produced Item", cell: (row) => `${row.itemName} - ${row.uom}`, sortValue: (row) => row.itemName },
     { id: "bom", header: "BOM Name", cell: (row) => row.bomName, sortValue: (row) => row.bomName, hideBelow: "md" },
     { id: "orderQty", header: "Order QTY", cell: (row) => qty2(row.orderQty), sortValue: (row) => row.orderQty, className: "text-right tabular-nums" },
@@ -109,7 +110,13 @@ function OrderList({ today }: { today: string }) {
   const rows = list.data;
   return (
     <Card>
-      <form onSubmit={view} className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+      <form onSubmit={view} className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto]">
+        <SelectField
+          label="Office"
+          value={filters.officeId}
+          options={[{ value: "", label: "All Offices" }, ...(lookups.data?.offices ?? []).map((office) => ({ value: office.id, label: office.name }))]}
+          onChange={(event) => setFilters({ ...filters, officeId: event.target.value })}
+        />
         <TextField label="Start Date" type="date" value={filters.from} max={filters.to || undefined} onChange={(event) => setFilters({ ...filters, from: event.target.value })} />
         <TextField label="End Date" type="date" value={filters.to} min={filters.from || undefined} error={filterError} onChange={(event) => setFilters({ ...filters, to: event.target.value })} />
         <SelectField
@@ -142,8 +149,8 @@ function OrderList({ today }: { today: string }) {
             getRowLabel={(row) => row.number}
             rowHref={(row) => paths.order(row.id)}
             search={{
-              placeholder: "Search order, item, BOM…",
-              match: (row, needle) => [row.number, row.itemName, row.itemCode, row.bomName].some((value) => value.toLowerCase().includes(needle)),
+              placeholder: "Search order, office, item, BOM…",
+              match: (row, needle) => [row.number, row.officeName, row.itemName, row.itemCode, row.bomName].some((value) => value.toLowerCase().includes(needle)),
             }}
             footer={(shown) => ({
               number: `${shown.length} orders`,

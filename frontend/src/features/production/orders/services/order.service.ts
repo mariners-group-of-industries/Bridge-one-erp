@@ -306,6 +306,7 @@ export async function listOrders(actor: Actor, raw: unknown): Promise<OrderRow[]
             ? { status: query.status }
             : {}),
       ...(query.bomId ? { bomId: query.bomId } : {}),
+      ...(query.officeId ? { officeId: query.officeId } : {}),
       ...(search ? { OR: [{ number: search }, { item: { OR: [{ name: search }, { code: search }] } }, { bom: { name: search } }] } : {}),
     },
     include: ROW_INCLUDE,

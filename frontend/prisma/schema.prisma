@@ -1094,6 +1094,8 @@ model SalesDelivery {
   /// For EXCHANGE: the return of the goods taken back.
   exchangeReturnId   String?              @unique @db.Uuid
   actualDeliveryDate DateTime?            @db.Date
+  /// Delivery confirmation: when the goods actually reached the customer (date + time).
+  actualDeliveredAt  DateTime?            @db.Timestamptz(3)
   confirmedAt        DateTime?            @db.Timestamptz(3)
   confirmedBy        String?              @db.VarChar(100)
   deletedAt          DateTime?            @db.Timestamptz(3)

@@ -56,8 +56,13 @@ export const challanPdfUrl = (id: string, download = false, plain = false) => `$
 /** Sales Invoice PDF (`plain`: without the letterhead). */
 export const invoicePdfUrl = (id: string, download = false, plain = false) => `${BASE}/${id}/invoice-pdf${pdfQuery(download, plain)}`;
 export const mushakPdfUrl = (id: string, download = false) => `${BASE}/${id}/mushak-pdf${pdfQuery(download, false)}`;
-export const confirmDelivery = (id: string, version: string, actualDeliveryDate: string, returns: { deliveryLineId: string; qty: number }[] = []) =>
-  apiRequest<DeliveryDetail>(`${BASE}/${id}/confirm`, json("POST", { version, actualDeliveryDate, returns }));
+export const confirmDelivery = (
+  id: string,
+  version: string,
+  actualDeliveryDate: string,
+  actualDeliveryTime: string | null,
+  returns: { deliveryLineId: string; qty: number }[] = [],
+) => apiRequest<DeliveryDetail>(`${BASE}/${id}/confirm`, json("POST", { version, actualDeliveryDate, actualDeliveryTime, returns }));
 
 export const fetchWarehouses = () => apiRequest<WarehouseOption[]>("/api/sales/warehouses");
 export const fetchStock = (warehouseId: string, itemIds: string[]) =>

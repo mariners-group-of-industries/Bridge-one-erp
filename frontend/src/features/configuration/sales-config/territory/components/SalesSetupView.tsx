@@ -710,7 +710,8 @@ function TableView({
           </p>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            {/* Scrolls on its own (both ways) so the header row stays frozen while the long tree scrolls. */}
+            <div className="max-h-[calc(100dvh-17rem)] min-h-64 overflow-auto">
               <table className="data-grid w-full min-w-max">
                 <thead>
                   <tr>
@@ -718,12 +719,12 @@ function TableView({
                       <th
                         key={layer.id}
                         scope="col"
-                        className="px-2.5 py-2 text-left"
+                        className="sticky top-0 z-10 px-2.5 py-2 text-left"
                       >
                         {layer.name}
                       </th>
                     ))}
-                    <th scope="col" className="w-24 px-2.5 py-2">
+                    <th scope="col" className="sticky top-0 z-10 w-24 px-2.5 py-2">
                       <span className="sr-only">Action</span>
                     </th>
                   </tr>

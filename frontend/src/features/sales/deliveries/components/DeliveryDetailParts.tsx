@@ -86,6 +86,7 @@ export function DeliveryInfo({ delivery, extraLeft, extraRight }: { delivery: De
         <Detail label="Delivery Date" value={formatDay(delivery.deliveryDate)} />
         <Detail label="Delivery Time" value={delivery.deliveryTime} />
         <Detail label="Actual Delivery Date" value={delivery.actualDeliveryDate && formatDay(delivery.actualDeliveryDate)} />
+        <Detail label="Actual Delivery Time" value={delivery.actualDeliveryTime} />
         <Detail label="VAT/SD/AIT" value={delivery.priceIncludesVat ? "Inclusive" : "Exclusive"} />
         <Detail label="Challan No" value={delivery.challanNo} />
         <Detail label="Delivered By" value={delivery.createdBy} />

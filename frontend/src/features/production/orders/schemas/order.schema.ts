@@ -78,6 +78,8 @@ export const orderListQuerySchema = z
     to: z.iso.date().optional(),
     status: z.enum(ORDER_VIEW_STATUSES).optional(),
     bomId: z.guid().optional(),
+    /** Orders of one office (each production order belongs to an office). */
+    officeId: z.guid().optional(),
     search: z.string().trim().max(100).optional(),
   })
   .refine((query) => !query.from || !query.to || query.from <= query.to, { error: "Start Date must be on or before End Date.", path: ["to"] });

@@ -46,7 +46,7 @@ function BrowserPrint({ id, doc }: { id: string; doc: BrowserDoc }) {
   const error = delivery.error ?? context.error;
   const Doc = { "invoice-small": InvoiceSmall, "challan-image": ChallanWithImage, "invoice-bangla": InvoiceBangla, pos: PosInvoice }[doc];
   return (
-    <div data-theme="light" className="min-h-screen bg-white text-black print:min-h-0">
+    <div data-theme="light" className="min-h-screen bg-white text-black print:min-h-0 print:bg-white">
       <div className="mx-auto flex max-w-[210mm] flex-wrap items-center gap-2 px-6 py-3 print:hidden">
         <Link href={paths.delivery(id)} className={buttonClasses("ghost")}>
           <ArrowLeft aria-hidden="true" />
