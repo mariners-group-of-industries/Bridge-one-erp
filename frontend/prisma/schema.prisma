@@ -3953,12 +3953,32 @@ model ProductionEntry {
   outputWarehouse   Warehouse                    @relation("EntryOutputWarehouse", fields: [outputWarehouseId], references: [id], onDelete: Restrict)
   materials         ProductionEntryMaterial[]
   wastages          ProductionEntryWastage[]
+  batches           ProductionEntryBatch[]
 
   @@unique([businessUnitId, number])
   @@index([businessUnitId, productionDate])
   @@index([workCenterId, productionDate])
   @@index([orderId])
   @@map("production_entries")
+}
+
+/// "Create Batch/Lot" of a production entry: how a batch-tracked item's good output
+/// (netQty) splits into batches / lots, each with its manufacturing and expiry date.
+model ProductionEntryBatch {
+  id         String   @id @default(uuid()) @db.Uuid
+  entryId    String   @db.Uuid
+  lineNo     Int
+  batchNo    String   @db.VarChar(60)
+  mfgDate    DateTime @db.Timestamptz(3)
+  expiryDate DateTime @db.Timestamptz(3)
+  qty        Decimal  @db.Decimal(14, 3)
+
+  entry ProductionEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@unique([entryId, lineNo])
+  @@unique([entryId, batchNo])
+  @@index([batchNo])
+  @@map("production_entry_batches")
 }
 
 /// Kind of work center ("Finished Goods", "Packaging", ...).

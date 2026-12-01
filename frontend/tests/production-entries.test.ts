@@ -243,6 +243,31 @@ describe("production entries", () => {
     expect((await getProductionDashboard(operator, { from: "2026-10-01", to: "2026-10-31" })).volume).toBe(120);
   });
 
+  it("splits a batch-tracked item's good units into batches / lots with their dates", async () => {
+    await prisma.item.update({ where: { id: ids.chips }, data: { tracking: "BATCH" } });
+    expect((await entryForm(operator, ids.order)).order.batchTracked).toBe(true);
+    const batch = (batchNo: string, qty: number) => ({ batchNo, mfgDate: "2026-10-22T16:14", expiryDate: "2026-11-05T23:59", qty });
+
+    // 120 made, 20 rejected = 100 good units: all of them must be batched.
+    await expect(createEntry(operator, input())).rejects.toThrow("batch tracked");
+    await expect(createEntry(operator, input({ batches: [batch("B-1", 60)] }))).rejects.toThrow("must add up to the good units (100)");
+    await expect(createEntry(operator, input({ batches: [batch("B-1", 50), batch("b-1", 50)] }))).rejects.toThrow("twice");
+    await expect(createEntry(operator, input({ batches: [{ ...batch("B-1", 100), expiryDate: "2026-10-01T10:00" }] }))).rejects.toThrow("after the manufacturing date");
+
+    const entry = await createEntry(operator, input({ batches: [batch("11ca", 60), batch("12ca", 40)] }));
+    expect(entry.batches).toEqual([
+      { batchNo: "11ca", mfgDate: "2026-10-22T16:14", expiryDate: "2026-11-05T23:59", shelfLifeDays: 14.32, qty: 60 },
+      { batchNo: "12ca", mfgDate: "2026-10-22T16:14", expiryDate: "2026-11-05T23:59", shelfLifeDays: 14.32, qty: 40 },
+    ]);
+    expect((await getEntry(operator, entry.id)).batches.map((row) => row.batchNo)).toEqual(["11ca", "12ca"]);
+
+    // A non-batch item allows optional batches (up to good units), or none at all.
+    await prisma.item.update({ where: { id: ids.chips }, data: { tracking: "NONE" } });
+    await expect(createEntry(operator, input({ batches: [batch("B-9", 101)] }))).rejects.toThrow("cannot exceed the good units");
+    const optionalBatchEntry = await createEntry(operator, input({ batches: [batch("B-9", 100)] }));
+    expect(optionalBatchEntry.batches.map((row) => row.batchNo)).toEqual(["B-9"]);
+  });
+
   it("records process wise wastage of an entry (no stock movement)", async () => {
     const entry = await createEntry(operator, input());
     const frying = await createProcess(operator, { name: "Frying" });

@@ -521,24 +521,21 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
     void applyConfigRates(values.customerId, nextId, values.lines, null);
   }
 
+  const existingItemIds = useMemo(() => new Set(values.lines.map((line) => line.itemId)), [values.lines]);
+
   function addLine(line: Omit<LineValues, "key">) {
+    if (values.lines.some((candidate) => candidate.itemId === line.itemId)) {
+      const existingItem = itemById.get(line.itemId);
+      toast.error(`${existingItem ? `${existingItem.code} — ${existingItem.name}` : "This item"} is already added. You cannot select the same item twice.`);
+      return;
+    }
     // A rate typed in the entry row stays; the price type's default is replaced by the Sales Config rate.
     const item = itemById.get(line.itemId);
     if (item && line.unitPrice === String(rateFor(item, priceListId))) {
-      const qty = values.lines.find((candidate) => candidate.itemId === line.itemId);
-      void applyConfigRates(values.customerId, priceListId, [{ itemId: line.itemId, qty: String(orZero(line.qty) + orZero(qty?.qty ?? "0")) }], [line.itemId]);
+      void applyConfigRates(values.customerId, priceListId, [{ itemId: line.itemId, qty: line.qty }], [line.itemId]);
     }
     setValues((current) => {
-      const existing = current.lines.find((candidate) => candidate.itemId === line.itemId);
-      if (existing) {
-        // Same item again: add to its quantity instead of a duplicate row.
-        return {
-          ...current,
-          lines: current.lines.map((candidate) =>
-            candidate.key === existing.key ? { ...candidate, qty: String(orZero(candidate.qty) + orZero(line.qty)) } : candidate,
-          ),
-        };
-      }
+      if (current.lines.some((candidate) => candidate.itemId === line.itemId)) return current;
       return { ...current, lines: [...current.lines, { ...line, key: newKey() }] };
     });
   }
@@ -952,6 +949,7 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
               priceListId={priceListId}
               disabled={!businessUnitId || masters.loading}
               warehouseId={warehouseId}
+              existingItemIds={existingItemIds}
               onAdd={addLine}
             />
             <LinesGrid
@@ -1100,6 +1098,7 @@ export function ItemEntry({
   onAdd,
   warehouseId,
   filterExtra,
+  existingItemIds,
 }: {
   items: ItemOption[];
   setup: SetupLookups | undefined;
@@ -1109,6 +1108,8 @@ export function ItemEntry({
   warehouseId?: string | null;
   /** Shown after the category filters (e.g. Price Type). */
   filterExtra?: ReactNode;
+  /** Items already on the form: when provided, picking a duplicate is blocked with a red error. */
+  existingItemIds?: ReadonlySet<string>;
 }) {
   const listId = useId();
   // Only items ticked "Can be Sold" in the Item Profile can be picked; lines already on the order stay.
@@ -1157,10 +1158,21 @@ export function ItemEntry({
   const packed = Boolean(item?.altUomFactor);
   const stock = useResource(item && warehouseId && !hideStock ? `stock:${warehouseId}:${item.id}` : null, () => fetchStock(warehouseId!, [item!.id]));
 
+  const duplicateMessage = (candidate: ItemOption) =>
+    `${candidate.code} — ${candidate.name} is already added. You cannot select the same item twice.`;
+
   function pick(text: string) {
-    setItemText(text);
     const match = items.find((candidate) => label(candidate) === text);
+    if (match && existingItemIds?.has(match.id)) {
+      setItemText("");
+      setEntry((current) => ({ ...current, qty: "", unitPrice: "", vatPercent: "0" }));
+      setPack("");
+      setError(duplicateMessage(match));
+      return;
+    }
+    setItemText(text);
     if (match) {
+      setError(undefined);
       // Packed items (Bag, Ctn …) default to one pack; loose items to one piece.
       const qty = String(match.altUomFactor || 1);
       setEntry((current) => ({
@@ -1171,6 +1183,7 @@ export function ItemEntry({
       }));
       setPack(match.altUomFactor ? String(Math.round((orZero(qty) / match.altUomFactor) * 1000) / 1000) : "");
     } else {
+      if (!text) setError(undefined);
       setPack("");
     }
   }
@@ -1178,6 +1191,13 @@ export function ItemEntry({
   function add() {
     if (!item) {
       setError("Select an item from the list.");
+      return;
+    }
+    if (existingItemIds?.has(item.id)) {
+      setItemText("");
+      setEntry((current) => ({ ...current, qty: "", unitPrice: "", vatPercent: "0" }));
+      setPack("");
+      setError(duplicateMessage(item));
       return;
     }
     if (!(orZero(entry.qty) > 0)) {
@@ -1266,9 +1286,10 @@ export function ItemEntry({
             list={listId}
             value={itemText}
             disabled={disabled}
+            aria-invalid={Boolean(error) || undefined}
             placeholder={disabled ? "Select an office first" : byCustomer ? "Select/Search customer item code / name" : "Select/Search item"}
             onChange={(event) => pick(event.target.value)}
-            className={cn(CONTROL, "h-7")}
+            className={cn(CONTROL, "h-7", error && "border-danger ring-1 ring-danger")}
           />
           <datalist id={listId}>
             {visible.map((candidate) => (
@@ -1340,7 +1361,7 @@ export function ItemEntry({
         )}
         <Indicator color="orange">Pending : {!item ? "" : pending.data ? formatQty(pending.data.pendingQty) : "…"}</Indicator>
         {error && (
-          <p role="alert" className="text-danger">
+          <p role="alert" className="font-medium text-danger">
             {error}
           </p>
         )}

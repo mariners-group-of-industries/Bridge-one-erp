@@ -15,6 +15,7 @@ import {
   entryInputSchema,
   entryListQuerySchema,
   queueQuerySchema,
+  shelfLifeDays,
   type EntryDetail,
   type EntryForm,
   type EntryRow,
@@ -32,6 +33,11 @@ const num = (value: Prisma.Decimal | null | undefined) => (value ? value.toNumbe
 /** Stock is kept to 3 decimals; consumption is rounded the same so entry and stock agree. */
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
+/** Batch dates are entered in Bangladesh time ("2026-12-01T16:14"). */
+const LOCAL_OFFSET_MS = 6 * 60 * 60 * 1000;
+const fromLocalDateTime = (value: string) => new Date(`${value.length === 16 ? `${value}:00` : value}+06:00`);
+const toLocalDateTime = (value: Date) => new Date(value.getTime() + LOCAL_OFFSET_MS).toISOString().slice(0, 16);
+
 /** Serialises entries of one production order (produced quantity and status). */
 async function lockOrder(tx: Tx, orderId: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`porder:${orderId}`}))`;
@@ -45,7 +51,7 @@ async function lockWarehouses(tx: Tx, ids: string[]) {
 // ─── Queue: orders open for entries ──────────────────────────────────────────
 
 const ORDER_INCLUDE = {
-  item: { select: { code: true, name: true, uom: true } },
+  item: { select: { code: true, name: true, uom: true, tracking: true } },
   bom: { select: { name: true } },
   office: { select: { name: true } },
   _count: { select: { entries: { where: { status: "POSTED" } } } },
@@ -68,6 +74,7 @@ function toQueueRow(order: Prisma.ProductionOrderGetPayload<{ include: typeof OR
     status: order.status,
     officeName: order.office.name,
     entryCount: order._count.entries,
+    batchTracked: order.item.tracking === "BATCH",
   };
 }
 
@@ -237,6 +244,7 @@ export async function getEntry(actor: Actor, id: string): Promise<EntryDetail> {
       workCenter: { select: { code: true, name: true, operators: { select: { employee: { select: { name: true } } }, orderBy: { createdAt: "asc" } } } },
       materials: { include: { item: { select: { code: true, name: true, category: CATEGORY } } }, orderBy: { lineNo: "asc" } },
       wastages: { include: WASTAGE_INCLUDE, orderBy: { lineNo: "asc" } },
+      batches: { orderBy: { lineNo: "asc" } },
     },
   });
   if (!record) throw notFound("Production entry");
@@ -273,6 +281,11 @@ export async function getEntry(actor: Actor, id: string): Promise<EntryDetail> {
       rate: num(line.rate),
     })),
     wastages: record.wastages.map(toWastageLine),
+    batches: record.batches.map((batch) => {
+      const mfgDate = toLocalDateTime(batch.mfgDate);
+      const expiryDate = toLocalDateTime(batch.expiryDate);
+      return { batchNo: batch.batchNo, mfgDate, expiryDate, shelfLifeDays: shelfLifeDays(mfgDate, expiryDate), qty: num(batch.qty) };
+    }),
     canCancel: record.status === "POSTED" && canOn(actor, "/production/entries", "edit", "production:write"),
   };
 }
@@ -317,6 +330,27 @@ export async function createEntry(actor: Actor, raw: unknown): Promise<EntryDeta
   const rateOf = new Map(order.bom.materials.map((line) => [line.itemId, num(line.rate)]));
   const orderLine = new Map(order.materials.map((line) => [line.itemId, line]));
   const netQty = round3(input.totalQty - input.rejectQty);
+
+  // Batch-tracked output: every good unit belongs to a batch / lot ("Create Batch/Lot").
+  const batches = input.batches.map((batch, index) => ({
+    lineNo: index + 1,
+    batchNo: batch.batchNo.trim(),
+    mfgDate: fromLocalDateTime(batch.mfgDate),
+    expiryDate: fromLocalDateTime(batch.expiryDate),
+    qty: round3(batch.qty),
+  }));
+  const batched = round3(batches.reduce((sum, batch) => sum + batch.qty, 0));
+  if (order.item.tracking === "BATCH") {
+    if (netQty > 0 && batched !== netQty) {
+      throw badRequest(
+        batches.length === 0
+          ? `${order.item.code} - ${order.item.name} is batch tracked: create its batch / lot for the ${netQty} good units.`
+          : `Batch / lot quantities (${batched}) must add up to the good units (${netQty}).`,
+      );
+    }
+  } else if (batches.length > 0 && batched > netQty + 1e-9) {
+    throw badRequest(`Batch / lot quantities (${batched}) cannot exceed the good units (${netQty}).`);
+  }
   const materials = input.materials.map((line, index) => {
     const base = orderLine.get(line.itemId)!;
     return {
@@ -387,6 +421,7 @@ export async function createEntry(actor: Actor, raw: unknown): Promise<EntryDeta
         remarks: input.remarks || null,
         createdBy: actor.id,
         materials: { create: materials },
+        ...(batches.length ? { batches: { create: batches } } : {}),
       },
       select: { id: true, number: true },
     });
