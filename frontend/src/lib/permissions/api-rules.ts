@@ -153,6 +153,15 @@ export const API_RULES: Record<string, ApiRule> = {
 
   // ── HRM ──
   "/api/hrm/options": { read: { anyViewIn: ["hrm"] } },
+
+  // ── HRM › Workspace Analytics ──
+  "/api/hrm/workspace-analytics/options": { feature: "/hrm/workspace-analytics", read: { anyViewIn: ["hrm"] } },
+  "/api/hrm/workspace-analytics/overview": { feature: "/hrm/workspace-analytics" },
+  "/api/hrm/workspace-analytics/attendance": { feature: "/hrm/workspace-analytics" },
+  "/api/hrm/workspace-analytics/leave": { feature: "/hrm/workspace-analytics" },
+  "/api/hrm/workspace-analytics/workforce": { feature: "/hrm/workspace-analytics" },
+  "/api/hrm/workspace-analytics/departments": { feature: "/hrm/workspace-analytics" },
+  "/api/hrm/workspace-analytics/payroll": { feature: "/hrm/workspace-analytics" },
   // The calendar list is read by Calendar Assign and the Attendance page's calendar info.
   "/api/hrm/calendar-assign/calendars": { feature: "/hrm/calendar-assign", read: { anyViewIn: ["hrm"] } },
   "/api/hrm/overtime": { feature: "/hrm/overtime" },

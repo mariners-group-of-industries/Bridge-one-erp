@@ -93,6 +93,13 @@ export const incrementLink: NavLink = {
   keywords: ["increment", "salary hike", "appraisal", "pay raise", "talent", "offboarding"],
 };
 
+export const workspaceAnalyticsLink: NavLink = {
+  label: "Workspace Analytics",
+  href: hrmPaths.workspaceAnalytics,
+  description: "HR intelligence dashboard: attendance, leave, workforce, department, and payroll analytics.",
+  keywords: ["workspace analytics", "hr analytics", "attendance analytics", "leave analytics", "workforce", "department analytics", "payroll insights", "hr dashboard"],
+};
+
 // ─── Workspace Configuration ────────────────────────────────────────────────
 
 export const hrmWorkspace: Workspace = {
@@ -112,6 +119,7 @@ export const hrmWorkspace: Workspace = {
     salaryDisbursementLink,
     bonusLink,
     incrementLink,
+    workspaceAnalyticsLink,
     pendingApprovalLink,
   ],
   cards: [
@@ -155,6 +163,10 @@ export const hrmWorkspace: Workspace = {
         policySettingsLink,
         pendingApprovalLink,
       ],
+    },
+    {
+      label: "Analytics & Insights",
+      links: [workspaceAnalyticsLink],
     },
   ],
   routes: [
