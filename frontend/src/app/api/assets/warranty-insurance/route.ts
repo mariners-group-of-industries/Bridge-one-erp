@@ -1,0 +1,116 @@
+import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
+import { badRequest, notFound } from "@/lib/api/errors";
+import { apiHandler, ok } from "@/lib/api/handler";
+import { db } from "@/lib/prisma/client";
+
+const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+
+export const GET = apiHandler("purchase:read", async (request, _context, actor) => {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const prisma = db();
+  const recordType = new URL(request.url).searchParams.get("recordType") || undefined;
+
+  const list = await prisma.assetWarrantyInsurance.findMany({
+    where: {
+      businessUnitId: { in: unitIds },
+      ...(recordType ? { recordType } : {}),
+    },
+    orderBy: { expiryDate: "asc" },
+  });
+
+  return ok(
+    list.map((w) => ({
+      ...w,
+      coverageAmount: Number(w.coverageAmount),
+      premiumAmount: Number(w.premiumAmount),
+      startDate: toIsoDate(w.startDate),
+      expiryDate: toIsoDate(w.expiryDate),
+      createdAt: w.createdAt.toISOString(),
+    }))
+  );
+});
+
+export const POST = apiHandler("purchase:write", async (request, _context, actor) => {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const prisma = db();
+  const body = (await request.json()) as Record<string, unknown>;
+
+  const assetId = String(body.assetId ?? "").trim();
+  const provider = String(body.provider ?? "").trim();
+  if (!assetId || !provider) throw badRequest("Asset and Provider are required.");
+  if (!body.startDate || !body.expiryDate) throw badRequest("Start Date and Expiry Date are required.");
+
+  const asset = await prisma.asset.findFirst({ where: { id: assetId, businessUnitId: { in: unitIds } } });
+  if (!asset) throw notFound("Asset not found.");
+
+  const recordType = String(body.recordType ?? "WARRANTY");
+  const startDate = new Date(String(body.startDate));
+  const expiryDate = new Date(String(body.expiryDate));
+
+  const created = await prisma.assetWarrantyInsurance.create({
+    data: {
+      businessUnitId: asset.businessUnitId,
+      assetId: asset.id,
+      assetTag: asset.assetTag,
+      assetName: asset.assetName,
+      recordType,
+      provider,
+      policyNumber: typeof body.policyNumber === "string" && body.policyNumber.trim() ? body.policyNumber.trim() : null,
+      coverageAmount: Number(body.coverageAmount ?? 0) || 0,
+      premiumAmount: Number(body.premiumAmount ?? 0) || 0,
+      startDate,
+      expiryDate,
+      claimStatus: "NONE",
+      status: "ACTIVE",
+      createdBy: actor.name ?? actor.id,
+    },
+  });
+
+  // Also sync expiry date onto the Asset master for dashboard alerts
+  await prisma.asset.update({
+    where: { id: asset.id },
+    data:
+      recordType === "INSURANCE"
+        ? { insuranceProvider: provider, insurancePolicyNo: created.policyNumber, insuranceExpiryDate: expiryDate }
+        : { warrantyProvider: provider, warrantyStartDate: startDate, warrantyExpiryDate: expiryDate },
+  });
+
+  return ok({
+    ...created,
+    coverageAmount: Number(created.coverageAmount),
+    premiumAmount: Number(created.premiumAmount),
+    startDate: toIsoDate(created.startDate),
+    expiryDate: toIsoDate(created.expiryDate),
+    createdAt: created.createdAt.toISOString(),
+  });
+});
+
+export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const prisma = db();
+  const body = (await request.json()) as { id?: string; claimStatus?: string; claimNotes?: string; status?: string };
+  if (!body.id) throw badRequest("Record id is required.");
+
+  const existing = await prisma.assetWarrantyInsurance.findFirst({
+    where: { id: body.id, businessUnitId: { in: unitIds } },
+  });
+  if (!existing) throw notFound("Record not found.");
+
+  const updated = await prisma.assetWarrantyInsurance.update({
+    where: { id: existing.id },
+    data: {
+      ...(body.claimStatus ? { claimStatus: body.claimStatus } : {}),
+      ...(typeof body.claimNotes === "string" ? { claimNotes: body.claimNotes.trim() || null } : {}),
+      ...(body.status ? { status: body.status } : {}),
+    },
+  });
+
+  return ok({
+    ...updated,
+    coverageAmount: Number(updated.coverageAmount),
+    premiumAmount: Number(updated.premiumAmount),
+    startDate: toIsoDate(updated.startDate),
+    expiryDate: toIsoDate(updated.expiryDate),
+    createdAt: updated.createdAt.toISOString(),
+  });
+});

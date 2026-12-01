@@ -34,7 +34,7 @@ import {
 import { AppError } from "@/lib/api/errors";
 import { requireActor, resolveActor, type Actor } from "@/lib/auth/actor";
 import { actionForRequest, checkApiAccess, ruleForRequest } from "@/lib/permissions/api-rules";
-import { featureForPath, grantsFromList, pathAllowed, PERMISSION_ACTIONS, permissionFeatures, PERMISSION_ADMIN_FEATURE } from "@/lib/permissions/registry";
+import { defaultGrantedKeys, featureForPath, grantsFromList, pathAllowed, PERMISSION_ACTIONS, permissionFeatures, PERMISSION_ADMIN_FEATURE } from "@/lib/permissions/registry";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
 
 const ORDERS = "/sales/orders";
@@ -161,10 +161,10 @@ describe("signing in and ERP access", () => {
     expect((await login(master.phone)).status).toBe(200);
   });
 
-  it("denies everything by default: an ERP user without groups or overrides has no permissions", async () => {
+  it("denies everything by default: an ERP user without groups or overrides holds only the My Workspace pages", async () => {
     const alice = await user();
     alice.signIn();
-    expect((await meRoute(request("GET", "/api/auth/me")).then((r) => r.json())).permissions).toEqual([]);
+    expect([...(await meRoute(request("GET", "/api/auth/me")).then((r) => r.json())).permissions].sort()).toEqual(defaultGrantedKeys().sort());
     expect(await status("GET", "/api/sales/orders")).toBe(403);
     expect(await status("GET", "/api/home/overview")).toBe(200);
   });

@@ -1,7 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AppError, badRequest, conflict, notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, canOn, type Actor } from "@/lib/auth/actor";
-import { approvalNote, clearApproval, currentStages, hasApprovalPipeline, recordApproval, recordRejection, resetApproval } from "@/lib/approval/engine";
+import { approvalNote, clearApproval, currentStages, featureAliases, hasApprovalPipeline, recordApproval, recordRejection, resetApproval } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
@@ -25,6 +25,9 @@ import {
   type OrderList,
   type OrderListQuery,
   type OrderStatus,
+  type OrderViewStatus,
+  EDITABLE_ORDER_STATUSES,
+  ORDER_STATUSES,
 } from "../schemas/order.schema";
 
 /** Rows the list returns; the total covers every matching order. */
@@ -37,6 +40,96 @@ const optNum = (value: Prisma.Decimal | null | undefined) => (value ? value.toNu
 
 // ─── Read ────────────────────────────────────────────────────────────────────
 
+type PendingKind = Extract<OrderViewStatus, "WAITING_APPROVAL" | "IN_REVIEW" | "IN_PROGRESS">;
+const PENDING_KINDS: readonly string[] = ["WAITING_APPROVAL", "IN_REVIEW", "IN_PROGRESS"] satisfies PendingKind[];
+const DELIVERED_LINE = { deliveredQty: { gt: 0 } } satisfies Prisma.SalesOrderLineWhereInput;
+const CLOSED_EVENT = { action: "CLOSED" } satisfies Prisma.SalesOrderEventWhereInput;
+
+/**
+ * Where each order waiting for approval stands: a stage (or one approver of it) has
+ * approved this round = In Progress; a review note since it was sent = In Review;
+ * otherwise Waiting Approval.
+ */
+async function pendingKinds(orders: { id: string; submittedAt: Date | null }[]): Promise<Map<string, PendingKind>> {
+  const result = new Map<string, PendingKind>();
+  if (orders.length === 0) return result;
+  const ids = orders.map((order) => order.id);
+  const [stages, reviews] = await Promise.all([
+    db().documentApproval.findMany({
+      where: { feature: { in: featureAliases("Sales Order") }, documentId: { in: ids } },
+      select: { documentId: true, status: true, approvedUserIds: true },
+    }),
+    db().salesOrderEvent.findMany({ where: { orderId: { in: ids }, action: "REVIEWED" }, select: { orderId: true, createdAt: true } }),
+  ]);
+  for (const order of orders) {
+    const trail = stages.filter((stage) => stage.documentId === order.id);
+    // A rejected round's rows are stale: the next approval starts over.
+    const live = trail.some((stage) => stage.status === "REJECTED") ? [] : trail;
+    if (live.some((stage) => stage.status === "APPROVED" || stage.approvedUserIds.length > 0)) {
+      result.set(order.id, "IN_PROGRESS");
+      continue;
+    }
+    const reviewed = reviews.some((review) => review.orderId === order.id && (!order.submittedAt || review.createdAt >= order.submittedAt));
+    result.set(order.id, reviewed ? "IN_REVIEW" : "WAITING_APPROVAL");
+  }
+  return result;
+}
+
+/** The list's status of a stored order (see ORDER_VIEW_STATUSES). */
+function viewStatusOf(status: OrderStatus, delivered: boolean, closedByHand: boolean, pending: PendingKind | undefined): OrderViewStatus {
+  switch (status) {
+    case "DRAFT":
+      return "PENDING";
+    case "PENDING_APPROVAL":
+      return pending ?? "WAITING_APPROVAL";
+    case "APPROVED":
+      return delivered ? "APPROVED_PARTIAL" : "APPROVED_OPEN";
+    case "COMPLETED":
+      return closedByHand ? (delivered ? "CLOSED_PARTIAL" : "CLOSED") : "DELIVERED";
+    case "CANCELLED":
+      return "CANCELLED";
+  }
+}
+
+/** The status filter (view statuses, or stored ones from older links) as a query on the orders in `scope`. */
+async function statusWhere(statuses: string[], scope: Prisma.SalesOrderWhereInput): Promise<Prisma.SalesOrderWhereInput> {
+  const anyOf: Prisma.SalesOrderWhereInput[] = [];
+  const kinds = statuses.filter((status) => PENDING_KINDS.includes(status));
+  if (kinds.length) {
+    const waiting = await db().salesOrder.findMany({ where: { ...scope, status: "PENDING_APPROVAL" }, select: { id: true, submittedAt: true } });
+    const kindOf = await pendingKinds(waiting);
+    anyOf.push({ id: { in: waiting.filter((order) => kinds.includes(kindOf.get(order.id)!)).map((order) => order.id) } });
+  }
+  for (const status of statuses) {
+    if (PENDING_KINDS.includes(status)) continue;
+    if ((ORDER_STATUSES as readonly string[]).includes(status)) {
+      anyOf.push({ status: status as OrderStatus });
+      continue;
+    }
+    switch (status as OrderViewStatus) {
+      case "PENDING":
+        anyOf.push({ status: "DRAFT" });
+        break;
+      case "APPROVED_OPEN":
+        anyOf.push({ status: "APPROVED", lines: { none: DELIVERED_LINE } });
+        break;
+      case "APPROVED_PARTIAL":
+        anyOf.push({ status: "APPROVED", lines: { some: DELIVERED_LINE } });
+        break;
+      case "DELIVERED":
+        anyOf.push({ status: "COMPLETED", events: { none: CLOSED_EVENT } });
+        break;
+      case "CLOSED":
+        anyOf.push({ status: "COMPLETED", events: { some: CLOSED_EVENT }, lines: { none: DELIVERED_LINE } });
+        break;
+      case "CLOSED_PARTIAL":
+        anyOf.push({ status: "COMPLETED", events: { some: CLOSED_EVENT }, lines: { some: DELIVERED_LINE } });
+        break;
+    }
+  }
+  return { OR: anyOf };
+}
+
 export async function listOrders(actor: Actor, query: OrderListQuery): Promise<OrderList> {
   const unitIds = await scopedBusinessUnitIds(actor);
   const customer: Prisma.CustomerWhereInput = {
@@ -46,12 +139,11 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
     ...(query.routeId ? { routeId: query.routeId } : {}),
     ...(query.sectionId ? { sectionId: query.sectionId } : {}),
   };
-  const where: Prisma.SalesOrderWhereInput = {
+  const scope: Prisma.SalesOrderWhereInput = {
     businessUnitId: { in: unitIds },
     ...(query.officeId ? { officeId: query.officeId } : {}),
     ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
     ...(query.customerId ? { customerId: query.customerId } : {}),
-    ...(query.status ? { status: { in: query.status.split(",") as OrderStatus[] } } : {}),
     ...(query.holdReason ? { holdReason: query.holdReason } : {}),
     ...(query.pendingReasonId ? { deliveryPendingReasonId: query.pendingReasonId } : {}),
     ...(query.createdBy ? { createdBy: query.createdBy } : {}),
@@ -78,6 +170,7 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
         }
       : {}),
   };
+  const where: Prisma.SalesOrderWhereInput = query.status ? { AND: [scope, await statusWhere(query.status.split(","), scope)] } : scope;
   const area = { select: { name: true } } as const;
 
   const [rows, aggregate] = await Promise.all([
@@ -100,9 +193,13 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
         orderType: true,
         paymentMethod: true,
         updatedAt: true,
+        submittedAt: true,
         office: { select: { name: true } },
         salesPerson: { select: { name: true } },
         deliveryPendingReason: { select: { name: true } },
+        // For the list status: anything delivered, closed by hand.
+        lines: { where: DELIVERED_LINE, select: { id: true }, take: 1 },
+        events: { where: CLOSED_EVENT, select: { id: true }, take: 1 },
         customer: {
           select: { code: true, name: true, customerType: true, zone: area, territory: area, route: area, section: area },
         },
@@ -114,6 +211,7 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
   ]);
   const creatorIds = await db().salesOrder.groupBy({ by: ["createdBy"], where: { businessUnitId: { in: unitIds } } });
   const nameOf = await userNames(creatorIds.map((row) => row.createdBy));
+  const kindOf = await pendingKinds(rows.filter((row) => row.status === "PENDING_APPROVAL"));
 
   return {
     totalAmount: num(aggregate._sum.salesTotal),
@@ -126,6 +224,7 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
       id: row.id,
       number: row.number,
       status: row.status,
+      viewStatus: viewStatusOf(row.status, row.lines.length > 0, row.events.length > 0, kindOf.get(row.id)),
       holdReason: row.holdReason,
       pendingReasonName: row.deliveryPendingReason?.name ?? null,
       orderDate: fromDbDate(row.orderDate),
@@ -594,7 +693,8 @@ async function staleOrWrongStatus(id: string, allowed: readonly OrderStatus[], v
 export async function updateOrder(actor: Actor, id: string, raw: unknown): Promise<OrderDetail> {
   const { version, data } = orderUpdateSchema.parse(raw);
   const existing = await loadOrder(actor, id);
-  if (existing.status !== "DRAFT") await staleOrWrongStatus(id, ["DRAFT"], "edited");
+  // Pending orders, and (as on Managerium) orders waiting for approval, may be edited.
+  if (!EDITABLE_ORDER_STATUSES.includes(existing.status)) await staleOrWrongStatus(id, EDITABLE_ORDER_STATUSES, "edited");
   // The quotation link is fixed at creation.
   const { businessUnitId, header, lines } = await prepare(actor, { ...data, quotationId: existing.quotationId }, id);
   if (businessUnitId !== existing.businessUnitId) {
@@ -602,14 +702,21 @@ export async function updateOrder(actor: Actor, id: string, raw: unknown): Promi
   }
 
   await db().$transaction(async (tx) => {
+    // Only the status it was read in: an approval landing meanwhile makes this a stale edit.
     const { count } = await tx.salesOrder.updateMany({
-      where: { id, status: "DRAFT", updatedAt: new Date(version) },
+      where: { id, status: existing.status, updatedAt: new Date(version) },
       data: { ...header, updatedBy: actor.id },
     });
-    if (count === 0) await staleOrWrongStatus(id, ["DRAFT"], "edited");
+    if (count === 0) await staleOrWrongStatus(id, EDITABLE_ORDER_STATUSES, "edited");
     await tx.salesOrderLine.deleteMany({ where: { orderId: id } });
     await tx.salesOrderLine.createMany({ data: lines.map((line) => ({ ...line, orderId: id })) });
-    await logEvent(tx, id, actor, "UPDATED", "DRAFT", "DRAFT");
+    if (existing.status === "PENDING_APPROVAL") {
+      // What was approved so far was the old order: every stage approves the edited one again.
+      await resetApproval(tx, "Sales Order", id);
+      await logEvent(tx, id, actor, "UPDATED", "PENDING_APPROVAL", "PENDING_APPROVAL", "Edited while waiting for approval; approval starts over.");
+    } else {
+      await logEvent(tx, id, actor, "UPDATED", "DRAFT", "DRAFT");
+    }
   });
   return getOrder(actor, id);
 }

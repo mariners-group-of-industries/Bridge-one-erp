@@ -17,6 +17,47 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   CANCELLED: "Cancelled",
 };
 
+/**
+ * The status the order list shows and filters by, as on Managerium. Worked out from
+ * the stored status, the approval progress and what is delivered:
+ * - PENDING: saved, not yet submitted (DRAFT)
+ * - WAITING_APPROVAL / IN_REVIEW / IN_PROGRESS: waiting for approval; IN_REVIEW has a
+ *   review note this round, IN_PROGRESS has at least one approval stage done
+ * - APPROVED_OPEN / APPROVED_PARTIAL: approved, nothing / part delivered (the stored APPROVED, still
+ *   accepted by the filter, means both)
+ * - DELIVERED: completed by delivery ("Completed")
+ * - CLOSED / CLOSED_PARTIAL: closed by hand with nothing / part delivered
+ * - CANCELLED
+ * (Managerium's "Partially Scheduled" / "Schedule Completed" need delivery schedules, which BridgeOne does not have.)
+ */
+export const ORDER_VIEW_STATUSES = [
+  "PENDING",
+  "WAITING_APPROVAL",
+  "IN_REVIEW",
+  "IN_PROGRESS",
+  "APPROVED_OPEN",
+  "APPROVED_PARTIAL",
+  "DELIVERED",
+  "CLOSED",
+  "CLOSED_PARTIAL",
+  "CANCELLED",
+] as const;
+export type OrderViewStatus = (typeof ORDER_VIEW_STATUSES)[number];
+export const ORDER_VIEW_STATUS_LABELS: Record<OrderViewStatus, string> = {
+  PENDING: "Pending",
+  WAITING_APPROVAL: "Waiting Approval",
+  IN_REVIEW: "In Review",
+  IN_PROGRESS: "In Progress",
+  APPROVED_OPEN: "Approved",
+  APPROVED_PARTIAL: "Approved & Partially Delivered",
+  DELIVERED: "Completed",
+  CLOSED: "Closed",
+  CLOSED_PARTIAL: "Closed & Partially Delivered",
+  CANCELLED: "Cancelled",
+};
+/** Statuses an order may still be edited in: pending, or waiting for approval (its approval then starts over). */
+export const EDITABLE_ORDER_STATUSES: readonly OrderStatus[] = ["DRAFT", "PENDING_APPROVAL"];
+
 /** Rows per page of the order list, as in Managerium. */
 export const ORDER_PAGE_SIZES = [25, 50, 100, 200] as const;
 
@@ -169,14 +210,18 @@ export const orderListQuerySchema = z
     routeId: optionalUuid,
     sectionId: optionalUuid,
     salesPersonId: optionalUuid,
-    /** One status, or several comma-separated ("APPROVED,PENDING_APPROVAL"), as the multi-select sends them. */
+    /**
+     * One status, or several comma-separated, as the multi-select sends them: the list's
+     * view statuses (ORDER_VIEW_STATUSES) or, for older links, stored statuses (DRAFT, PENDING_APPROVAL, COMPLETED …).
+     */
     status: z
       .string()
       .trim()
       .optional()
-      .refine((value) => !value || value.split(",").every((status) => (ORDER_STATUSES as readonly string[]).includes(status)), {
-        error: "Unknown order status.",
-      }),
+      .refine(
+        (value) => !value || value.split(",").every((status) => (ORDER_VIEW_STATUSES as readonly string[]).includes(status) || (ORDER_STATUSES as readonly string[]).includes(status)),
+        { error: "Unknown order status." },
+      ),
     holdReason: z.enum(HOLD_REASONS).optional(),
     /** Delivery pending reason set on the Approved SO tab. */
     pendingReasonId: optionalUuid,
@@ -249,6 +294,8 @@ export interface OrderListRow {
   id: string;
   number: string;
   status: OrderStatus;
+  /** What the list shows (Managerium's status). */
+  viewStatus: OrderViewStatus;
   holdReason: HoldReason | null;
   pendingReasonName: string | null;
   orderDate: string;

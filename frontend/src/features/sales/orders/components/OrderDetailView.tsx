@@ -158,6 +158,11 @@ function OrderDetailBody({
       </>
     ) : order.status === "PENDING_APPROVAL" ? (
       <>
+        {/* Still editable while it waits (its approval then starts over). */}
+        <Link href={paths.editOrder(order.id)} className={buttonClasses("secondary")}>
+          <Pencil aria-hidden="true" />
+          Edit
+        </Link>
         <Button loading={busy} onClick={() => ask("reject")}>
           <Undo2 aria-hidden="true" />
           Reject

@@ -12,7 +12,7 @@ import { featureForPath, grantsAllow, grantsAllowInModule, PERMISSION_ADMIN_FEAT
  */
 
 /** Modules (navigation ids) whose pages read shared lookups. */
-type ModuleId = "purchase" | "inventory" | "production" | "sales" | "account" | "hrm" | "configuration" | "rtm";
+type ModuleId = "purchase" | "inventory" | "assets" | "production" | "sales" | "account" | "hrm" | "configuration" | "rtm";
 
 export interface ApiRule {
   /** Page whose permission writes (and, unless `read` says otherwise, reads) need. */
@@ -267,6 +267,11 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/inventory/stock-ledger": { feature: "/inventory/inventory-reports" },
   "/api/inventory/transfer/*/receive": { feature: "/inventory/transfer", action: "edit" },
   "/api/inventory/gate-in-out/*/complete": { feature: "/inventory/gate-in-out", action: "edit" },
+
+  // ── Asset Management (/api/assets/<page>/… maps to its page automatically) ──
+  "/api/assets/masters": { read: { anyViewIn: ["assets"] } },
+  "/api/assets/overview": { feature: "/assets", read: { anyViewIn: ["assets"] } },
+  "/api/assets/allocations": { feature: "/assets/allocations", alsoFeatures: ["/assets/returns"] },
 };
 
 const segments = (path: string) => path.split("/").filter(Boolean);

@@ -21,10 +21,12 @@ import { AREA_KIND_LABELS, type AreaKind } from "../../masters/schemas/masters.s
 import { fetchSalesLookups, fetchSetupLookups } from "../../masters/services/masters.api";
 import { paths } from "../../paths";
 import {
+  EDITABLE_ORDER_STATUSES,
   HOLD_REASON_LABELS,
   ORDER_PAGE_SIZES,
-  ORDER_STATUSES,
   ORDER_STATUS_LABELS,
+  ORDER_VIEW_STATUSES,
+  ORDER_VIEW_STATUS_LABELS,
   ORDER_TYPES,
   ORDER_TYPE_LABELS,
   PAYMENT_METHODS,
@@ -32,8 +34,8 @@ import {
   orderListQuerySchema,
   type OrderListQuery,
   type OrderListRow,
-  type OrderStatus,
   type OrderType,
+  type OrderViewStatus,
 } from "../schemas/order.schema";
 import { changeOrderStatus, downloadOrdersExcel, fetchOrders, orderPdfUrl } from "../services/order.api";
 
@@ -47,12 +49,17 @@ const options = <T extends string>(values: readonly T[], labels: Record<T, strin
 // Empty cells stay blank, as in Managerium.
 const text = (value: string | null) => value ?? "";
 
-/** Status as coloured text (Managerium): Pending orange, Approved green … */
-const STATUS_TEXT: Record<OrderStatus, string> = {
-  DRAFT: "text-ink-muted",
-  PENDING_APPROVAL: "text-warning",
-  APPROVED: "text-success",
-  COMPLETED: "text-accent",
+/** Status as coloured text (Managerium): Pending orange, Approved green, Cancelled red … */
+const STATUS_TEXT: Record<OrderViewStatus, string> = {
+  PENDING: "text-warning",
+  WAITING_APPROVAL: "text-warning",
+  IN_REVIEW: "text-accent-strong",
+  IN_PROGRESS: "text-accent-strong",
+  APPROVED_OPEN: "text-success",
+  APPROVED_PARTIAL: "text-success",
+  DELIVERED: "text-accent",
+  CLOSED: "text-ink-muted",
+  CLOSED_PARTIAL: "text-ink-muted",
   CANCELLED: "text-danger",
 };
 
@@ -180,12 +187,12 @@ function OrderList({ today }: { today: string }) {
           <Link href={paths.order(row.id)} aria-label={`View ${row.number}`} title="View" className={buttonClasses("ghost", "icon")}>
             <Eye />
           </Link>
-          {row.status === "DRAFT" ? (
+          {EDITABLE_ORDER_STATUSES.includes(row.status) ? (
             <Link href={paths.editOrder(row.id)} aria-label={`Edit ${row.number}`} title="Edit" className={buttonClasses("ghost", "icon")}>
               <Pencil />
             </Link>
           ) : (
-            <span aria-hidden="true" title="Only draft orders can be edited" className={buttonClasses("ghost", "icon") + " opacity-30"}>
+            <span aria-hidden="true" title="Only pending orders and orders waiting for approval can be edited" className={buttonClasses("ghost", "icon") + " opacity-30"}>
               <Pencil />
             </span>
           )}
@@ -209,7 +216,7 @@ function OrderList({ today }: { today: string }) {
       header: "Status",
       cell: (row) => (
         <span title={row.pendingReasonName ?? (row.holdReason ? HOLD_REASON_LABELS[row.holdReason] : undefined)}>
-          <span className={cn("font-medium", STATUS_TEXT[row.status])}>{ORDER_STATUS_LABELS[row.status]}</span>
+          <span className={cn("font-medium", STATUS_TEXT[row.viewStatus])}>{ORDER_VIEW_STATUS_LABELS[row.viewStatus]}</span>
         </span>
       ),
       // Not sortable, so the list opens newest SO date first (the first sortable column).
@@ -293,7 +300,7 @@ function OrderList({ today }: { today: string }) {
             <SelectField label="Order By" hint="Who entered the order." options={[all, ...(list.data?.creators ?? []).map((user) => ({ value: user.id, label: user.name }))]} {...field("createdBy")} />
             <MultiSelectField
               label="Status"
-              options={ORDER_STATUSES.map((status) => ({ value: status, label: ORDER_STATUS_LABELS[status] }))}
+              options={ORDER_VIEW_STATUSES.map((status) => ({ value: status, label: ORDER_VIEW_STATUS_LABELS[status] }))}
               value={filters.status ? filters.status.split(",") : []}
               onChange={(statuses) => setFilters({ ...filters, status: statuses.join(",") })}
             />

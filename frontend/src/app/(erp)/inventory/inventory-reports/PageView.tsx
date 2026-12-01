@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -43,6 +44,8 @@ interface View {
   only?: (r: Rec) => boolean;
   /** Inserts a subtotal row whenever this column changes. */
   groupBy?: string;
+  /** Includes items with only pending PO / in-transit pipeline qty and zero warehouse stock/movement. */
+  includePipelineOnly?: boolean;
   note?: string;
 }
 
@@ -229,6 +232,7 @@ const VIEWS: Record<string, View> = {
   },
   "Demand Estimation": {
     source: "item",
+    includePipelineOnly: true,
     columns: [
       CODE,
       ITEM,
@@ -272,6 +276,7 @@ const VIEWS: Record<string, View> = {
   },
   "Current Stock Pipeline Coverage Days Analysis": {
     source: "item",
+    includePipelineOnly: true,
     columns: [
       CODE,
       ITEM,
@@ -363,10 +368,28 @@ function groupRows(rows: Rec[], keyOf: (r: Rec) => string, seed: (r: Rec) => Rec
     }
     g.lastInDate = latest(g.lastInDate, r.lastInDate);
     g.lastOutDate = latest(g.lastOutDate, r.lastOutDate);
+    g.lastOutAt = latest(g.lastOutAt, r.lastOutAt);
     if (r.warehouse && !String(g.warehouses).split(", ").includes(String(r.warehouse)))
       g.warehouses = `${g.warehouses}, ${r.warehouse}`;
   }
   return [...out.values()];
+}
+
+/** Puts items with stock deductions (outQty > 0) at the top, most recently deducted first, then alphabetical. */
+function compareDeductedFirst(a: Rec, b: Rec): number {
+  const aOut = Number(a.outQty ?? 0);
+  const bOut = Number(b.outQty ?? 0);
+  const aHas = aOut > 0 ? 1 : 0;
+  const bHas = bOut > 0 ? 1 : 0;
+  if (aHas !== bHas) return bHas - aHas;
+  if (aHas) {
+    const dateDiff = String(b.lastOutDate ?? "").localeCompare(String(a.lastOutDate ?? ""));
+    if (dateDiff !== 0) return dateDiff;
+    const atDiff = String(b.lastOutAt ?? "").localeCompare(String(a.lastOutAt ?? ""));
+    if (atDiff !== 0) return atDiff;
+    if (bOut !== aOut) return bOut - aOut;
+  }
+  return String(a.itemName ?? "").localeCompare(String(b.itemName ?? ""));
 }
 
 /** Adds the per-item figures the analysis views show (period length in days). */
@@ -431,19 +454,31 @@ export default function InventoryReportPage() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(50);
 
-  // Figures are loaded for the period and view applied with View.
+  // Figures are loaded for the selected warehouse(s) (or All), period, and view.
   const [applied, setApplied] = useState({ from: fromDate, to: toDate, view: viewBy });
   const view = VIEWS[applied.view] || VIEWS["Inventory Report"];
   const usesLedger = view.source === "ledger" || view.source === "issue";
+  const hasWarehouse = warehouseIds.length > 0;
+  const warehouseKey = useMemo(() => [...warehouseIds].sort().join(",") || "all", [warehouseIds]);
 
   const masters = useResource("inventory-masters", () => inventoryApi.masters());
   const report = useResource(
-    usesLedger ? null : `inventory-report-${applied.from}-${applied.to}`,
-    () => inventoryApi.inventoryReport({ from: applied.from, to: applied.to })
+    usesLedger ? null : `inventory-report-${applied.from}-${applied.to}-${warehouseKey}`,
+    () =>
+      inventoryApi.inventoryReport({
+        from: applied.from,
+        to: applied.to,
+        warehouseIds: hasWarehouse ? warehouseIds : undefined,
+      })
   );
   const ledger = useResource(
-    usesLedger ? `inventory-ledger-${applied.from}-${applied.to}` : null,
-    () => inventoryApi.ledger({ from: applied.from, to: applied.to })
+    usesLedger ? `inventory-ledger-${applied.from}-${applied.to}-${warehouseKey}` : null,
+    () =>
+      inventoryApi.ledger({
+        from: applied.from,
+        to: applied.to,
+        warehouseIds: hasWarehouse ? warehouseIds : undefined,
+      })
   );
   const loading = usesLedger ? ledger.loading : report.loading;
 
@@ -460,23 +495,47 @@ export default function InventoryReportPage() {
     ? warehouses.filter((w) => officeIds.includes(w.officeId))
     : warehouses;
   const items = useMemo(() => masters.data?.items ?? [], [masters.data]);
-  const uniq = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => !!v))].sort();
-  const itemTypes = uniq([...ITEM_TYPES, ...items.map((i) => i.itemType)]);
-  const categories = uniq(
-    items.filter((i) => !itemTypeSel.length || itemTypeSel.includes(i.itemType ?? "")).map((i) => i.category)
+  const uniq = (values: (string | null | undefined)[]) =>
+    [...new Set(values.filter((v): v is string => !!v))].sort();
+  const warehouseRows = useMemo(
+    () => (hasWarehouse && !usesLedger ? (report.data ?? []).filter((r) => warehouseIds.includes(r.warehouseId)) : []),
+    [hasWarehouse, usesLedger, report.data, warehouseIds]
   );
-  const subCategories = uniq(
-    items.filter((i) => !category || i.category === category).map((i) => i.subCategory)
-  );
-  const minorCategories = uniq(
-    items
-      .filter((i) => (!category || i.category === category) && (!subCategory || i.subCategory === subCategory))
-      .map((i) => i.minorCategory)
-  );
+  const itemTypes = hasWarehouse && !usesLedger
+    ? uniq([...warehouseRows.map((r) => r.itemType), ...itemTypeSel])
+    : uniq([...ITEM_TYPES, ...items.map((i) => i.itemType)]);
+  const categories = hasWarehouse && !usesLedger
+    ? uniq([
+        ...warehouseRows
+          .filter((r) => !itemTypeSel.length || itemTypeSel.includes(r.itemType))
+          .map((r) => r.category),
+        category || null,
+      ])
+    : uniq(
+        items.filter((i) => !itemTypeSel.length || itemTypeSel.includes(i.itemType ?? "")).map((i) => i.category)
+      );
+  const subCategories = hasWarehouse && !usesLedger
+    ? uniq([
+        ...warehouseRows.filter((r) => !category || r.category === category).map((r) => r.subCategory),
+        subCategory || null,
+      ])
+    : uniq(items.filter((i) => !category || i.category === category).map((i) => i.subCategory));
+  const minorCategories = hasWarehouse && !usesLedger
+    ? uniq([
+        ...warehouseRows
+          .filter((r) => (!category || r.category === category) && (!subCategory || r.subCategory === subCategory))
+          .map((r) => r.minorCategory),
+        minorCategory || null,
+      ])
+    : uniq(
+        items
+          .filter((i) => (!category || i.category === category) && (!subCategory || i.subCategory === subCategory))
+          .map((i) => i.minorCategory)
+      );
   const suppliers = masters.data?.suppliers ?? [];
 
   const days = Math.max(1, Math.round((Date.parse(applied.to) - Date.parse(applied.from)) / DAY) + 1);
-  const warehouseNames = useMemo(() => new Map(warehouses.map((w) => [w.name, w.officeId])), [warehouses]);
+  const warehouseOfficeById = useMemo(() => new Map(warehouses.map((w) => [w.id, w.officeId])), [warehouses]);
 
   // Stock rows after the filters (per warehouse and item).
   const detail = useMemo<Rec[]>(() => {
@@ -486,6 +545,14 @@ export default function InventoryReportPage() {
         (r) =>
           (!officeIds.length || officeIds.includes(officeOf(r))) &&
           (!warehouseIds.length || warehouseIds.includes(r.warehouseId))
+      )
+      .filter(
+        (r) =>
+          view.includePipelineOnly ||
+          r.openingQty !== 0 ||
+          r.inQty !== 0 ||
+          r.outQty !== 0 ||
+          r.closingQty !== 0
       )
       .filter(
         (r) =>
@@ -499,7 +566,7 @@ export default function InventoryReportPage() {
       )
       .filter((r) => !supplier || r.supplier === supplier)
       .map(flatten);
-  }, [report.data, officeIds, warehouseIds, itemTypeSel, category, subCategory, minorCategory, supplier]);
+  }, [report.data, officeIds, warehouseIds, view.includePipelineOnly, itemTypeSel, category, subCategory, minorCategory, supplier]);
 
   const { rows, columns } = useMemo(() => {
     let rows: Rec[];
@@ -512,9 +579,8 @@ export default function InventoryReportPage() {
           .filter((l: LedgerRow) => view.source === "ledger" || l.movement === "Store Issue")
           .filter(
             (l) =>
-              (!officeIds.length || officeIds.includes(warehouseNames.get(l.warehouse) ?? "")) &&
-              (!warehouseIds.length ||
-                warehouses.some((w) => warehouseIds.includes(w.id) && w.name === l.warehouse))
+              (!officeIds.length || officeIds.includes(warehouseOfficeById.get(l.warehouseId) ?? "")) &&
+              (!warehouseIds.length || warehouseIds.includes(l.warehouseId))
           )
           .filter((l) => {
             const it = byCategory.get(l.itemCode);
@@ -529,7 +595,7 @@ export default function InventoryReportPage() {
         break;
       }
       case "detail":
-        rows = detail.map((r) => derive(r, days, applied.to));
+        rows = detail.map((r) => derive(r, days, applied.to)).sort(compareDeductedFirst);
         break;
       case "warehouse":
         rows = groupRows(detail, (r) => String(r.warehouseId), (r) => ({ ...r }));
@@ -546,22 +612,28 @@ export default function InventoryReportPage() {
             itemCode: r.itemCode,
             itemName: r.itemName,
             uom: r.uom,
+            outQty: 0,
+            lastOutDate: null,
+            lastOutAt: null,
             closingQty: 0,
             value: 0,
           };
           row[`wh:${r.warehouse}`] = r3(Number(row[`wh:${r.warehouse}`] ?? 0) + Number(r.closingQty));
+          row.outQty = r3(Number(row.outQty) + Number(r.outQty));
+          row.lastOutDate = latest(row.lastOutDate, r.lastOutDate);
+          row.lastOutAt = latest(row.lastOutAt, r.lastOutAt);
           row.closingQty = r3(Number(row.closingQty) + Number(r.closingQty));
           row.value = r2(Number(row.value) + Number(r.value));
           byItem.set(String(r.itemId), row);
         }
-        rows = [...byItem.values()].sort((a, b) => String(a.itemName).localeCompare(String(b.itemName)));
+        rows = [...byItem.values()].sort(compareDeductedFirst);
         columns = [...columns, ...names.map((n) => Q(`wh:${n}`, n)), Q("closingQty", "Total Qty"), VALUE];
         break;
       }
       default:
         rows = groupRows(detail, (r) => String(r.itemId), (r) => ({ ...r }))
           .map((r) => derive(r, days, applied.to))
-          .sort((a, b) => String(a.itemName).localeCompare(String(b.itemName)));
+          .sort(compareDeductedFirst);
     }
     if (view.only) rows = rows.filter(view.only);
     if (withoutZero && !usesLedger) rows = rows.filter((r) => Math.abs(Number(r.closingQty)) > 1e-9);
@@ -573,7 +645,7 @@ export default function InventoryReportPage() {
       rows = [...rows].sort(
         (a, b) =>
           String(a[view.groupBy!]).localeCompare(String(b[view.groupBy!])) ||
-          String(a.itemName).localeCompare(String(b.itemName))
+          compareDeductedFirst(a, b)
       );
     if (netWeight && applied.view === "Inventory Report") {
       rows = rows.map((r) => ({ ...r, netWeightKg: r3(Number(r.netWeight ?? 0) * Number(r.closingQty)) }));
@@ -592,8 +664,7 @@ export default function InventoryReportPage() {
     category,
     subCategory,
     minorCategory,
-    warehouses,
-    warehouseNames,
+    warehouseOfficeById,
     withoutZero,
     usesLedger,
     search,
@@ -821,8 +892,11 @@ export default function InventoryReportPage() {
                 onChange={(v) => {
                   setOfficeIds(v);
                   setWarehouseIds((ws) =>
-                    ws.filter((id) => v.includes(warehouses.find((w) => w.id === id)?.officeId ?? ""))
+                    v.length === 0
+                      ? ws
+                      : ws.filter((id) => v.includes(warehouses.find((w) => w.id === id)?.officeId ?? ""))
                   );
+                  setPage(1);
                 }}
                 showAllByDefault
               />
@@ -832,7 +906,10 @@ export default function InventoryReportPage() {
                 label="Warehouse (Location)"
                 options={officeWarehouses.map((w) => ({ value: w.id, label: w.name }))}
                 value={warehouseIds}
-                onChange={setWarehouseIds}
+                onChange={(v) => {
+                  setWarehouseIds(v);
+                  setPage(1);
+                }}
                 showAllByDefault
               />
 
@@ -1086,7 +1163,7 @@ export default function InventoryReportPage() {
               {!loading && !sortedRows.length && (
                 <tr>
                   <td colSpan={visibleColumns.length + 2} className="py-10 text-center text-ink-faint">
-                    No data found
+                    {hasWarehouse ? "No items found in the selected warehouse." : "No data found"}
                   </td>
                 </tr>
               )}
@@ -1243,7 +1320,7 @@ export default function InventoryReportPage() {
   );
 }
 
-/** iBOS multi-select: chosen values as chips (× removes one); nothing chosen means All. */
+/** Interactive searchable multi-select with chips (× removes one); empty selection means All when allowAll is true. */
 function ChipSelect({
   id,
   label,
@@ -1253,6 +1330,9 @@ function ChipSelect({
   disabled = false,
   disabledHint,
   showAllByDefault = false,
+  allowAll = true,
+  required = false,
+  placeholder = "Select…",
 }: {
   id: string;
   label: string;
@@ -1262,37 +1342,94 @@ function ChipSelect({
   disabled?: boolean;
   disabledHint?: string;
   showAllByDefault?: boolean;
+  allowAll?: boolean;
+  required?: boolean;
+  placeholder?: string;
 }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
   const nameOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
-  const unselected = options.filter((o) => !value.includes(o.value));
+  const filtered = query.trim()
+    ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
+    : options;
+
+  const toggleOption = (val: string) => {
+    if (value.includes(val)) {
+      onChange(value.filter((x) => x !== val));
+    } else {
+      onChange([...value, val]);
+    }
+  };
 
   return (
-    <div>
+    <div ref={containerRef} className="relative">
       <label className={labelCls} htmlFor={id}>
         {label}
+        {required && <span className="text-rose-600"> *</span>}
       </label>
       <div
-        className={`relative flex min-h-8 flex-wrap items-center gap-1 rounded border border-line bg-surface px-2 py-0.5 pr-7 focus-within:ring-1 focus-within:ring-blue-500 ${
-          disabled ? "cursor-not-allowed bg-control opacity-60" : ""
-        }`}
+        id={id}
+        role="combobox"
+        aria-controls={`${id}-listbox`}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        tabIndex={disabled ? -1 : 0}
+        onClick={() => {
+          if (!disabled) setOpen((o) => !o);
+        }}
+        onKeyDown={(e) => {
+          if (!disabled && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            setOpen((o) => !o);
+          }
+        }}
+        className={`relative flex min-h-8 flex-wrap items-center gap-1 rounded border border-line bg-surface px-2 py-0.5 pr-7 transition ${
+          open ? "ring-1 ring-blue-500 border-blue-500" : ""
+        } ${disabled ? "cursor-not-allowed bg-control opacity-60" : "cursor-pointer hover:border-line-strong"}`}
       >
-        {value.length === 0 && showAllByDefault && !disabled && (
+        {value.length === 0 && showAllByDefault && allowAll && !disabled && (
           <span className="inline-flex items-center gap-1 rounded bg-control px-1.5 py-0.5 text-[12px] text-ink">
             <span>All</span>
             <button
               type="button"
-              aria-label="Clear All"
-              onClick={() => {}}
+              aria-label={`Select specific ${label}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(true);
+              }}
               className="text-ink-muted hover:text-ink"
             >
               <X className="size-3" />
             </button>
           </span>
         )}
+        {value.length === 0 && (!showAllByDefault || !allowAll || disabled) && (
+          <span className="text-xs text-ink-faint">{disabled ? disabledHint ?? placeholder : placeholder}</span>
+        )}
         {value.map((v) => (
           <span
             key={v}
-            className="inline-flex max-w-full items-center gap-1 rounded bg-control px-1.5 py-0.5 text-[12px] text-ink"
+            className="inline-flex max-w-full items-center gap-1 rounded bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800 px-1.5 py-0.5 text-[11.5px] font-medium text-blue-700 dark:text-blue-200"
           >
             <span className="truncate max-w-[110px]">{nameOf(v)}</span>
             <button
@@ -1302,36 +1439,96 @@ function ChipSelect({
                 e.stopPropagation();
                 onChange(value.filter((x) => x !== v));
               }}
-              className="text-ink-muted hover:text-ink"
+              className="text-blue-600/80 hover:text-blue-800 dark:text-blue-300"
             >
               <X className="size-3" />
             </button>
           </span>
         ))}
-        <select
-          id={id}
-          value=""
-          disabled={disabled}
-          onChange={(e) => {
-            if (e.target.value) onChange([...value, e.target.value]);
-          }}
-          className="h-5 min-w-[3rem] flex-1 bg-transparent text-xs text-ink focus:outline-none appearance-none cursor-pointer disabled:cursor-not-allowed"
-        >
-          <option value="">
-            {disabled
-              ? disabledHint ?? "Select…"
-              : value.length === 0 && !showAllByDefault
-              ? "Select…"
-              : ""}
-          </option>
-          {unselected.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 size-3.5 text-ink-muted" />
+        <ChevronDown
+          className={`pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 size-3.5 text-ink-muted transition-transform ${
+            open ? "rotate-180" : ""
+          }`}
+        />
       </div>
+
+      {open && !disabled && (
+        <div
+          id={`${id}-listbox`}
+          role="listbox"
+          className="absolute left-0 right-0 z-50 mt-1 rounded-md border border-line bg-surface shadow-lg overflow-hidden min-w-[200px]"
+        >
+          {options.length > 5 && (
+            <div className="p-1.5 border-b border-line/70">
+              <input
+                type="text"
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onClick={(e) => e.stopPropagation()}
+                placeholder={`Search ${label}...`}
+                className="w-full h-7 rounded border border-line bg-canvas px-2 text-xs text-ink placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-blue-500"
+              />
+            </div>
+          )}
+
+          <div className="max-h-56 overflow-y-auto py-1 text-xs">
+            {allowAll && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChange([]);
+                    setOpen(false);
+                    setQuery("");
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-1.5 text-left hover:bg-blue-50/70 dark:hover:bg-slate-800 ${
+                    value.length === 0 ? "bg-blue-50/60 dark:bg-blue-950/40 font-semibold text-blue-700 dark:text-blue-300" : "text-ink"
+                  }`}
+                >
+                  <span>All ({options.length})</span>
+                  {value.length === 0 && <Check className="size-3.5 text-blue-600" />}
+                </button>
+
+                <div className="my-1 border-t border-line/60" />
+              </>
+            )}
+
+            {filtered.length === 0 ? (
+              <div className="px-2.5 py-3 text-center text-ink-faint">No options found</div>
+            ) : (
+              filtered.map((o) => {
+                const selected = value.includes(o.value);
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleOption(o.value);
+                    }}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-blue-50/70 dark:hover:bg-slate-800 ${
+                      selected ? "bg-blue-50/40 dark:bg-blue-950/30 font-medium text-blue-700 dark:text-blue-300" : "text-ink"
+                    }`}
+                  >
+                    <span
+                      className={`size-3.5 shrink-0 rounded border flex items-center justify-center ${
+                        selected
+                          ? "bg-blue-600 border-blue-600 text-white"
+                          : "border-line-strong bg-surface"
+                      }`}
+                    >
+                      {selected && <Check className="size-2.5 stroke-[3]" />}
+                    </span>
+                    <span className="truncate">{o.label}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -309,6 +309,37 @@ describe("sales orders", () => {
     ]);
   });
 
+  it("edits an order waiting for approval (approval starts over) and lists it by Managerium status", async () => {
+    await prisma.customer.update({ where: { id: customerId }, data: { creditLimit: 1000 } });
+    let order = await createOrder(adminActor, input());
+    order = await act(adminActor, order.id, order.updatedAt, "submit");
+    expect(order).toMatchObject({ status: "PENDING_APPROVAL", holdReason: "CREDIT_LIMIT_EXCEEDED" });
+    const draft = await createOrder(adminActor, input());
+
+    const statusOf = async (id: string) => (await listOrders(adminActor, {})).rows.find((row) => row.id === id)?.viewStatus;
+    expect([await statusOf(order.id), await statusOf(draft.id)]).toEqual(["WAITING_APPROVAL", "PENDING"]);
+    const byStatus = async (status: string) => (await listOrders(adminActor, orderListQuerySchema.parse({ status }))).rows.map((row) => row.id);
+    expect(await byStatus("WAITING_APPROVAL")).toEqual([order.id]);
+    expect(await byStatus("PENDING")).toEqual([draft.id]);
+    expect(await byStatus("IN_PROGRESS,APPROVED_OPEN")).toEqual([]);
+
+    // Waiting for approval: still editable; it stays waiting and is logged.
+    const edited = await updateOrder(adminActor, order.id, { version: order.updatedAt, data: input({ lines: [input().lines[0]] }) });
+    expect(edited).toMatchObject({ status: "PENDING_APPROVAL", itemsTotal: 7008 });
+    expect(edited.events.at(-1)).toMatchObject({ action: "UPDATED", fromStatus: "PENDING_APPROVAL", toStatus: "PENDING_APPROVAL" });
+
+    // Approved and nothing delivered = "Approved"; closed by hand with nothing delivered = "Closed".
+    const approved = await act(adminActor, order.id, edited.updatedAt, "approve");
+    expect(await statusOf(order.id)).toBe("APPROVED_OPEN");
+    expect(await byStatus("APPROVED_OPEN")).toEqual([order.id]);
+    await act(adminActor, order.id, approved.updatedAt, "complete", "Short-closed");
+    expect(await statusOf(order.id)).toBe("CLOSED");
+    expect(await byStatus("CLOSED")).toEqual([order.id]);
+    expect(await byStatus("DELIVERED,CLOSED_PARTIAL")).toEqual([]);
+    // Older links with stored statuses still work.
+    expect(await byStatus("COMPLETED")).toEqual([order.id]);
+  });
+
   it("reverses an approved, undelivered order back to pending (approvers only), then approves it again", async () => {
     let order = await createOrder(adminActor, input({ paymentMethod: "CASH" }));
     order = await act(adminActor, order.id, order.updatedAt, "submit");

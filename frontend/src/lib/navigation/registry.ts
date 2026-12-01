@@ -1,5 +1,6 @@
 import { accountWorkspace } from "@/features/accounts/navigation";
 import { approvalsWorkspace } from "@/features/approvals/navigation";
+import { assetWorkspace } from "@/features/assets/navigation";
 import { configurationWorkspace } from "@/features/configuration/navigation";
 import { hrmWorkspace } from "@/features/hrm/navigation";
 import { inventoryWorkspace } from "@/features/inventory/navigation";
@@ -22,7 +23,7 @@ export const workspaces: readonly Workspace[] = [
   configurationWorkspace,
   hrmWorkspace,
   inventoryWorkspace,
-  // Asset goes here once the module exists.
+  assetWorkspace,
   purchaseWorkspace,
   accountWorkspace,
   productionWorkspace,
