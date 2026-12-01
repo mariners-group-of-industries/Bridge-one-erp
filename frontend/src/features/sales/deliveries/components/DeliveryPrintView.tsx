@@ -14,18 +14,66 @@ import { altQty } from "../../orders/lib/order-totals";
 import { PAYMENT_METHOD_LABELS } from "../../orders/schemas/order.schema";
 import { paths } from "../../paths";
 import type { DeliveryDetail } from "../schemas/delivery.schema";
-import { fetchDelivery } from "../services/delivery.api";
+import { fetchDelivery, fetchDeliveryPrintContext } from "../services/delivery.api";
+import { ChallanWithImage, InvoiceBangla, InvoiceSmall, PosInvoice } from "./DeliveryPrintDocs";
+import { BROWSER_DOCS, type BrowserDoc, type PrintDoc } from "../lib/print-docs";
 
-export type PrintDoc = "challan" | "challan-plain" | "mushak" | "invoice";
-const TITLES: Record<PrintDoc, string> = {
+export type { PrintDoc } from "../lib/print-docs";
+const TITLES: Record<Exclude<PrintDoc, BrowserDoc>, string> = {
   challan: "Delivery Challan",
   "challan-plain": "Delivery Challan",
   mushak: "Mushak 6.3",
   invoice: "Sales Invoice",
 };
+const BROWSER_TITLES: Record<BrowserDoc, string> = {
+  "invoice-small": "Invoice Small Print",
+  "challan-image": "Challan With Image",
+  "invoice-bangla": "Sales Invoice (Bangla)",
+  pos: "POS Invoice",
+};
+const isBrowserDoc = (doc: PrintDoc): doc is BrowserDoc => (BROWSER_DOCS as readonly string[]).includes(doc);
 
 /** A4 documents for a delivery. Always light so dark mode never prints light text. */
 export function DeliveryPrintView({ id, doc }: { id: string; doc: PrintDoc }) {
+  if (isBrowserDoc(doc)) return <BrowserPrint id={id} doc={doc} />;
+  return <LegacyPrint id={id} doc={doc} />;
+}
+
+/** Invoice Small, Challan With Image, Bangla invoice and POS receipt, printed from the browser. */
+function BrowserPrint({ id, doc }: { id: string; doc: BrowserDoc }) {
+  const delivery = useResource(id, () => fetchDelivery(id));
+  const context = useResource(`print-context:${id}`, () => fetchDeliveryPrintContext(id));
+  const error = delivery.error ?? context.error;
+  const Doc = { "invoice-small": InvoiceSmall, "challan-image": ChallanWithImage, "invoice-bangla": InvoiceBangla, pos: PosInvoice }[doc];
+  return (
+    <div data-theme="light" className="min-h-screen bg-white text-black print:min-h-0">
+      <div className="mx-auto flex max-w-[210mm] flex-wrap items-center gap-2 px-6 py-3 print:hidden">
+        <Link href={paths.delivery(id)} className={buttonClasses("ghost")}>
+          <ArrowLeft aria-hidden="true" />
+          Back
+        </Link>
+        {BROWSER_DOCS.map((option) => (
+          <Link key={option} href={paths.printDelivery(id, option)} aria-current={option === doc ? "page" : undefined} className={buttonClasses(option === doc ? "secondary" : "ghost", "sm")}>
+            {BROWSER_TITLES[option]}
+          </Link>
+        ))}
+        <Button variant="primary" className="ml-auto" onClick={() => window.print()} disabled={!delivery.data || !context.data}>
+          <Printer aria-hidden="true" />
+          Print / Save as PDF
+        </Button>
+      </div>
+      {error ? (
+        <ErrorState message={errorMessage(error)} onRetry={() => (delivery.error ? delivery.reload() : context.reload())} />
+      ) : !delivery.data || !context.data ? (
+        <LoadingState />
+      ) : (
+        <Doc delivery={delivery.data} context={context.data} />
+      )}
+    </div>
+  );
+}
+
+function LegacyPrint({ id, doc }: { id: string; doc: Exclude<PrintDoc, BrowserDoc> }) {
   const delivery = useResource(id, () => fetchDelivery(id));
   return (
     <div data-theme="light" className="min-h-screen bg-surface text-ink print:min-h-0">
@@ -34,7 +82,7 @@ export function DeliveryPrintView({ id, doc }: { id: string; doc: PrintDoc }) {
           <ArrowLeft aria-hidden="true" />
           Back
         </Link>
-        {(Object.keys(TITLES) as PrintDoc[]).map((option) => (
+        {(Object.keys(TITLES) as (keyof typeof TITLES)[]).map((option) => (
           <Link key={option} href={paths.printDelivery(id, option)} aria-current={option === doc ? "page" : undefined} className={buttonClasses(option === doc ? "secondary" : "ghost", "sm")}>
             {option === "challan-plain" ? "Challan (no header)" : TITLES[option]}
           </Link>
@@ -83,7 +131,7 @@ function CompanyHeader({ delivery, title }: { delivery: DeliveryDetail; title: s
   );
 }
 
-function ChallanOrInvoice({ delivery, doc }: { delivery: DeliveryDetail; doc: Exclude<PrintDoc, "mushak"> }) {
+function ChallanOrInvoice({ delivery, doc }: { delivery: DeliveryDetail; doc: Exclude<PrintDoc, "mushak" | BrowserDoc> }) {
   const priced = doc === "invoice";
   const altTotal = delivery.lines.reduce((sum, line) => sum + (altQty(line.qty, line.altUomFactor) ?? 0), 0);
   return (

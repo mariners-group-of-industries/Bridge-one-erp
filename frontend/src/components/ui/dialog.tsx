@@ -11,7 +11,7 @@ export interface DialogProps {
   description?: ReactNode;
   onClose?: () => void;
   onOpenChange?: (open: boolean) => void;
-  children: ReactNode;
+  children?: ReactNode;
   footer?: ReactNode;
   /** When set, the dialog body is a form and the footer's submit button triggers this. */
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
@@ -142,7 +142,7 @@ export function DialogContent({
   children,
   className,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
 }) {
   return <div className={cn("p-6", className)}>{children}</div>;
@@ -152,7 +152,7 @@ export function DialogHeader({
   children,
   className,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
 }) {
   return <div className={cn("mb-4 flex flex-col gap-1 pr-6", className)}>{children}</div>;
@@ -162,7 +162,7 @@ export function DialogTitle({
   children,
   className,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
 }) {
   return <h2 className={cn("text-lg font-semibold text-ink leading-tight", className)}>{children}</h2>;
@@ -172,7 +172,7 @@ export function DialogDescription({
   children,
   className,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
 }) {
   return <div className={cn("text-xs text-ink-muted leading-relaxed", className)}>{children}</div>;
@@ -182,7 +182,7 @@ export function DialogFooter({
   children,
   className,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
 }) {
   return <div className={cn("mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3", className)}>{children}</div>;

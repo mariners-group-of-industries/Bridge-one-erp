@@ -3,6 +3,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import type { DeliveryInput, OrderDeliveryInput } from "@/features/sales/deliveries/schemas/delivery.schema";
 import { createCollection } from "@/features/sales/collections/services/collection.service";
 import { deliveryChallanPdf, deliveryTabExcel } from "@/features/sales/deliveries/services/delivery-export";
+import { deliveryInvoicePdf, deliveryMushakPdf, deliveryPrintContext } from "@/features/sales/deliveries/services/delivery-pdf";
 import { createVehicle, listVehicles, searchDrivers } from "@/features/sales/deliveries/services/vehicle.service";
 import {
   addPendingNote,
@@ -205,7 +206,7 @@ describe("sales delivery", () => {
     expect((await getOrder(adminActor, orderId)).status).toBe("COMPLETED");
     expect(await listApprovedOrders(adminActor, {})).toEqual([]);
 
-    await expect(deleteDelivery(adminActor, delivery.id, { version: delivery.updatedAt })).rejects.toThrow();
+    await expect(deleteDelivery(adminActor, delivery.id, { version: "not-a-date" })).rejects.toThrow();
     await deleteDelivery(adminActor, delivery.id, { version: delivery.updatedAt, reason: "Wrong customer" });
 
     const order = await getOrder(adminActor, orderId);
@@ -462,7 +463,20 @@ describe("sales delivery", () => {
 
     const pdf = await deliveryChallanPdf(adminActor, detail.id);
     expect(pdf.number).toBe("CH-MG260000003");
-    expect(Buffer.from(pdf.bytes.slice(0, 5)).toString()).toBe("%PDF-");
+    // Every printed document: invoice and challan with / without the letterhead, Mushak 6.3.
+    const documents = {
+      challan: pdf,
+      "challan-plain": await deliveryChallanPdf(adminActor, detail.id, false),
+      invoice: await deliveryInvoicePdf(adminActor, detail.id, true),
+      "invoice-plain": await deliveryInvoicePdf(adminActor, detail.id, false),
+      mushak: await deliveryMushakPdf(adminActor, detail.id),
+    };
+    for (const [name, document] of Object.entries(documents)) {
+      expect(Buffer.from(document.bytes.slice(0, 5)).toString(), name).toBe("%PDF-");
+    }
+    expect(documents.invoice.number).toBe(detail.number);
+    const context = await deliveryPrintContext(adminActor, detail.id);
+    expect(context.head.companyName).toBe(detail.companyName);
   });
 
   it("shows the signed ledger balance on Delivery From SO (an advance makes it negative)", async () => {

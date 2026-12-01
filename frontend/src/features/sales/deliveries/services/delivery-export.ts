@@ -1,10 +1,8 @@
 import ExcelJS from "exceljs";
 import type { Actor } from "@/lib/auth/actor";
-import { addPageFooters, pdfWriter } from "@/lib/pdf";
-import { altQty } from "../../orders/lib/order-totals";
 import { ORDER_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "../../orders/schemas/order.schema";
 import { APPROVED_ORDER_STATUS_LABELS, CONFIRMATION_LABELS, DELIVERY_TYPE_LABELS } from "../schemas/delivery.schema";
-import { getDelivery, listApprovedOrders, listDeliveries } from "./delivery.service";
+import { listApprovedOrders, listDeliveries } from "./delivery.service";
 
 export const DELIVERY_EXPORT_TABS = ["approved", "deliveries", "exchanges", "challans"] as const;
 export type DeliveryExportTab = (typeof DELIVERY_EXPORT_TABS)[number];
@@ -12,7 +10,6 @@ export type DeliveryExportTab = (typeof DELIVERY_EXPORT_TABS)[number];
 const day = (value: string | null) => (value ? value.split("-").reverse().join("-") : "");
 const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
 type Cell = string | number;
-const qty = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 3 });
 
 /** One sheet: blue header row, bordered rows, a bold total under the money column. */
 async function workbook(name: string, columns: [string, number][], rows: Cell[][], moneyColumns: number[]): Promise<Uint8Array> {
@@ -145,69 +142,5 @@ export async function deliveryTabExcel(actor: Actor, tab: DeliveryExportTab, raw
   );
 }
 
-/** Delivery Challan as an A4 PDF: who gets what, in units and packs, with signature blocks. */
-export async function deliveryChallanPdf(actor: Actor, id: string): Promise<{ number: string; bytes: Uint8Array }> {
-  const delivery = await getDelivery(actor, id);
-  const challan = delivery.challanNo ?? delivery.number;
-  const { doc, pdf } = await pdfWriter(false);
-  pdf.title(delivery.companyName);
-  if (delivery.officeName) pdf.text(`${delivery.officeName}${delivery.officeAddress ? ` - ${delivery.officeAddress}` : ""}`);
-  pdf.heading(`Delivery Challan #${challan}`);
-  pdf.pairs([
-    ["Date", day(delivery.deliveryDate)],
-    ["Sales Order No", delivery.orderNumber ?? "-"],
-    ["Sales Invoice No", delivery.number],
-    ["PO/Ref", delivery.refCustomerPo ?? "-"],
-  ]);
-  pdf.heading("Billing / Shipping");
-  pdf.pairs([
-    ["Name", delivery.buyerName ? `${delivery.customerName} (${delivery.buyerName})` : delivery.customerName],
-    ["Contact To", [delivery.contactPerson, delivery.buyerMobile].filter(Boolean).join(" - ") || "-"],
-    ["Customer Code", delivery.customerCode],
-    ["Shipping Address", delivery.shippingAddress ?? "-"],
-    ["Mobile", delivery.customerPhone ?? "-"],
-    ["Project/Outlet/Ref.", delivery.refProjectOutlet ?? "-"],
-    ["Billing Address", delivery.billingAddress ?? "-"],
-    ["Delivery Type", delivery.orderFullyDelivered === null ? "Direct" : delivery.orderFullyDelivered ? "Fully Delivered" : "Partially Delivered"],
-    ["Sales By", delivery.salesPersonName ?? "-"],
-    ["Vehicle No", delivery.vehicleNo ?? "-"],
-  ]);
-  const altTotal = delivery.lines.reduce((sum, line) => sum + (altQty(line.qty, line.altUomFactor) ?? 0), 0);
-  pdf.table(
-    [
-      { header: "SL", width: 3, align: "right" },
-      { header: "Code/SKU", width: 9 },
-      { header: "Item Name & Description", width: 26 },
-      { header: "UOM", width: 5 },
-      { header: "Alt. UOM", width: 6 },
-      { header: "Qty", width: 9, align: "right" },
-      { header: "Alt. Qty", width: 10, align: "right" },
-    ],
-    delivery.lines.map((line) => {
-      const alt = altQty(line.qty, line.altUomFactor);
-      // Packs and loose units, e.g. 300 PCS at 24/Ctn -> "12-12".
-      const packs = line.altUomFactor ? `${Math.floor(line.qty / line.altUomFactor)}-${Math.round((line.qty % line.altUomFactor) * 1000) / 1000}` : "";
-      return [
-        String(line.lineNo),
-        line.itemCode,
-        line.itemName,
-        line.uom ?? "",
-        line.altUom ?? "",
-        qty(line.qty),
-        alt === null ? "" : `${qty(alt)} (${packs})`,
-      ];
-    }),
-    [["", "", "Total", "", "", qty(delivery.totalQty), qty(Math.round(altTotal * 1000) / 1000)]],
-  );
-  pdf.text(`Terms & Condition: ${delivery.terms?.replace(/\s+/g, " ") ?? ""}`);
-  pdf.text(`Remarks: ${delivery.remarks ?? "N/A"} [VAT ${delivery.priceIncludesVat ? "Inclusive" : "Exclusive"}]`);
-  pdf.space(60);
-  pdf.pairs([
-    ["Authorized Signature", "________________"],
-    ["Receiver's Signature", "________________"],
-    ["Delivered By", delivery.createdBy ?? "-"],
-    ["Goods Received in Good Condition", ""],
-  ]);
-  await addPageFooters(doc, `System generated report, hence no signature required. ${challan}`);
-  return { number: challan, bytes: await doc.save() };
-}
+/** Delivery Challan PDF (Managerium layout) lives in delivery-pdf.ts. */
+export { deliveryChallanPdf } from "./delivery-pdf";

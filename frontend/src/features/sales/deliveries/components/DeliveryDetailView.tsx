@@ -8,7 +8,7 @@ import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { DropdownMenu, type MenuItem } from "@/components/ui/dropdown-menu";
-import { CONTROL, TextAreaField, TextField } from "@/components/ui/form-field";
+import { CONTROL, TextField } from "@/components/ui/form-field";
 import { Indicator } from "@/components/ui/indicator";
 import { Card, ErrorState, LoadingState } from "@/components/ui/section";
 import { Tabs } from "@/components/ui/tabs";
@@ -25,7 +25,8 @@ import { altQty } from "../../orders/lib/order-totals";
 import { PAYMENT_METHOD_LABELS } from "../../orders/schemas/order.schema";
 import { paths } from "../../paths";
 import { CONFIRMATION_LABELS, deliveryReferenceSchema, type DeliveryDetail } from "../schemas/delivery.schema";
-import { challanPdfUrl, confirmDelivery, deleteDelivery, fetchDelivery, updateDeliveryReferences } from "../services/delivery.api";
+import { challanPdfUrl, confirmDelivery, deleteDelivery, fetchDelivery, invoicePdfUrl, updateDeliveryReferences } from "../services/delivery.api";
+import { deliveryPrintMenu } from "./delivery-print-menu";
 import { DeliveryBanner, DeliveryInfo, Detail, TermsAndRemarks, TransportDetails } from "./DeliveryDetailParts";
 
 /** Delivery Details (Delivery / Exchange list): references, confirmation, items with stock, accounting. */
@@ -71,7 +72,6 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
   const [tab, setTab] = useState<"items" | "accounting" | "transport">("items");
   const [deleting, setDeleting] = useState(false);
   const [actualDate, setActualDate] = useState(delivery.actualDeliveryDate ?? (today < delivery.deliveryDate ? delivery.deliveryDate : today));
-  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const saved: References = {
     vatChallanNo: delivery.vatChallanNo ?? "",
@@ -148,7 +148,7 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
 
   const remove = () =>
     run(async () => {
-      await deleteDelivery(delivery.id, delivery.updatedAt, reason);
+      await deleteDelivery(delivery.id, delivery.updatedAt, "");
       toast.success(`${delivery.number} deleted. Stock and order quantities were restored.`);
       router.replace(paths.deliveryTab(listTab));
     });
@@ -156,11 +156,7 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
   const menu: MenuItem[] = [
     { label: "Reload", icon: <RefreshCw />, onSelect: onReload },
     { label: "Challan Details", icon: <Package />, href: paths.deliveryChallan(delivery.id) },
-    { label: "Delivery Challan (PDF)", icon: <Printer />, onSelect: () => window.open(challanPdfUrl(delivery.id), "_blank", "noopener") },
-    { label: "Challan (with header)", icon: <Printer />, href: paths.printDelivery(delivery.id, "challan") },
-    { label: "Challan (without header)", icon: <Printer />, href: paths.printDelivery(delivery.id, "challan-plain") },
-    { label: "Mushak 6.3", icon: <Printer />, href: paths.printDelivery(delivery.id, "mushak") },
-    { label: "Sales Invoice", icon: <Printer />, href: paths.printDelivery(delivery.id, "invoice") },
+    ...deliveryPrintMenu(delivery.id),
   ];
 
   const ref = (key: keyof References) => ({
@@ -169,7 +165,14 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
     onChange: (event: { target: { value: string } }) => setRefs((current) => ({ ...current, [key]: event.target.value })),
   });
   const returnedTotal = delivery.lines.reduce((sum, line) => sum + line.returnedQty, 0);
-  const altTotal = delivery.lines.reduce((sum, line) => sum + (altQty(line.qty, line.altUomFactor) ?? 0), 0);
+  const netDeliveryTotal = delivery.lines.reduce((sum, line) => {
+    const entered = Math.min(Number(returnQty[line.id] ?? 0) || 0, line.qty);
+    return sum + (line.qty - entered);
+  }, 0);
+  const altTotal = delivery.lines.reduce((sum, line) => {
+    const entered = Math.min(Number(returnQty[line.id] ?? 0) || 0, line.qty);
+    return sum + (altQty(line.qty - entered, line.altUomFactor) ?? 0);
+  }, 0);
 
   return (
     <PageContainer className="max-w-none">
@@ -226,9 +229,9 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
       <div className="flex flex-col gap-4">
         <Card className="p-4">
           <DeliveryBanner delivery={delivery} showTotal>
-            <Link href={paths.printDelivery(delivery.id, "invoice")} aria-label="Print invoice" title="Print invoice" className={buttonClasses("ghost", "icon")}>
+            <a href={invoicePdfUrl(delivery.id)} target="_blank" rel="noopener" aria-label="Print invoice" title="Print invoice (PDF)" className={buttonClasses("ghost", "icon")}>
               <Printer />
-            </Link>
+            </a>
             <a href={challanPdfUrl(delivery.id, true)} aria-label="Download challan" title="Download challan (PDF)" className={buttonClasses("ghost", "icon")}>
               <Download />
             </a>
@@ -285,7 +288,9 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
                   </thead>
                   <tbody className="divide-y divide-line">
                     {delivery.lines.map((line) => {
-                      const alt = altQty(line.qty, line.altUomFactor);
+                      const enteredReturn = Math.min(Number(returnQty[line.id] ?? 0) || 0, line.qty);
+                      const netQty = line.qty - enteredReturn;
+                      const alt = altQty(netQty, line.altUomFactor);
                       return (
                         <tr key={line.id}>
                           <td className="px-3 py-1.5 whitespace-nowrap text-ink-muted">{line.itemCode}</td>
@@ -314,7 +319,7 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
                             )}
                           </td>
                           <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">
-                            {formatQty(line.qty)} {line.uom}
+                            {formatQty(netQty)} {line.uom}
                           </td>
                           <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">{alt === null ? "0" : `${formatQty(alt)} ${line.altUom ?? ""}`}</td>
                           {!hideStock && <td className="px-3 py-1.5 text-right tabular-nums">{line.stock === null ? "—" : formatQty(line.stock)}</td>}
@@ -331,7 +336,7 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
                       <td className="px-3 py-2" />
                       <td className="px-3 py-2">Total :</td>
                       <td className="px-3 py-2 text-right tabular-nums">{formatQty(returnedTotal)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{formatQty(delivery.totalQty)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatQty(netDeliveryTotal)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{formatQty(Math.round(altTotal * 1000) / 1000)}</td>
                       <td colSpan={hideStock ? 3 : 4} />
                       <td className="px-3 py-2 text-right tabular-nums">{formatAmount(delivery.itemsTotal)}</td>
@@ -411,14 +416,12 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
             <Button onClick={() => setDeleting(false)} disabled={busy}>
               Back
             </Button>
-            <Button type="submit" variant="danger" loading={busy} disabled={!reason.trim()}>
+            <Button type="submit" variant="danger" loading={busy}>
               Delete
             </Button>
           </>
         }
-      >
-        <TextAreaField label="Reason" required rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
-      </Dialog>
+      />
     </PageContainer>
   );
 }

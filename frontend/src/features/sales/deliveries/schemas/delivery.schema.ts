@@ -148,7 +148,7 @@ export const deliveryUpdateSchema = z.object({
 
 export const deliveryDeleteSchema = z.object({
   version: z.iso.datetime({ error: "Reload the delivery and try again." }),
-  reason: optionalText("Reason", 500).refine((value) => value !== null, "Enter why the delivery is deleted."),
+  reason: optionalText("Reason", 500),
 });
 
 /** Delivery Details: references that may still change before confirmation. */
@@ -382,6 +382,8 @@ export interface DeliveryLine {
   itemId: string;
   itemCode: string;
   itemName: string;
+  /** Item brand (Item Profile), printed on invoices and challans. */
+  brand: string | null;
   orderLineId: string | null;
   uom: string | null;
   altUom: string | null;
