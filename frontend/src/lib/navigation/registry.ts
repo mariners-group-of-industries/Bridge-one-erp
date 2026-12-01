@@ -10,6 +10,7 @@ import { purchaseWorkspace } from "@/features/purchase/navigation";
 import { salesWorkspace } from "@/features/sales/navigation";
 import { connectWorkspace } from "@/features/connect/navigation";
 import { rtmWorkspace } from "@/features/rtm/navigation";
+import { essWorkspace } from "@/features/ess/navigation";
 import { crmWorkspace } from "./planned";
 import type { Breadcrumb, NavLink, NavRoute, Workspace } from "./types";
 
@@ -19,24 +20,36 @@ import type { Breadcrumb, NavLink, NavRoute, Workspace } from "./types";
  * entry here.
  */
 export const workspaces: readonly Workspace[] = [
-  purchaseWorkspace,
+  configurationWorkspace,
+  hrmWorkspace,
   inventoryWorkspace,
   assetWorkspace,
+  purchaseWorkspace,
+  accountWorkspace,
   productionWorkspace,
   salesWorkspace,
-  accountWorkspace,
-  hrmWorkspace,
-  configurationWorkspace,
   rtmWorkspace,
   crmWorkspace,
   posWorkspace,
+  // Shown at the top of the sidebar after My Workspace (TOP_WORKSPACES), not with the modules.
   connectWorkspace,
   // Pinned under Home in the sidebar (PINNED_WORKSPACES), not listed with the modules.
   approvalsWorkspace,
+  // My Workspace: drawn by the sidebar's own My Workspace entry (MY_WORKSPACE_ID).
+  essWorkspace,
 ];
+
+/** The self-service workspace; the sidebar draws it itself, never in the module list. */
+export const MY_WORKSPACE_ID = essWorkspace.id;
 
 /** Workspaces the sidebar shows as single links under Home instead of in the module list. */
 export const PINNED_WORKSPACES: ReadonlySet<string> = new Set([approvalsWorkspace.id]);
+
+/** Workspaces the sidebar lists under "Setup", apart from the business modules. */
+export const SETUP_WORKSPACES: ReadonlySet<string> = new Set([configurationWorkspace.id]);
+
+/** Workspaces the sidebar shows at the top (after My Workspace) instead of in the module list. */
+export const TOP_WORKSPACES: ReadonlySet<string> = new Set([connectWorkspace.id]);
 
 export interface SearchEntry extends NavLink {
   group: string;

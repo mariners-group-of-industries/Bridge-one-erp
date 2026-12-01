@@ -50,7 +50,7 @@ type Tab = "permissions" | "users";
 const allGrants = (): GrantMap => Object.fromEntries(permissionFeatures().map((f) => [f.key, [...f.actions]]));
 
 /** Permissions that let someone hand out access: granting them needs a second look. */
-const isCritical = (grants: GrantMap) => (grants[PERMISSION_ADMIN_FEATURE] ?? []).some((a) => a === "manage" || a === "assign");
+const isCritical = (grants: GrantMap) => (grants[PERMISSION_ADMIN_FEATURE] ?? []).includes("manage");
 
 function Editor({ saved, title, breadcrumbs, onSaved }: { saved: PermissionGroupDto | null; title: string; breadcrumbs: { label: string; href: string }[]; onSaved: () => void }) {
   const router = useRouter();
@@ -81,7 +81,7 @@ function Editor({ saved, title, breadcrumbs, onSaved }: { saved: PermissionGroup
   function requestSave() {
     if (!validate()) return;
     const reasons: string[] = [];
-    if (isCritical(grants) && !isCritical(saved?.grants ?? {})) reasons.push("This group will let its users change other people's access (Manage Permissions / Assign).");
+    if (isCritical(grants) && !isCritical(saved?.grants ?? {})) reasons.push("This group will let its users change other people's access (Manage Permissions).");
     if (saved && saved.userCount > 0 && Object.keys(grants).length === 0 && !saved.fullAccess) reasons.push(`All permissions will be removed from ${saved.userCount} user(s) of this group.`);
     if (saved && saved.status === "ACTIVE" && status === "INACTIVE" && saved.userCount > 0) reasons.push(`${saved.userCount} user(s) lose this group's permissions while it is inactive.`);
     if (reasons.length) setConfirming(reasons.join(" "));
@@ -201,7 +201,7 @@ function GroupUsers({ group, onSaved }: { group: PermissionGroupDto; onSaved: ()
   const data = useResource(`permission-group-users:${group.id}`, () => permissionGroupApi.users(group.id));
   const [selected, setSelected] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
-  const mayAssign = can(PERMISSION_ADMIN_FEATURE, "assign");
+  const mayAssign = can(PERMISSION_ADMIN_FEATURE, "manage");
   if (data.error) return <ErrorState message={data.error.message} onRetry={data.reload} />;
   if (!data.data) return <LoadingState label="Loading users…" />;
   const ids = selected ?? data.data.userIds;

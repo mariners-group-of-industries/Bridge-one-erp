@@ -64,4 +64,16 @@ export interface BusinessOverview {
 
   /** Present only when sales / purchase documents exist (last 12 months). */
   trading: SalesMonth[] | null;
+
+  /** Submitted sales documents. */
+  sales: {
+    /** "2026-12": the month byOffice covers. */
+    month: string;
+    /** Delivered value per office, this month. */
+    byOffice: Named[];
+    /** Best-selling items by delivered value, last 12 months (value and units). */
+    topItems: (Named & { qty: number })[];
+    /** What customers owe today. */
+    receivables: { total: number; overdue: number; customers: number; top: Named[] };
+  };
 }

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { ActionPlaceholder } from "./ActionPlaceholder";
+import { PermissionGroupsPanel } from "./PermissionGroupsPanel";
 import { entityMasterDataPaths } from "../../paths";
 
 export interface EmployeeActionTarget {
@@ -58,7 +59,7 @@ const officialInformation: EmployeeActionDefinition = { id: "official-informatio
 const salaryInformation: EmployeeActionDefinition   = { id: "salary-information",   label: "Salary Information",   icon: Wallet,       profileTab: "salary-info",         Panel: ActionPlaceholder };
 const updateLeaveBalance: EmployeeActionDefinition  = { id: "update-leave-balance", label: "Update Leave Balance", icon: CalendarClock,                                   Panel: ActionPlaceholder };
 const permissions: EmployeeActionDefinition         = { id: "permissions",          label: "Permissions",          icon: KeyRound,       href: entityMasterDataPaths.employeePermissions, Panel: ActionPlaceholder };
-const permissionGroups: EmployeeActionDefinition    = { id: "permission-groups",    label: "Permission Groups",    icon: Users,                                           Panel: ActionPlaceholder };
+const permissionGroups: EmployeeActionDefinition    = { id: "permission-groups",    label: "Permission Groups",    icon: Users,                                           Panel: PermissionGroupsPanel };
 
 export const EMPLOYEE_ACTIONS: readonly EmployeeActionDefinition[] = [
   profileView,

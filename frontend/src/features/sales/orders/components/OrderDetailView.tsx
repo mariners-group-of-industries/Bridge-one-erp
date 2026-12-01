@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, Check, CircleCheckBig, Download, Ellipsis, FileDown, Pencil, Printer, RefreshCw, Send, Trash2, Undo2 } from "lucide-react";
+import { ArrowLeft, Ban, CircleCheckBig, Download, Ellipsis, FileDown, Pencil, Printer, RefreshCw, Send, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -157,21 +157,12 @@ function OrderDetailBody({
         </Button>
       </>
     ) : order.status === "PENDING_APPROVAL" ? (
-      <>
-        {/* Still editable while it waits (its approval then starts over). */}
-        <Link href={paths.editOrder(order.id)} className={buttonClasses("secondary")}>
-          <Pencil aria-hidden="true" />
-          Edit
-        </Link>
-        <Button loading={busy} onClick={() => ask("reject")}>
-          <Undo2 aria-hidden="true" />
-          Reject
-        </Button>
-        <Button variant="primary" loading={busy} onClick={() => ask("approve")}>
-          <Check aria-hidden="true" />
-          Approve
-        </Button>
-      </>
+      // Still editable while it waits (its approval then starts over). Approving and
+      // rejecting happen in Multilayer Approval › Sales Order, stage by stage, as on Managerium.
+      <Link href={paths.editOrder(order.id)} className={buttonClasses("secondary")}>
+        <Pencil aria-hidden="true" />
+        Edit
+      </Link>
     ) : null;
 
   const menu: MenuItem[] = [

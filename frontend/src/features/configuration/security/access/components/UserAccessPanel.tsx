@@ -97,7 +97,7 @@ function Editor({ saved, userId, onSaved }: { saved: UserAccessDto; userId: stri
     if (saved.user.status === "ACTIVE" && status !== "ACTIVE") reasons.push(`The account will be ${STATUS_LABEL[status].toLowerCase()}: the user is signed out at once.`);
     if (!saved.user.isMaster && isMaster) reasons.push("This account becomes a master account with full, unrestricted access.");
     if (saved.user.isMaster && !isMaster) reasons.push("This account loses master access.");
-    const admin = (["manage", "assign"] as PermissionAction[]).some((a) => effective.find((r) => r.featureKey === PERMISSION_ADMIN_FEATURE && r.action === a)?.granted);
+    const admin = effective.some((r) => r.featureKey === PERMISSION_ADMIN_FEATURE && r.action === "manage" && r.granted);
     const wasAdmin = saved.groups.some((g) => saved.groupIds.includes(g.id) && (g.fullAccess || (g.grants[PERMISSION_ADMIN_FEATURE] ?? []).some((a) => a === "manage")));
     if (admin && !wasAdmin) reasons.push("The user will be able to change other people's access.");
     if (reasons.length) setConfirming(reasons.join(" "));

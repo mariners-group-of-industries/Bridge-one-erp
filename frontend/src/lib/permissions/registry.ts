@@ -11,7 +11,12 @@ import type { Workspace } from "@/lib/navigation/types";
  * does not start with the page path.
  */
 
-export const PERMISSION_ACTIONS = ["view", "create", "edit", "delete", "approve", "export", "import", "assign", "manage"] as const;
+/**
+ * Export, Import and Assign are not separate permissions: downloads need View,
+ * uploads need Create and assigning needs Edit (Manage on Permission Group).
+ * Their old `permission_group_entries` columns are no longer read.
+ */
+export const PERMISSION_ACTIONS = ["view", "create", "edit", "delete", "approve", "manage"] as const;
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
 
 export const ACTION_LABELS: Record<PermissionAction, string> = {
@@ -20,9 +25,6 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   edit: "Edit",
   delete: "Delete",
   approve: "Approve",
-  export: "Export",
-  import: "Import",
-  assign: "Assign",
   manage: "Manage Permissions",
 };
 
@@ -33,9 +35,6 @@ export const ACTION_COLUMNS = {
   edit: "canEdit",
   delete: "canDelete",
   approve: "canApprove",
-  export: "canExport",
-  import: "canImport",
-  assign: "canAssign",
   manage: "canManage",
 } as const satisfies Record<PermissionAction, string>;
 
@@ -65,6 +64,11 @@ export interface PermissionModule {
  * (e.g. Approve on a report) is harmless: nothing checks it there.
  */
 const ALL_ACTIONS: readonly PermissionAction[] = PERMISSION_ACTIONS;
+
+/** Modules every login holds by default (taken away per user with a Deny). */
+export const DEFAULT_GRANTED_MODULES: ReadonlySet<string> = new Set(["ess"]);
+/** The actions a default-granted page comes with. */
+export const DEFAULT_GRANTED_ACTIONS: readonly PermissionAction[] = ["view", "create", "edit", "delete"];
 
 /** The page that grants permission administration (users' ERP access and overrides). */
 export const PERMISSION_ADMIN_FEATURE = "/configuration/security/permission-group";
@@ -103,6 +107,13 @@ export function findFeature(key: string): PermissionFeature | undefined {
   return permissionFeatures().find((f) => f.key === key);
 }
 
+/** Permission keys every login holds unless denied (My Workspace pages). */
+export function defaultGrantedKeys(): string[] {
+  return permissionFeatures()
+    .filter((f) => DEFAULT_GRANTED_MODULES.has(f.moduleId))
+    .flatMap((f) => DEFAULT_GRANTED_ACTIONS.map((a) => permissionKey(f.key, a)));
+}
+
 /** Every permission key in the registry. */
 export function allPermissionKeys(): string[] {
   return permissionFeatures().flatMap((f) => f.actions.map((a) => permissionKey(f.key, a)));
@@ -139,7 +150,7 @@ export function moduleForPath(pathname: string): PermissionModule | undefined {
 /** What a signed-in principal holds: everything (master, full-access group, write token) or a set of keys. */
 export interface AccessGrants {
   all: boolean;
-  /** Read-only API tokens: only View and Export, even with `all`. */
+  /** Read-only API tokens: only View (which covers downloads), even with `all`. */
   readOnly?: boolean;
   keys: ReadonlySet<string>;
 }
@@ -149,7 +160,7 @@ export const NO_ACCESS: AccessGrants = { all: false, keys: new Set() };
 
 export function grantsAllow(grants: AccessGrants | undefined, featureKey: string, action: PermissionAction): boolean {
   if (!grants) return false;
-  if (grants.readOnly && action !== "view" && action !== "export") return false;
+  if (grants.readOnly && action !== "view") return false;
   return grants.all || grants.keys.has(permissionKey(featureKey, action));
 }
 
