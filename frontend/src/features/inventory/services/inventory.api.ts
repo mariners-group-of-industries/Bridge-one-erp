@@ -110,10 +110,27 @@ export const inventoryApi = {
   completeGatePass: (id: string) => apiRequest<InventoryDocument>(`/api/inventory/gate-in-out/${id}/complete`, json("POST", {})),
   overview: (q: { from: string; to: string; warehouseId?: string; category?: string }) =>
     apiRequest<InventoryOverview>(`/api/inventory/overview?${query(q)}`),
-  ledger: (q: { from: string; to: string; warehouseId?: string; category?: string; itemId?: string }) =>
-    apiRequest<LedgerRow[]>(`/api/inventory/stock-ledger?${query(q)}`),
-  inventoryReport: (q: { from: string; to: string; warehouseId?: string; category?: string }) =>
-    apiRequest<InventoryReportRow[]>(`/api/inventory/inventory-reports?${query(q)}`),
+  ledger: (q: { from: string; to: string; warehouseId?: string; warehouseIds?: string[]; category?: string; itemId?: string }) =>
+    apiRequest<LedgerRow[]>(
+      `/api/inventory/stock-ledger?${query({
+        from: q.from,
+        to: q.to,
+        warehouseId: q.warehouseId,
+        warehouseIds: q.warehouseIds?.length ? q.warehouseIds.join(",") : undefined,
+        category: q.category,
+        itemId: q.itemId,
+      })}`,
+    ),
+  inventoryReport: (q: { from: string; to: string; warehouseId?: string; warehouseIds?: string[]; category?: string }) =>
+    apiRequest<InventoryReportRow[]>(
+      `/api/inventory/inventory-reports?${query({
+        from: q.from,
+        to: q.to,
+        warehouseId: q.warehouseId,
+        warehouseIds: q.warehouseIds?.length ? q.warehouseIds.join(",") : undefined,
+        category: q.category,
+      })}`,
+    ),
   transferReport: (q: { from?: string; to?: string }) =>
     apiRequest<{ transfers: InventoryDocument[]; requests: InventoryDocument[] }>(`/api/inventory/transfer-report?${query(q)}`),
 };

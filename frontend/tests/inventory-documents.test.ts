@@ -7,7 +7,7 @@ vi.mock("@/lib/prisma/client", async () => {
 
 import { createItem } from "@/features/sales/masters/services/masters.service";
 import { approveDocument, createDocument } from "@/features/inventory/server/inventory.service";
-import { inventoryReport } from "@/features/inventory/server/overview.service";
+import { inventoryReport, stockLedger } from "@/features/inventory/server/overview.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
 
@@ -121,5 +121,43 @@ describe("iBOS inventory forms", () => {
     });
     expect(req.partyName).toBe("Md. Usuf Ali");
     expect(req.meta).toMatchObject({ department: "Production" });
+  });
+
+  it("inventoryReport and stockLedger with warehouseIds return only items in the selected warehouse(s)", async () => {
+    const prisma = testPrisma();
+    const sugarId = (await createItem(adminActor, { businessUnitId, name: "Refined Sugar", uom: "KG", salesRate: 90 })).id;
+    await prisma.stockEntry.create({
+      data: { businessUnitId, warehouseId: storeWh, itemId: sugarId, qty: 40, source: "OPENING", postingDate: new Date("2026-11-12"), createdBy: "test" },
+    });
+
+    const mainRows = await inventoryReport(adminActor, { from: "2026-11-10", to: "2026-11-15", warehouseIds: [mainWh] });
+    expect(mainRows.map((r) => r.itemId)).toEqual([flourId]);
+    expect(mainRows.every((r) => r.warehouseId === mainWh)).toBe(true);
+
+    const storeRows = await inventoryReport(adminActor, { from: "2026-11-10", to: "2026-11-15", warehouseIds: [storeWh] });
+    expect(storeRows.map((r) => r.itemId)).toEqual([sugarId]);
+    expect(storeRows.every((r) => r.warehouseId === storeWh)).toBe(true);
+
+    const storeLedger = await stockLedger(adminActor, { from: "2026-11-10", to: "2026-11-15", warehouseIds: [storeWh] });
+    expect(storeLedger).toHaveLength(1);
+    expect(storeLedger[0]).toMatchObject({ warehouseId: storeWh, itemName: "Refined Sugar", inQty: 40 });
+  });
+
+  it("inventoryReport places items with stock deductions (outQty > 0) at the top, most recently deducted first", async () => {
+    const prisma = testPrisma();
+    const aItemId = (await createItem(adminActor, { businessUnitId, name: "Alpha Cable", uom: "PCS", salesRate: 10 })).id;
+    const zItemId = (await createItem(adminActor, { businessUnitId, name: "Zebra Pipe", uom: "PCS", salesRate: 20 })).id;
+    await prisma.stockEntry.createMany({
+      data: [
+        { businessUnitId, warehouseId: mainWh, itemId: aItemId, qty: 50, source: "OPENING", postingDate: new Date("2026-11-01"), createdBy: "test" },
+        { businessUnitId, warehouseId: mainWh, itemId: zItemId, qty: 50, source: "OPENING", postingDate: new Date("2026-11-01"), createdBy: "test" },
+        { businessUnitId, warehouseId: mainWh, itemId: flourId, qty: -5, source: "STORE_ISSUE", postingDate: new Date("2026-11-12"), createdBy: "test" },
+        { businessUnitId, warehouseId: mainWh, itemId: zItemId, qty: -3, source: "STORE_ISSUE", postingDate: new Date("2026-11-14"), createdBy: "test" },
+      ],
+    });
+
+    const rows = await inventoryReport(adminActor, { from: "2026-11-10", to: "2026-11-15", warehouseIds: [mainWh] });
+    // Zebra Pipe (deducted Nov 14) → Wheat Flour (deducted Nov 12) → Alpha Cable (no deduction)
+    expect(rows.map((r) => r.itemId)).toEqual([zItemId, flourId, aItemId]);
   });
 });

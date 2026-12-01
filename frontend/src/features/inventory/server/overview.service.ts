@@ -52,7 +52,13 @@ export interface OverviewFilters {
   from: string;
   to: string;
   warehouseId?: string;
+  warehouseIds?: string[];
   category?: string;
+}
+
+function resolveWarehouseIds(filters: Pick<OverviewFilters, "warehouseId" | "warehouseIds">): string[] | undefined {
+  const list = [...(filters.warehouseIds ?? []), ...(filters.warehouseId ? [filters.warehouseId] : [])].filter(Boolean);
+  return list.length ? [...new Set(list)] : undefined;
 }
 
 /** Stock value is quantity × the item's purchase price (sales rate when it has none). */
@@ -180,6 +186,7 @@ export async function inventoryOverview(actor: Actor, filters: OverviewFilters):
 
 export interface LedgerRow {
   date: string;
+  warehouseId: string;
   warehouse: string;
   itemCode: string;
   itemName: string;
@@ -196,11 +203,12 @@ export interface LedgerRow {
 /** Stock ledger lines of a period (newest first), for the inventory reports. */
 export async function stockLedger(actor: Actor, filters: OverviewFilters & { itemId?: string }): Promise<LedgerRow[]> {
   const unitIds = await scopedBusinessUnitIds(actor);
+  const whIds = resolveWarehouseIds(filters);
   const entries = await db().stockEntry.findMany({
     where: {
       businessUnitId: { in: unitIds },
       postingDate: { gte: toDbDate(filters.from), lte: toDbDate(filters.to) },
-      ...(filters.warehouseId ? { warehouseId: filters.warehouseId } : {}),
+      ...(whIds ? { warehouseId: { in: whIds } } : {}),
       ...(filters.itemId ? { itemId: filters.itemId } : {}),
       ...(filters.category ? { item: { category: { name: filters.category } } } : {}),
     },
@@ -209,7 +217,7 @@ export async function stockLedger(actor: Actor, filters: OverviewFilters & { ite
       source: true,
       postingDate: true,
       remarks: true,
-      warehouse: { select: { name: true } },
+      warehouse: { select: { id: true, name: true } },
       item: { select: { code: true, name: true, uom: true, purchasePrice: true, salesRate: true, category: { select: { name: true } } } },
     },
     orderBy: [{ postingDate: "desc" }, { createdAt: "desc" }],
@@ -220,6 +228,7 @@ export async function stockLedger(actor: Actor, filters: OverviewFilters & { ite
     const rate = Number(e.item.purchasePrice ?? e.item.salesRate ?? 0);
     return {
       date: fromDbDate(e.postingDate),
+      warehouseId: e.warehouse.id,
       warehouse: e.warehouse.name,
       itemCode: e.item.code,
       itemName: e.item.name,
@@ -287,6 +296,7 @@ export interface InventoryReportRow {
   value: number;
   lastInDate: string | null;
   lastOutDate: string | null;
+  lastOutAt: string | null;
   aging: AgingBuckets;
   /** Ordered from suppliers but not received yet, for this warehouse. */
   pendingPoQty: number;
@@ -321,18 +331,21 @@ export async function inventoryReport(actor: Actor, filters: OverviewFilters): P
   const unitIds = await scopedBusinessUnitIds(actor);
   const from = toDbDate(filters.from);
   const to = toDbDate(filters.to);
+  const whIds = resolveWarehouseIds(filters);
+  const whSet = whIds ? new Set(whIds) : null;
   const prisma = db();
   const [entries, categories, receipts, openOrders, inTransit] = await Promise.all([
     prisma.stockEntry.findMany({
-      where: { businessUnitId: { in: unitIds }, postingDate: { lte: to }, ...(filters.warehouseId ? { warehouseId: filters.warehouseId } : {}) },
+      where: { businessUnitId: { in: unitIds }, postingDate: { lte: to }, ...(whIds ? { warehouseId: { in: whIds } } : {}) },
       select: {
         qty: true,
         source: true,
         postingDate: true,
+        createdAt: true,
         warehouse: { select: WAREHOUSE_SELECT },
         item: { select: ITEM_SELECT },
       },
-      orderBy: { postingDate: "asc" },
+      orderBy: [{ postingDate: "asc" }, { createdAt: "asc" }],
     }),
     prisma.itemCategory.findMany({ where: { businessUnitId: { in: unitIds } }, select: { id: true, parentId: true, name: true } }),
     prisma.goodsReceiptLine.findMany({
@@ -341,11 +354,25 @@ export async function inventoryReport(actor: Actor, filters: OverviewFilters): P
       orderBy: { receipt: { receiveDate: "desc" } },
     }),
     prisma.purchaseOrderLine.findMany({
-      where: { itemId: { not: null }, order: { businessUnitId: { in: unitIds }, warehouseId: { not: null }, status: { in: ["APPROVED", "PARTIAL_RECEIVED"] } } },
+      where: {
+        itemId: { not: null },
+        order: {
+          businessUnitId: { in: unitIds },
+          warehouseId: whIds ? { in: whIds } : { not: null },
+          status: { in: ["APPROVED", "PARTIAL_RECEIVED"] },
+        },
+      },
       select: { itemId: true, quantity: true, receivedQuantity: true, order: { select: { warehouseId: true } } },
     }),
     prisma.inventoryDocumentLine.findMany({
-      where: { document: { businessUnitId: { in: unitIds }, type: "TRANSFER", status: "IN_TRANSIT", toWarehouseId: { not: null } } },
+      where: {
+        document: {
+          businessUnitId: { in: unitIds },
+          type: "TRANSFER",
+          status: "IN_TRANSIT",
+          toWarehouseId: whIds ? { in: whIds } : { not: null },
+        },
+      },
       select: { itemId: true, qty: true, document: { select: { toWarehouseId: true } } },
     }),
   ]);
@@ -402,6 +429,7 @@ export async function inventoryReport(actor: Actor, filters: OverviewFilters): P
         value: 0,
         lastInDate: null,
         lastOutDate: null,
+        lastOutAt: null,
         aging: { d0_30: 0, d31_60: 0, d61_90: 0, d91_180: 0, d181: 0 },
         pendingPoQty: round(pipeline.get(`po:${w.id}:${it.id}`) ?? 0, 3),
         inTransitQty: round(pipeline.get(`tr:${w.id}:${it.id}`) ?? 0, 3),
@@ -417,7 +445,10 @@ export async function inventoryReport(actor: Actor, filters: OverviewFilters): P
     if (qty > 0) {
       row.inflows.push({ date: e.postingDate, qty });
       row.lastInDate = fromDbDate(e.postingDate);
-    } else if (qty < 0) row.lastOutDate = fromDbDate(e.postingDate);
+    } else if (qty < 0) {
+      row.lastOutDate = fromDbDate(e.postingDate);
+      row.lastOutAt = e.createdAt.toISOString();
+    }
     if (e.postingDate < from) row.openingQty += qty;
     else if (qty >= 0) row.inQty += qty;
     else {
@@ -429,7 +460,7 @@ export async function inventoryReport(actor: Actor, filters: OverviewFilters): P
   // Items with nothing on hand yet but on order or on the road still belong in the pipeline views.
   const waiting = [...pipeline.keys()]
     .map((k) => k.split(":").slice(1) as [string, string])
-    .filter(([w, i]) => !rows.has(`${w}:${i}`) && (!filters.warehouseId || w === filters.warehouseId));
+    .filter(([w, i]) => !rows.has(`${w}:${i}`) && (!whSet || whSet.has(w)));
   if (waiting.length) {
     const [ws, its] = await Promise.all([
       prisma.warehouse.findMany({ where: { id: { in: [...new Set(waiting.map(([w]) => w))] }, office: { businessUnitId: { in: unitIds } } }, select: WAREHOUSE_SELECT }),
@@ -466,5 +497,17 @@ export async function inventoryReport(actor: Actor, filters: OverviewFilters): P
     })
     .filter((r) => !filters.category || r.category === filters.category)
     .filter((r) => r.openingQty || r.inQty || r.outQty || r.closingQty || r.pendingPoQty || r.inTransitQty)
-    .sort((a, b) => a.warehouse.localeCompare(b.warehouse) || a.itemName.localeCompare(b.itemName));
+    .sort((a, b) => {
+      const aOut = a.outQty > 0 ? 1 : 0;
+      const bOut = b.outQty > 0 ? 1 : 0;
+      if (aOut !== bOut) return bOut - aOut;
+      if (aOut) {
+        const dateDiff = (b.lastOutDate ?? "").localeCompare(a.lastOutDate ?? "");
+        if (dateDiff !== 0) return dateDiff;
+        const atDiff = (b.lastOutAt ?? "").localeCompare(a.lastOutAt ?? "");
+        if (atDiff !== 0) return atDiff;
+        if (b.outQty !== a.outQty) return b.outQty - a.outQty;
+      }
+      return a.warehouse.localeCompare(b.warehouse) || a.itemName.localeCompare(b.itemName);
+    });
 }
