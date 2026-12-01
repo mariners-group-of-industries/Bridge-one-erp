@@ -46,7 +46,13 @@ function ItemText({ line }: { line: DeliveryLine }) {
   );
 }
 
-function PartyBox({ delivery }: { delivery: DeliveryDetail }) {
+/** Managerium's Amount In Words on these pages has no trailing "Only". */
+const words = (amount: number) => amountInWords(amount).replace(/\s+Only$/i, "");
+/** "936": a whole quantity without decimals (POS receipt). */
+const count = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 3 });
+
+/** `blank`: what an empty reference prints ("N/A" on the challan, nothing on the small invoice). */
+function PartyBox({ delivery, blank = "N/A" }: { delivery: DeliveryDetail; blank?: string }) {
   return (
     <div className="grid grid-cols-2 gap-4 border border-black p-1.5">
       <div>
@@ -60,14 +66,14 @@ function PartyBox({ delivery }: { delivery: DeliveryDetail }) {
         <p className="font-bold">SHIPPING ADDRESS:</p>
         <p>Contact To: {contactTo(delivery)}</p>
         <p>Address: {delivery.shippingAddress}</p>
-        <p>Project/Outlet/Reference: {delivery.refProjectOutlet ?? "N/A"}</p>
+        <p>Project/Outlet/Reference: {delivery.refProjectOutlet ?? blank}</p>
         <p>Delivery Type: {deliveryType(delivery)}</p>
       </div>
     </div>
   );
 }
 
-function InfoLine({ delivery }: { delivery: DeliveryDetail }) {
+function InfoLine({ delivery, blank = "N/A", payment = true }: { delivery: DeliveryDetail; blank?: string; payment?: boolean }) {
   return (
     <p className="flex flex-wrap gap-x-4">
       <Labelled label="Date:">
@@ -75,8 +81,8 @@ function InfoLine({ delivery }: { delivery: DeliveryDetail }) {
       </Labelled>
       <Labelled label="Challan No:">{delivery.challanNo}</Labelled>
       <Labelled label="SO No:">{delivery.orderNumber}</Labelled>
-      <Labelled label="PO/Ref:">{delivery.refCustomerPo ?? "N/A"}</Labelled>
-      <Labelled label="Payment Method:">{PAYMENT_METHOD_LABELS[delivery.paymentMethod]}</Labelled>
+      <Labelled label="PO/Ref:">{delivery.refCustomerPo ?? blank}</Labelled>
+      {payment && <Labelled label="Payment Method:">{PAYMENT_METHOD_LABELS[delivery.paymentMethod]}</Labelled>}
     </p>
   );
 }
@@ -85,7 +91,7 @@ function AmountBlock({ delivery }: { delivery: DeliveryDetail }) {
   return (
     <div className="flex items-start justify-between gap-6 break-inside-avoid">
       <div className="flex-1">
-        <Labelled label="Amount In Words:">{amountInWords(delivery.totalAmount)}</Labelled>
+        <Labelled label="Amount In Words:">{words(delivery.totalAmount)}</Labelled>
         <Labelled label="Terms & Conditions:">{delivery.terms ?? ""}</Labelled>
       </div>
       <div className="w-44 border border-black p-1">
@@ -109,13 +115,14 @@ export function InvoiceSmall({ delivery, context }: Props) {
         <p className="text-[12px] font-bold">{head.companyName}</p>
         <p>Address: {head.address}</p>
         <p>{[head.phone && `Phone: ${head.phone}`, head.email && `Email: ${head.email}`].filter(Boolean).join(", ")}</p>
+        <p>Website:</p>
       </header>
       <div className="text-center">
         <p className="inline-block border border-black px-1 font-bold">Sales Invoice #{delivery.number}</p>
         <p>({delivery.confirmation === "PENDING" ? "Pending" : "Confirmed"})</p>
       </div>
-      <InfoLine delivery={delivery} />
-      <PartyBox delivery={delivery} />
+      <InfoLine delivery={delivery} blank="" />
+      <PartyBox delivery={delivery} blank="" />
       <table className="w-full border-collapse">
         <thead>
           <tr>
@@ -145,16 +152,17 @@ export function InvoiceSmall({ delivery, context }: Props) {
               Total
             </td>
             <td className={cn(cell, "text-right")}>{qty2(delivery.totalQty)}</td>
+            {/* Managerium leaves the price columns of the total row empty. */}
             <td className={cell} />
-            <td className={cn(cell, "text-right")}>{money(delivery.itemsTotal)}</td>
+            <td className={cell} />
           </tr>
         </tbody>
       </table>
       <AmountBlock delivery={delivery} />
       <Labelled label="Remarks:">{delivery.remarks ?? ""}</Labelled>
-      <Signatures left={{ above: context.seller.name, heading: "Authorized Signature", rows: [`Designation: ${context.seller.designation}`, `Mobile: ${context.seller.mobile}`] }} />
+      <Signatures left={{ heading: "Authorized Signature", rows: [`Designation: ${context.seller.designation}`, `Mobile: ${context.seller.mobile}`] }} />
       <footer className="mt-6 text-center text-[8px]">
-        <p>System generated report, hence no signature required. Printed On: {printedOn()}</p>
+        <p>{printedOn()}</p>
       </footer>
     </article>
   );
@@ -172,7 +180,7 @@ function Signatures({ left }: { left: { above?: string; heading: string; rows: s
       </div>
       <div>
         <p className="border-t border-black pt-0.5 font-bold">Receiver&apos;s Signature</p>
-        <p>Name:</p>
+        <p>Name</p>
         <p>Designation:</p>
         <p>Mobile:</p>
       </div>
@@ -189,7 +197,7 @@ export function ChallanWithImage({ delivery, context }: Props) {
       <p className="self-start border border-black px-2 py-1 text-[12px]">
         Delivery Challan <span className="font-bold">{delivery.challanNo ?? delivery.number}</span>
       </p>
-      <InfoLine delivery={delivery} />
+      <InfoLine delivery={delivery} payment={false} />
       <PartyBox delivery={delivery} />
       <table className="mt-1 w-full border-collapse">
         <thead>
@@ -302,11 +310,12 @@ export function InvoiceBangla({ delivery }: Props) {
   );
 }
 
-/** POS Invoice: an 80 mm receipt. */
+/** POS Invoice: an 80 mm receipt, printed in the middle of the A4 page as on Managerium. */
 export function PosInvoice({ delivery, context }: Props) {
   const row = "flex justify-between gap-2";
   return (
-    <article className="mx-auto flex w-[80mm] flex-col gap-1.5 py-6 text-[8.5px] leading-tight">
+    // Printed: a page-high column with the receipt centred in it (a little under 297 mm, so it never spills onto a second page).
+    <article className="mx-auto flex w-[80mm] flex-col gap-1.5 py-6 text-[8.5px] leading-tight print:h-[290mm] print:justify-center print:py-0">
       <div className={row}>
         <div>
           <p className="text-[10px] font-bold">{context.head.companyName}</p>
@@ -349,7 +358,7 @@ export function PosInvoice({ delivery, context }: Props) {
         </tbody>
       </table>
       <div className={cn(row, "border-t border-black pt-1")}>
-        <p>Total Item: {qty2(delivery.totalQty)}</p>
+        <p>Total Item: {count(delivery.totalQty)}</p>
         <div className="text-right">
           <p>Sub Total: {money(delivery.itemsTotal)}</p>
           <p>Discount: {money(delivery.discountAmount)}</p>

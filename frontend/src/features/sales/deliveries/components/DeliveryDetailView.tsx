@@ -24,9 +24,12 @@ import { formatDay, useToday } from "../../lib/use-today";
 import { altQty } from "../../orders/lib/order-totals";
 import { PAYMENT_METHOD_LABELS } from "../../orders/schemas/order.schema";
 import { paths } from "../../paths";
+import { round2 } from "../../quotations/lib/totals";
+import { discountShare } from "../../returns/lib/return-totals";
 import { CONFIRMATION_LABELS, deliveryReferenceSchema, type DeliveryDetail } from "../schemas/delivery.schema";
 import { challanPdfUrl, confirmDelivery, deleteDelivery, fetchDelivery, invoicePdfUrl, updateDeliveryReferences } from "../services/delivery.api";
 import { deliveryPrintMenu } from "./delivery-print-menu";
+import { nowTime } from "./DeliveryFormParts";
 import { DeliveryBanner, DeliveryInfo, Detail, TermsAndRemarks, TransportDetails } from "./DeliveryDetailParts";
 
 /** Delivery Details (Delivery / Exchange list): references, confirmation, items with stock, accounting. */
@@ -72,6 +75,7 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
   const [tab, setTab] = useState<"items" | "accounting" | "transport">("items");
   const [deleting, setDeleting] = useState(false);
   const [actualDate, setActualDate] = useState(delivery.actualDeliveryDate ?? (today < delivery.deliveryDate ? delivery.deliveryDate : today));
+  const [actualTime, setActualTime] = useState(delivery.actualDeliveryTime ?? (delivery.confirmation === "PENDING" ? nowTime() : ""));
   const [busy, setBusy] = useState(false);
   const saved: References = {
     vatChallanNo: delivery.vatChallanNo ?? "",
@@ -140,7 +144,7 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
         if (!updated) return;
         current = updated;
       }
-      const confirmed = await confirmDelivery(current.id, current.updatedAt, actualDate, returning);
+      const confirmed = await confirmDelivery(current.id, current.updatedAt, actualDate, actualTime || null, returning);
       toast.success(returning.length ? `${confirmed.number} confirmed; the returned goods are on Sales Return.` : `${confirmed.number} confirmed.`);
       setReturnQty({});
       onChanged(confirmed);
@@ -164,15 +168,34 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
     disabled: !editable,
     onChange: (event: { target: { value: string } }) => setRefs((current) => ({ ...current, [key]: event.target.value })),
   });
-  const returnedTotal = delivery.lines.reduce((sum, line) => sum + line.returnedQty, 0);
-  const netDeliveryTotal = delivery.lines.reduce((sum, line) => {
-    const entered = Math.min(Number(returnQty[line.id] ?? 0) || 0, line.qty);
-    return sum + (line.qty - entered);
-  }, 0);
-  const altTotal = delivery.lines.reduce((sum, line) => {
-    const entered = Math.min(Number(returnQty[line.id] ?? 0) || 0, line.qty);
-    return sum + (altQty(line.qty - entered, line.altUomFactor) ?? 0);
-  }, 0);
+  /**
+   * Return QTY preview: each line and every total net of what is entered, worked out as the
+   * server prices the return (the line's own amounts pro rata, the header discount by value).
+   */
+  const preview = delivery.lines.map((line) => {
+    const entered = Math.max(0, Math.min(Number(returnQty[line.id] ?? 0) || 0, line.qty - line.returnedQty));
+    const share = line.qty > 0 ? entered / line.qty : 0;
+    const base = round2(line.baseAmount * share);
+    const vat = round2(line.vatAmount * share);
+    const ait = round2(line.aitAmount * share);
+    return { line, entered, netQty: line.qty - entered, base, vat, ait, amount: round2(base + vat + ait) };
+  });
+  const sum = (pick: (row: (typeof preview)[number]) => number) => preview.reduce((total, row) => total + pick(row), 0);
+  const returnItems = round2(sum((row) => row.amount));
+  const returnDiscount = discountShare(delivery.discountAmount, delivery.itemsTotal, returnItems);
+  const returnValue = round2(returnItems - returnDiscount);
+  const shown = {
+    itemsTotal: round2(delivery.itemsTotal - returnItems),
+    discountAmount: round2(delivery.discountAmount - returnDiscount),
+    vatAmount: round2(delivery.vatAmount - sum((row) => row.vat)),
+    aitAmount: round2(delivery.aitAmount - sum((row) => row.ait)),
+    itemsBase: round2(delivery.itemsBase - sum((row) => row.base)),
+    totalAmount: round2(delivery.totalAmount - returnValue),
+    pendingAmount: Math.max(0, round2(delivery.pendingAmount - returnValue)),
+  };
+  const returnedTotal = Math.round((delivery.lines.reduce((total, line) => total + line.returnedQty, 0) + sum((row) => row.entered)) * 1000) / 1000;
+  const netDeliveryTotal = sum((row) => row.netQty);
+  const altTotal = sum((row) => altQty(row.netQty, row.line.altUomFactor) ?? 0);
 
   return (
     <PageContainer className="max-w-none">
@@ -238,7 +261,7 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
           </DeliveryBanner>
           <DeliveryInfo delivery={delivery} />
 
-          <div className="mt-4 grid items-end gap-3 border-t border-line pt-3 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto_12rem]">
+          <div className="mt-4 grid items-end gap-3 border-t border-line pt-3 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto_11rem_9rem]">
             <TextField label="VAT Challan No" placeholder="VAT Challan No" {...ref("vatChallanNo")} />
             <TextField label="Ref Customer PO" placeholder="Ref Customer PO" {...ref("refCustomerPo")} />
             <TextField label="Ref Customer PO Date" type="date" {...ref("refCustomerPoDate")} />
@@ -259,6 +282,13 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
               value={actualDate}
               disabled={!editable}
               onChange={(event) => setActualDate(event.target.value)}
+            />
+            <TextField
+              label="Actual Delivery Time"
+              type="time"
+              value={actualTime}
+              disabled={!editable}
+              onChange={(event) => setActualTime(event.target.value)}
             />
           </div>
         </Card>
@@ -287,9 +317,7 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
-                    {delivery.lines.map((line) => {
-                      const enteredReturn = Math.min(Number(returnQty[line.id] ?? 0) || 0, line.qty);
-                      const netQty = line.qty - enteredReturn;
+                    {preview.map(({ line, netQty, amount: returnAmount }) => {
                       const alt = altQty(netQty, line.altUomFactor);
                       return (
                         <tr key={line.id}>
@@ -326,7 +354,7 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
                           <td className="px-3 py-1.5 text-right tabular-nums">{line.rate.toFixed(2)}</td>
                           <td className="px-3 py-1.5 text-right tabular-nums">{line.vatPercent.toFixed(2)}</td>
                           <td className="px-3 py-1.5 text-right tabular-nums">{line.aitPercent.toFixed(2)}</td>
-                          <td className="px-3 py-1.5 text-right font-medium text-ink tabular-nums">{formatAmount(line.amount)}</td>
+                          <td className="px-3 py-1.5 text-right font-medium text-ink tabular-nums">{formatAmount(round2(line.amount - returnAmount))}</td>
                         </tr>
                       );
                     })}
@@ -339,7 +367,7 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
                       <td className="px-3 py-2 text-right tabular-nums">{formatQty(netDeliveryTotal)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{formatQty(Math.round(altTotal * 1000) / 1000)}</td>
                       <td colSpan={hideStock ? 3 : 4} />
-                      <td className="px-3 py-2 text-right tabular-nums">{formatAmount(delivery.itemsTotal)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatAmount(shown.itemsTotal)}</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -388,18 +416,19 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
         )}
 
         <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-          <TermsAndRemarks delivery={delivery} words={amountInWords(delivery.totalAmount)} />
+          <TermsAndRemarks delivery={delivery} words={amountInWords(shown.totalAmount)} />
           <Card className="p-4">
             <dl className="flex flex-col gap-1.5 text-sm">
-              <Total label="Total :" value={delivery.itemsTotal} />
-              {delivery.discountAmount > 0 && <Total label="Discount :" value={delivery.discountAmount} />}
-              <Total label="Total VAT:" value={delivery.vatAmount} />
-              {delivery.aitAmount > 0 && <Total label="Total AIT:" value={delivery.aitAmount} />}
-              <Total label="Item Price (Without VAT):" value={delivery.itemsBase} />
+              <Total label="Total :" value={shown.itemsTotal} />
+              {shown.discountAmount > 0 && <Total label="Discount :" value={shown.discountAmount} />}
+              <Total label="Total VAT:" value={shown.vatAmount} />
+              {shown.aitAmount > 0 && <Total label="Total AIT:" value={shown.aitAmount} />}
+              <Total label="Item Price (Without VAT):" value={shown.itemsBase} />
               {delivery.deliveryCharge > 0 && <Total label="Delivery Charge :" value={delivery.deliveryCharge} />}
               {delivery.unloadingCharge > 0 && <Total label="Unloading Charge :" value={delivery.unloadingCharge} />}
-              <Total label="Sales Total :" value={delivery.totalAmount} strong />
-              <Total label="Pending Amount :" value={delivery.pendingAmount} />
+              <Total label="Sales Total :" value={shown.totalAmount} strong />
+              <Total label="Pending Amount :" value={shown.pendingAmount} />
+              {returnValue > 0 && <Total label="Return on Confirmation :" value={returnValue} />}
             </dl>
           </Card>
         </div>

@@ -283,6 +283,7 @@ export async function getOrderForDelivery(actor: Actor, orderId: string, asOf: s
     addresses: order.customer.addresses,
     salesPersonId: order.salesPersonId,
     salesPersonName: order.salesPerson?.name ?? null,
+    priceListId: order.priceListId,
     priceListName: order.priceList?.name ?? null,
     refProjectOutlet: order.refProjectOutlet,
     refCustomerPo: order.refCustomerPo,
@@ -564,6 +565,7 @@ function toDetail(record: DeliveryRecord): DeliveryDetail {
     terms: record.terms,
     remarks: record.remarks,
     actualDeliveryDate: record.actualDeliveryDate ? fromDbDate(record.actualDeliveryDate) : null,
+    actualDeliveryTime: localTime(record.actualDeliveredAt),
     confirmedAt: record.confirmedAt?.toISOString() ?? null,
     confirmedBy: record.confirmedBy,
     deletedAt: record.deletedAt?.toISOString() ?? null,
@@ -669,6 +671,52 @@ interface Plan {
   itemNames: Map<string, string>;
 }
 
+/** Lines priced on the delivery itself (direct, exchange, or added to an order delivery). */
+async function pricedLines(
+  businessUnitId: string,
+  input: { itemId: string; qty: number; unitPrice: number; discountPercent: number; vatPercent: number; aitPercent: number }[],
+  priceIncludesVat: boolean,
+  itemNames: Map<string, string>,
+  firstLineNo: number,
+): Promise<PlannedLine[]> {
+  if (input.length === 0) return [];
+  const itemIds = [...new Set(input.map((line) => line.itemId))];
+  const items = await db().item.findMany({
+    where: { id: { in: itemIds }, businessUnitId },
+    select: { id: true, name: true, uom: true, altUom: true, altUomFactor: true, isActive: true },
+  });
+  const itemById = new Map(items.map((item) => [item.id, item]));
+  for (const itemId of itemIds) {
+    const item = itemById.get(itemId);
+    if (!item) throw badRequest("An item does not belong to the office's business unit.");
+    if (!item.isActive) throw badRequest(`${item.name} is disabled.`);
+    itemNames.set(item.id, item.name);
+  }
+  return input.map((line, index) => {
+    const item = itemById.get(line.itemId)!;
+    const amounts = orderLineAmounts(line, priceIncludesVat);
+    const pack = packingOf(item);
+    return {
+      lineNo: firstLineNo + index + 1,
+      itemId: line.itemId,
+      orderLineId: null,
+      uom: item.uom,
+      altUom: pack.altUom,
+      altUomFactor: pack.altUomFactor === null ? null : new Prisma.Decimal(pack.altUomFactor),
+      qty: line.qty,
+      rate: line.unitPrice,
+      discountPercent: line.discountPercent,
+      vatPercent: line.vatPercent,
+      aitPercent: line.aitPercent,
+      grossAmount: amounts.grossAmount,
+      baseAmount: amounts.baseAmount,
+      vatAmount: amounts.vatAmount,
+      aitAmount: amounts.aitAmount,
+      amount: amounts.lineTotal,
+    };
+  });
+}
+
 async function plan(actor: Actor, input: ParsedInput): Promise<Plan> {
   const office = await requireOffice(actor, input.officeId);
   const warehouse = await requireWarehouse(actor, input.warehouseId);
@@ -736,48 +784,19 @@ async function plan(actor: Actor, input: ParsedInput): Promise<Plan> {
         amount: amounts.lineTotal,
       };
     });
-    // The order's header discount is shared out by delivered value.
+    // The order's header discount is shared out by delivered value (order lines only).
     const deliveredValue = lines.reduce((sum, line) => sum + line.amount, 0);
     discountAmount = num(order.itemsTotal) > 0 ? round2((num(order.discountAmount) * deliveredValue) / num(order.itemsTotal)) : 0;
+    // Products added on the delivery that are not on the order.
+    const extras = await pricedLines(businessUnitId, input.extraLines, priceIncludesVat, itemNames, lines.length);
+    lines = [...lines, ...extras];
+    if (lines.length === 0) throw badRequest("Enter a delivery quantity for at least one item.");
+    if (lines.length > 300) throw badRequest("At most 300 items.");
   } else {
     customerId = input.customerId;
     priceIncludesVat = input.priceIncludesVat;
     discountAmount = input.discountAmount;
-    const itemIds = [...new Set(input.lines.map((line) => line.itemId))];
-    const items = await db().item.findMany({
-      where: { id: { in: itemIds }, businessUnitId },
-      select: { id: true, name: true, uom: true, altUom: true, altUomFactor: true, isActive: true },
-    });
-    const itemById = new Map(items.map((item) => [item.id, item]));
-    for (const itemId of itemIds) {
-      const item = itemById.get(itemId);
-      if (!item) throw badRequest("An item does not belong to the office's business unit.");
-      if (!item.isActive) throw badRequest(`${item.name} is disabled.`);
-      itemNames.set(item.id, item.name);
-    }
-    lines = input.lines.map((line, index) => {
-      const item = itemById.get(line.itemId)!;
-      const amounts = orderLineAmounts(line, priceIncludesVat);
-      const pack = packingOf(item);
-      return {
-        lineNo: index + 1,
-        itemId: line.itemId,
-        orderLineId: null,
-        uom: item.uom,
-        altUom: pack.altUom,
-        altUomFactor: pack.altUomFactor === null ? null : new Prisma.Decimal(pack.altUomFactor),
-        qty: line.qty,
-        rate: line.unitPrice,
-        discountPercent: line.discountPercent,
-        vatPercent: line.vatPercent,
-        aitPercent: line.aitPercent,
-        grossAmount: amounts.grossAmount,
-        baseAmount: amounts.baseAmount,
-        vatAmount: amounts.vatAmount,
-        aitAmount: amounts.aitAmount,
-        amount: amounts.lineTotal,
-      };
-    });
+    lines = await pricedLines(businessUnitId, input.lines, priceIncludesVat, itemNames, 0);
   }
 
   const customer = await db().customer.findFirst({
@@ -952,7 +971,9 @@ async function applyEffects(tx: Tx, actor: Actor, deliveryId: string, number: st
     });
     const byId = new Map(orderLines.map((line) => [line.id, line]));
     for (const line of p.lines) {
-      const orderLine = byId.get(line.orderLineId!)!;
+      // Products added on the delivery are not on the order.
+      if (!line.orderLineId) continue;
+      const orderLine = byId.get(line.orderLineId)!;
       const limit = num(orderLine.qty) * (1 + num(orderLine.item.deliveryTolerancePercent) / 100);
       // Guarded increment: one UPDATE, so concurrent deliveries cannot over-deliver.
       const { count } = await tx.salesOrderLine.updateMany({
@@ -1212,10 +1233,14 @@ export async function updateDeliveryReferences(actor: Actor, id: string, raw: un
 }
 
 export async function confirmDelivery(actor: Actor, id: string, raw: unknown): Promise<DeliveryDetail> {
-  const { version, actualDeliveryDate, returns } = deliveryConfirmSchema.parse(raw);
+  const { version, actualDeliveryDate, actualDeliveryTime, returns } = deliveryConfirmSchema.parse(raw);
   const existing = await loadDelivery(actor, id);
   if (actualDeliveryDate < fromDbDate(existing.deliveryDate)) {
     throw badRequest("Actual delivery date cannot be before the delivery date.");
+  }
+  const actualDeliveredAt = deliveredAt(actualDeliveryDate, actualDeliveryTime);
+  if (actualDeliveredAt && existing.deliveredAt && actualDeliveredAt < existing.deliveredAt) {
+    throw badRequest(`Actual delivery time cannot be before the delivery time (${localTime(existing.deliveredAt)}).`);
   }
   if (returns.length > 0 && existing.deliveryType === "EXCHANGE") throw badRequest("Goods of an exchange are not returned on confirmation.");
   // Return QTY: a partial return of this delivery, dated the actual delivery date.
@@ -1237,7 +1262,7 @@ export async function confirmDelivery(actor: Actor, id: string, raw: unknown): P
       await guardEditable(tx, id, version, actor, "confirmed");
       await tx.salesDelivery.update({
         where: { id },
-        data: { confirmation: "CONFIRMED", actualDeliveryDate: toDbDate(actualDeliveryDate), confirmedAt: new Date(), confirmedBy: actor.id },
+        data: { confirmation: "CONFIRMED", actualDeliveryDate: toDbDate(actualDeliveryDate), actualDeliveredAt, confirmedAt: new Date(), confirmedBy: actor.id },
       });
     });
   } catch (error) {

@@ -35,7 +35,7 @@ const ACTIONS: Record<QueueAction, { button: string; title: string; done: string
     button: "Reject",
     title: "Reject the selected orders",
     done: "rejected",
-    note: { label: "Reason", hint: "The order goes back to Draft; the sales force sees this reason." },
+    note: { label: "Reason", hint: "The order goes back to Pending; the sales force sees this reason." },
   },
 };
 const ACTION_ORDER: QueueAction[] = ["review", "approve", "clear", "reject"];
@@ -150,7 +150,9 @@ function Queue({ today }: { today: string }) {
     setFailures(failed);
     setPicked(new Set(failed.keys()));
     if (done > 0) toast.success(`${done} ${done === 1 ? "order" : "orders"} ${spec.done}.`);
-    if (failed.size > 0) toast.error(`${failed.size} could not be ${spec.done}. See the rows marked in red.`);
+    // One failure: say why in the toast too (the row's note is clamped to two lines).
+    if (failed.size === 1) toast.error(`Could not be ${spec.done}: ${[...failed.values()][0]}`);
+    else if (failed.size > 1) toast.error(`${failed.size} could not be ${spec.done}. See the rows marked in red.`);
     list.reload();
   }
 
@@ -272,7 +274,9 @@ function Queue({ today }: { today: string }) {
                             {failure && (
                               <span className="mt-0.5 flex max-w-56 items-start gap-1 text-xs text-danger">
                                 <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                                <span className="line-clamp-2">{failure}</span>
+                                <span className="line-clamp-2" title={failure}>
+                                  {failure}
+                                </span>
                               </span>
                             )}
                           </td>

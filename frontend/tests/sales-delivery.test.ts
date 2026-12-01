@@ -236,6 +236,39 @@ describe("sales delivery", () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
+  it("edits an order delivery: removes an order item and adds a product not on the order", async () => {
+    await opening(noodlesId, 1000);
+    await opening(muriId, 100);
+    const chanachurId = (await createItem(adminActor, { businessUnitId, name: "Marine Chanachur 12gm", uom: "PCS", salesRate: 20 })).id;
+    await opening(chanachurId, 50);
+    const extra = { itemId: chanachurId, qty: 10, unitPrice: 20, discountPercent: 0, vatPercent: 0, aitPercent: 0 };
+
+    const delivery = await createDelivery(adminActor, forOrder([{ orderLineId: noodlesLine, qty: 240 }, { orderLineId: muriLine, qty: 50 }]));
+    const edited = await updateDelivery(adminActor, delivery.id, {
+      version: delivery.updatedAt,
+      data: forOrder([{ orderLineId: noodlesLine, qty: 240 }], { extraLines: [extra] }),
+    });
+    expect(edited.lines.map((line) => [line.itemId, line.orderLineId === null, line.qty])).toEqual([
+      [noodlesId, false, 240],
+      [chanachurId, true, 10],
+    ]);
+    // The order discount is shared over the order lines only (3504 of 16348).
+    expect(edited).toMatchObject({ itemsTotal: 3704, discountAmount: 21.43, totalAmount: 3682.57, totalQty: 250 });
+    expect([await stock(noodlesId), await stock(muriId), await stock(chanachurId)]).toEqual([760, 100, 40]);
+    expect((await getOrder(adminActor, orderId)).lines.map((line) => line.deliveredQty)).toEqual([240, 0]);
+
+    // The edit form sees the added product and the order lines' remaining quantities.
+    const form = await getOrderForDelivery(adminActor, orderId, TODAY, delivery.id);
+    expect(form.lines.map((line) => line.remaining)).toEqual([480, 200]);
+
+    // Removing everything is refused.
+    await expect(updateDelivery(adminActor, delivery.id, { version: edited.updatedAt, data: forOrder([]) })).rejects.toMatchObject({ status: 400 });
+
+    // Deleting the delivery puts the added product back in stock too.
+    await deleteDelivery(adminActor, delivery.id, { version: edited.updatedAt, reason: "test" });
+    expect([await stock(noodlesId), await stock(chanachurId)]).toEqual([1000, 50]);
+  });
+
   it("edits pending deliveries with locking; confirmation locks them", async () => {
     await opening(noodlesId, 1000);
     const delivery = await createDelivery(adminActor, forOrder([{ orderLineId: noodlesLine, qty: 240 }]));
@@ -253,8 +286,12 @@ describe("sales delivery", () => {
     });
 
     await expect(confirmDelivery(adminActor, delivery.id, { version: edited.updatedAt, actualDeliveryDate: "2026-10-01" })).rejects.toMatchObject({ status: 400 });
-    const confirmed = await confirmDelivery(adminActor, delivery.id, { version: edited.updatedAt, actualDeliveryDate: "2026-10-13" });
-    expect(confirmed).toMatchObject({ confirmation: "CONFIRMED", actualDeliveryDate: "2026-10-13", confirmedBy: adminActor.id });
+    // Same day as the delivery (09:12): the actual time cannot be earlier.
+    await expect(
+      confirmDelivery(adminActor, delivery.id, { version: edited.updatedAt, actualDeliveryDate: TODAY, actualDeliveryTime: "08:00" }),
+    ).rejects.toMatchObject({ status: 400, message: expect.stringContaining("09:12") });
+    const confirmed = await confirmDelivery(adminActor, delivery.id, { version: edited.updatedAt, actualDeliveryDate: "2026-10-13", actualDeliveryTime: "16:45" });
+    expect(confirmed).toMatchObject({ confirmation: "CONFIRMED", actualDeliveryDate: "2026-10-13", actualDeliveryTime: "16:45", confirmedBy: adminActor.id });
     await expect(
       updateDelivery(adminActor, delivery.id, { version: confirmed.updatedAt, data: forOrder([{ orderLineId: noodlesLine, qty: 50 }]) }),
     ).rejects.toMatchObject({ status: 409, message: "A confirmed delivery cannot be edited." });
@@ -472,8 +509,7 @@ describe("sales delivery", () => {
       mushak: await deliveryMushakPdf(adminActor, detail.id),
     };
     for (const [name, document] of Object.entries(documents)) {
-      expect(Buffer.from(document.bytes.slice(0, 5)).toString(), name).toBe("%PDF-");
-    }
+      expect(Buffer.from(document.bytes.slice(0, 5)).toString(), name).toBe("%PDF-");    }
     expect(documents.invoice.number).toBe(detail.number);
     const context = await deliveryPrintContext(adminActor, detail.id);
     expect(context.head.companyName).toBe(detail.companyName);

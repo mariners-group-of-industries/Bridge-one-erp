@@ -103,10 +103,10 @@ export const orderDeliverySchema = z.object({
   deliveryType: z.literal("SALES_ORDER"),
   salesOrderId: z.guid({ error: "Select a sales order." }),
   ...headerFields,
-  lines: z
-    .array(z.object({ orderLineId: z.guid(), qty }))
-    .min(1, "Enter a delivery quantity for at least one item.")
-    .max(MAX_LINES),
+  /** Order lines delivered now (an order line left out is not delivered this time). */
+  lines: z.array(z.object({ orderLineId: z.guid(), qty })).max(MAX_LINES),
+  /** Products added on the delivery that are not on the order, priced on the delivery. */
+  extraLines: z.array(pricedLineSchema).max(MAX_LINES).default([]),
 });
 
 export const directDeliverySchema = z.object({
@@ -164,6 +164,12 @@ export const deliveryReferenceSchema = z.object({
 export const deliveryConfirmSchema = z.object({
   version: z.iso.datetime({ error: "Reload the delivery and try again." }),
   actualDeliveryDate: isoDate("Actual delivery date"),
+  /** "HH:MM" local time the goods reached the customer. */
+  actualDeliveryTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 09:30.")
+    .nullish()
+    .transform((value) => value ?? null),
   /** Return QTY entered on Delivery Confirmation: goods the customer gave back at once. */
   returns: z
     .array(z.object({ deliveryLineId: z.guid(), qty }))
@@ -304,6 +310,7 @@ export interface OrderForDelivery {
   addresses: { id: string; label: string; address: string }[];
   salesPersonId: string | null;
   salesPersonName: string | null;
+  priceListId: string | null;
   priceListName: string | null;
   refProjectOutlet: string | null;
   refCustomerPo: string | null;
@@ -481,6 +488,8 @@ export interface DeliveryDetail {
   terms: string | null;
   remarks: string | null;
   actualDeliveryDate: string | null;
+  /** "HH:MM" (Bangladesh time) set on Delivery Confirmation. */
+  actualDeliveryTime: string | null;
   confirmedAt: string | null;
   confirmedBy: string | null;
   deletedAt: string | null;
