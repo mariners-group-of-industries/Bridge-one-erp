@@ -65,12 +65,12 @@ describe("purchase API RBAC rule mapping", () => {
     expect(effectiveAction("POST", "/api/v1/purchase/supplier-bills/123/approve")).toBe("approve");
     expect(effectiveAction("POST", "/api/v1/purchase/supplier-bills/approve-pending")).toBe("approve");
 
-    expect(effectiveAction("GET", "/api/v1/purchase/orders/123/pdf")).toBe("export");
-    expect(effectiveAction("GET", "/api/v1/purchase/reports/export-csv")).toBe("export");
-    expect(effectiveAction("GET", "/api/v1/purchase/supplier-payments/payables-pdf")).toBe("export");
+    expect(effectiveAction("GET", "/api/v1/purchase/orders/123/pdf")).toBe("view");
+    expect(effectiveAction("GET", "/api/v1/purchase/reports/export-csv")).toBe("view");
+    expect(effectiveAction("GET", "/api/v1/purchase/supplier-payments/payables-pdf")).toBe("view");
   });
 
-  it("enforces fine-grained view/create/edit/delete/approve/export + quick-create permissions", () => {
+  it("enforces fine-grained view/create/edit/delete/approve + quick-create permissions", () => {
     const viewOnly = makeRbacActor([{ feature: "/purchase/requisitions", actions: ["view"] }]);
     expect(checkApiAccess(viewOnly.grants, "GET", "/api/v1/purchase/requisitions").allowed).toBe(true);
     expect(checkApiAccess(viewOnly.grants, "GET", "/api/v1/master/suppliers").allowed).toBe(true);
@@ -80,7 +80,7 @@ describe("purchase API RBAC rule mapping", () => {
     expect(checkApiAccess(viewOnly.grants, "POST", "/api/v1/purchase/requisitions/1/cancel").allowed).toBe(false);
     expect(checkApiAccess(viewOnly.grants, "POST", "/api/v1/purchase/requisitions/1/approve").allowed).toBe(false);
     expect(checkApiAccess(viewOnly.grants, "POST", "/api/v1/purchase/requisitions/1/reject").allowed).toBe(false);
-    expect(checkApiAccess(viewOnly.grants, "GET", "/api/v1/purchase/requisitions/1/pdf").allowed).toBe(false);
+    expect(checkApiAccess(viewOnly.grants, "GET", "/api/v1/purchase/requisitions/1/pdf").allowed).toBe(true); // downloads need only View
 
     // Quick-create supplier & item from Purchase forms strictly require supplier-profile / item-profile create
     expect(checkApiAccess(viewOnly.grants, "POST", "/api/v1/master/suppliers").allowed).toBe(false);
@@ -97,8 +97,8 @@ describe("purchase API RBAC rule mapping", () => {
     expect(checkApiAccess(creator.grants, "POST", "/api/v1/master/items").allowed).toBe(false);
 
     const exportActor = makeRbacActor([
-      { feature: "/purchase/reports", actions: ["view", "export"] },
-      { feature: "/purchase/supplier-payments", actions: ["view", "approve", "export"] },
+      { feature: "/purchase/reports", actions: ["view"] },
+      { feature: "/purchase/supplier-payments", actions: ["view", "approve"] },
     ]);
     expect(checkApiAccess(exportActor.grants, "GET", "/api/v1/purchase/reports/export-csv").allowed).toBe(true);
     expect(checkApiAccess(exportActor.grants, "GET", "/api/v1/purchase/supplier-payments/payables-pdf").allowed).toBe(true);

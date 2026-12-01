@@ -18,19 +18,12 @@ import { errorMessage } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/cn";
 import { fetchApprovalSummary } from "../services/summary.api";
+import { APPROVAL_MODULE_ORDER } from "../module-order";
 import { ApprovalQueueDialog } from "./ApprovalQueueDialog";
 import type { ApprovalCategory, ApprovalSummary } from "../types";
 
 const APPROVAL_SETUP = "/configuration/security/approval-setup";
-const MODULE_ORDER = [
-  "Purchase",
-  "Sales",
-  "Inventory",
-  "Production",
-  "Accounts",
-  "HR & Payroll",
-  "RTM",
-];
+const MODULE_ORDER = APPROVAL_MODULE_ORDER;
 const MODULE_ICON: Record<string, (typeof purchaseWorkspace)["icon"]> = {
   Purchase: purchaseWorkspace.icon,
   Sales: salesWorkspace.icon,

@@ -53,8 +53,8 @@ export function usePurchasePermissions() {
       edit: can(feature, "edit"),
       delete: can(feature, "delete"),
       approve: can(feature, "approve"),
-      export: can(feature, "export"),
-      import: can(feature, "import"),
+      export: can(feature, "view"),
+      import: can(feature, "create"),
     });
 
     const canApproveRequisition = (officeId?: string, amount: number = 0) =>
