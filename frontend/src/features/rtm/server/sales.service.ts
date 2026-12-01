@@ -17,6 +17,7 @@ import {
   requireOutlet,
   toDbDate,
   unitIds,
+  distributorInOffice,
   type Client,
 } from "./common";
 import { bestOffer, getSettings } from "./masters.service";
@@ -97,7 +98,7 @@ export async function listOrders(actor: Actor, f: ListFilters = {}) {
   const units = await unitIds(actor);
   const rows = await db().rtmOrder.findMany({
     where: {
-      businessUnitId: { in: units },
+      businessUnitId: { in: units }, ...distributorInOffice(),
       ...(f.from || f.to ? { orderDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
       ...(f.outletId ? { outletId: f.outletId } : {}),
@@ -199,7 +200,7 @@ export async function listDeliveries(actor: Actor, f: ListFilters & { direct?: b
   const units = await unitIds(actor);
   const rows = await db().rtmDelivery.findMany({
     where: {
-      businessUnitId: { in: units },
+      businessUnitId: { in: units }, ...distributorInOffice(),
       ...(f.direct === undefined ? {} : { isDirect: f.direct }),
       ...(f.from || f.to ? { deliveryDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
@@ -364,7 +365,7 @@ export async function listCollections(actor: Actor, f: ListFilters = {}) {
   const units = await unitIds(actor);
   const rows = await db().rtmCollection.findMany({
     where: {
-      businessUnitId: { in: units },
+      businessUnitId: { in: units }, ...distributorInOffice(),
       ...(f.from || f.to ? { collectionDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
       ...(f.outletId ? { outletId: f.outletId } : {}),
@@ -401,7 +402,7 @@ export async function collectionSummary(actor: Actor, f: ListFilters & { date?: 
   if (!date) throw badRequest("Choose a date.");
   const units = await unitIds(actor);
   const where = {
-    businessUnitId: { in: units },
+    businessUnitId: { in: units }, ...distributorInOffice(),
     status: { not: "CANCELLED" as const },
     ...(f.outletId ? { outletId: f.outletId } : {}),
     ...(await srWhere(actor, f)),
@@ -505,7 +506,7 @@ export async function listReturns(actor: Actor, f: ListFilters & { deliveryType?
   const viaDelivery = { ...type, ...sr };
   const rows = await db().rtmReturn.findMany({
     where: {
-      businessUnitId: { in: units },
+      businessUnitId: { in: units }, ...distributorInOffice(),
       ...(f.from || f.to ? { returnDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
       ...(f.outletId ? { outletId: f.outletId } : {}),

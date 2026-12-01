@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Prisma, RtmStockSource } from "@/generated/prisma/client";
 import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
@@ -16,8 +17,60 @@ export const actorName = (actor: Actor) => (actor.name ?? actor.id).slice(0, 150
 export const today = () => new Date().toISOString().slice(0, 10);
 export { fromDbDate, toDbDate };
 
-/** Business units the actor may work in (RTM data is scoped like Sales). */
-export const unitIds = (actor: Actor) => scopedBusinessUnitIds(actor);
+/**
+ * Business units the actor may work in (RTM data is scoped like Sales). With an
+ * Office filter on the request, only that office's business unit.
+ */
+export async function unitIds(actor: Actor) {
+  const units = await scopedBusinessUnitIds(actor);
+  const office = officeContext.getStore();
+  return office ? units.filter((id) => id === office.businessUnitId) : units;
+}
+
+// ── Office filter ────────────────────────────────────────────────────────────
+// Every RTM page has an Office filter (?officeId). RTM records have no office of
+// their own: a record belongs to the office of its distributor (Customer.officeId),
+// and field-force records to the office of their employee. The route helper `get`
+// validates the office and runs the service inside `withOffice`; `unitIds` then
+// returns only the office's business unit, and reads narrow further with the
+// helpers below. Distributors with no office show only under "All offices".
+
+export interface OfficeFilter {
+  officeId: string;
+  businessUnitId: string;
+}
+
+const officeContext = new AsyncLocalStorage<OfficeFilter | undefined>();
+
+/** Runs `fn` with `office` as the request's RTM Office filter (undefined = all offices). */
+export const withOffice = <T>(office: OfficeFilter | undefined, fn: () => Promise<T>) => officeContext.run(office, fn);
+
+/** The office id picked in the RTM Office filter for this request, or undefined for all offices. */
+export const selectedOffice = () => officeContext.getStore()?.officeId;
+
+/** Where-clause for a customer/distributor or employee row itself. */
+export const inOffice = (): { officeId?: string } => {
+  const officeId = selectedOffice();
+  return officeId ? { officeId } : {};
+};
+
+/** Where-clause for a row with a `distributor` relation. */
+export const distributorInOffice = (): { distributor?: { officeId: string } } => {
+  const officeId = selectedOffice();
+  return officeId ? { distributor: { officeId } } : {};
+};
+
+/** Where-clause for a row with an `outlet` relation (the outlet's distributor's office). */
+export const outletInOffice = (): { outlet?: { distributor: { officeId: string } } } => {
+  const officeId = selectedOffice();
+  return officeId ? { outlet: { distributor: { officeId } } } : {};
+};
+
+/** Where-clause for a row with an employee relation called `name` (sr, employee, tsm …). */
+export const employeeInOffice = <K extends string>(name: K): Partial<Record<K, { officeId: string }>> => {
+  const officeId = selectedOffice();
+  return (officeId ? { [name]: { officeId } } : {}) as Partial<Record<K, { officeId: string }>>;
+};
 
 /** A distributor: a customer of type DISTRIBUTOR the actor can see. */
 export async function requireDistributor(actor: Actor, id: string, client: Client = db()) {

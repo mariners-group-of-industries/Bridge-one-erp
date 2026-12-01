@@ -250,6 +250,7 @@ export const API_RULES: Record<string, ApiRule> = {
 
   // ── RTM (/api/rtm/<page>/… maps to its page automatically) ──
   "/api/rtm/lookups": { read: { anyViewIn: ["rtm"] } },
+  "/api/rtm/offices": { read: { anyViewIn: ["rtm"] } },
   "/api/rtm/stock": { read: { anyViewIn: ["rtm"] } },
   // Issuing moves stock that was already approved: the Issue page edits the transfer.
   "/api/rtm/distributor-stock-transfer-issue/*/issue": { feature: "/rtm/distributor-stock-transfer-issue", action: "edit" },

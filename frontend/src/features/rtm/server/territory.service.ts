@@ -2,7 +2,7 @@ import { z } from "zod";
 import { badRequest } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
-import { unitIds } from "./common";
+import { employeeInOffice, inOffice, unitIds } from "./common";
 
 /**
  * Base Point › Route › Market filters for the RTM sales lists. They come from
@@ -70,7 +70,7 @@ async function loadTree(actor: Actor) {
       orderBy: { name: "asc" },
     }),
     db().salesTerritoryEmployee.findMany({
-      where: { node: { businessUnitId: { in: units } }, employee: { isActive: true } },
+      where: { node: { businessUnitId: { in: units } }, employee: { isActive: true, ...inOffice() } },
       select: { nodeId: true, employee: { select: { id: true, employeeCode: true, name: true, designation: true } } },
     }),
   ]);
@@ -104,7 +104,7 @@ export async function territoryFilters(actor: Actor): Promise<TerritoryFilters> 
     nodes.filter((n) => kindOfLayer.get(n.layerId) === kind).map((n) => ({ id: n.id, code: n.code, name: n.name, parentId: parent ? nearest(n.id, parent) : null }));
 
   // Sales force: everyone assigned in the tree, plus SRs already on RTM documents.
-  const where = { businessUnitId: { in: units }, srId: { not: null } };
+  const where = { businessUnitId: { in: units }, srId: { not: null }, ...employeeInOffice("sr") };
   const [o, d, c] = await Promise.all([
     db().rtmOrder.findMany({ where, distinct: ["srId"], select: { srId: true } }),
     db().rtmDelivery.findMany({ where, distinct: ["srId"], select: { srId: true } }),

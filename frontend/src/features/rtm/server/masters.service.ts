@@ -2,7 +2,7 @@ import { z } from "zod";
 import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
-import { DATE, MONTH, actorName, fromDbDate, num, requireDistributor, requireEmployee, toDbDate, unitIds } from "./common";
+import { DATE, MONTH, actorName, fromDbDate, num, requireDistributor, requireEmployee, toDbDate, unitIds, inOffice, distributorInOffice, selectedOffice } from "./common";
 
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
 const uuid = z.guid();
@@ -76,12 +76,12 @@ export async function saveSettings(actor: Actor, raw: unknown) {
 export async function lookups(actor: Actor) {
   const units = await unitIds(actor);
   const [distributors, outlets, channels, routes, srs, items] = await Promise.all([
-    db().customer.findMany({ where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true }, select: { id: true, code: true, name: true, businessUnitId: true }, orderBy: { name: "asc" } }),
+    db().customer.findMany({ where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true, ...inOffice() }, select: { id: true, code: true, name: true, businessUnitId: true }, orderBy: { name: "asc" } }),
     // Only approved outlets take orders (Outlet Setup Approval).
-    db().rtmOutlet.findMany({ where: { businessUnitId: { in: units }, isActive: true, approvalStatus: "APPROVED" }, select: { id: true, code: true, name: true, distributorId: true, channelId: true, routeId: true }, orderBy: { name: "asc" } }),
+    db().rtmOutlet.findMany({ where: { businessUnitId: { in: units }, isActive: true, approvalStatus: "APPROVED", ...distributorInOffice() }, select: { id: true, code: true, name: true, distributorId: true, channelId: true, routeId: true }, orderBy: { name: "asc" } }),
     db().rtmChannel.findMany({ where: { businessUnitId: { in: units }, isActive: true }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } }),
     db().salesArea.findMany({ where: { businessUnitId: { in: units }, kind: "ROUTE", isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    db().employee.findMany({ where: { office: { businessUnitId: { in: units } }, isActive: true }, select: { id: true, employeeCode: true, name: true, designation: true }, orderBy: { name: "asc" } }),
+    db().employee.findMany({ where: { office: { businessUnitId: { in: units } }, isActive: true, ...inOffice() }, select: { id: true, employeeCode: true, name: true, designation: true }, orderBy: { name: "asc" } }),
     db().item.findMany({ where: { businessUnitId: { in: units }, isActive: true }, select: { id: true, code: true, name: true, uom: true, salesRate: true, businessUnitId: true }, orderBy: { name: "asc" } }),
   ]);
   return {
@@ -214,10 +214,26 @@ const targetSchema = z
   .refine((t) => (t.targetQty ?? 0) > 0 || (t.targetValue ?? 0) > 0, { message: "Enter a target quantity or value.", path: ["targetValue"] })
   .refine((t) => !t.targetQty || t.itemId, { message: "A quantity target needs an item.", path: ["itemId"] });
 
+/**
+ * Office filter for targets: a distributor target follows the distributor's office,
+ * an SR target the SR's office; business-unit-wide targets always show.
+ */
+function targetInOffice() {
+  const officeId = selectedOffice();
+  if (!officeId) return {};
+  return {
+    OR: [
+      { distributor: { officeId } },
+      { distributorId: null, employee: { officeId } },
+      { distributorId: null, employeeId: null },
+    ],
+  };
+}
+
 export async function listTargets(actor: Actor, month?: string) {
   const units = await unitIds(actor);
   const rows = await db().rtmTarget.findMany({
-    where: { businessUnitId: { in: units }, ...(month ? { month } : {}) },
+    where: { businessUnitId: { in: units }, ...(month ? { month } : {}), ...targetInOffice() },
     include: { employee: { select: { name: true } }, distributor: { select: { name: true } }, item: { select: { name: true } } },
     orderBy: [{ month: "desc" }, { createdAt: "desc" }],
   });
