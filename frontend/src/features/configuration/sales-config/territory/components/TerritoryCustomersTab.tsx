@@ -7,6 +7,8 @@ import { Field, FormGrid, Input, Select } from "@/features/configuration/entity-
 import type { TerritoryCustomerGroup, TerritoryTree } from "../schemas/territory.schema";
 import { territoryApi } from "../services/territory.api";
 
+const displayName = (name: string) => name.replace(/\s+base$/i, "");
+
 const money = (value: string | number | null) =>
   value === null
     ? "—"
@@ -52,7 +54,7 @@ export function TerritoryCustomersTab({ tree, search }: { tree: TerritoryTree; s
               id={id}
               value={territoryId}
               placeholder={`Select ${territoryLayer?.name ?? "Base"} (all)`}
-              options={territories.map((territory) => ({ value: territory.id, label: territory.name }))}
+              options={territories.map((territory) => ({ value: territory.id, label: displayName(territory.name) }))}
               onChange={(e) => {
                 setTerritoryId(e.target.value);
                 setCustomerId("");
@@ -99,9 +101,9 @@ export function TerritoryCustomersTab({ tree, search }: { tree: TerritoryTree; s
 
 function TerritoryGroup({ group }: { group: TerritoryCustomerGroup }) {
   return (
-    <section aria-label={`Base ${group.name}`} className="overflow-hidden rounded-md border border-line">
+    <section aria-label={`Base ${displayName(group.name)}`} className="overflow-hidden rounded-md border border-line">
       <h3 className="border-b border-line px-3 py-2 text-sm font-semibold text-ink">
-        Base Name : {group.name} <span className="text-xs font-normal text-ink-faint">{group.code}</span>
+        Base Name : {displayName(group.name)} <span className="text-xs font-normal text-ink-faint">{group.code}</span>
       </h3>
       <div className="overflow-x-auto">
         <table className="data-grid w-full min-w-max">
