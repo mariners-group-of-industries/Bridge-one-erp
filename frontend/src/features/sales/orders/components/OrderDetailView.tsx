@@ -434,7 +434,7 @@ export function OrderSummary({ order, onExport }: { order: OrderDetail; onExport
           <dl className="flex flex-col gap-1">
             <Detail label="Order Date" value={formatDay(order.orderDate)} />
             <Detail label="Order Time" value={formatDateTime(order.createdAt)} />
-            <Detail label="Order By" value={order.salesPersonName} />
+            <Detail label="Order By" value={order.salesPersonName ?? order.createdByName} />
             <Detail label="Ref Customer PO Date" value={order.refCustomerPoDate && formatDay(order.refCustomerPoDate)} />
             <Detail label="Contact To" value={order.contactPerson} />
             <Detail label="Due Limit" value={formatAmount(order.dueLimit)} />

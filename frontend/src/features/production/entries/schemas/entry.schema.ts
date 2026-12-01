@@ -18,6 +18,39 @@ const materialSchema = z
     path: ["wastageQty"],
   });
 
+/** "2026-12-01T16:14": a local (Bangladesh) date and time, as a datetime-local input gives it. */
+const localDateTime = (label: string) =>
+  z
+    .string({ error: `${label} is required.` })
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/, { error: `${label} is required.` });
+
+/** "Create Batch/Lot": part of the good output with its batch / lot no and dates. */
+export const batchSchema = z
+  .object({
+    batchNo: z.string().trim().min(1, { error: "Enter the batch / lot no." }).max(60, { error: "Batch / lot no is too long." }),
+    mfgDate: localDateTime("Manufacturing date"),
+    expiryDate: localDateTime("Expired date"),
+    qty: quantity("Batch quantity").gt(0, { error: "Batch quantity must be more than 0." }),
+  })
+  .refine((batch) => batch.expiryDate > batch.mfgDate, { error: "Expired date must be after the manufacturing date.", path: ["expiryDate"] });
+export type BatchInput = z.input<typeof batchSchema>;
+
+/** Days between manufacturing and expiry ("Shelf Life"), to 2 decimals. */
+export function shelfLifeDays(mfgDate: string, expiryDate: string): number | null {
+  const from = Date.parse(mfgDate);
+  const to = Date.parse(expiryDate);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
+  return Math.round(((to - from) / 86_400_000) * 100) / 100;
+}
+
+/** "2026-12-01T16:14" → "01/12/2026 04:14 PM". */
+export function formatLocalDateTime(value: string): string {
+  const [date, time = "00:00"] = value.split("T");
+  const [year, month, day] = date.split("-");
+  const [hour, minute] = time.split(":").map(Number);
+  return `${day}/${month}/${year} ${String(((hour + 11) % 12) + 1).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${hour >= 12 ? "PM" : "AM"}`;
+}
+
 /** Body of POST /api/production/entries (shared by the route and the browser). */
 export const entryInputSchema = z
   .object({
@@ -33,8 +66,14 @@ export const entryInputSchema = z
     hours: quantity("Machine hours").max(24, { error: "Machine hours cannot be over 24." }).default(0),
     remarks: z.string().trim().max(500, { error: "Remarks is too long." }).nullish(),
     materials: z.array(materialSchema).max(300),
+    /** Batch-tracked items: the good units (Total − Reject) split into batches / lots. */
+    batches: z.array(batchSchema).max(200).default([]),
   })
   .refine((input) => input.rejectQty <= input.totalQty, { error: "Reject QTY cannot be more than the Total QTY.", path: ["rejectQty"] })
+  .refine((input) => new Set(input.batches.map((batch) => batch.batchNo.trim().toLowerCase())).size === input.batches.length, {
+    error: "A batch / lot no is entered twice.",
+    path: ["batches"],
+  })
   .refine((input) => !input.departmentSectionId || input.departmentId, { error: "Choose the department of this section.", path: ["departmentId"] })
   .refine((input) => new Set(input.materials.map((line) => line.itemId)).size === input.materials.length, {
     error: "A material is listed twice.",
@@ -79,6 +118,8 @@ export interface QueueRow {
   status: OrderStatus;
   officeName: string;
   entryCount: number;
+  /** Item Profile Tracking is Batch: the good output must be split into batches / lots. */
+  batchTracked: boolean;
 }
 
 export interface EntryFormMaterial {
@@ -178,6 +219,8 @@ export interface EntryDetail extends EntryRow {
   materials: EntryMaterialLine[];
   /** Process Wise Wastage Entry lines. */
   wastages: EntryWastageLine[];
+  /** Batches / lots of the good output (batch-tracked items). Dates are local "YYYY-MM-DDTHH:MM". */
+  batches: { batchNo: string; mfgDate: string; expiryDate: string; shelfLifeDays: number | null; qty: number }[];
   canCancel: boolean;
 }
 

@@ -20,7 +20,8 @@ import { useToday } from "@/features/sales/lib/use-today";
 import { paths } from "../../paths";
 import { SHIFTS, entryInputSchema, type EntryForm, type EntryInput } from "../schemas/entry.schema";
 import { createEntry, fetchEntryForm } from "../services/entry.api";
-import { BatchItemMark } from "@/components/ui/batch-mark";
+import { BatchItemMark, BatchMark } from "@/components/ui/batch-mark";
+import { EntryBatchDialog, batchedQty, type BatchRow } from "./EntryBatchDialog";
 
 /** Text → number for live figures ("" and junk count as 0). */
 const n = (value: string) => {
@@ -85,6 +86,9 @@ function EntryFormBody({ form, today }: { form: EntryForm; today: string }) {
   const [typed, setTyped] = useState<Record<string, { actualQty?: string; wastageQty?: string; scrapQty?: string }>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  /** "Create Batch/Lot" of a batch-tracked item. */
+  const [batches, setBatches] = useState<BatchRow[]>([]);
+  const [batchOpen, setBatchOpen] = useState(false);
 
   const set = (patch: Partial<typeof values>) => setValues((current) => ({ ...current, ...patch }));
   const sections = form.sections.filter((section) => section.departmentId === values.departmentId);
@@ -92,6 +96,7 @@ function EntryFormBody({ form, today }: { form: EntryForm; today: string }) {
   const reject = n(values.rejectQty);
   const net = round4(Math.max(total - reject, 0));
   const excess = round4(Math.max(net - order.remainingQty, 0));
+  const unbatched = round4(net - batchedQty(batches));
 
   const lines = form.materials.map((material) => {
     const standardQty = round4(material.perUnit * total);
@@ -144,11 +149,27 @@ function EntryFormBody({ form, today }: { form: EntryForm; today: string }) {
         wastageQty: n(line.wastageText),
         scrapQty: n(line.scrapText),
       })),
+      batches: batches.map(({ key: _key, ...batch }) => batch),
     };
     const parsed = entryInputSchema.safeParse(input);
     if (!parsed.success) {
       setErrors(issuesToErrors(parsed.error));
       toast.error(parsed.error.issues[0]?.message ?? "Please correct the highlighted fields.");
+      return;
+    }
+    // Batch-tracked output: every good unit goes into a batch / lot.
+    if (order.batchTracked && net > 0 && Math.abs(unbatched) > 1e-9) {
+      toast.error(
+        batches.length === 0
+          ? `${order.itemName} is batch tracked: create its batch / lot first.`
+          : `Batch / lot quantities must add up to the ${qty2(net)} good units (${qty2(unbatched)} left).`,
+      );
+      setBatchOpen(true);
+      return;
+    }
+    if (batches.length > 0 && unbatched < -1e-9) {
+      toast.error(`Batch / lot quantities exceed the ${qty2(net)} good units.`);
+      setBatchOpen(true);
       return;
     }
     if (shortages > 0) {
@@ -271,30 +292,8 @@ function EntryFormBody({ form, today }: { form: EntryForm; today: string }) {
               onChange={(event) => set({ outputWarehouseId: event.target.value })}
             />
             <TextField
-              label={`Total QTY (${order.uom})`}
-              required
-              type="number"
-              min={0}
-              step="any"
-              placeholder="Produced in this batch"
-              value={values.totalQty}
-              error={errors.totalQty}
-              onChange={(event) => set({ totalQty: event.target.value })}
-            />
-            <TextField
-              label="Reject QTY"
-              type="number"
-              min={0}
-              step="any"
-              placeholder="0"
-              value={values.rejectQty}
-              error={errors.rejectQty}
-              hint="Defective units: not added to stock"
-              onChange={(event) => set({ rejectQty: event.target.value })}
-            />
-            <TextField
               label="Remarks"
-              className="sm:col-span-2"
+              className="sm:col-span-2 lg:col-span-4"
               maxLength={500}
               placeholder="Remarks"
               value={values.remarks}
@@ -304,7 +303,94 @@ function EntryFormBody({ form, today }: { form: EntryForm; today: string }) {
           </div>
         </Card>
 
-        <Card className="flex flex-wrap gap-x-10 gap-y-3 p-4">
+        <Card className="flex flex-col gap-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-ink">Output / Produce Item</h2>
+            <p className="text-xs text-ink-faint">Click the Batch icon beside the item name to enter Manufacturing Date, Expiry Date &amp; Batch/Lot No.</p>
+          </div>
+          {(errors.totalQty || errors.rejectQty) && (
+            <p role="alert" className="text-sm text-danger">
+              {errors.totalQty ?? errors.rejectQty}
+            </p>
+          )}
+          <LineTable
+            columns={[
+              { header: "SL", className: "w-12" },
+              { header: "Item Code" },
+              { header: "Item Name" },
+              { header: "Order Quantity", align: "right" },
+              { header: "Remaining Quantity", align: "right" },
+              { header: `Production Quantity (${order.uom})`, align: "right" },
+              { header: "Reject Quantity", align: "right" },
+              { header: "Excess Quantity", align: "right" },
+            ]}
+            rows={[
+              [
+                1,
+                <span key="code" className="whitespace-nowrap">{order.itemCode}</span>,
+                <div key="item" className="flex flex-wrap items-center gap-1.5 text-ink">
+                  <button
+                    type="button"
+                    onClick={() => setBatchOpen(true)}
+                    title="Create Batch/Lot (Manufacturing & Expiry Date)"
+                    aria-label="Create Batch/Lot"
+                    className="inline-flex shrink-0 items-center rounded-sm transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-accent"
+                  >
+                    <BatchMark className="mr-0 size-5" />
+                  </button>
+                  <span>{`${order.itemCode} - ${order.itemName} (${order.uom})`}</span>
+                  <button
+                    type="button"
+                    onClick={() => setBatchOpen(true)}
+                    className={cn(
+                      "ml-1 inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors",
+                      (order.batchTracked && net > 0 && Math.abs(unbatched) > 1e-9) || unbatched < -1e-9
+                        ? "bg-danger/10 text-danger hover:bg-danger/20"
+                        : batches.length > 0
+                          ? "bg-success/10 text-success hover:bg-success/20"
+                          : "bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-400",
+                    )}
+                  >
+                    {batches.length > 0 ? `Batch (${batches.length})` : "Batch / Lot"}
+                  </button>
+                </div>,
+                qty2(order.orderQty),
+                qty2(order.remainingQty),
+                <input
+                  key="totalQty"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min={0}
+                  aria-label={`Production Quantity (${order.uom})`}
+                  aria-invalid={!!errors.totalQty || undefined}
+                  placeholder="0"
+                  value={values.totalQty}
+                  onChange={(event) => set({ totalQty: event.target.value })}
+                  className={cn(CONTROL, "h-7 w-28 text-right tabular-nums", errors.totalQty && "ring-1 ring-danger")}
+                />,
+                <input
+                  key="rejectQty"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min={0}
+                  aria-label="Reject Quantity"
+                  aria-invalid={!!errors.rejectQty || undefined}
+                  placeholder="0"
+                  value={values.rejectQty}
+                  onChange={(event) => set({ rejectQty: event.target.value })}
+                  className={cn(CONTROL, "h-7 w-24 text-right tabular-nums", errors.rejectQty && "ring-1 ring-danger")}
+                />,
+                <span key="excess" className={excess > 0 ? "font-medium text-danger" : undefined}>
+                  {qty2(excess)}
+                </span>,
+              ],
+            ]}
+          />
+        </Card>
+
+        <Card className="flex flex-wrap items-center gap-x-10 gap-y-3 p-4">
           <Stat label="Net QTY (to stock)" value={`${qty2(net)} ${order.uom}`} />
           <Stat label="Excess QTY" value={qty2(excess)} tone={excess > 0 ? "danger" : undefined} />
           <Stat label="Net Weight" value={qty2(round4(net * order.netWeightPerUnit))} />
@@ -364,6 +450,7 @@ function EntryFormBody({ form, today }: { form: EntryForm; today: string }) {
           />
         </Card>
       </div>
+      <EntryBatchDialog open={batchOpen} onClose={() => setBatchOpen(false)} quantity={net} uom={order.uom} batches={batches} onChange={setBatches} />
     </PageContainer>
   );
 }

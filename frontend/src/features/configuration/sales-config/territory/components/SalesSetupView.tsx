@@ -41,6 +41,13 @@ import type {
   NodeDto,
   TerritoryTree,
 } from "../schemas/territory.schema";
+import {
+  filterByLayerSelection,
+  optionsForLayer,
+  sanitizeLayerFilter,
+  selectLayerFilter,
+  type LayerSelection,
+} from "../lib/table-filter";
 import { territoryApi } from "../services/territory.api";
 import { TerritoryCustomersTab } from "./TerritoryCustomersTab";
 import {
@@ -660,7 +667,27 @@ function TableView({
   search: string;
   actions: Actions;
 }) {
-  const visible = useVisibleIds(tree, search);
+  const [selectedByLevel, setSelectedByLevel] = useState<LayerSelection>({});
+  const cleanSelection = useMemo(
+    () => sanitizeLayerFilter(tree.nodes, selectedByLevel),
+    [tree.nodes, selectedByLevel],
+  );
+  const layerVisible = useMemo(
+    () => filterByLayerSelection(tree.nodes, cleanSelection),
+    [tree.nodes, cleanSelection],
+  );
+  const searchVisible = useVisibleIds(tree, search);
+  const visible = useMemo(() => {
+    if (!searchVisible) return layerVisible;
+    if (!layerVisible) return searchVisible;
+    const both = new Set<string>();
+    for (const id of searchVisible) {
+      if (layerVisible.has(id)) both.add(id);
+    }
+    return both;
+  }, [searchVisible, layerVisible]);
+  const hasFilter = Object.keys(cleanSelection).length > 0;
+  const filterKey = JSON.stringify(cleanSelection);
   const rows = useMemo(() => {
     const childrenOf = new Map<string, NodeDto[]>();
     for (const node of tree.nodes)
@@ -679,7 +706,7 @@ function TableView({
     walk("");
     return ordered;
   }, [tree.nodes, visible]);
-  const scroll = useScrollLoad(rows.length, `${search}|${tree.nodes.length}`);
+  const scroll = useScrollLoad(rows.length, `${search}|${filterKey}|${tree.nodes.length}`);
   const top = tree.layers[0];
   const deepestLevel = tree.layers[tree.layers.length - 1]?.level ?? 0;
   const iconButton = "hover:text-accent-strong";
@@ -690,23 +717,33 @@ function TableView({
         {top && (
           <div className="flex items-center justify-between border-b border-line px-3 py-1.5">
             <h3 className="text-sm font-semibold text-ink">Add {top.name}</h3>
-            <Button
-              variant="ghost"
-              size="icon"
-              className={iconButton}
-              aria-label={`Add ${top.name}`}
-              title={`Add ${top.name}`}
-              onClick={() => actions.add(null)}
-            >
-              <Plus />
-            </Button>
+            <div className="flex items-center gap-1">
+              {hasFilter && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-ink-muted hover:text-danger"
+                  onClick={() => setSelectedByLevel({})}
+                >
+                  <X /> Clear Filter
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                className={iconButton}
+                aria-label={`Add ${top.name}`}
+                title={`Add ${top.name}`}
+                onClick={() => actions.add(null)}
+              >
+                <Plus />
+              </Button>
+            </div>
           </div>
         )}
-        {rows.length === 0 ? (
+        {tree.nodes.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-ink-faint">
-            {search
-              ? `Nothing matches “${search}”.`
-              : `No bases yet. Start with “Add ${top?.name ?? "National"}”.`}
+            {`No bases yet. Start with “Add ${top?.name ?? "National"}”.`}
           </p>
         ) : (
           <>
@@ -715,22 +752,83 @@ function TableView({
               <table className="data-grid w-full min-w-max">
                 <thead>
                   <tr>
-                    {tree.layers.map((layer) => (
-                      <th
-                        key={layer.id}
-                        scope="col"
-                        className="sticky top-0 z-10 px-2.5 py-2 text-left"
-                      >
-                        {layer.name}
-                      </th>
-                    ))}
-                    <th scope="col" className="sticky top-0 z-10 w-24 px-2.5 py-2">
+                    {tree.layers.map((layer) => {
+                      const opts = optionsForLayer(
+                        tree.nodes,
+                        layer.level,
+                        cleanSelection,
+                      );
+                      const selectedId = cleanSelection[layer.level] ?? "";
+                      const prevLayer = tree.layers.find(
+                        (candidate) => candidate.level === layer.level - 1,
+                      );
+                      const disabled =
+                        layer.level > 1 && !cleanSelection[layer.level - 1];
+                      return (
+                        <th
+                          key={layer.id}
+                          scope="col"
+                          className="sticky top-0 z-10 px-2 py-1.5 text-left align-bottom"
+                        >
+                          <div className="flex flex-col gap-1">
+                            <span>{layer.name}</span>
+                            <select
+                              aria-label={`Filter ${layer.name}`}
+                              value={selectedId}
+                              disabled={disabled}
+                              title={
+                                disabled && prevLayer
+                                  ? `Select ${prevLayer.name} first`
+                                  : `Filter by ${layer.name}`
+                              }
+                              onChange={(event) =>
+                                setSelectedByLevel(
+                                  selectLayerFilter(
+                                    cleanSelection,
+                                    layer.level,
+                                    event.target.value,
+                                  ),
+                                )
+                              }
+                              className="h-7 w-full min-w-32 rounded border border-grid-head-line bg-surface px-1.5 text-xs font-medium normal-case text-ink focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:bg-control disabled:text-ink-faint"
+                            >
+                              <option value="">
+                                {disabled && prevLayer
+                                  ? `Select ${prevLayer.name}…`
+                                  : `All ${layer.name}`}
+                              </option>
+                              {opts.map((opt) => (
+                                <option key={opt.id} value={opt.id}>
+                                  {opt.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </th>
+                      );
+                    })}
+                    <th
+                      scope="col"
+                      className="sticky top-0 z-10 w-24 px-2.5 py-2 align-bottom"
+                    >
                       <span className="sr-only">Action</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.slice(0, scroll.count).map((node) => {
+                  {rows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={tree.layers.length + 1}
+                        className="px-4 py-8 text-center text-sm text-ink-faint"
+                      >
+                        {search
+                          ? `Nothing matches “${search}”.`
+                          : "No entries under the selected filter."}
+                      </td>
+                    </tr>
+                  ) : (
+                    rows.slice(0, scroll.count).map((node) => {
                     const child = tree.layers.find(
                       (layer) => layer.level === node.level + 1,
                     );
@@ -793,7 +891,8 @@ function TableView({
                         </td>
                       </tr>
                     );
-                  })}
+                    })
+                  )}
                 </tbody>
               </table>
             </div>

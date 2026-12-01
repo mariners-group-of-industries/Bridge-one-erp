@@ -174,6 +174,10 @@ export const orderInputSchema = z
       .min(1, "Add at least one item.")
       .max(MAX_ORDER_LINES, `At most ${MAX_ORDER_LINES} items.`),
   })
+  .refine((input) => new Set(input.lines.map((line) => line.itemId)).size === input.lines.length, {
+    error: "An item can only be selected once per sales order.",
+    path: ["lines"],
+  })
   .refine((input) => input.expectedDeliveryDate >= input.orderDate, {
     error: "Exp. delivery date cannot be before the create date.",
     path: ["expectedDeliveryDate"],
@@ -316,6 +320,7 @@ export interface OrderListRow {
   refInvoice: string | null;
   salesTotal: number;
   salesPersonName: string | null;
+  createdByName: string | null;
   orderType: OrderType;
   paymentMethod: PaymentMethod;
   updatedAt: string;
