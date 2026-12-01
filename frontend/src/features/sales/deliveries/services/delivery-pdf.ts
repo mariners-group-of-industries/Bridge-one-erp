@@ -17,6 +17,10 @@ const qty = (value: number, digits = 2) => value.toLocaleString("en-US", { minim
 /** "240.00 ( 10-0 )": quantity with whole packs and loose units. */
 const qtyWithPacks = (line: DeliveryLine) => `${qty(line.qty)}${line.altUomFactor ? ` ( ${packs(line.qty, line.altUomFactor)} )` : ""}`;
 const itemCell = (line: DeliveryLine): DocCell => [{ text: line.itemName }, ...(line.brand ? [{ label: "Brand:", text: line.brand }] : [])];
+/** "05:04:00 PM": the invoice prints the delivery time with seconds, as on Managerium. */
+const withSeconds = (time: string | null) => twelveHour(time).replace(/^(\d{2}:\d{2})/, "$1:00");
+/** Mushak 6.3 prints plain numbers without trailing zeros ("62.2", "14928"). */
+const bare = (value: number) => String(Math.round(value * 100) / 100);
 
 /** Office / business unit contact and the people who sign (also served to the browser print pages). */
 export async function contextOf(delivery: DeliveryDetail) {
@@ -87,10 +91,10 @@ export async function deliveryInvoicePdf(actor: Actor, id: string, withHeader: b
   const delivery = await getDelivery(actor, id);
   const context = await contextOf(delivery);
   const pdf = await SalesDocPdf.create(`Sales Invoice ${delivery.number}`);
-  pdf.letterhead(context.head, withHeader);
+  pdf.letterhead(context.head, withHeader, true);
   pdf.titleBox(`Sales Invoice #${delivery.number}`, `(${delivery.confirmation === "PENDING" ? "Pending" : "Confirmed"})`);
   pdf.infoLine([
-    ["Date:", [dmy(delivery.deliveryDate), twelveHour(delivery.deliveryTime)].filter(Boolean).join(" ")],
+    ["Date:", [dmy(delivery.deliveryDate), withSeconds(delivery.deliveryTime)].filter(Boolean).join(" ")],
     ["Challan No:", delivery.challanNo ?? ""],
     ["SO No:", delivery.orderNumber ?? ""],
     ["PO/Ref:", delivery.refCustomerPo ?? ""],
@@ -145,7 +149,7 @@ export async function deliveryChallanPdf(actor: Actor, id: string, withHeader = 
   const context = await contextOf(delivery);
   const challan = delivery.challanNo ?? delivery.number;
   const pdf = await SalesDocPdf.create(`Delivery Challan ${challan}`);
-  pdf.letterhead(context.head, withHeader);
+  pdf.letterhead(context.head, withHeader, true);
   pdf.titleBox(`Delivery Challan #${challan}`);
   pdf.infoLine([
     ["Date:", dmy(delivery.deliveryDate)],
@@ -186,14 +190,14 @@ export async function deliveryChallanPdf(actor: Actor, id: string, withHeader = 
     },
     { note: "Goods Received in Good Condition", heading: "Receiver's Signature", rows: receiver },
   );
-  return { number: challan, bytes: await pdf.finish(systemGenerated()) };
+  return { number: challan, bytes: await pdf.finish(systemGenerated(new Date(), "printed on")) };
 }
 
-/** Mushak 6.3 (NBR tax challan), A4 landscape. */
+/** Mushak 6.3 (NBR tax challan), A4 portrait as on Managerium. */
 export async function deliveryMushakPdf(actor: Actor, id: string): Promise<Doc> {
   const delivery = await getDelivery(actor, id);
   const context = await contextOf(delivery);
-  const pdf = await SalesDocPdf.create(`Mushak 6.3 ${delivery.number}`, true);
+  const pdf = await SalesDocPdf.create(`Mushak 6.3 ${delivery.number}`);
   const center = (text: string, size = 9, bold = false) => {
     pdf.aligned(text, 30, pdf.contentWidth, pdf.y - size, size, bold ? pdf.bold : pdf.font, "center");
     pdf.y -= size + 3;
@@ -237,11 +241,11 @@ export async function deliveryMushakPdf(actor: Actor, id: string): Promise<Doc> 
     const total = line.baseAmount;
     return [
       String(index + 1),
-      [line.itemName, line.brand].filter(Boolean).join(", "),
+      line.itemName,
       line.uom ?? "",
       `${qty(line.qty, 0)}${line.altUomFactor ? ` ( ${packs(line.qty, line.altUomFactor)} )` : ""}`,
-      plain(line.qty ? total / line.qty : line.rate),
-      plain(total),
+      bare(line.qty ? total / line.qty : line.rate),
+      bare(total),
       supplementary.toFixed(4),
       plain(0),
       plain(line.vatPercent),
@@ -250,7 +254,7 @@ export async function deliveryMushakPdf(actor: Actor, id: string): Promise<Doc> 
     ];
   });
   const sum = (pick: (line: DeliveryLine) => number) => plain(delivery.lines.reduce((total, line) => total + pick(line), 0));
-  rows.push(["", "Total", "", "", "", sum((line) => line.baseAmount), "", plain(0), "", sum((line) => line.vatAmount), sum((line) => line.baseAmount + line.vatAmount)]);
+  rows.push(["", "Total", "", "", "", bare(delivery.lines.reduce((total, line) => total + line.baseAmount, 0)), "", plain(0), "", sum((line) => line.vatAmount), sum((line) => line.baseAmount + line.vatAmount)]);
   pdf.table(
     [
       { header: "SL NO", width: 28, align: "center" },
@@ -266,13 +270,14 @@ export async function deliveryMushakPdf(actor: Actor, id: string): Promise<Doc> 
       { header: "VALUE ALL KINDS OF DUTY & TAX", width: 52, align: "center" },
     ],
     rows,
-    { size: 7.5, headerAlign: "center", subHeader: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"] },
+    // Portrait: the eleven columns need the smaller type Managerium uses.
+    { size: 6, headerAlign: "center", subHeader: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"] },
   );
   pdf.y -= 14;
   for (const label of ["Name of organization Officer-in-charge:", "Designation:", "Signature:", "Seal:"]) {
     pdf.ensure(12);
-    pdf.text(label, 30, pdf.y - 9, 9);
-    pdf.y -= 13;
+    pdf.text(label, 30, pdf.y - 8, 7.5);
+    pdf.y -= 11;
   }
   return { number: delivery.number, bytes: await pdf.finish(systemGenerated()) };
 }

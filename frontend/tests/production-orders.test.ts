@@ -129,6 +129,10 @@ describe("production orders", () => {
     const listed = await listOrders(planner, { from: "2026-10-19", to: "2026-10-25", search: "chips" });
     expect(listed).toHaveLength(2);
     expect(listed.every((row) => row.canEdit)).toBe(true);
+    // Each order belongs to an office: the list filters by it and shows its name.
+    expect(listed.every((row) => row.officeName === "MG Sirajganj Factory")).toBe(true);
+    expect(await listOrders(planner, { from: "2026-10-19", to: "2026-10-25", search: "chips", officeId: ids.officeId })).toHaveLength(2);
+    expect(await listOrders(planner, { from: "2026-10-19", to: "2026-10-25", officeId: OTHER_COMPANY })).toHaveLength(0);
     expect(await listOrders(planner, { status: "CLOSED" })).toHaveLength(0);
     expect(await listOrders(scopedActor([OTHER_COMPANY]), {})).toHaveLength(0);
     await expect(getOrder(scopedActor([OTHER_COMPANY]), first.id)).rejects.toThrow("not found");

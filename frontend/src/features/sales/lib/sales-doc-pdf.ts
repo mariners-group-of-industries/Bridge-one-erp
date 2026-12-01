@@ -70,6 +70,7 @@ export interface Letterhead {
   address?: string | null;
   phone?: string | null;
   email?: string | null;
+  website?: string | null;
 }
 
 /** "Label:" (bold) and a value, as in the billing / shipping box. */
@@ -162,8 +163,11 @@ export class SalesDocPdf {
     this.page.drawLine({ start: { x: x1, y }, end: { x: x2, y }, thickness, color: BLACK });
   }
 
-  /** Logo on the left, company details centred. Leaves the same space empty when `show` is false (pre-printed pads). */
-  letterhead(head: Letterhead, show = true) {
+  /**
+   * Logo on the left, company details centred. Leaves the same space empty when `show` is false (pre-printed pads).
+   * `full`: the delivery documents' letterhead, which always prints "Phone: …, Email: …" and "Website :" (even when blank).
+   */
+  letterhead(head: Letterhead, show = true, full = false) {
     const top = this.y;
     if (!show) {
       this.y -= 10;
@@ -180,8 +184,13 @@ export class SalesDocPdf {
     this.y -= 2;
     if (head.officeName) centred(head.officeName, 8, this.font);
     if (head.address) centred(head.address, 8, this.font);
-    const contact = [head.phone && `Phone : ${head.phone}`, head.email && `Email : ${head.email}`].filter(Boolean).join(", ");
-    if (contact) centred(contact, 8, this.font);
+    if (full) {
+      centred(`Phone: ${head.phone ?? ""}, Email: ${head.email ?? ""}`, 8, this.font);
+      centred(`Website : ${head.website ?? ""}`, 8, this.font);
+    } else {
+      const contact = [head.phone && `Phone : ${head.phone}`, head.email && `Email : ${head.email}`].filter(Boolean).join(", ");
+      if (contact) centred(contact, 8, this.font);
+    }
     this.y = Math.min(this.y, top - (this.logo ? 56 : 0)) - 4;
   }
 
@@ -375,13 +384,16 @@ export class SalesDocPdf {
   }
 }
 
-/** "System generated report, hence no signature required. Printed Date 30-Nov-2026 10:53 AM". */
-export function systemGenerated(now = new Date()) {
+/**
+ * "System generated report, hence no signature required. Printed Date 30-Nov-2026 10:53 AM"
+ * (the delivery challan says "printed on" instead, as on Managerium).
+ */
+export function systemGenerated(now = new Date(), label = "Printed Date") {
   const printed = now
     .toLocaleString("en-GB", { timeZone: TIME_ZONE, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true })
     .replace(/,/g, "")
     .replace(/ /, "-")
     .replace(/ /, "-")
     .replace(/am|pm/i, (half) => half.toUpperCase());
-  return `System generated report, hence no signature required. Printed Date ${printed}`;
+  return `System generated report, hence no signature required. ${label} ${printed}`;
 }

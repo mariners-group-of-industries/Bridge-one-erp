@@ -191,6 +191,14 @@
   margin: 0;
 }
 
+/* Paper is white: no app or page background (canvas grey) is ever printed. */
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+  }
+}
+
 /* Print frame (components/ui/print-frame.tsx): a plain block on screen; when printed, its
    thead/tfoot spacers repeat on every page so each A4 page gets a top margin and room at the
    bottom for the pinned "Made by BridgeOne" footer. */

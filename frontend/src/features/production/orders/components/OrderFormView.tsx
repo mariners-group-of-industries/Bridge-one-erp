@@ -254,6 +254,29 @@ function OrderForm({ lookups, today, record }: { lookups: OrderLookups; today: s
       <div className="flex flex-col gap-4">
         <Card className="p-4">
           <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+            {/* The order belongs to an office: chosen first, its warehouse and work centers follow. */}
+            <Combobox
+              label="Office"
+              required
+              placeholder="Office"
+              value={values.officeId}
+              error={errors.officeId}
+              options={lookups.offices.map((row) => ({ value: row.id, label: row.name }))}
+              emptyText="No office matches."
+              onChange={(officeId) => set({ officeId, warehouseId: officeId === values.officeId ? values.warehouseId : "", workCenterId: officeId === values.officeId ? values.workCenterId : "" })}
+            />
+            <Combobox
+              label="Warehouse"
+              required
+              placeholder="Warehouse"
+              value={values.warehouseId}
+              error={errors.warehouseId}
+              disabled={!values.officeId}
+              hint={!values.officeId ? "Choose the office first." : warehouses.length === 0 ? "This office has no warehouse." : undefined}
+              options={warehouses.map((row) => ({ value: row.id, label: row.name }))}
+              emptyText="No warehouse matches."
+              onChange={(warehouseId) => set({ warehouseId })}
+            />
             <TextField
               label="Order Date"
               required
@@ -318,29 +341,6 @@ function OrderForm({ lookups, today, record }: { lookups: OrderLookups; today: s
               error={errors.quantity}
               onChange={(event) => set({ quantity: event.target.value })}
             />
-            <Combobox
-              label="Office"
-              required
-              placeholder="Office"
-              value={values.officeId}
-              error={errors.officeId}
-              options={lookups.offices.map((row) => ({ value: row.id, label: row.name }))}
-              emptyText="No office matches."
-              onChange={(officeId) => set({ officeId, warehouseId: officeId === values.officeId ? values.warehouseId : "", workCenterId: officeId === values.officeId ? values.workCenterId : "" })}
-            />
-            <Combobox
-              label="Warehouse"
-              required
-              placeholder="Warehouse"
-              value={values.warehouseId}
-              error={errors.warehouseId}
-              disabled={!values.officeId}
-              hint={!values.officeId ? "Choose the office first." : warehouses.length === 0 ? "This office has no warehouse." : undefined}
-              options={warehouses.map((row) => ({ value: row.id, label: row.name }))}
-              emptyText="No warehouse matches."
-              onChange={(warehouseId) => set({ warehouseId })}
-            />
-
             <Combobox
               label="Work Center"
               placeholder="Work Center"
