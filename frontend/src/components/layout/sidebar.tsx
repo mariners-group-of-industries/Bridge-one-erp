@@ -64,6 +64,14 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
         </ul>
       )}
 
+      {top.length > 0 && (
+        <ul className="mt-0.5 flex flex-col gap-0.5">
+          {top.map((workspace) => (
+            <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
+          ))}
+        </ul>
+      )}
+
       {pinned.map((workspace) => {
         const Icon = workspace.icon;
         const active = isWithin(pathname, workspace.href);
@@ -89,14 +97,6 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
 
       {/* My Workspace for every login; its self-service pages explain how to get linked when the login has no employee record. */}
       {user && <MyWorkspace pathname={pathname} onNavigate={onNavigate} cards={myPages} />}
-
-      {top.length > 0 && (
-        <ul className="mt-0.5 flex flex-col gap-0.5">
-          {top.map((workspace) => (
-            <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
-          ))}
-        </ul>
-      )}
 
       {setup.length > 0 && (
         <>
