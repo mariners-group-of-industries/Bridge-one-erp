@@ -192,7 +192,7 @@ function OrderList({ today }: { today: string }) {
               <Pencil />
             </Link>
           ) : (
-            <span aria-hidden="true" title="Only pending orders and orders waiting for approval can be edited" className={buttonClasses("ghost", "icon") + " opacity-30"}>
+            <span aria-hidden="true" title="Only pending orders can be edited" className={buttonClasses("ghost", "icon") + " opacity-30"}>
               <Pencil />
             </span>
           )}
@@ -237,6 +237,15 @@ function OrderList({ today }: { today: string }) {
     { id: "office", header: "Office Name", cell: (row) => <span className="block min-w-28">{row.officeName}</span>, hideBelow: "lg" },
     { id: "code", header: "Customer Code", cell: (row) => row.customerCode, hideBelow: "md" },
     { id: "customer", header: "Customer Name", cell: (row) => <span className="block min-w-44">{row.customerName}</span>, sortValue: (row) => row.customerName },
+    {
+      id: "by",
+      header: "Order By",
+      cell: (row) => {
+        const orderBy = row.salesPersonName ?? row.createdByName;
+        return <span className="line-clamp-2 min-w-44" title={orderBy ?? undefined}>{text(orderBy)}</span>;
+      },
+      hideBelow: "md",
+    },
     { id: "outlet", header: "Project/Outlet/Ref", cell: (row) => text(row.refProjectOutlet), hideBelow: "lg" },
     { id: "ship", header: "Shipping Address", cell: (row) => <span className="line-clamp-2 min-w-52">{text(row.shippingAddress)}</span>, hideBelow: "lg" },
     { id: "zone", header: "Zone", cell: (row) => text(row.zone), hideBelow: "lg" },
@@ -247,15 +256,6 @@ function OrderList({ today }: { today: string }) {
     { id: "poAmount", header: "Ref Customer PO Amount", cell: (row) => formatAmount(row.refCustomerPoAmount ?? 0), className: "text-right tabular-nums", hideBelow: "lg" },
     { id: "invoice", header: "Ref Invoice", cell: (row) => text(row.refInvoice), hideBelow: "lg" },
     { id: "amount", header: "Amount (BDT)", cell: (row) => <span className="text-ink">{formatAmount(row.salesTotal)}</span>, sortValue: (row) => row.salesTotal, className: "text-right tabular-nums" },
-    {
-      id: "by",
-      header: "Order By",
-      cell: (row) => {
-        const orderBy = row.salesPersonName ?? row.createdByName;
-        return <span className="line-clamp-2 min-w-44" title={orderBy ?? undefined}>{text(orderBy)}</span>;
-      },
-      hideBelow: "md",
-    },
     { id: "territory", header: "Base Name", cell: (row) => <span className="block min-w-28">{text(row.territory)}</span>, hideBelow: "md" },
     { id: "orderType", header: "Type", cell: (row) => <span className="font-medium text-success">{ORDER_TYPE_LABELS[row.orderType]}</span>, hideBelow: "lg" },
     { id: "payment", header: "Payment Method", cell: (row) => PAYMENT_METHOD_LABELS[row.paymentMethod], hideBelow: "lg" },
@@ -308,7 +308,7 @@ function OrderList({ today }: { today: string }) {
             <SelectField label="Order By" hint="Who entered the order." options={[all, ...(list.data?.creators ?? []).map((user) => ({ value: user.id, label: user.name }))]} {...field("createdBy")} />
             <MultiSelectField
               label="Status"
-              options={ORDER_VIEW_STATUSES.map((status) => ({ value: status, label: ORDER_VIEW_STATUS_LABELS[status] }))}
+              options={ORDER_VIEW_STATUSES.filter((status) => status !== "WAITING_APPROVAL").map((status) => ({ value: status, label: ORDER_VIEW_STATUS_LABELS[status] }))}
               value={filters.status ? filters.status.split(",") : []}
               onChange={(statuses) => setFilters({ ...filters, status: statuses.join(",") })}
             />

@@ -46,6 +46,8 @@ export const assignEmployeeSchema = z.object({
   employeeId: z.guid("Select an employee."),
   distributionChannel: z.string().trim().max(100).optional().default(""),
 });
+/** "Add Employee": everyone in the list is saved together. */
+export const assignEmployeesSchema = z.object({ employees: z.array(assignEmployeeSchema).min(1, "Add at least one employee.").max(200) });
 export const assignmentUpdateSchema = z.object({ distributionChannel: z.string().trim().max(100).optional().default("") });
 
 export type LayerInput = z.input<typeof layerInputSchema>;
@@ -55,7 +57,7 @@ export type NodeUpdate = z.input<typeof nodeUpdateSchema>;
 export const linkSalesRepSchema = z.object({ salesPersonId: z.guid("Select a sales representative.") });
 export type LinkSalesRepInput = z.input<typeof linkSalesRepSchema>;
 
-export type AssignEmployeeInput = z.input<typeof assignEmployeeSchema>;
+export type AssignEmployeesInput = z.input<typeof assignEmployeesSchema>;
 export type AssignmentUpdateInput = z.input<typeof assignmentUpdateSchema>;
 
 export const customerListQuerySchema = z.object({
@@ -133,6 +135,14 @@ export interface EmployeeOption {
   code: string;
   name: string;
   designation: string | null;
+  phone: string | null;
+  email: string | null;
+}
+
+export interface EmployeeOptions {
+  employees: EmployeeOption[];
+  /** Distribution channel names to suggest (RTM channels and those already used). */
+  channels: string[];
 }
 
 export interface TerritoryCustomerRow {

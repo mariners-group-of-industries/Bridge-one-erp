@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, CircleCheckBig, Download, Ellipsis, FileDown, Pencil, Printer, RefreshCw, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, Ban, CircleCheckBig, Download, Ellipsis, FileDown, Pencil, Printer, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -103,11 +103,7 @@ function OrderDetailBody({
     setBusy(true);
     try {
       const updated = await changeOrderStatus(order.id, action, order.updatedAt, today, note || undefined);
-      if (action === "submit" && updated.status === "PENDING_APPROVAL") {
-        toast.error(`${updated.number} needs approval: ${updated.holdReason ? HOLD_REASON_LABELS[updated.holdReason] : ""}.`);
-      } else {
-        toast.success(`${updated.number}: ${ORDER_STATUS_LABELS[updated.status]}.`);
-      }
+      toast.success(`${updated.number}: ${ORDER_STATUS_LABELS[updated.status]}.`);
       setPending(null);
       setRemarks("");
       onChanged(updated);
@@ -145,20 +141,9 @@ function OrderDetailBody({
   }
 
   const primary: ReactNode =
-    order.status === "DRAFT" ? (
-      <>
-        <Link href={paths.editOrder(order.id)} className={buttonClasses("secondary")}>
-          <Pencil aria-hidden="true" />
-          Edit
-        </Link>
-        <Button variant="primary" loading={busy} onClick={() => run("submit")}>
-          <Send aria-hidden="true" />
-          Submit
-        </Button>
-      </>
-    ) : order.status === "PENDING_APPROVAL" ? (
-      // Still editable while it waits (its approval then starts over). Approving and
-      // rejecting happen in Multilayer Approval › Sales Order, stage by stage, as on Managerium.
+    order.status === "DRAFT" || order.status === "PENDING_APPROVAL" ? (
+      // Editable while pending (approval starts over on edit). Approving and rejecting
+      // happen in Multilayer Approval › Sales Order without a manual Submit step.
       <Link href={paths.editOrder(order.id)} className={buttonClasses("secondary")}>
         <Pencil aria-hidden="true" />
         Edit
@@ -206,7 +191,7 @@ function OrderDetailBody({
 
       {order.status === "PENDING_APPROVAL" && order.holdReason && (
         <p role="note" className="mb-3 rounded-lg bg-control px-3 py-2 text-sm text-ink">
-          <span className="font-medium">Waiting for approval: {HOLD_REASON_LABELS[order.holdReason]}.</span>{" "}
+          <span className="font-medium">Pending approval: {HOLD_REASON_LABELS[order.holdReason]}.</span>{" "}
           <span className="text-ink-muted">{lastEvent?.remarks}</span>
         </p>
       )}

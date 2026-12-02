@@ -314,9 +314,8 @@ describe("Bon Ruti A to Z: approvals, VAT/discount, partials, cancellations, pay
       dueLimit: 0, discountAmount: 0, deliveryCharge: 0, unloadingCharge: 0,
       lines: [{ itemId: ids.bonRuti, qty: 300, unitPrice: 25, discountPercent: 0, vatPercent: 5, aitPercent: 0 }],
     });
-    const submitted = await changeOrderStatus(adminActor, order.id, { action: "submit", version: order.updatedAt, today: "2026-11-07" });
-    expect(submitted.status, "a Sales Order approval pipeline is set up, so the order must wait for it").toBe("PENDING_APPROVAL");
-    const approved = await changeOrderStatus(finance, order.id, { action: "approve", version: submitted.updatedAt, today: "2026-11-07" });
+    expect(order.status, "created orders go directly to Multilayer Approval as Pending").toBe("PENDING_APPROVAL");
+    const approved = await changeOrderStatus(finance, order.id, { action: "approve", version: order.updatedAt, today: "2026-11-07" });
     expect(approved.status).toBe("APPROVED");
     ids.salesOrder = order.id;
     ids.salesOrderLine = order.lines[0].id;
@@ -374,9 +373,9 @@ describe("Bon Ruti A to Z: approvals, VAT/discount, partials, cancellations, pay
       dueLimit: 0, discountAmount: 0, deliveryCharge: 0, unloadingCharge: 0,
       lines: [{ itemId: ids.bonRuti, qty: 40, unitPrice: 25, discountPercent: 0, vatPercent: 0, aitPercent: 0 }],
     });
-    let status = (await changeOrderStatus(adminActor, order.id, { action: "submit", version: order.updatedAt, today: "2026-11-09" })).status;
+    let status = order.status;
     if (status === "PENDING_APPROVAL") {
-      status = (await changeOrderStatus(finance, order.id, { action: "approve", version: (await getSalesOrder(adminActor, order.id)).updatedAt, today: "2026-11-09" })).status;
+      status = (await changeOrderStatus(finance, order.id, { action: "approve", version: order.updatedAt, today: "2026-11-09" })).status;
     }
     expect(status).toBe("APPROVED");
     const delivery = await createDelivery(adminActor, {

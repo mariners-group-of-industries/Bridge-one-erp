@@ -311,7 +311,7 @@ describe("Bon Ruti: buy → return → bill → produce → sell → return → 
       unloadingCharge: 0,
       lines: [{ itemId: ids.bonRuti, qty: 300, unitPrice: 25, discountPercent: 0, vatPercent: 0, aitPercent: 0 }],
     });
-    const submitted = await changeOrderStatus(adminActor, order.id, { action: "submit", version: order.updatedAt, today: "2026-11-05" });
+    const submitted = await changeOrderStatus(adminActor, order.id, { action: "approve", version: order.updatedAt, today: "2026-11-05" });
     expect(submitted.status).toBe("APPROVED");
 
     const delivery = await createDelivery(adminActor, {
