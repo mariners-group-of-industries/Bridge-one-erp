@@ -6,9 +6,9 @@ import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { customerBalances, customerLedger } from "../../lib/receivables";
-import { requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
-import { companyDocumentNumber } from "../../lib/sequence";
+import { salesOrderNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import { openOrderValue } from "../../masters/services/masters.service";
 import { assertMinPrices, salesPricing } from "../../pricing/services/pricing.service";
@@ -32,23 +32,21 @@ import {
 
 /** Rows the list returns; the total covers every matching order. */
 export const ORDER_LIST_LIMIT = 1000;
-const DOC_TYPE = "SALES_ORDER";
-const PREFIX = "SO-";
 
 const num = (value: Prisma.Decimal | null | undefined) => (value ? value.toNumber() : 0);
 const optNum = (value: Prisma.Decimal | null | undefined) => (value ? value.toNumber() : null);
 
 // ─── Read ────────────────────────────────────────────────────────────────────
 
-type PendingKind = Extract<OrderViewStatus, "WAITING_APPROVAL" | "IN_REVIEW" | "IN_PROGRESS">;
-const PENDING_KINDS: readonly string[] = ["WAITING_APPROVAL", "IN_REVIEW", "IN_PROGRESS"] satisfies PendingKind[];
+type PendingKind = Extract<OrderViewStatus, "PENDING" | "IN_REVIEW" | "IN_PROGRESS">;
+const PENDING_KINDS: readonly string[] = ["PENDING", "IN_REVIEW", "IN_PROGRESS"] satisfies PendingKind[];
 const DELIVERED_LINE = { deliveredQty: { gt: 0 } } satisfies Prisma.SalesOrderLineWhereInput;
 const CLOSED_EVENT = { action: "CLOSED" } satisfies Prisma.SalesOrderEventWhereInput;
 
 /**
- * Where each order waiting for approval stands: a stage (or one approver of it) has
- * approved this round = In Progress; a review note since it was sent = In Review;
- * otherwise Waiting Approval.
+ * Where each order waiting in Multilayer Approval stands: a stage (or one approver of it)
+ * has approved this round = In Progress; a review note since it was sent = In Review;
+ * otherwise Pending.
  */
 async function pendingKinds(orders: { id: string; submittedAt: Date | null }[]): Promise<Map<string, PendingKind>> {
   const result = new Map<string, PendingKind>();
@@ -70,7 +68,7 @@ async function pendingKinds(orders: { id: string; submittedAt: Date | null }[]):
       continue;
     }
     const reviewed = reviews.some((review) => review.orderId === order.id && (!order.submittedAt || review.createdAt >= order.submittedAt));
-    result.set(order.id, reviewed ? "IN_REVIEW" : "WAITING_APPROVAL");
+    result.set(order.id, reviewed ? "IN_REVIEW" : "PENDING");
   }
   return result;
 }
@@ -81,7 +79,7 @@ function viewStatusOf(status: OrderStatus, delivered: boolean, closedByHand: boo
     case "DRAFT":
       return "PENDING";
     case "PENDING_APPROVAL":
-      return pending ?? "WAITING_APPROVAL";
+      return pending ?? "PENDING";
     case "APPROVED":
       return delivered ? "APPROVED_PARTIAL" : "APPROVED_OPEN";
     case "COMPLETED":
@@ -94,14 +92,15 @@ function viewStatusOf(status: OrderStatus, delivered: boolean, closedByHand: boo
 /** The status filter (view statuses, or stored ones from older links) as a query on the orders in `scope`. */
 async function statusWhere(statuses: string[], scope: Prisma.SalesOrderWhereInput): Promise<Prisma.SalesOrderWhereInput> {
   const anyOf: Prisma.SalesOrderWhereInput[] = [];
-  const kinds = statuses.filter((status) => PENDING_KINDS.includes(status));
+  const normalized = statuses.map((status) => (status === "WAITING_APPROVAL" ? "PENDING" : status));
+  const kinds = normalized.filter((status) => PENDING_KINDS.includes(status));
   if (kinds.length) {
     const waiting = await db().salesOrder.findMany({ where: { ...scope, status: "PENDING_APPROVAL" }, select: { id: true, submittedAt: true } });
     const kindOf = await pendingKinds(waiting);
     anyOf.push({ id: { in: waiting.filter((order) => kinds.includes(kindOf.get(order.id)!)).map((order) => order.id) } });
   }
   for (const status of statuses) {
-    if (PENDING_KINDS.includes(status)) continue;
+    if (status === "WAITING_APPROVAL" || status === "IN_REVIEW" || status === "IN_PROGRESS") continue;
     if ((ORDER_STATUSES as readonly string[]).includes(status)) {
       anyOf.push({ status: status as OrderStatus });
       continue;
@@ -141,6 +140,7 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
   };
   const scope: Prisma.SalesOrderWhereInput = {
     businessUnitId: { in: unitIds },
+    ...(await customerInArea(actor)),
     ...(query.officeId ? { officeId: query.officeId } : {}),
     ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
     ...(query.customerId ? { customerId: query.customerId } : {}),
@@ -210,7 +210,7 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
     }),
     db().salesOrder.aggregate({ where, _sum: { salesTotal: true }, _count: true }),
   ]);
-  const creatorIds = await db().salesOrder.groupBy({ by: ["createdBy"], where: { businessUnitId: { in: unitIds } } });
+  const creatorIds = await db().salesOrder.groupBy({ by: ["createdBy"], where: { businessUnitId: { in: unitIds }, ...(await customerInArea(actor)) } });
   const nameOf = await userNames(creatorIds.map((row) => row.createdBy));
   const kindOf = await pendingKinds(rows.filter((row) => row.status === "PENDING_APPROVAL"));
 
@@ -268,6 +268,7 @@ export async function listApprovalQueue(actor: Actor, raw: unknown): Promise<Ord
     where: {
       businessUnitId: { in: unitIds },
       status: "PENDING_APPROVAL",
+      ...(await customerInArea(actor)),
       ...(query.from || query.to
         ? { orderDate: { ...(query.from ? { gte: toDbDate(query.from) } : {}), ...(query.to ? { lte: toDbDate(query.to) } : {}) } }
         : {}),
@@ -287,12 +288,12 @@ export async function listApprovalQueue(actor: Actor, raw: unknown): Promise<Ord
       customer: { select: { code: true, name: true, creditLimit: true, territory: { select: { name: true } } } },
       // Latest (re-)request for approval and latest review note.
       events: {
-        where: { action: { in: ["SUBMITTED_FOR_APPROVAL", "REVERSED", "REVIEWED"] } },
+        where: { action: { in: ["CREATED", "SUBMITTED_FOR_APPROVAL", "REVERSED", "REVIEWED"] } },
         orderBy: { createdAt: "desc" },
         select: { action: true, remarks: true, createdAt: true },
       },
     },
-    orderBy: [{ orderDate: "asc" }, { number: "asc" }],
+    orderBy: [{ orderDate: "desc" }, { number: "desc" }],
     take: APPROVAL_QUEUE_LIMIT + 1,
   });
   const truncated = records.length > APPROVAL_QUEUE_LIMIT;
@@ -469,6 +470,7 @@ async function loadOrder(actor: Actor, id: string): Promise<OrderRecord> {
   const record = await db().salesOrder.findUnique({ where: { id }, include: detailInclude });
   if (!record) throw notFound("Sales order");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Sales order");
+  await assertCustomerInArea(actor, record.customerId, "Sales order");
   return record;
 }
 
@@ -487,6 +489,7 @@ type ParsedInput = ReturnType<typeof orderInputSchema.parse>;
  * the stored header and lines (amounts computed here, never trusted from the client).
  */
 async function prepare(actor: Actor, input: ParsedInput, currentOrderId?: string) {
+  await assertCustomerInArea(actor, input.customerId);
   const office = await requireOffice(actor, input.officeId);
   const businessUnitId = office.businessUnitId;
   const itemIds = [...new Set(input.lines.map((line) => line.itemId))];
@@ -652,6 +655,17 @@ async function releaseQuotation(tx: Tx, quotationId: string | null, orderId: str
 export async function createOrder(actor: Actor, raw: unknown): Promise<OrderDetail> {
   const input = orderInputSchema.parse(raw);
   const { businessUnitId, header, lines } = await prepare(actor, input);
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const hold = await holdReasonForInput(
+    {
+      businessUnitId,
+      customerId: input.customerId,
+      paymentMethod: input.paymentMethod,
+      salesTotal: header.salesTotal,
+    },
+    today,
+  );
 
   const created = await db().$transaction(async (tx) => {
     if (input.quotationId) {
@@ -661,21 +675,31 @@ export async function createOrder(actor: Actor, raw: unknown): Promise<OrderDeta
       });
       if (count === 0) throw conflict("The quotation is no longer open. Reload it and try again.");
     }
-    // e.g. "SO-MG260000119": prefix + company initials + 2-digit year + 7-digit serial.
-    const number = await companyDocumentNumber(tx, businessUnitId, DOC_TYPE, PREFIX, input.orderDate);
+    // e.g. "SO-1103261200001": SO- + Office code + YY + MM + 5-digit monthly serial.
+    const number = await salesOrderNumber(tx, businessUnitId, input.officeId, input.orderDate);
     const order = await tx.salesOrder.create({
       data: {
         ...header,
         businessUnitId,
         quotationId: input.quotationId,
         number,
+        // Created orders go directly to Multilayer Approval as "Pending" without a separate Submit step.
+        status: "PENDING_APPROVAL",
+        holdReason: hold?.reason ?? "APPROVAL_PIPELINE",
+        submittedAt: now,
         createdBy: actor.id,
         updatedBy: actor.id,
         lines: { create: lines },
       },
       select: { id: true },
     });
-    await logEvent(tx, order.id, actor, "CREATED", null, "DRAFT", input.quotationId ? "Created from quotation" : null);
+    const remarks = [
+      input.quotationId ? "Created from quotation." : null,
+      hold?.message ?? "Sent to Multilayer Approval.",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    await logEvent(tx, order.id, actor, "CREATED", null, "PENDING_APPROVAL", remarks);
     return order;
   });
   return getOrder(actor, created.id);
@@ -695,19 +719,37 @@ async function staleOrWrongStatus(id: string, allowed: readonly OrderStatus[], v
 export async function updateOrder(actor: Actor, id: string, raw: unknown): Promise<OrderDetail> {
   const { version, data } = orderUpdateSchema.parse(raw);
   const existing = await loadOrder(actor, id);
-  // Pending orders, and (as on Managerium) orders waiting for approval, may be edited.
+  // Pending orders (including rejected ones) may be edited; editing returns them to Multilayer Approval.
   if (!EDITABLE_ORDER_STATUSES.includes(existing.status)) await staleOrWrongStatus(id, EDITABLE_ORDER_STATUSES, "edited");
   // The quotation link is fixed at creation.
   const { businessUnitId, header, lines } = await prepare(actor, { ...data, quotationId: existing.quotationId }, id);
   if (businessUnitId !== existing.businessUnitId) {
     throw badRequest("The office must stay in the same business unit. Create a new order instead.");
   }
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const hold = await holdReasonForInput(
+    {
+      id,
+      businessUnitId,
+      customerId: data.customerId,
+      paymentMethod: data.paymentMethod,
+      salesTotal: header.salesTotal,
+    },
+    today,
+  );
 
   await db().$transaction(async (tx) => {
     // Only the status it was read in: an approval landing meanwhile makes this a stale edit.
     const { count } = await tx.salesOrder.updateMany({
       where: { id, status: existing.status, updatedAt: new Date(version) },
-      data: { ...header, updatedBy: actor.id },
+      data: {
+        ...header,
+        status: "PENDING_APPROVAL",
+        holdReason: hold?.reason ?? "APPROVAL_PIPELINE",
+        ...(existing.status === "DRAFT" ? { submittedAt: now } : {}),
+        updatedBy: actor.id,
+      },
     });
     if (count === 0) await staleOrWrongStatus(id, EDITABLE_ORDER_STATUSES, "edited");
     await tx.salesOrderLine.deleteMany({ where: { orderId: id } });
@@ -715,9 +757,9 @@ export async function updateOrder(actor: Actor, id: string, raw: unknown): Promi
     if (existing.status === "PENDING_APPROVAL") {
       // What was approved so far was the old order: every stage approves the edited one again.
       await resetApproval(tx, "Sales Order", id);
-      await logEvent(tx, id, actor, "UPDATED", "PENDING_APPROVAL", "PENDING_APPROVAL", "Edited while waiting for approval; approval starts over.");
+      await logEvent(tx, id, actor, "UPDATED", "PENDING_APPROVAL", "PENDING_APPROVAL", "Edited while pending approval; approval starts over.");
     } else {
-      await logEvent(tx, id, actor, "UPDATED", "DRAFT", "DRAFT");
+      await logEvent(tx, id, actor, "UPDATED", "DRAFT", "PENDING_APPROVAL", hold?.message ?? "Edited and sent to Multilayer Approval.");
     }
   });
   return getOrder(actor, id);
@@ -732,8 +774,11 @@ export async function deleteOrder(actor: Actor, id: string): Promise<void> {
   });
 }
 
-/** Credit rules for a submitted order (cash orders are never held). */
-async function holdReasonFor(order: OrderRecord, today: string): Promise<{ reason: HoldReason; message: string } | null> {
+/** Credit rules for a sales order (cash orders are never held). */
+async function holdReasonForInput(
+  order: { id?: string; businessUnitId: string; customerId: string; paymentMethod: string; salesTotal: number },
+  today: string,
+): Promise<{ reason: HoldReason; message: string } | null> {
   if (order.paymentMethod === "CASH") return null;
   const customer = await db().customer.findUniqueOrThrow({ where: { id: order.customerId }, select: { creditLimit: true } });
   const [balances, openOrders] = await Promise.all([
@@ -743,7 +788,7 @@ async function holdReasonFor(order: OrderRecord, today: string): Promise<{ reaso
   const balance = balances.get(order.customerId);
   const outstanding = balance?.outstanding ?? 0;
   const limit = customer.creditLimit?.toNumber();
-  const exposure = money(outstanding + openOrders + order.salesTotal.toNumber());
+  const exposure = money(outstanding + openOrders + order.salesTotal);
   if (limit !== undefined && exposure > limit) {
     return {
       reason: "CREDIT_LIMIT_EXCEEDED",
@@ -754,6 +799,20 @@ async function holdReasonFor(order: OrderRecord, today: string): Promise<{ reaso
     return { reason: "OVERDUE_BALANCE", message: `Customer has ${balance.overdue.toFixed(2)} overdue.` };
   }
   return null;
+}
+
+/** Credit rules for a submitted order (cash orders are never held). */
+function holdReasonFor(order: OrderRecord, today: string) {
+  return holdReasonForInput(
+    {
+      id: order.id,
+      businessUnitId: order.businessUnitId,
+      customerId: order.customerId,
+      paymentMethod: order.paymentMethod,
+      salesTotal: order.salesTotal.toNumber(),
+    },
+    today,
+  );
 }
 
 function requireApprover(actor: Actor) {

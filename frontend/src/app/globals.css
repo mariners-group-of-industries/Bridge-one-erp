@@ -197,6 +197,15 @@
   body {
     background: #ffffff !important;
   }
+  /* The automatic module letterhead (components/ui/print-letterhead.tsx) steps aside when the
+     printed document draws its own, e.g. PrintablePurchaseDoc. */
+  body:has(.print-letterhead:not(.auto-letterhead)) .auto-letterhead {
+    display: none !important;
+  }
+  /* Printing a dialog: only the dialog's letterhead, never the page's one behind it. */
+  body:has([data-print-modal]) main > .auto-letterhead {
+    display: none !important;
+  }
 }
 
 /* Print frame (components/ui/print-frame.tsx): a plain block on screen; when printed, its

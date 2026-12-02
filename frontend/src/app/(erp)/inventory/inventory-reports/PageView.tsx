@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LETTERHEAD_PRINT_CSS, letterheadHtml, printWhenReady } from "@/components/ui/print-letterhead";
 import {
   Check,
   ChevronDown,
@@ -1552,8 +1553,8 @@ function ItemDetailsModal({
       .join("")}</tr>`;
     win.document.write(`<!doctype html><html><head><title>Item Details - ${escHtml(itemCode)}</title>
       <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; padding: 24px; font-size: 12px; }
-        h1 { font-size: 16px; margin: 0 0 8px; }
+        ${LETTERHEAD_PRINT_CSS}
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 12px; }
         .meta { margin-bottom: 14px; font-size: 12px; color: #334155; display: flex; flex-wrap: wrap; gap: 16px; }
         .meta strong { color: #0f172a; }
         table { width: 100%; border-collapse: collapse; }
@@ -1562,7 +1563,7 @@ function ItemDetailsModal({
         tfoot td { background: #f8fafc; border-top: 2px solid #cbd5e1; }
       </style>
     </head><body>
-      <h1>Item Details</h1>
+      ${letterheadHtml("Item Details", `${dmy(from)} to ${dmy(to)}`)}
       <div class="meta">
         <span><strong>Item Code :</strong> ${escHtml(itemCode)}</span>
         <span><strong>Item Name :</strong> ${escHtml(itemName)}</span>
@@ -1572,8 +1573,7 @@ function ItemDetailsModal({
       <table><thead><tr>${head}</tr></thead><tbody>${bodyHtml}</tbody><tfoot>${footerHtml}</tfoot></table>
     </body></html>`);
     win.document.close();
-    win.focus();
-    win.print();
+    printWhenReady(win);
   };
 
   return (

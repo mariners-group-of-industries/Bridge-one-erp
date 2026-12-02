@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/api/client";
-import type { AssignEmployeeInput, AssignmentDto, AssignmentUpdateInput, EmployeeOption, LayerInput, LinkSalesRepInput, NodeInput, NodeSalesReps, NodeUpdate, TerritoryCustomerGroups, TerritoryCustomerList, TerritoryImportResult, TerritoryTree } from "../schemas/territory.schema";
+import type { AssignEmployeesInput, AssignmentDto, AssignmentUpdateInput, EmployeeOptions, LayerInput, LinkSalesRepInput, NodeInput, NodeSalesReps, NodeUpdate, TerritoryCustomerGroups, TerritoryCustomerList, TerritoryImportResult, TerritoryTree } from "../schemas/territory.schema";
 
 const BASE = "/api/configuration/sales-config/territories";
 const json = (method: string, body: unknown): RequestInit => ({
@@ -17,8 +17,8 @@ export const territoryApi = {
   updateNode: (id: string, input: NodeUpdate) => apiRequest<unknown>(`${BASE}/nodes/${id}`, json("PUT", input)),
   deleteNode: (id: string) => apiRequest<void>(`${BASE}/nodes/${id}`, { method: "DELETE" }),
   assignments: (nodeId: string) => apiRequest<AssignmentDto[]>(`${BASE}/nodes/${nodeId}/employees`),
-  employeeOptions: (nodeId: string) => apiRequest<EmployeeOption[]>(`${BASE}/nodes/${nodeId}/employee-options`),
-  assign: (nodeId: string, input: AssignEmployeeInput) => apiRequest<AssignmentDto[]>(`${BASE}/nodes/${nodeId}/employees`, json("POST", input)),
+  employeeOptions: (nodeId: string, otherUnits: boolean) => apiRequest<EmployeeOptions>(`${BASE}/nodes/${nodeId}/employee-options?${qs({ otherUnits: otherUnits ? "true" : undefined })}`),
+  assign: (nodeId: string, input: AssignEmployeesInput) => apiRequest<AssignmentDto[]>(`${BASE}/nodes/${nodeId}/employees`, json("POST", input)),
   updateAssignment: (nodeId: string, assignmentId: string, input: AssignmentUpdateInput) =>
     apiRequest<AssignmentDto[]>(`${BASE}/nodes/${nodeId}/employees/${assignmentId}`, json("PUT", input)),
   unassign: (nodeId: string, assignmentId: string) => apiRequest<AssignmentDto[]>(`${BASE}/nodes/${nodeId}/employees/${assignmentId}`, { method: "DELETE" }),

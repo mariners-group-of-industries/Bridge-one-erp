@@ -148,8 +148,8 @@ export class SalesDocPdf {
 
   /** Bold label and the wrapped value beside it; returns the lines drawn. */
   labelled(label: string, value: string, x: number, y: number, width: number, size: number, lineH: number) {
-    const labelW = this.bold.widthOfTextAtSize(latin(label), size) + 4;
-    this.text(label, x, y, size, this.bold);
+    const labelW = label ? this.bold.widthOfTextAtSize(latin(label), size) + 4 : 0;
+    if (label) this.text(label, x, y, size, this.bold);
     const lines = wrap(value, this.font, size, Math.max(20, width - labelW));
     lines.forEach((line, index) => this.text(line, x + labelW, y - index * lineH, size));
     return lines.length;

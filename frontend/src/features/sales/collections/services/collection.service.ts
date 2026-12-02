@@ -4,7 +4,7 @@ import { assertCompanyAccess, canOn, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertCustomerInArea, customerInArea, customersInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { companyDocumentNumber, formatNumber, nextNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import {
@@ -153,7 +153,7 @@ async function ledgers(unitIds: string[], customerIds?: string[]) {
 export async function listDue(actor: Actor, raw: unknown): Promise<DueListRow[]> {
   const query = dueQuerySchema.parse(raw);
   const unitIds = await scopedBusinessUnitIds(actor);
-  const dues = (await invoiceDues(db(), { businessUnitId: { in: unitIds }, ...(query.officeId ? { officeId: query.officeId } : {}) }, query.asOf)).filter((row) => row.due > 0);
+  const dues = (await invoiceDues(db(), { businessUnitId: { in: unitIds }, ...(query.officeId ? { officeId: query.officeId } : {}), ...(await customerInArea(actor)) }, query.asOf)).filter((row) => row.due > 0);
   const byCustomer = new Map<string, DueInvoice[]>();
   for (const row of dues) byCustomer.set(row.customerId, [...(byCustomer.get(row.customerId) ?? []), row]);
   const ids = [...byCustomer.keys()];
@@ -193,6 +193,7 @@ export async function listDueInvoices(actor: Actor, raw: unknown): Promise<DueIn
     db(),
     {
       businessUnitId: { in: unitIds },
+      ...(await customerInArea(actor)),
       officeId: query.officeId ? query.officeId : { not: null },
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
@@ -208,14 +209,14 @@ export async function listLedger(actor: Actor, raw: unknown): Promise<LedgerRow[
   const query = dueQuerySchema.parse(raw);
   const unitIds = await scopedBusinessUnitIds(actor);
   const [dues, balances] = await Promise.all([
-    invoiceDues(db(), { businessUnitId: { in: unitIds }, ...(query.officeId ? { officeId: query.officeId } : {}) }, query.asOf),
+    invoiceDues(db(), { businessUnitId: { in: unitIds }, ...(query.officeId ? { officeId: query.officeId } : {}), ...(await customerInArea(actor)) }, query.asOf),
     ledgers(unitIds),
   ]);
   const salesDue = new Map<string, number>();
   for (const row of dues) salesDue.set(row.customerId, (salesDue.get(row.customerId) ?? 0) + row.due);
   const ids = [...new Set([...salesDue.keys(), ...balances.keys()])];
   const customers = await db().customer.findMany({
-    where: { id: { in: ids }, ...(query.officeId ? { deliveries: { some: { officeId: query.officeId } } } : {}) },
+    where: { id: { in: ids }, AND: [await customersInArea(actor)], ...(query.officeId ? { deliveries: { some: { officeId: query.officeId } } } : {}) },
     select: { id: true, code: true, name: true, customerGroup: { select: { name: true } } },
     orderBy: { code: "asc" },
   });
@@ -269,7 +270,7 @@ export async function listBills(actor: Actor, raw: unknown): Promise<BillRow[]> 
   const query = dueQuerySchema.parse(raw);
   const unitIds = await scopedBusinessUnitIds(actor);
   const records = await db().salesBill.findMany({
-    where: { businessUnitId: { in: unitIds }, status: LIVE, ...(query.officeId ? { officeId: query.officeId } : {}) },
+    where: { businessUnitId: { in: unitIds }, status: LIVE, ...(query.officeId ? { officeId: query.officeId } : {}), ...(await customerInArea(actor)) },
     include: billInclude,
     orderBy: [{ billDate: "desc" }, { number: "desc" }],
     take: COLLECTION_LIST_LIMIT,
@@ -281,6 +282,7 @@ export async function getBill(actor: Actor, id: string, asOf: string): Promise<B
   const record = await db().salesBill.findUnique({ where: { id }, include: billInclude });
   if (!record) throw notFound("Bill");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Bill");
+  await assertCustomerInArea(actor, record.customerId, "Bill");
   const [{ row, dues }] = await billRows([record], asOf);
   const nameOf = await userNames([record.createdBy, record.cancelledBy]);
   return {
@@ -367,6 +369,7 @@ export async function listCollections(actor: Actor, raw: unknown): Promise<Colle
   const range = dateRange(query.from, query.to);
   const where: Prisma.SalesCollectionWhereInput = {
     businessUnitId: { in: unitIds },
+    ...(await customerInArea(actor)),
     kind: query.kind,
     status: query.cancelled ? "CANCELLED" : LIVE,
     ...(query.officeId ? { officeId: query.officeId } : {}),
@@ -397,6 +400,7 @@ async function loadCollection(actor: Actor, id: string): Promise<CollectionRecor
   const record = await db().salesCollection.findUnique({ where: { id }, include: collectionInclude });
   if (!record) throw notFound("Collection");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Collection");
+  await assertCustomerInArea(actor, record.customerId, "Collection");
   return record;
 }
 
@@ -462,6 +466,7 @@ async function requireParty(actor: Actor, input: { officeId: string; customerId:
   const office = await requireOffice(actor, input.officeId);
   const customer = await db().customer.findFirst({ where: { id: input.customerId, businessUnitId: office.businessUnitId }, select: { id: true } });
   if (!customer) throw badRequest("Customer does not belong to the office's business unit.");
+  await assertCustomerInArea(actor, input.customerId);
   if (input.salesPersonId) {
     const person = await db().salesPerson.findFirst({ where: { id: input.salesPersonId, businessUnitId: office.businessUnitId } });
     if (!person) throw badRequest("Collect By does not belong to the office's business unit.");
@@ -531,6 +536,7 @@ export async function createDueCollection(actor: Actor, raw: unknown): Promise<{
   const input = dueCollectionSchema.parse(raw);
   const office = await requireOffice(actor, input.officeId);
   await requireCustomers(db(), office.businessUnitId, input.rows.map((row) => row.customerId));
+  for (const customerId of new Set(input.rows.map((row) => row.customerId))) await assertCustomerInArea(actor, customerId);
   if (input.salesPersonId) {
     const person = await db().salesPerson.findFirst({ where: { id: input.salesPersonId, businessUnitId: office.businessUnitId } });
     if (!person) throw badRequest("Collect By does not belong to the office's business unit.");
@@ -591,6 +597,7 @@ export async function createAdvanceVoucher(actor: Actor, raw: unknown): Promise<
   const input = advanceVoucherSchema.parse(raw);
   const office = await requireOffice(actor, input.officeId);
   await requireCustomers(db(), office.businessUnitId, input.rows.map((row) => row.customerId));
+  for (const customerId of new Set(input.rows.map((row) => row.customerId))) await assertCustomerInArea(actor, customerId);
   await requireAccounts(db(), [input.cashAccountId, input.adjustAccountId]);
   if (input.employeeId) {
     const employee = await db().employee.findFirst({ where: { id: input.employeeId, isActive: true, office: { businessUnitId: office.businessUnitId } }, select: { id: true } });

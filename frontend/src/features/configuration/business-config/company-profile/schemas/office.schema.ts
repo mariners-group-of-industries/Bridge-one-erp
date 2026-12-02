@@ -3,6 +3,12 @@ import { optionalEmail, optionalPhone, optionalText, requiredText } from "@/lib/
 
 export const officeInputSchema = z.object({
   name: requiredText("Office name", 150),
+  code: optionalText("Office code", 20)
+    .refine(
+      (value) => value === null || /^[A-Za-z0-9-]+$/.test(value),
+      { message: "Office code may contain only letters, digits and hyphens." },
+    )
+    .optional(),
   address: requiredText("Office address", 500),
   email: optionalEmail("Office email"),
   phone: optionalPhone("Office phone"),

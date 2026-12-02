@@ -259,7 +259,7 @@ describe("Multilayer approval A to Z", () => {
     const act = async (key: string, action: "approve" | "reject" | "submit", remarks?: string) =>
       changeOrderStatus(key === "admin" ? adminActor : as(key), order.id, { action, version: await version(), today: "2026-11-06", remarks });
 
-    expect((await act("admin", "submit")).status).toBe("PENDING_APPROVAL");
+    expect(order.status).toBe("PENDING_APPROVAL");
     expect(await currentApproverIds({ feature: "Sales Order", documentId: order.id, businessUnitId: ids.businessUnitId })).not.toContain(ids.G);
     await expect(act("G", "approve"), "G approves for another unit only").rejects.toThrow(/stage 1/);
     expect((await act("A", "approve")).status).toBe("PENDING_APPROVAL");
@@ -287,7 +287,6 @@ describe("Multilayer approval A to Z", () => {
     const queueRow = async (id: string) => (await listApprovalQueue(adminActor, { today: "2026-11-06" })).rows.find((row) => row.id === id);
 
     const first = await newOrder();
-    await act("admin", first.id, "submit");
     expect(await queueRow(first.id)).toMatchObject({ number: first.number, requestBy: "Md. Manik Miah", stage: "Stage 1/2 · Sales (Any person)", salesTotal: 250, review: null });
 
     // Review: a note only, the order stays pending at the same stage.
@@ -307,7 +306,6 @@ describe("Multilayer approval A to Z", () => {
 
     // The super approver clears every stage at once; Reverse sends it back to stage 1.
     const second = await newOrder();
-    await act("admin", second.id, "submit");
     expect((await act("S", second.id, "clear")).status).toBe("APPROVED");
     expect(await trailStatus("Sales Order", second.id)).toEqual(["APPROVED", "APPROVED"]);
     expect((await act("admin", second.id, "reverse")).status).toBe("PENDING_APPROVAL");

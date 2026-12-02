@@ -23,6 +23,8 @@ export function formatNumber(prefix: string, year: number, value: number): strin
   return year ? `${prefix}-${year}-${serial}` : `${prefix}-${serial}`;
 }
 
+export const HEAD_OFFICE_CODE = "1101";
+
 /**
  * Next document number: prefix + company initials + 2-digit year + 7-digit serial per
  * business unit and year, e.g. "SQ-" → "SQ-MG260000001". Runs in the caller's transaction.
@@ -39,4 +41,30 @@ export async function companyDocumentNumber(tx: Tx, businessUnitId: string, docT
       .toUpperCase() || "BO";
   const serial = await nextNumber(tx, businessUnitId, docType, year);
   return `${prefix}${initials}${String(year).slice(-2)}${String(serial).padStart(7, "0")}`;
+}
+
+/**
+ * Monthly document number formatted as `<PREFIX>-<OFFICE_CODE><YY><MM><00001>`.
+ * Looks up the office's `code` (falling back to Head Office Code `"1101"` when unset)
+ * and increments a per-office, per-month counter that resets to `00001` each month.
+ */
+export async function salesOrderNumber(
+  tx: Tx,
+  businessUnitId: string,
+  officeId: string,
+  date: string,
+  prefix = "SO",
+): Promise<string> {
+  const office = await tx.office.findUnique({
+    where: { id: officeId },
+    select: { code: true },
+  });
+  const trimmedCode = office?.code?.trim();
+  const officeCode = trimmedCode || HEAD_OFFICE_CODE;
+  const year = date.slice(0, 4);
+  const month = date.slice(5, 7);
+  const yearMonth = Number(`${year}${month}`);
+  const docType = trimmedCode ? `${prefix}:${trimmedCode}` : "SALES_ORDER";
+  const serial = await nextNumber(tx, businessUnitId, docType, yearMonth);
+  return `${prefix}-${officeCode}${year.slice(-2)}${month}${String(serial).padStart(5, "0")}`;
 }

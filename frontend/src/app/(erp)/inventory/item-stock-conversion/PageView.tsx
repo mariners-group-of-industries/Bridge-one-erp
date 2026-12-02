@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useInventoryPrint } from "@/features/inventory/components/InventoryPrint";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
@@ -163,6 +164,8 @@ export default function ItemStockConversionPage() {
 
   // Dataset State
   const docs = useResource("item-stock-conversion-all", () => inventoryApi.list("item-stock-conversion"));
+  // Print: the conversion in the Purchase Order format (company letterhead, A4).
+  const invPrint = useInventoryPrint();
   const records = useMemo(() => toRecords(docs.data ?? []), [docs.data]);
   // Offices come from Configuration (offices with warehouses), not only those with conversions.
   const OFFICE_OPTIONS = optionsOf("All", "All", reportOffices);
@@ -381,6 +384,7 @@ export default function ItemStockConversionPage() {
 
   return (
     <div className="bg-surface space-y-2 p-3 font-sans text-ink flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
+      {invPrint.dialog}
       <InventoryTabBar
         title="Item Stock Conversion"
         tabs={[
@@ -680,10 +684,7 @@ export default function ItemStockConversionPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                setViewRecord(row);
-                                setTimeout(() => window.print(), 200);
-                              }}
+                              onClick={() => invPrint.print(docs.data?.find((d) => d.id === row.id))}
                               title="Print Voucher"
                               className="p-1 text-ink-muted hover:text-ink hover:bg-control rounded"
                             >
@@ -1177,7 +1178,11 @@ export default function ItemStockConversionPage() {
               <div className="flex justify-between items-center pt-3 border-t border-line">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    const doc = docs.data?.find((d) => d.id === viewRecord.id);
+                    setViewRecord(null);
+                    invPrint.print(doc);
+                  }}
                   className="h-8 px-3 bg-surface border border-line-strong hover:bg-canvas text-ink-muted text-xs font-medium rounded flex items-center gap-1.5 transition"
                 >
                   <Printer className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />

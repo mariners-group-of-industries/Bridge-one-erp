@@ -89,7 +89,7 @@ export function EditOrderView({ id }: { id: string }) {
       <PageContainer>
         <PageHead title={`Edit ${order.data.number}`} indicator={<OrderStatusIndicator status={order.data.status} />} />
         <Card>
-          <EmptyState title="Only pending orders and orders waiting for approval can be edited">
+          <EmptyState title="Only pending orders can be edited">
             <Link href={paths.order(id)} className="font-medium text-ink underline underline-offset-2">
               View the order
             </Link>
@@ -557,7 +557,7 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
       const failed = await uploadQueued(saved.id);
       setQueued([]);
       if (failed.length) toast.error(`${saved.number} saved, but some attachments failed. ${failed.join(" ")}`);
-      else toast.success(`${saved.number} saved as draft. Open it to submit for approval.`);
+      else toast.success(`${saved.number} saved as Pending and sent to Multilayer Approval.`);
       if (order) {
         router.replace(paths.order(saved.id));
       } else if (mode === "new") {

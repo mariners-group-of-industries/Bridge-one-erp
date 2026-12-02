@@ -3,6 +3,7 @@
 import React from "react";
 import { Download, ExternalLink, Printer } from "lucide-react";
 import { PrintFrame, PrintPageFooter } from "@/components/ui/print-frame";
+import { PrintLetterhead } from "@/components/ui/print-letterhead";
 
 export interface PrintHeaderContext {
   company?: {
@@ -48,6 +49,8 @@ export interface PrintablePurchaseDocProps {
   columns: PrintableColumn[];
   rows: (string | number)[][];
   totalRows?: (string | number)[][];
+  /** "Label: value" lines under the table (e.g. Amount in Words). */
+  notes?: [string, string][];
   signatures?: [PrintableSignature, PrintableSignature, PrintableSignature];
 }
 
@@ -79,6 +82,7 @@ export function PrintablePurchaseDoc({
   columns,
   rows,
   totalRows,
+  notes,
   signatures = [
     { roleLabel: "Prepared By" },
     { roleLabel: "Approved By" },
@@ -94,41 +98,23 @@ export function PrintablePurchaseDoc({
   const email = officeInfo?.email || context?.company?.email || "";
   const website = context?.company?.website || "";
 
-  const contactLine = [phone ? `Phone: ${phone}` : "", email ? `Email: ${email}` : ""]
-    .filter(Boolean)
-    .join(" , ");
-
   return (
     <PrintFrame>
-    <div className="bg-white p-6 text-black space-y-3 border border-slate-300 rounded-none print:p-0 print:border-0 print:space-y-2.5 font-sans">
-      {/* 1. Corporate Letterhead (Centered, Clean, No Misplaced Logos) */}
-      <div className="text-center space-y-0.5 pb-0.5">
-        {companyName && (
-          <h2 className="text-xl font-bold uppercase tracking-wider text-slate-950">
-            {companyName}
-          </h2>
-        )}
-        {resolvedOffice && (
-          <p className="text-xs font-semibold text-slate-800">
-            {resolvedOffice}
-          </p>
-        )}
-        {businessUnitName &&
-          businessUnitName.toLowerCase() !== companyName.toLowerCase() &&
-          businessUnitName.toLowerCase() !== resolvedOffice.toLowerCase() && (
-            <p className="text-[11px] font-medium text-slate-700">{businessUnitName}</p>
-          )}
-        {address && <p className="text-[10px] text-slate-600 leading-tight">{address}</p>}
-        {contactLine && <p className="text-[10px] text-slate-600">{contactLine}</p>}
-        {website && <p className="text-[10px] text-slate-600">Website: {website}</p>}
-      </div>
-
-      {/* 2. Centered Boxed Document Title */}
-      <div className="flex justify-center my-1.5">
-        <div className="border border-slate-900 bg-slate-100/90 px-6 py-1 text-center font-bold text-xs uppercase tracking-widest text-slate-950 shadow-2xs">
-          {title}
-        </div>
-      </div>
+    {/* On paper the sheet is one A4 page tall (less the frame margins), so the signatures sit at its foot. */}
+    <div className="bg-white p-6 text-black space-y-3 border border-slate-300 rounded-none print:p-0 print:border-0 print:space-y-2.5 print:flex print:min-h-[262mm] print:flex-col font-sans">
+      {/* 1–2. Company letterhead with the logo, and the boxed document title (as on the Sales PDFs). */}
+      <PrintLetterhead
+        title={title}
+        info={{
+          companyName,
+          officeName: [resolvedOffice, businessUnitName && ![companyName, resolvedOffice].some((n) => n.toLowerCase() === businessUnitName.toLowerCase()) ? businessUnitName : ""].filter(Boolean).join(" · "),
+          address,
+          phone,
+          email,
+        }}
+      >
+        {website && <>Website: {website}</>}
+      </PrintLetterhead>
 
       {/* 3. Bordered 2-Column Metadata Box with Perfectly Aligned Fields */}
       <div className="border border-slate-800 rounded-[2px] bg-white p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-[11px] text-slate-900 leading-snug">
@@ -230,8 +216,18 @@ export function PrintablePurchaseDoc({
         </table>
       </div>
 
+      {notes && notes.length > 0 && (
+        <div className="space-y-0.5 text-[11px] text-slate-900">
+          {notes.map(([label, value]) => (
+            <p key={label}>
+              <span className="font-semibold">{label}:</span> {value}
+            </p>
+          ))}
+        </div>
+      )}
+
       {/* 5. 3-Column Signature Block */}
-      <div className="pt-14 grid grid-cols-3 gap-8 text-[10.5px] leading-tight text-slate-900 print:break-inside-avoid">
+      <div className="pt-14 grid grid-cols-3 gap-8 text-[10.5px] leading-tight text-slate-900 print:mt-auto print:break-inside-avoid">
         {signatures.map((slot, idx) => (
           <div key={idx} className="min-w-0">
             <div className="border-t border-slate-800 w-36 pt-1 font-bold text-slate-950">{slot.roleLabel}</div>

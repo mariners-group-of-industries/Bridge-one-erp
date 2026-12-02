@@ -2,6 +2,7 @@
 
 import React, { useEffect } from "react";
 import { X } from "lucide-react";
+import { ModuleLetterhead } from "@/components/ui/print-letterhead";
 
 interface ModalDialogProps {
   isOpen: boolean;
@@ -77,6 +78,8 @@ export function ModalDialog({
 
         {/* Content Body */}
         <div data-print-body className="p-5 overflow-y-auto flex-1">
+          {/* Printed dialogs (vouchers, cheques, documents) start with the company letterhead. */}
+          <ModuleLetterhead title={title} />
           {children}
         </div>
       </div>

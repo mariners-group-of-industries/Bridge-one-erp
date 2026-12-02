@@ -17,11 +17,13 @@ import {
 } from "@/features/configuration/sales-config/territory/lib/table-filter";
 import {
   addLayer,
-  assignEmployee,
+  assignEmployees,
   createNode,
   deleteLayer,
   deleteNode,
+  employeeOptions,
   getTree,
+  listAssignments,
   removeAssignment,
   territoryCustomerGroups,
   territoryCustomers,
@@ -115,9 +117,23 @@ describe("sales territory", () => {
   it("assigns employees once per entry", async () => {
     const ids = await chain();
     const employee = await testPrisma().employee.create({ data: { officeId, employeeCode: "E-1", name: "Rahim", joiningDate: new Date("2024-01-01") } });
-    const rows = await assignEmployee(adminActor, ids.territory, { employeeId: employee.id, distributionChannel: "General Trade" });
+    const rows = await assignEmployees(adminActor, ids.territory, { employees: [{ employeeId: employee.id, distributionChannel: "General Trade" }] });
     expect(rows).toEqual([expect.objectContaining({ name: "Rahim", distributionChannel: "General Trade" })]);
-    await expect(assignEmployee(adminActor, ids.territory, { employeeId: employee.id, distributionChannel: "" })).rejects.toBeInstanceOf(AppError);
+    await expect(assignEmployees(adminActor, ids.territory, { employees: [{ employeeId: employee.id }] })).rejects.toBeInstanceOf(AppError);
+    // All or none: a new employee is not saved along with one already assigned.
+    const other = await testPrisma().employee.create({ data: { officeId, employeeCode: "E-2", name: "Karim", joiningDate: new Date("2024-01-01") } });
+    await expect(assignEmployees(adminActor, ids.territory, { employees: [{ employeeId: other.id }, { employeeId: employee.id }] })).rejects.toBeInstanceOf(AppError);
+    expect(await testPrisma().salesTerritoryEmployee.count()).toBe(1);
+    // The login phone stands in for an empty mobile; the employee's own mobile wins.
+    const user = await testPrisma().user.create({ data: { name: "Rahim", phone: "01700000001", passwordHash: "x" } });
+    await testPrisma().employee.update({ where: { id: employee.id }, data: { userId: user.id, email: "rahim@example.com" } });
+    expect(await listAssignments(adminActor, ids.territory)).toEqual([expect.objectContaining({ phone: "01700000001", email: "rahim@example.com" })]);
+    await testPrisma().employee.update({ where: { id: employee.id }, data: { mobile: "01800000002" } });
+    const options = await employeeOptions(adminActor, ids.territory);
+    expect(options.employees.map((e) => e.phone)).toEqual([null, "01800000002"]);
+    expect(options.employees.map((e) => e.name)).toEqual(["Karim", "Rahim"]);
+    expect(options.channels).toEqual(["General Trade"]);
+    expect((await employeeOptions(adminActor, ids.territory, true)).employees).toEqual([]);
     expect(await updateAssignment(adminActor, ids.territory, rows[0].id, { distributionChannel: "SKU-1" })).toEqual([expect.objectContaining({ distributionChannel: "SKU-1" })]);
     expect(await removeAssignment(adminActor, ids.territory, rows[0].id)).toEqual([]);
     await expect(updateAssignment(adminActor, ids.territory, rows[0].id, { distributionChannel: "" })).rejects.toBeInstanceOf(AppError);

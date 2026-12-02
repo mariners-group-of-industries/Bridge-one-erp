@@ -5,7 +5,7 @@ import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { toDbDate } from "../../lib/dates";
 import { customerBalances } from "../../lib/receivables";
-import { requireBusinessUnit, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertCustomerInArea, customersInArea, requireBusinessUnit, scopedBusinessUnitIds } from "../../lib/scope";
 import { formatNumber, nextNumber } from "../../lib/sequence";
 import { packingOf } from "../../orders/lib/packing";
 import {
@@ -264,7 +264,7 @@ function normaliseAddresses(addresses: CustomerData["addresses"]) {
 export async function listCustomers(actor: Actor, businessUnitId: string, includeInactive = false): Promise<CustomerOption[]> {
   await requireBusinessUnit(actor, businessUnitId);
   const customers = await db().customer.findMany({
-    where: { businessUnitId, ...(includeInactive ? {} : { isActive: true }) },
+    where: { businessUnitId, ...(includeInactive ? {} : { isActive: true }), AND: [await customersInArea(actor)] },
     select: customerSelect,
     orderBy: { name: "asc" },
     take: OPTION_LIMIT,
@@ -333,6 +333,7 @@ export async function getCustomerCredit(actor: Actor, id: string, asOf: string):
   });
   if (!customer) throw notFound("Customer");
   assertCompanyAccess(actor, customer.businessUnit.companyId, "Customer");
+  await assertCustomerInArea(actor, id);
 
   const [balances, openOrders] = await Promise.all([
     customerBalances({ businessUnitIds: [customer.businessUnitId], asOf: toDbDate(asOf), customerIds: [id] }),

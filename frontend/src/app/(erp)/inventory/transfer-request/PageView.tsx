@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useInventoryPrint } from "@/features/inventory/components/InventoryPrint";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
@@ -195,6 +196,9 @@ export default function TransferRequestPage() {
   const [listPage, setListPage] = useState(1);
   const [listPeriod, setListPeriod] = useState({ from: listFromDate, to: listToDate });
   const listDocs = useResource(`transfer-request-${listPeriod.from}-${listPeriod.to}`, () => inventoryApi.list("transfer-request", listPeriod));
+  // Print: each document in the Purchase Order format (company letterhead, A4).
+  const invPrint = useInventoryPrint();
+  const findInvDoc = (id: string) => (listDocs.data ?? []).find((d) => d.id === id);
   const requestList = useMemo(() => toRequestRows(listDocs.data ?? []), [listDocs.data]);
   const PERSON_OPTIONS = useMemo(
     () => [{ value: "", label: "All Persons" }, ...[...new Set(requestList.map((r) => r.actionBy))].sort().map((p) => ({ value: p, label: p }))],
@@ -344,6 +348,7 @@ export default function TransferRequestPage() {
 
   return (
     <div className="bg-surface space-y-2 p-3 flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
+      {invPrint.dialog}
       <InventoryTabBar
         title="Transfer Request"
         tabs={tabs}
@@ -536,7 +541,7 @@ export default function TransferRequestPage() {
                             <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="View">
                               <Eye className="w-3.5 h-3.5" />
                             </button>
-                            <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                            <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
                               <Printer className="w-3.5 h-3.5" />
                             </button>
                           </div>

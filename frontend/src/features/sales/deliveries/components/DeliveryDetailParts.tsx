@@ -102,7 +102,10 @@ export function TransportDetails({ delivery }: { delivery: DeliveryDetail }) {
   return (
     <dl className="grid gap-x-8 gap-y-1 p-4 md:grid-cols-2">
       <Detail label="Vehicle No" value={delivery.vehicleNo} />
+      <Detail label="Vehicle Name" value={delivery.vehicleName} />
       <Detail label="Vehicle Size" value={delivery.vehicleSize} />
+      <Detail label="Chassis No" value={delivery.chassisNumber} />
+      <Detail label="Service Provider" value={[delivery.serviceProvider, delivery.vehicleContact].filter(Boolean).join(" · ") || null} />
       <Detail label="Driver (Employee)" value={delivery.driverEmployeeName} />
       <Detail label="Driver Name (External)" value={delivery.driverName} />
       <Detail label="Contact No" value={delivery.driverPhone} />

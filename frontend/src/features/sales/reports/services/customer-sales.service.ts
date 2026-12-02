@@ -6,7 +6,7 @@ import { COLLECTION_METHOD_LABELS } from "../../collections/schemas/collection.s
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { customerBalances } from "../../lib/receivables";
-import { scopedBusinessUnitIds } from "../../lib/scope";
+import { customerInArea, customersInArea, scopedBusinessUnitIds } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
 import {
   customerLedgerQuerySchema,
@@ -48,6 +48,7 @@ export async function customerSalesReport(actor: Actor, raw: unknown): Promise<C
     ...(query.customerId ? { id: query.customerId } : {}),
     ...(query.customerGroupId ? { customerGroupId: query.customerGroupId } : {}),
     ...territory,
+    AND: [await customersInArea(actor)],
   };
   // Sales Setup path of each Sales territory: the linked node and its parents (National > Division > Base).
   const nodeById = new Map(tree.nodes.map((node) => [node.id, node]));
@@ -201,7 +202,7 @@ export async function salesAreaTree(actor: Actor): Promise<{ layers: SalesAreaTr
 export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<CustomerLedger> {
   const query = customerLedgerQuerySchema.parse(raw);
   const unitIds = await scopedBusinessUnitIds(actor);
-  const customer = await db().customer.findFirst({ where: { id: query.customerId, businessUnitId: { in: unitIds } }, select: { code: true, name: true } });
+  const customer = await db().customer.findFirst({ where: { id: query.customerId, businessUnitId: { in: unitIds }, AND: [await customersInArea(actor)] }, select: { code: true, name: true } });
   if (!customer) throw notFound("Customer");
   const scope = { businessUnitId: { in: unitIds }, status: LIVE, customerId: query.customerId, ...(query.officeId ? { officeId: query.officeId } : {}) };
   const period = { gte: toDbDate(query.from), lte: toDbDate(query.to) };
@@ -290,7 +291,7 @@ export async function salesJournalDetail(actor: Actor, id: string): Promise<Jour
     },
   });
   if (!voucher?.sourceId) throw notFound("Voucher");
-  const where = { id: voucher.sourceId, businessUnitId: { in: unitIds } };
+  const where = { id: voucher.sourceId, businessUnitId: { in: unitIds }, ...(await customerInArea(actor)) };
   const owned =
     voucher.sourceType === "SALES_DELIVERY"
       ? await db().salesDelivery.count({ where })

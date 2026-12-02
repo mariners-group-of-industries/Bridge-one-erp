@@ -10,6 +10,7 @@ export type OfficeForm = ValidatedForm<OfficeInput, OfficeData>;
 export function officeValues(office?: OfficeDto) {
   return {
     name: office?.name ?? "",
+    code: office?.code ?? "",
     address: office?.address ?? "",
     email: office?.email ?? "",
     phone: office?.phone ?? "",
@@ -30,6 +31,15 @@ export function OfficeFields({ form, autoFocus }: { form: OfficeForm; autoFocus?
         value={form.values.name}
         error={form.errors.name}
         onChange={(event) => form.setField("name", event.target.value)}
+      />
+      <TextField
+        label="Office Code"
+        maxLength={20}
+        placeholder="e.g. 1101"
+        hint="Used in document numbers (e.g. SO-1101261100001)."
+        value={form.values.code ?? ""}
+        error={form.errors.code}
+        onChange={(event) => form.setField("code", event.target.value)}
       />
       <TextField
         label="BIN Number"

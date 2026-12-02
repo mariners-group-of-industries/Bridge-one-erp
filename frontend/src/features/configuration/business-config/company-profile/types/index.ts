@@ -37,6 +37,7 @@ export interface OfficeDto {
   id: string;
   businessUnitId: string;
   name: string;
+  code: string | null;
   address: string;
   email: string | null;
   phone: string | null;

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useInventoryPrint } from "@/features/inventory/components/InventoryPrint";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
@@ -110,6 +111,9 @@ export default function GateInOutPage() {
   const [activeTab, setActiveTab] = useState<GateTab>("GATE_IN");
   const docs = useResource("gate-in-out-all", () => inventoryApi.list("gate-in-out"));
   const all = useMemo(() => docs.data ?? [], [docs.data]);
+  // Print: each document in the Purchase Order format (company letterhead, A4).
+  const invPrint = useInventoryPrint();
+  const findInvDoc = (id: string) => (all).find((d) => d.id === id);
   const gateInRows = useMemo(() => all.filter((d) => d.subtype === "Gate In").map(toGateRow), [all]);
   const gateOutRows = useMemo(() => all.filter((d) => d.subtype === "Gate Out").map(toGateRow), [all]);
   const visitorRows = useMemo(() => all.filter((d) => d.subtype === "Visitor").map(toVisitorRow), [all]);
@@ -205,6 +209,7 @@ export default function GateInOutPage() {
 
   return (
     <div className="bg-surface space-y-2 p-3 flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
+      {invPrint.dialog}
       <InventoryTabBar
         title="Gate In Out"
         tabs={tabs}
@@ -382,7 +387,7 @@ export default function GateInOutPage() {
                         <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="View">
                           <Eye className="w-3.5 h-3.5" />
                         </button>
-                        <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
                           <Printer className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -468,7 +473,7 @@ export default function GateInOutPage() {
                         <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="View">
                           <Eye className="w-3.5 h-3.5" />
                         </button>
-                        <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
                           <Printer className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -577,7 +582,7 @@ export default function GateInOutPage() {
                         <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="View">
                           <Eye className="w-3.5 h-3.5" />
                         </button>
-                        <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
                           <Printer className="w-3.5 h-3.5" />
                         </button>
                       </div>

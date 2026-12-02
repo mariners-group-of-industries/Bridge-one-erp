@@ -3,7 +3,7 @@ import type { InventoryDocType } from "@/generated/prisma/enums";
 import type { Actor } from "@/lib/auth/actor";
 import { grantsAllow } from "@/lib/permissions/registry";
 import { db } from "@/lib/prisma/client";
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
+import { customerInArea, scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { featureAliases } from "@/lib/approval/engine";
 import { notFound } from "@/lib/api/errors";
 import type { ApprovalCategory, ApprovalStageLoad, ApprovalSummary, PendingDocument, PendingList } from "../types";
@@ -45,9 +45,10 @@ export interface Source {
   pending: readonly string[];
   approved: readonly string[];
   rejected: readonly string[];
-  counts: (units: string[]) => Promise<StatusRow[]>;
+  /** `actor` narrows Sales documents to the user's sales area. */
+  counts: (units: string[], actor: Actor) => Promise<StatusRow[]>;
   /** Oldest pending documents first, at most `take`. */
-  oldest: (units: string[], take: number) => Promise<OldestRow[]>;
+  oldest: (units: string[], take: number, actor: Actor) => Promise<OldestRow[]>;
 }
 
 const OLDEST_PER_SOURCE = 5;
@@ -200,9 +201,9 @@ export const SOURCES: readonly Source[] = [
     pending: ["PENDING_APPROVAL"],
     approved: ["APPROVED", "COMPLETED"],
     rejected: [],
-    counts: async (units) => rows(await db().salesOrder.groupBy({ ...groupArgs, where: inUnits(units) })),
-    oldest: async (units, take) =>
-      (await db().salesOrder.findMany({ ...pick(take), where: { ...inUnits(units), status: "PENDING_APPROVAL" }, select: { id: true, businessUnitId: true, salesTotal: true, number: true, createdAt: true, updatedAt: true } })).map((r) => ({ id: r.id, unitId: r.businessUnitId, amount: Number(r.salesTotal), reference: r.number, createdAt: r.createdAt, version: r.updatedAt.toISOString() })),
+    counts: async (units, actor) => rows(await db().salesOrder.groupBy({ ...groupArgs, where: { ...inUnits(units), ...(await customerInArea(actor)) } })),
+    oldest: async (units, take, actor) =>
+      (await db().salesOrder.findMany({ ...pick(take), where: { ...inUnits(units), status: "PENDING_APPROVAL", ...(await customerInArea(actor)) }, select: { id: true, businessUnitId: true, salesTotal: true, number: true, createdAt: true, updatedAt: true } })).map((r) => ({ id: r.id, unitId: r.businessUnitId, amount: Number(r.salesTotal), reference: r.number, createdAt: r.createdAt, version: r.updatedAt.toISOString() })),
   },
   {
     // A draft return is waiting for approval; submitting it approves it.
@@ -214,9 +215,9 @@ export const SOURCES: readonly Source[] = [
     pending: ["DRAFT"],
     approved: ["SUBMITTED"],
     rejected: [],
-    counts: async (units) => rows(await db().salesReturn.groupBy({ ...groupArgs, where: inUnits(units) })),
-    oldest: async (units, take) =>
-      (await db().salesReturn.findMany({ ...pick(take), where: { ...inUnits(units), status: "DRAFT" }, select: { id: true, businessUnitId: true, totalAmount: true, number: true, createdAt: true, updatedAt: true } })).map((r) => ({ id: r.id, unitId: r.businessUnitId, amount: Number(r.totalAmount), reference: r.number, createdAt: r.createdAt, version: r.updatedAt.toISOString() })),
+    counts: async (units, actor) => rows(await db().salesReturn.groupBy({ ...groupArgs, where: { ...inUnits(units), ...(await customerInArea(actor)) } })),
+    oldest: async (units, take, actor) =>
+      (await db().salesReturn.findMany({ ...pick(take), where: { ...inUnits(units), status: "DRAFT", ...(await customerInArea(actor)) }, select: { id: true, businessUnitId: true, totalAmount: true, number: true, createdAt: true, updatedAt: true } })).map((r) => ({ id: r.id, unitId: r.businessUnitId, amount: Number(r.totalAmount), reference: r.number, createdAt: r.createdAt, version: r.updatedAt.toISOString() })),
   },
   // ── Inventory ──
   inventorySource("stock-adjustment", "Stock Adjustment", "/inventory/stock-adjustment", "STOCK_UPDATE", "Stock Adjustment"),
@@ -711,8 +712,8 @@ export async function getApprovalSummary(actor: Actor): Promise<ApprovalSummary>
     Promise.all(
       visible.map(async (source) => {
         const [statusRows, oldest, stageLoad, engineLoad] = await Promise.all([
-          source.counts(units),
-          source.oldest(units, OLDEST_PER_SOURCE),
+          source.counts(units, actor),
+          source.oldest(units, OLDEST_PER_SOURCE, actor),
           source.id === "production-order" ? productionStageLoad(units) : Promise.resolve(null),
           source.pipelineFeature && source.id !== "production-order" ? documentStageLoad(source.pipelineFeature, units) : Promise.resolve(null),
         ]);
@@ -782,7 +783,7 @@ export async function getPendingDocuments(actor: Actor, categoryId: string): Pro
   const source = SOURCES.find((s) => s.id === categoryId);
   if (!source || !(actor.isMaster || !actor.grants || grantsAllow(actor.grants, source.href, "view"))) throw notFound("Approval category");
   const units = await scopedBusinessUnitIds(actor);
-  const docs = await source.oldest(units, LIST_LIMIT + 1);
+  const docs = await source.oldest(units, LIST_LIMIT + 1, actor);
   return {
     categoryId: source.id,
     truncated: docs.length > LIST_LIMIT,

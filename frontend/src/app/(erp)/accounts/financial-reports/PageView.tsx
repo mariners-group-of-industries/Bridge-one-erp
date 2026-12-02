@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { LETTERHEAD_PRINT_CSS, letterheadHtml, printWhenReady } from "@/components/ui/print-letterhead";
 import {
   ChevronDown,
   ChevronUp,
@@ -961,7 +962,9 @@ export default function FinancialReportsPage() {
       .join("");
     win.document.write(`<!doctype html><html><head><title>General Ledger Report - ${escHtml(drillHeading)}</title>
       <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; padding: 24px; font-size: 12px; }
+        ${LETTERHEAD_PRINT_CSS}
+        @page { size: A4 landscape; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 12px; }
         .head { text-align: center; margin-bottom: 14px; }
         .head h1 { font-size: 15px; margin: 0 0 4px; }
         .head p { margin: 2px 0; color: #334155; font-size: 12px; }
@@ -971,11 +974,7 @@ export default function FinancialReportsPage() {
         tfoot td { background: #f8fafc; font-weight: 600; }
       </style>
     </head><body>
-      <div class="head">
-        <p><strong>Office : ${escHtml(drillApplied.office)}</strong></p>
-        <h1>General Ledger Of: ${escHtml(drillHeading)}</h1>
-        <p>From: ${escHtml(fmtDmySlash(drillApplied.from))} &nbsp; To: ${escHtml(fmtDmySlash(drillApplied.to))}</p>
-      </div>
+      ${letterheadHtml(`General Ledger Of: ${drillHeading}`, `From: ${fmtDmySlash(drillApplied.from)}  To: ${fmtDmySlash(drillApplied.to)}`, { officeName: drillApplied.office ? `Office: ${drillApplied.office}` : undefined })}
       <table>
         <thead>
           <tr>
@@ -1003,8 +1002,7 @@ export default function FinancialReportsPage() {
       </table>
     </body></html>`);
     win.document.close();
-    win.focus();
-    win.print();
+    printWhenReady(win);
   };
 
   const glColumns = [
