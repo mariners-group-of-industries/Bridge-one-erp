@@ -1,3 +1,4 @@
+import type { ApprovalInbox } from "@/features/approvals/types";
 import type { ApprovalTrailStage } from "@/lib/approval/engine";
 import type { LeaveBalanceRow } from "@/features/hrm/self-service/leave-movement/schemas/leave-movement.schema";
 
@@ -217,6 +218,8 @@ export interface EssNotifications {
   unread: number;
   items: EssNotification[];
   notices: EssNotice[];
+  /** Documents this login can approve now, by module. */
+  approvals: ApprovalInbox;
 }
 
 export interface EssActivity {

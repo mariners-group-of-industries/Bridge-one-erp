@@ -25,6 +25,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Kbd } from "@/components/ui/kbd";
 import { useResource } from "@/hooks/use-resource";
 import { apiRequest } from "@/lib/api/client";
+import { approvalModuleIcon } from "@/features/approvals/module-icons";
 import type { EssNotifications } from "@/features/ess/types";
 import { useSession } from "@/lib/auth/session";
 import { applyTheme, readTheme } from "@/lib/theme";
@@ -46,6 +47,8 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
   const [qrOpen, setQrOpen] = useState(false);
   // Personal notifications of this login (Employee Self Service), refreshed every minute.
   const notifications = useResource(user ? "navbar-notifications" : null, () => apiRequest<EssNotifications>("/api/ess/notifications?limit=6"), { refreshInterval: 60_000, refreshOnFocus: true });
+  const approvals = notifications.data?.approvals;
+  const alerts = (notifications.data?.unread ?? 0) + (approvals?.total ?? 0);
   const markRead = (id: string) => apiRequest("/api/ess/notifications/read", { method: "POST", body: JSON.stringify({ id }) }).then(notifications.reload, () => undefined);
   const markAllRead = () => apiRequest("/api/ess/notifications/read", { method: "POST", body: JSON.stringify({}) }).then(notifications.reload, () => undefined);
 
@@ -95,14 +98,14 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
         {/* Notification */}
         <div className="relative">
           <NavIconBtn
-            aria-label={notifications.data?.unread ? `Notifications, ${notifications.data.unread} unread` : "Notifications"}
+            aria-label={alerts ? `Notifications, ${notifications.data?.unread ?? 0} unread, ${approvals?.total ?? 0} waiting for your approval` : "Notifications"}
             aria-expanded={notifOpen}
             onClick={() => setNotifOpen((v) => !v)}
           >
             <Bell className="size-4" />
-            {!!notifications.data?.unread && (
+            {alerts > 0 && (
               <span aria-hidden="true" className="absolute top-1.5 right-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-danger px-0.5 text-[10px] leading-none font-bold text-white sm:top-0.5 sm:right-0.5">
-                {notifications.data.unread > 9 ? "9+" : notifications.data.unread}
+                {alerts > 9 ? "9+" : alerts}
               </span>
             )}
           </NavIconBtn>
@@ -116,8 +119,41 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
                   </button>
                 )}
               </div>
+              {!!approvals?.total && (
+                <section aria-label="Waiting for your approval" className="max-h-64 overflow-y-auto border-b border-line py-1">
+                  <p className="px-4 pt-1.5 pb-1 text-xs font-medium text-ink-muted">Waiting for your approval</p>
+                  {approvals.modules.map((group) => {
+                    const Icon = approvalModuleIcon(group.module);
+                    return (
+                      <div key={group.module} className="pb-1">
+                        <p className="flex items-center gap-2 px-4 py-1 text-[13px] font-semibold text-ink">
+                          <Icon aria-hidden="true" className="size-4 shrink-0 text-accent-strong dark:text-accent" />
+                          {group.module}
+                        </p>
+                        <ul>
+                          {group.categories.map((category) => (
+                            <li key={category.id}>
+                              <Link
+                                href={category.href}
+                                onClick={() => setNotifOpen(false)}
+                                className="flex min-h-11 items-center justify-between gap-2 py-1 pr-4 pl-10 text-[13px] text-ink-muted hover:bg-control focus-visible:outline-2 sm:min-h-8"
+                              >
+                                <span className="min-w-0 truncate">{category.label}</span>
+                                <span className="shrink-0 rounded border border-accent-line bg-accent-soft px-1.5 text-[11px] font-semibold text-accent-strong dark:text-accent">
+                                  {category.count}
+                                  <span className="sr-only"> waiting</span>
+                                </span>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </section>
+              )}
               {!notifications.data?.items.length ? (
-                <p className="px-4 py-6 text-center text-sm text-ink-faint">{notifications.loading && !notifications.data ? "Loading…" : "No notifications yet."}</p>
+                approvals?.total ? null : <p className="px-4 py-6 text-center text-sm text-ink-faint">{notifications.loading && !notifications.data ? "Loading…" : "No notifications yet."}</p>
               ) : (
                 <ul className="max-h-80 overflow-y-auto py-1">
                   {notifications.data.items.map((item) => (

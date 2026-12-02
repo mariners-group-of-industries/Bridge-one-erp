@@ -9,6 +9,7 @@ import { chargeableDays, leaveTypesFor } from "@/features/hrm/self-service/leave
 import { AppError, badRequest, conflict, notFound } from "@/lib/api/errors";
 import { approvalOutlook, resetApproval } from "@/lib/approval/engine";
 import type { Actor } from "@/lib/auth/actor";
+import { approvalInbox } from "@/features/approvals/server/inbox.service";
 import { notifyUsers } from "@/lib/notifications/notify";
 import { db } from "@/lib/prisma/client";
 import { getStorage } from "@/lib/storage";
@@ -461,13 +462,15 @@ async function notices(self: SelfEmployee): Promise<EssNotice[]> {
 export async function myNotifications(actor: Actor, limit = 50): Promise<EssNotifications> {
   if (actor.via !== "session") throw new AppError(403, "FORBIDDEN", "Notifications are for signed-in users.");
   const self = await findSelf(actor);
-  const [items, unread, board] = await Promise.all([
+  const [items, unread, board, approvals] = await Promise.all([
     db().userNotification.findMany({ where: { userId: actor.id }, orderBy: { createdAt: "desc" }, take: Math.min(Math.max(limit, 1), 100) }),
     db().userNotification.count({ where: { userId: actor.id, readAt: null } }),
     self ? notices(self) : Promise.resolve([]),
+    approvalInbox(actor),
   ]);
   return {
     unread,
+    approvals: { ...approvals, items: approvals.items.slice(0, Math.max(limit, 1)) },
     items: items.map((i) => ({ id: i.id, kind: i.kind, title: i.title, body: i.body, link: i.link, read: !!i.readAt, createdAt: i.createdAt.toISOString() })),
     notices: board,
   };

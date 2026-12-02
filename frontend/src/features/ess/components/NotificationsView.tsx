@@ -12,6 +12,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import { PageContainer, PageHead } from "@/components/layout/page";
+import { approvalModuleIcon } from "@/features/approvals/module-icons";
 import { EmptyBlock, Panel } from "@/features/configuration/entity-master-data/employee/components/kit";
 import { essApi } from "../api";
 import { essPaths } from "../navigation";
@@ -26,8 +27,11 @@ const ICON = { leave: FileText, movement: FileText, attendance: ClipboardCheck, 
 export function NotificationsView() {
   const toast = useToast();
   const data = useResource("ess-notifications", () => essApi.notifications(100), { refreshOnFocus: true });
-  const [tab, setTab] = useState<"inbox" | "notices">("inbox");
+  const [picked, setTab] = useState<"approvals" | "inbox" | "notices">();
   const [busy, setBusy] = useState(false);
+
+  const approvals = data.data?.approvals;
+  const tab = picked ?? (approvals?.total ? "approvals" : "inbox");
 
   async function markAll() {
     setBusy(true);
@@ -61,6 +65,7 @@ export function NotificationsView() {
           value={tab}
           onChange={setTab}
           tabs={[
+            { id: "approvals", label: "Approvals", badge: approvals?.total || undefined },
             { id: "inbox", label: "Inbox", badge: data.data?.unread || undefined },
             { id: "notices", label: "Notice Board", badge: data.data?.notices.length || undefined },
           ]}
@@ -69,6 +74,49 @@ export function NotificationsView() {
             <ErrorState message={data.error.message} onRetry={data.reload} />
           ) : !data.data ? (
             <LoadingState label="Loading notifications…" />
+          ) : tab === "approvals" ? (
+            data.data.approvals.total === 0 ? (
+              <div className="p-4">
+                <EmptyBlock icon={<ClipboardCheck />} title="Nothing is waiting for your approval">
+                  Documents you can approve appear here by module, as set in ERP Access and Approval Setup.
+                </EmptyBlock>
+              </div>
+            ) : (
+              <>
+                {data.data.approvals.modules.map((group) => {
+                  const Icon = approvalModuleIcon(group.module);
+                  const shown = data.data!.approvals.items.filter((item) => item.module === group.module);
+                  return (
+                    <section key={group.module} aria-label={`${group.module} approvals`} className="border-b border-line last:border-b-0">
+                      <h2 className="flex items-center gap-2 bg-control px-5 py-2 text-sm font-semibold text-ink">
+                        <Icon aria-hidden="true" className="size-4 text-accent-strong dark:text-accent" />
+                        {group.module}
+                        <Badge variant="primary">{group.count}</Badge>
+                      </h2>
+                      <ul>
+                        {shown.map((item) => (
+                          <li key={`${item.categoryId}:${item.id}`} className="border-t border-line">
+                            <Link href={item.href} className="flex items-start gap-3 px-5 py-3 hover:bg-control focus-visible:outline-2">
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-[13px] font-semibold text-ink">{item.reference}</span>
+                                <span className="block text-xs text-ink-muted">
+                                  {item.category}
+                                  {item.stage ? ` · ${item.stage}` : ""}
+                                </span>
+                              </span>
+                              <time dateTime={item.createdAt} className="shrink-0 text-[12px] text-ink-faint">
+                                {fmtDateTime(item.createdAt)}
+                              </time>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                      {shown.length < group.count && <p className="border-t border-line px-5 py-2 text-xs text-ink-muted">{group.count - shown.length} more; open the module page to see them all.</p>}
+                    </section>
+                  );
+                })}
+              </>
+            )
           ) : tab === "inbox" ? (
             data.data.items.length === 0 ? (
               <div className="p-4">
