@@ -1,17 +1,18 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
 import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import { approvalNote, currentStages, decideWithPipeline } from "@/lib/approval/engine";
+import { assetAccess } from "@/features/assets/server/scope";
+import { assertAssetInService } from "@/features/assets/server/validate";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 export const GET = apiHandler("purchase:read", async (_request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const list = await prisma.assetValuation.findMany({
-    where: { businessUnitId: { in: unitIds } },
+    where: { ...access.byAssetId },
     orderBy: { createdAt: "desc" },
   });
   // Stage each pending record is waiting on (multilayer approval, Approval Setup).
@@ -34,7 +35,7 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
 });
 
 export const POST = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as Record<string, unknown>;
 
@@ -43,8 +44,12 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   if (!assetId) throw badRequest("Asset is required.");
   if (newValue < 0) throw badRequest("New value must be 0 or greater.");
 
-  const asset = await prisma.asset.findFirst({ where: { id: assetId, businessUnitId: { in: unitIds } } });
+  const asset = await prisma.asset.findFirst({ where: { id: assetId, ...access.direct } });
   if (!asset) throw notFound("Asset not found.");
+  assertAssetInService(asset, "revalued");
+  if (asset.lifecycleStatus === "PENDING_DISPOSAL") throw badRequest(`Asset ${asset.assetTag} has a disposal waiting for approval.`);
+  const pendingVal = await prisma.assetValuation.findFirst({ where: { assetId: asset.id, status: "PENDING_APPROVAL" }, select: { valuationNo: true } });
+  if (pendingVal) throw badRequest(`Asset ${asset.assetTag} already has valuation ${pendingVal.valuationNo} waiting for approval.`);
 
   const previousNbv = Number(asset.netBookValue);
   const adjustmentAmount = Math.round((newValue - previousNbv) * 100) / 100;
@@ -94,12 +99,12 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 });
 
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as { id?: string; status?: string; comment?: string };
   if (!body.id || !body.status) throw badRequest("Valuation id and status are required.");
 
-  const rec = await prisma.assetValuation.findFirst({ where: { id: body.id, businessUnitId: { in: unitIds } } });
+  const rec = await prisma.assetValuation.findFirst({ where: { id: body.id, ...access.byAssetId } });
   if (!rec) throw notFound("Valuation record not found.");
   if (rec.status === "POSTED") throw badRequest("Posted valuation adjustments are immutable.");
 
@@ -131,6 +136,14 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
       });
 
       if (body.status === "POSTED") {
+        // The adjustment is measured against the book value now (depreciation may have run
+        // since the request), so the asset and the ledger move by the same amount.
+        const current = await tx.asset.findUniqueOrThrow({ where: { id: rec.assetId }, select: { netBookValue: true } });
+        const previousNbv = Number(current.netBookValue);
+        await tx.assetValuation.update({
+          where: { id: rec.id },
+          data: { previousNbv, adjustmentAmount: Math.round((Number(rec.newValue) - previousNbv) * 100) / 100 },
+        });
         await tx.asset.update({
           where: { id: rec.assetId },
           data: {

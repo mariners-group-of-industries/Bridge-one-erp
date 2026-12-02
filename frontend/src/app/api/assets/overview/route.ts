@@ -1,20 +1,23 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { assertOfficeAccess, assetAccess } from "@/features/assets/server/scope";
 
 export const GET = apiHandler("purchase:read", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
+  const unitIds = access.unitIds;
   const prisma = db();
   const { searchParams } = new URL(request.url);
   const officeId = searchParams.get("officeId") || undefined;
   const categoryId = searchParams.get("categoryId") || undefined;
 
+  assertOfficeAccess(access, officeId);
+  // Org Access plus the office / category filter; applies to every figure, not only the totals.
   const where = {
-    businessUnitId: { in: unitIds },
+    ...access.direct,
     ...(officeId ? { officeId } : {}),
     ...(categoryId ? { categoryId } : {}),
   };
-
+  const assetFilter = where;
   const now = new Date();
   const in30Days = new Date(now.getTime() + 30 * 86_400_000);
 
@@ -28,16 +31,18 @@ export const GET = apiHandler("purchase:read", async (request, _context, actor) 
         businessUnitId: { in: unitIds },
         status: "ACTIVE",
         expectedReturnDate: { lt: now },
+        asset: assetFilter,
       },
     }),
     prisma.assetTransfer.count({
       where: {
         businessUnitId: { in: unitIds },
-        status: { in: ["REQUESTED", "APPROVED", "IN_TRANSIT"] },
+        status: { in: ["PENDING_APPROVAL", "REQUESTED", "APPROVED", "IN_TRANSIT"] },
+        asset: assetFilter,
       },
     }),
     prisma.assetActivityLog.findMany({
-      where: { asset: { businessUnitId: { in: unitIds } } },
+      where: { asset: assetFilter },
       include: { asset: { select: { assetTag: true, assetName: true } } },
       orderBy: { createdAt: "desc" },
       take: 10,

@@ -214,7 +214,7 @@ export const CreatePurchaseOrderSchema = z.object({
   requisitionId: z.string().optional(),
   supplierId: z.string().min(1, "Supplier is required"),
   officeId: z.string().min(1, "Office is required"),
-  warehouseId: z.string().min(1, "Warehouse is required"),
+  warehouseId: z.string().optional().default(""),
   projectCostCenter: z.string().optional(),
   orderDate: z.string().min(1, "Order date is required"),
   expectedDeliveryDate: z.string().min(1, "Expected delivery date is required"),

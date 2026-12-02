@@ -1,4 +1,4 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
+import { assetAccess } from "@/features/assets/server/scope";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
 
@@ -14,7 +14,10 @@ const DEFAULT_CATEGORIES = [
 ];
 
 export const GET = apiHandler("purchase:read", async (_request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  // Org Access: offices, their employees and locations are limited to the offices of the user.
+  const access = await assetAccess(actor);
+  const unitIds = access.unitIds;
+  const officeIn = access.officeIds ? { id: { in: access.officeIds } } : {};
   const prisma = db();
 
   // Auto-seed default categories for the primary business unit if none exist yet.
@@ -40,12 +43,12 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
       orderBy: { name: "asc" },
     }),
     prisma.office.findMany({
-      where: { businessUnitId: { in: unitIds } },
+      where: { businessUnitId: { in: unitIds }, ...officeIn },
       select: { id: true, name: true, businessUnitId: true },
       orderBy: { name: "asc" },
     }),
     prisma.employee.findMany({
-      where: { isActive: true, office: { businessUnitId: { in: unitIds } } },
+      where: { isActive: true, office: { businessUnitId: { in: unitIds }, ...officeIn } },
       select: { id: true, employeeCode: true, name: true, department: true, officeId: true },
       orderBy: { name: "asc" },
     }),
@@ -60,7 +63,7 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
       orderBy: { name: "asc" },
     }),
     prisma.assetLocation.findMany({
-      where: { businessUnitId: { in: unitIds }, isActive: true },
+      where: { ...access.direct, isActive: true },
       include: { _count: { select: { assets: true } } },
       orderBy: { name: "asc" },
     }),

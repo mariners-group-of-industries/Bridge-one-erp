@@ -60,6 +60,13 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   });
 });
 
+/** Useful life in whole years, at least 1. */
+function wholeYears(value: unknown): number {
+  const n = nonNegative(value, "Useful life", 0);
+  if (!Number.isInteger(n) || n < 1) throw badRequest("Useful life must be a whole number of at least 1 year.");
+  return n;
+}
+
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
   const unitIds = await scopedBusinessUnitIds(actor);
   const body = (await request.json()) as Record<string, unknown>;
@@ -75,9 +82,9 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
     data: {
       ...(typeof body.name === "string" ? { name: body.name.trim() } : {}),
       ...(typeof body.depreciationMethod === "string" ? { depreciationMethod: body.depreciationMethod } : {}),
-      ...(body.usefulLifeYears !== undefined ? { usefulLifeYears: Number(body.usefulLifeYears) } : {}),
-      ...(body.depreciationRate !== undefined ? { depreciationRate: Number(body.depreciationRate) } : {}),
-      ...(body.salvagePercent !== undefined ? { salvagePercent: Number(body.salvagePercent) } : {}),
+      ...(body.usefulLifeYears !== undefined ? { usefulLifeYears: wholeYears(body.usefulLifeYears) } : {}),
+      ...(body.depreciationRate !== undefined ? { depreciationRate: percent(body.depreciationRate, "Depreciation rate") } : {}),
+      ...(body.salvagePercent !== undefined ? { salvagePercent: percent(body.salvagePercent, "Salvage value") } : {}),
       ...(typeof body.isActive === "boolean" ? { isActive: body.isActive } : {}),
     },
   });

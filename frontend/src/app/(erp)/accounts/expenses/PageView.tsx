@@ -1336,6 +1336,7 @@ export default function ExpenseAdvancePage() {
                     />
                   </th>
                   <th className="py-2 px-3 w-10 text-center">SL</th>
+                  <th className="py-2 px-3 text-center w-20">Actions</th>
                   <th className="py-2 px-3 w-24">Date</th>
                   <th className="py-2 px-3 w-32">Code</th>
                   <th className="py-2 px-3 w-36">Office Name</th>
@@ -1345,7 +1346,6 @@ export default function ExpenseAdvancePage() {
                   <th className="py-2 px-3">Description</th>
                   <th className="py-2 px-3 text-right w-24">Amount</th>
                   <th className="py-2 px-3 text-center w-24">Status</th>
-                  <th className="py-2 px-3 text-center w-20">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink-muted">
@@ -1367,6 +1367,17 @@ export default function ExpenseAdvancePage() {
                         />
                       </td>
                       <td className="py-2 px-3 text-center text-ink-faint">{index + 1}</td>
+                      <td className="py-2 px-3 text-center">
+                        <div className="row-actions flex items-center justify-center gap-1">
+                          <button
+                            onClick={() => setViewingRecord(e)}
+                            title="View Details"
+                            className="w-6 h-6 rounded-full bg-control hover:bg-blue-100 dark:hover:bg-blue-500/15 text-ink-muted hover:text-blue-700 dark:hover:text-blue-300 flex items-center justify-center transition-colors"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
                       <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{e.date}</td>
                       <td className="py-2 px-3 font-mono text-blue-600 dark:text-blue-400 font-medium whitespace-nowrap">
                         {e.code || e.expenseNumber}
@@ -1398,29 +1409,18 @@ export default function ExpenseAdvancePage() {
                           </span>
                         )}
                       </td>
-                      <td className="py-2 px-3 text-center">
-                        <div className="row-actions flex items-center justify-center gap-1">
-                          <button
-                            onClick={() => setViewingRecord(e)}
-                            title="View Details"
-                            className="w-6 h-6 rounded-full bg-control hover:bg-blue-100 dark:hover:bg-blue-500/15 text-ink-muted hover:text-blue-700 dark:hover:text-blue-300 flex items-center justify-center transition-colors"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
                     </tr>
                   ))
                 )}
               </tbody>
               <tfoot>
                 <tr className="bg-canvas font-semibold border-t border-line text-ink">
-                  <td colSpan={8} className="py-2 px-3"></td>
+                  <td colSpan={9} className="py-2 px-3"></td>
                   <td className="py-2 px-3 text-right">Total</td>
                   <td className="py-2 px-3 text-right font-mono text-ink">
                     {totalExpenseAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
-                  <td colSpan={2} className="py-2 px-3"></td>
+                  <td className="py-2 px-3"></td>
                 </tr>
               </tfoot>
             </table>
@@ -1432,6 +1432,7 @@ export default function ExpenseAdvancePage() {
               <thead>
                 <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
+                  <th className="py-2 px-3 text-center w-20">Actions</th>
                   <th className="py-2 px-3 w-24">Date</th>
                   <th className="py-2 px-3 w-32">Code</th>
                   <th className="py-2 px-3 w-36">Office Name</th>
@@ -1440,7 +1441,6 @@ export default function ExpenseAdvancePage() {
                   <th className="py-2 px-3">Description</th>
                   <th className="py-2 px-3 text-right w-24">Amount</th>
                   <th className="py-2 px-3 text-center w-24">Status</th>
-                  <th className="py-2 px-3 text-center w-20">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink-muted">
@@ -1454,6 +1454,17 @@ export default function ExpenseAdvancePage() {
                   displayedAdvances.map((a, index) => (
                     <tr key={a.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                       <td className="py-2 px-3 text-center text-ink-faint">{index + 1}</td>
+                      <td className="py-2 px-3 text-center">
+                        <div className="row-actions flex items-center justify-center gap-1">
+                          <button
+                            onClick={() => setViewingRecord(a)}
+                            title="View Details"
+                            className="w-6 h-6 rounded-full bg-control hover:bg-blue-100 dark:hover:bg-blue-500/15 text-ink-muted hover:text-blue-700 dark:hover:text-blue-300 flex items-center justify-center transition-colors"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
                       <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{a.date}</td>
                       <td className="py-2 px-3 font-mono text-blue-600 dark:text-blue-400 font-medium whitespace-nowrap">
                         {a.code || a.advanceNumber}
@@ -1484,29 +1495,18 @@ export default function ExpenseAdvancePage() {
                           </span>
                         )}
                       </td>
-                      <td className="py-2 px-3 text-center">
-                        <div className="row-actions flex items-center justify-center gap-1">
-                          <button
-                            onClick={() => setViewingRecord(a)}
-                            title="View Details"
-                            className="w-6 h-6 rounded-full bg-control hover:bg-blue-100 dark:hover:bg-blue-500/15 text-ink-muted hover:text-blue-700 dark:hover:text-blue-300 flex items-center justify-center transition-colors"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
                     </tr>
                   ))
                 )}
               </tbody>
               <tfoot>
                 <tr className="bg-canvas font-semibold border-t border-line text-ink">
-                  <td colSpan={6} className="py-2 px-3"></td>
+                  <td colSpan={7} className="py-2 px-3"></td>
                   <td className="py-2 px-3 text-right">Total</td>
                   <td className="py-2 px-3 text-right font-mono text-ink">
                     {totalAdvanceAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
-                  <td colSpan={2} className="py-2 px-3"></td>
+                  <td className="py-2 px-3"></td>
                 </tr>
               </tfoot>
             </table>
@@ -1529,6 +1529,7 @@ export default function ExpenseAdvancePage() {
                     />
                   </th>
                   <th className="py-2 px-3 w-10 text-center">SL</th>
+                  <th className="py-2 px-3 text-center w-20">Actions</th>
                   <th className="py-2 px-3 w-24">Date</th>
                   <th className="py-2 px-3 w-32">Code</th>
                   <th className="py-2 px-3 w-36">Office Name</th>
@@ -1538,7 +1539,6 @@ export default function ExpenseAdvancePage() {
                   <th className="py-2 px-3">Description</th>
                   <th className="py-2 px-3 text-right w-24">Amount</th>
                   <th className="py-2 px-3 text-center w-24">Status</th>
-                  <th className="py-2 px-3 text-center w-20">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink-muted">
@@ -1560,6 +1560,17 @@ export default function ExpenseAdvancePage() {
                         />
                       </td>
                       <td className="py-2 px-3 text-center text-ink-faint">{index + 1}</td>
+                      <td className="py-2 px-3 text-center">
+                        <div className="row-actions flex items-center justify-center gap-1">
+                          <button
+                            onClick={() => setViewingRecord(p)}
+                            title="View Details"
+                            className="w-6 h-6 rounded-full bg-control hover:bg-blue-100 dark:hover:bg-blue-500/15 text-ink-muted hover:text-blue-700 dark:hover:text-blue-300 flex items-center justify-center transition-colors"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
                       <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{p.date || "12/10/2026"}</td>
                       <td className="py-2 px-3 font-mono text-blue-600 dark:text-blue-400 font-medium whitespace-nowrap">
                         {p.code || p.provisionNumber}
@@ -1587,29 +1598,18 @@ export default function ExpenseAdvancePage() {
                           </span>
                         )}
                       </td>
-                      <td className="py-2 px-3 text-center">
-                        <div className="row-actions flex items-center justify-center gap-1">
-                          <button
-                            onClick={() => setViewingRecord(p)}
-                            title="View Details"
-                            className="w-6 h-6 rounded-full bg-control hover:bg-blue-100 dark:hover:bg-blue-500/15 text-ink-muted hover:text-blue-700 dark:hover:text-blue-300 flex items-center justify-center transition-colors"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
                     </tr>
                   ))
                 )}
               </tbody>
               <tfoot>
                 <tr className="bg-canvas font-semibold border-t border-line text-ink">
-                  <td colSpan={8} className="py-2 px-3"></td>
+                  <td colSpan={9} className="py-2 px-3"></td>
                   <td className="py-2 px-3 text-right">Total</td>
                   <td className="py-2 px-3 text-right font-mono text-ink">
                     {totalProvisionAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
-                  <td colSpan={2} className="py-2 px-3"></td>
+                  <td className="py-2 px-3"></td>
                 </tr>
               </tfoot>
             </table>
@@ -1621,6 +1621,7 @@ export default function ExpenseAdvancePage() {
               <thead>
                 <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
+                  <th className="py-2 px-3 text-center w-20">Actions</th>
                   <th className="py-2 px-3 w-28">Registration Date</th>
                   <th className="py-2 px-3 w-28">Transaction Date</th>
                   <th className="py-2 px-3 w-32">Transaction No</th>
@@ -1630,7 +1631,6 @@ export default function ExpenseAdvancePage() {
                   <th className="py-2 px-3">Description</th>
                   <th className="py-2 px-3 text-right w-24">Amount</th>
                   <th className="py-2 px-3 text-center w-24">Status</th>
-                  <th className="py-2 px-3 text-center w-20">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink-muted">
@@ -1644,6 +1644,17 @@ export default function ExpenseAdvancePage() {
                   displayedPaid.map((p, index) => (
                     <tr key={p.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                       <td className="py-2 px-3 text-center text-ink-faint">{index + 1}</td>
+                      <td className="py-2 px-3 text-center">
+                        <div className="row-actions flex items-center justify-center gap-1">
+                          <button
+                            onClick={() => setViewingRecord(p)}
+                            title="View Details"
+                            className="w-6 h-6 rounded-full bg-control hover:bg-blue-100 dark:hover:bg-blue-500/15 text-ink-muted hover:text-blue-700 dark:hover:text-blue-300 flex items-center justify-center transition-colors"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
                       <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{p.registrationDate || p.date}</td>
                       <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{p.transactionDate || p.date}</td>
                       <td className="py-2 px-3 font-mono text-blue-600 dark:text-blue-400 font-medium whitespace-nowrap">
@@ -1665,29 +1676,18 @@ export default function ExpenseAdvancePage() {
                           Paid
                         </span>
                       </td>
-                      <td className="py-2 px-3 text-center">
-                        <div className="row-actions flex items-center justify-center gap-1">
-                          <button
-                            onClick={() => setViewingRecord(p)}
-                            title="View Details"
-                            className="w-6 h-6 rounded-full bg-control hover:bg-blue-100 dark:hover:bg-blue-500/15 text-ink-muted hover:text-blue-700 dark:hover:text-blue-300 flex items-center justify-center transition-colors"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
                     </tr>
                   ))
                 )}
               </tbody>
               <tfoot>
                 <tr className="bg-canvas font-semibold border-t border-line text-ink">
-                  <td colSpan={7} className="py-2 px-3"></td>
+                  <td colSpan={8} className="py-2 px-3"></td>
                   <td className="py-2 px-3 text-right">Total</td>
                   <td className="py-2 px-3 text-right font-mono text-ink">
                     {totalPaidAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
-                  <td colSpan={2} className="py-2 px-3"></td>
+                  <td className="py-2 px-3"></td>
                 </tr>
               </tfoot>
             </table>

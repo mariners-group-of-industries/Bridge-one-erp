@@ -366,11 +366,10 @@ export default function ChartOfAccountsPage() {
               setSelectedTreeCode(node.code);
               if (children.length > 0) toggleTreeNode(node.code);
             }}
-            className={`flex items-center gap-1.5 py-1 px-1.5 rounded cursor-pointer select-none transition ${
-              isSelected
+            className={`flex items-center gap-1.5 py-1 px-1.5 rounded cursor-pointer select-none transition ${isSelected
                 ? "bg-blue-50 dark:bg-blue-500/10 text-blue-800 dark:text-blue-300 font-semibold"
                 : "hover:bg-canvas text-ink"
-            }`}
+              }`}
           >
             {children.length > 0 ? (
               <button
@@ -415,8 +414,8 @@ export default function ChartOfAccountsPage() {
       parent.tierLevel === "Group"
         ? "Class"
         : parent.tierLevel === "Class"
-        ? "Category"
-        : "GL";
+          ? "Category"
+          : "GL";
 
     setAccountForm({
       code: `${parent.code}${suggestedSuffix}`,
@@ -904,11 +903,10 @@ export default function ChartOfAccountsPage() {
       {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`shrink-0 mx-4 px-3 py-2 rounded border text-xs flex items-center justify-between print:hidden ${
-            feedback.type === "success"
+          className={`shrink-0 mx-4 px-3 py-2 rounded border text-xs flex items-center justify-between print:hidden ${feedback.type === "success"
               ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
               : "bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300"
-          }`}
+            }`}
         >
           <div className="flex items-center gap-2">
             {feedback.type === "success" ? (
@@ -933,11 +931,10 @@ export default function ChartOfAccountsPage() {
         <button
           type="button"
           onClick={() => setActiveTab("TABLE")}
-          className={`py-2.5 transition border-b-2 -mb-[1px] cursor-pointer ${
-            activeTab === "TABLE"
+          className={`py-2.5 transition border-b-2 -mb-[1px] cursor-pointer ${activeTab === "TABLE"
               ? "text-primary border-[#2563eb] font-bold"
               : "text-ink-faint border-transparent hover:text-ink"
-          }`}
+            }`}
         >
           TABLE VIEW
         </button>
@@ -945,11 +942,10 @@ export default function ChartOfAccountsPage() {
         <button
           type="button"
           onClick={() => setActiveTab("TREE")}
-          className={`py-2.5 transition border-b-2 -mb-[1px] cursor-pointer ${
-            activeTab === "TREE"
+          className={`py-2.5 transition border-b-2 -mb-[1px] cursor-pointer ${activeTab === "TREE"
               ? "text-primary border-[#2563eb] font-bold"
               : "text-ink-faint border-transparent hover:text-ink"
-          }`}
+            }`}
         >
           TREE VIEW
         </button>
@@ -957,11 +953,10 @@ export default function ChartOfAccountsPage() {
         <button
           type="button"
           onClick={() => setActiveTab("PERMISSION")}
-          className={`py-2.5 transition border-b-2 -mb-[1px] cursor-pointer ${
-            activeTab === "PERMISSION"
+          className={`py-2.5 transition border-b-2 -mb-[1px] cursor-pointer ${activeTab === "PERMISSION"
               ? "text-primary border-[#2563eb] font-bold"
               : "text-ink-faint border-transparent hover:text-ink"
-          }`}
+            }`}
         >
           COA PERMISSION
         </button>
@@ -1015,10 +1010,10 @@ export default function ChartOfAccountsPage() {
                       acc.depth === 0
                         ? "pl-3"
                         : acc.depth === 1
-                        ? "pl-8"
-                        : acc.depth === 2
-                        ? "pl-14"
-                        : "pl-20";
+                          ? "pl-8"
+                          : acc.depth === 2
+                            ? "pl-14"
+                            : "pl-20";
 
                     return (
                       <tr
@@ -1039,8 +1034,8 @@ export default function ChartOfAccountsPage() {
                               isGroup
                                 ? "font-semibold text-ink"
                                 : isClass || isCategory
-                                ? "font-medium text-ink"
-                                : "text-ink-muted"
+                                  ? "font-medium text-ink"
+                                  : "text-ink-muted"
                             }
                           >
                             {acc.name}
@@ -1107,14 +1102,12 @@ export default function ChartOfAccountsPage() {
                                 type="button"
                                 onClick={() => toggleAccountStatus(acc.id)}
                                 title={!perms.edit ? needsPermission("edit") : (acc.status === "ACTIVE" ? "Deactivate" : "Activate")}
-                                className={`w-8 h-4 rounded-full transition-colors relative flex items-center px-0.5 cursor-pointer ${
-                                  acc.status === "ACTIVE" ? "bg-[#2563eb]" : "bg-line-strong"
-                                } disabled:opacity-40 disabled:cursor-not-allowed`}
+                                className={`w-8 h-4 rounded-full transition-colors relative flex items-center px-0.5 cursor-pointer ${acc.status === "ACTIVE" ? "bg-[#2563eb]" : "bg-line-strong"
+                                  } disabled:opacity-40 disabled:cursor-not-allowed`}
                               >
                                 <span
-                                  className={`w-3 h-3 rounded-full bg-surface transition-transform ${
-                                    acc.status === "ACTIVE" ? "translate-x-4" : "translate-x-0"
-                                  }`}
+                                  className={`w-3 h-3 rounded-full bg-surface transition-transform ${acc.status === "ACTIVE" ? "translate-x-4" : "translate-x-0"
+                                    }`}
                                 />
                               </button>
                             )}
@@ -1332,14 +1325,12 @@ export default function ChartOfAccountsPage() {
                             type="button"
                             onClick={() => toggleCoaPermission(perm.id)}
                             title={!perms.edit ? needsPermission("edit") : (perm.status === "ACTIVE" ? "Revoke Permission" : "Restore Permission")}
-                            className={`w-8 h-4 rounded-full transition-colors relative flex items-center px-0.5 cursor-pointer ${
-                              perm.status === "ACTIVE" ? "bg-[#2563eb]" : "bg-line-strong"
-                            } disabled:opacity-40 disabled:cursor-not-allowed`}
+                            className={`w-8 h-4 rounded-full transition-colors relative flex items-center px-0.5 cursor-pointer ${perm.status === "ACTIVE" ? "bg-[#2563eb]" : "bg-line-strong"
+                              } disabled:opacity-40 disabled:cursor-not-allowed`}
                           >
                             <span
-                              className={`w-3 h-3 rounded-full bg-surface transition-transform ${
-                                perm.status === "ACTIVE" ? "translate-x-4" : "translate-x-0"
-                              }`}
+                              className={`w-3 h-3 rounded-full bg-surface transition-transform ${perm.status === "ACTIVE" ? "translate-x-4" : "translate-x-0"
+                                }`}
                             />
                           </button>
 
@@ -1376,22 +1367,20 @@ export default function ChartOfAccountsPage() {
               <button
                 type="button"
                 onClick={() => setCreateUploadTab("CREATE")}
-                className={`pb-2 text-xs font-semibold uppercase tracking-wider border-b-2 -mb-[1px] cursor-pointer ${
-                  createUploadTab === "CREATE"
+                className={`pb-2 text-xs font-semibold uppercase tracking-wider border-b-2 -mb-[1px] cursor-pointer ${createUploadTab === "CREATE"
                     ? "text-primary border-[#2563eb]"
                     : "text-ink-faint border-transparent hover:text-ink"
-                }`}
+                  }`}
               >
                 Create Single Account
               </button>
               <button
                 type="button"
                 onClick={() => setCreateUploadTab("UPLOAD")}
-                className={`pb-2 text-xs font-semibold uppercase tracking-wider border-b-2 -mb-[1px] cursor-pointer ${
-                  createUploadTab === "UPLOAD"
+                className={`pb-2 text-xs font-semibold uppercase tracking-wider border-b-2 -mb-[1px] cursor-pointer ${createUploadTab === "UPLOAD"
                     ? "text-primary border-[#2563eb]"
                     : "text-ink-faint border-transparent hover:text-ink"
-                }`}
+                  }`}
               >
                 Bulk Excel / CSV Upload
               </button>

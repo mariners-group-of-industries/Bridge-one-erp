@@ -147,7 +147,7 @@ describe("Asset Management end-to-end connected lifecycle", () => {
       await createCap(req("/api/assets/capitalization", "POST", { assetId: asset.id, acquisitionCost: 100000, additionalCosts: 5000 }), {} as never)
     );
     await json(await patchCap(req("/api/assets/capitalization", "PATCH", { id: cap.id, status: "POSTED" }), {} as never));
-    await json(await postDep(req("/api/assets/depreciation", "POST", { periodKey: "2026-12", periodType: "MONTHLY", bookType: "FINANCIAL" }), {} as never));
+    await json(await postDep(req("/api/assets/depreciation", "POST", { periodKey: new Date().toISOString().slice(0, 7), periodType: "MONTHLY", bookType: "FINANCIAL" }), {} as never));
     const val = await json<{ id: string }>(
       await createVal(req("/api/assets/revaluation", "POST", { assetId: asset.id, valuationType: "REVALUATION", newValue: 90000 }), {} as never)
     );

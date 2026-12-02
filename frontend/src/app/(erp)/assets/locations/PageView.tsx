@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { MapPin, Plus, Trash2 } from "lucide-react";
+import { MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { AssetConfirm, AssetEditModal, AssetIconAction, AssetRowActions } from "@/features/assets/components/AssetRowKit";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -52,6 +53,14 @@ export default function AssetLocationsPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const [editing, setEditing] = useState<AssetLocationDto | null>(null);
+  const [editingInitial, setEditingInitial] = useState<Record<string, string | boolean>>({});
+  const [deleting, setDeleting] = useState<AssetLocationDto | null>(null);
+  const startEdit = (l: AssetLocationDto) => {
+    setEditingInitial({ name: l.name, building: l.building ?? "", floor: l.floor ?? "", room: l.room ?? "", isActive: l.isActive !== false });
+    setEditing(l);
   };
 
   const handleDelete = async (id: string) => {
@@ -183,9 +192,16 @@ export default function AssetLocationsPage() {
                   <td className="px-3 py-2">{l.room || "—"}</td>
                   <td className="px-3 py-2 text-right font-semibold">{l.assetCount ?? 0}</td>
                   <td className="px-3 py-2 text-center">
-                    <button type="button" onClick={() => handleDelete(l.id)} className="rounded p-1 text-rose-600 hover:bg-rose-50" title="Delete Location">
-                      <Trash2 className="size-3.5" />
-                    </button>
+                    <AssetRowActions>
+                      <AssetIconAction icon={<Pencil />} label={`Edit ${l.name}`} onClick={() => startEdit(l)} />
+                      <AssetIconAction
+                        icon={<Trash2 />}
+                        label={(l.assetCount ?? 0) > 0 ? "Move the assets out before deleting this location" : `Delete ${l.name}`}
+                        tone="danger"
+                        disabled={(l.assetCount ?? 0) > 0}
+                        onClick={() => setDeleting(l)}
+                      />
+                    </AssetRowActions>
                   </td>
                 </tr>
               ))
@@ -193,6 +209,40 @@ export default function AssetLocationsPage() {
           </tbody>
         </table>
       </div>
+      <AssetEditModal
+        open={!!editing}
+        title={`Edit location ${editing?.code ?? ""}`}
+        initial={editingInitial}
+        fields={[
+          { name: "name", label: "Location Name", required: true, wide: true },
+          { name: "building", label: "Building" },
+          { name: "floor", label: "Floor" },
+          { name: "room", label: "Room" },
+          { name: "isActive", label: "Active", type: "checkbox" },
+        ]}
+        onClose={() => setEditing(null)}
+        onSave={async (v) => {
+          if (!editing) return;
+          try {
+            await assetsApi.updateLocation({ id: editing.id, ...v });
+            toast.success("Location updated");
+            setEditing(null);
+            locations.reload();
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Update failed");
+          }
+        }}
+      />
+      <AssetConfirm
+        open={!!deleting}
+        question={`Delete location ${deleting?.name ?? ""}?`}
+        onNo={() => setDeleting(null)}
+        onYes={async () => {
+          if (!deleting) return;
+          await handleDelete(deleting.id);
+          setDeleting(null);
+        }}
+      />
     </div>
   );
 }

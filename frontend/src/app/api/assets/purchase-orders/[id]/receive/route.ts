@@ -1,8 +1,9 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { nextMonthlyDocStart, resolveOfficeNameById, SERIAL_PADDING } from "@/lib/doc-serial";
 import { db } from "@/lib/prisma/client";
+import { recordRequisitionFulfilment } from "@/features/assets/server/requisition";
+import { assetAccess } from "@/features/assets/server/scope";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -15,11 +16,11 @@ export const POST = apiHandler<{ params: Promise<{ id: string }> }>(
   "purchase:write",
   async (request, context, actor) => {
     const { id } = await context.params;
-    const unitIds = await scopedBusinessUnitIds(actor);
+    const access = await assetAccess(actor);
     const prisma = db();
 
     const order = await prisma.assetPurchaseOrder.findFirst({
-      where: { id, businessUnitId: { in: unitIds } },
+      where: { id, ...access.direct },
       include: { lines: true },
     });
     if (!order) throw notFound("Asset purchase order not found.");
@@ -54,6 +55,7 @@ export const POST = apiHandler<{ params: Promise<{ id: string }> }>(
     const result = await prisma.$transaction(async (tx) => {
       const officeName = order.officeName || (await resolveOfficeNameById(tx, order.officeId));
       const registeredAssets: { id: string; assetTag: string; assetName: string }[] = [];
+      const receivedUnits: { categoryId: string | null }[] = [];
       let allReceived = true;
 
       for (const line of order.lines) {
@@ -121,6 +123,7 @@ export const POST = apiHandler<{ params: Promise<{ id: string }> }>(
               select: { id: true, assetTag: true, assetName: true },
             });
             registeredAssets.push(created);
+            receivedUnits.push({ categoryId: cat.id });
           }
 
           await tx.assetPurchaseOrderLine.update({
@@ -145,11 +148,9 @@ export const POST = apiHandler<{ params: Promise<{ id: string }> }>(
         include: { lines: true },
       });
 
-      if (order.requisitionId && allReceived) {
-        await tx.assetRequisition.updateMany({
-          where: { id: order.requisitionId, status: { not: "FULFILLED" } },
-          data: { status: "FULFILLED", stockAvailable: true },
-        });
+      // Each received unit counts against its requisition line; fulfilled when all are given.
+      if (order.requisitionId) {
+        await recordRequisitionFulfilment(tx, order.requisitionId, receivedUnits, actor.name ?? actor.id);
       }
 
       return { updatedOrder, registeredAssets };

@@ -252,6 +252,8 @@ export interface AssetApprovalStageInfo {
 export interface AssetRequisitionDto {
   id: string;
   requisitionNo: string;
+  officeId?: string | null;
+  requestedById?: string | null;
   department: string | null;
   requestedByName: string;
   categoryId: string | null;
@@ -284,6 +286,8 @@ export interface AssetRequisitionLineDto {
   quantity: number;
   estimatedBudget: number;
   stockAvailable: boolean;
+  /** Units already given against this line (allocated, received or registered). */
+  fulfilledQty?: number;
 }
 
 export interface AssetPurchaseOrderLineDto {
@@ -355,6 +359,8 @@ export interface AssetMaintenanceDto {
   serviceReport: string | null;
   createdBy: string | null;
   createdAt: string;
+  /** Stage a work order waiting for approval is on (multilayer approval). */
+  currentStage?: AssetApprovalStageInfo | null;
 }
 
 export interface AssetMaintenanceScheduleDto {

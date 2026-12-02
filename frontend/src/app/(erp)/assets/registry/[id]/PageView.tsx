@@ -11,8 +11,9 @@ import { assetPaths } from "@/features/assets/paths";
 import { assetsApi } from "@/features/assets/services/assets.api";
 import { LIFECYCLE_STATUSES, PHYSICAL_CONDITIONS, fmtBdt } from "@/features/assets/types";
 import { AllocationBadge, ConditionBadge } from "../PageView";
+import { AssetAttachments } from "@/features/assets/components/AssetAttachments";
 
-type Tab = "overview" | "financials" | "assignments" | "transfers" | "maintenance" | "warranty" | "timeline";
+type Tab = "overview" | "financials" | "assignments" | "transfers" | "maintenance" | "warranty" | "attachments" | "timeline";
 
 export default function AssetDetailPage() {
   const params = useParams<{ id: string }>();
@@ -96,13 +97,14 @@ export default function AssetDetailPage() {
             ))}
           </select>
           <select
-            disabled={updating}
+            // Disposal / write-off go through Asset Disposal (approval); a retired asset stays retired.
+            disabled={updating || !["DRAFT", "REGISTERED", "ACTIVE"].includes(asset.lifecycleStatus)}
             value={asset.lifecycleStatus}
             onChange={(e) => updateField({ lifecycleStatus: e.target.value })}
             className="h-8 rounded-md border border-line bg-surface px-2.5 text-xs text-ink"
             title="Update Lifecycle Status"
           >
-            {LIFECYCLE_STATUSES.map((s) => (
+            {LIFECYCLE_STATUSES.filter((s) => ["DRAFT", "REGISTERED", "ACTIVE", asset.lifecycleStatus].includes(s)).map((s) => (
               <option key={s} value={s}>Lifecycle: {s.replace(/_/g, " ")}</option>
             ))}
           </select>
@@ -184,6 +186,7 @@ export default function AssetDetailPage() {
               { id: "transfers", label: `Transfers (${asset.transfers.length})` },
               { id: "maintenance", label: `Maintenance (${(asset.maintenances ?? []).length})` },
               { id: "warranty", label: `Warranty & Insurance (${(asset.warranties ?? []).length})` },
+              { id: "attachments", label: "Attachments" },
               { id: "timeline", label: `Activity Timeline (${asset.activityLogs.length})` },
             ] as const
           ).map((t) => (
@@ -390,6 +393,13 @@ export default function AssetDetailPage() {
                   )}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {tab === "attachments" && (
+            // Purchase invoice, warranty card, photos …
+            <div className="p-4">
+              <AssetAttachments entityType="ASSET" entityId={asset.id} readOnly={asset.lifecycleStatus === "DISPOSED" || asset.lifecycleStatus === "WRITTEN_OFF"} />
             </div>
           )}
 

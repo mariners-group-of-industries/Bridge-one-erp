@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Ban, Eye, Plus } from "lucide-react";
+import { AssetAttachmentsButton } from "@/features/assets/components/AssetAttachments";
+import { AssetPrintButton, AssetPrintModal, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetConfirm, AssetDetailModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -74,6 +77,53 @@ export default function WarrantyInsurancePage() {
       setSaving(false);
     }
   };
+
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
+  const [cancelling, setCancelling] = useState<AssetWarrantyInsuranceDto | null>(null);
+  const view = (w: AssetWarrantyInsuranceDto) =>
+    setViewSpec({
+      title: `${w.recordType === "INSURANCE" ? "Insurance" : "Warranty"} — ${w.assetTag}`,
+      openHref: assetPaths.assetDetail(w.assetId),
+      info: [
+        ["Asset", `${w.assetTag} — ${w.assetName}`],
+        ["Type", w.recordType],
+        ["Provider", w.provider],
+        ["Policy No", w.policyNumber ?? ""],
+        ["Coverage", fmtBdt(w.coverageAmount)],
+        ["Premium", fmtBdt(w.premiumAmount)],
+        ["Start", fmtDate(w.startDate)],
+        ["Expiry", fmtDate(w.expiryDate)],
+        ["Status", w.status],
+        ["Claim", w.claimStatus.replace(/_/g, " ")],
+        ["Claim Notes", w.claimNotes ?? ""],
+      ],
+    });
+
+  const printPolicy = (w: AssetWarrantyInsuranceDto) =>
+    setPrintSpec({
+      title: w.recordType === "INSURANCE" ? "Asset Insurance Policy Summary" : "Asset Warranty Certificate Summary",
+      metaLeft: [
+        ["Asset Tag", w.assetTag],
+        ["Asset Name", w.assetName],
+        ["Record Type", w.recordType],
+        ["Provider", w.provider],
+      ],
+      metaRight: [
+        ["Policy No", w.policyNumber ?? "—"],
+        ["Start Date", fmtDate(w.startDate)],
+        ["Expiry Date", fmtDate(w.expiryDate)],
+        ["Status", w.status],
+      ],
+      columns: [
+        { header: "Coverage Amount", align: "right" },
+        { header: "Premium Amount", align: "right" },
+        { header: "Claim Status" },
+        { header: "Claim Notes" },
+      ],
+      rows: [[fmtBdt(w.coverageAmount), fmtBdt(w.premiumAmount), w.claimStatus.replace(/_/g, " "), w.claimNotes ?? "—"]],
+      signatures: [{ roleLabel: "Asset Officer" }, { roleLabel: "Finance / Admin" }, { roleLabel: "Approved By" }],
+    });
 
   const updateClaim = async (id: string, claimStatus: string) => {
     try {
@@ -220,13 +270,14 @@ export default function WarrantyInsurancePage() {
                 <th className="px-3 py-2">Start – Expiry</th>
                 <th className="px-3 py-2">Expiry Alert</th>
                 <th className="px-3 py-2">Claim Status</th>
+                <th className="px-3 py-2 text-center">Action</th>
               </tr>
             </thead>
             <tbody>
               {records.loading ? (
-                <tr><td colSpan={8} className="py-10 text-center"><Spinner label="Loading records..." /></td></tr>
+                <tr><td colSpan={9} className="py-10 text-center"><Spinner label="Loading records..." /></td></tr>
               ) : !list.length ? (
-                <tr><td colSpan={8} className="py-10 text-center text-ink-faint">No warranty or insurance policies registered yet.</td></tr>
+                <tr><td colSpan={9} className="py-10 text-center text-ink-faint">No warranty or insurance policies registered yet.</td></tr>
               ) : (
                 list.map((w) => {
                   const left = daysLeft(w.expiryDate);
@@ -272,6 +323,20 @@ export default function WarrantyInsurancePage() {
                           <option value="REJECTED">Claim Rejected</option>
                         </select>
                       </td>
+                      <td className="px-2 py-2 text-center whitespace-nowrap">
+                        <AssetRowActions>
+                          <AssetIconAction icon={<Eye />} label={`View policy of ${w.assetTag}`} tone="primary" onClick={() => view(w)} />
+                          <AssetPrintButton label={`Print policy of ${w.assetTag}`} onClick={() => printPolicy(w)} />
+                          <AssetAttachmentsButton entityType="WARRANTY" entityId={w.id} label={`${w.assetTag} ${w.recordType.toLowerCase()}`} />
+                          <AssetIconAction
+                            icon={<Ban />}
+                            label={w.status === "ACTIVE" ? "Cancel policy" : `Policy is ${w.status.toLowerCase()}`}
+                            tone="danger"
+                            disabled={w.status !== "ACTIVE"}
+                            onClick={() => setCancelling(w)}
+                          />
+                        </AssetRowActions>
+                      </td>
                     </tr>
                   );
                 })
@@ -280,6 +345,25 @@ export default function WarrantyInsurancePage() {
           </table>
         </div>
       </div>
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
+      <AssetConfirm
+        open={!!cancelling}
+        question={`Cancel the ${cancelling?.recordType.toLowerCase() ?? "policy"} of ${cancelling?.assetTag ?? ""}?`}
+        detail="A cancelled policy stays on record but no longer counts as cover."
+        onNo={() => setCancelling(null)}
+        onYes={async () => {
+          if (!cancelling) return;
+          try {
+            await assetsApi.updateWarrantyInsurance({ id: cancelling.id, status: "CANCELLED" });
+            toast.success("Policy cancelled");
+            setCancelling(null);
+            records.reload();
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Cancel failed");
+          }
+        }}
+      />
     </div>
   );
 }

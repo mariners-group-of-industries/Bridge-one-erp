@@ -281,9 +281,13 @@ export const API_RULES: Record<string, ApiRule> = {
 
   // ── Asset Management (/api/assets/<page>/… maps to its page automatically) ──
   "/api/assets/masters": { read: { anyViewIn: ["assets"] } },
+  // Files on asset records (asset, requisition, PO, work order, warranty, disposal).
+  "/api/assets/attachments": { feature: "/assets/registry", alsoFeatures: ["/assets/requisitions", "/assets/purchase-orders", "/assets/maintenance", "/assets/warranty-insurance", "/assets/disposal"], read: { anyViewIn: ["assets"] } },
+  "/api/assets/attachments/*": { feature: "/assets/registry", alsoFeatures: ["/assets/requisitions", "/assets/purchase-orders", "/assets/maintenance", "/assets/warranty-insurance", "/assets/disposal"], read: { anyViewIn: ["assets"] } },
   "/api/assets/overview": { feature: "/assets", read: { anyViewIn: ["assets"] } },
   "/api/assets/allocations": { feature: "/assets/allocations", alsoFeatures: ["/assets/returns"] },
   "/api/assets/purchase-orders/*/receive": { feature: "/assets/purchase-orders", action: "edit" },
+  "/api/assets/purchase-orders/*/cancel": { feature: "/assets/purchase-orders", action: "edit" },
 };
 
 const segments = (path: string) => path.split("/").filter(Boolean);

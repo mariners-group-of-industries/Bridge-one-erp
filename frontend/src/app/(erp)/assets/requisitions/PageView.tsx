@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Boxes, Check, Plus, ShoppingCart, Trash2, UserCheck, XCircle } from "lucide-react";
+import { Ban, Boxes, Check, Eye, Pencil, Plus, Send, ShoppingCart, Trash2, UserCheck, XCircle } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -21,6 +21,9 @@ import {
   useUrlPrefill,
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
+import { AssetAttachmentsButton } from "@/features/assets/components/AssetAttachments";
+import { AssetPrintButton, AssetPrintModal, AssetReasonPrompt, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetDetailModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 
 const emptyForm = () => ({
   requestedById: "",
@@ -48,6 +51,10 @@ export default function AssetRequisitionsPage() {
   const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  // Editing a requisition still waiting for approval (null = a new one).
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<AssetRequisitionDto | null>(null);
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
 
   useUrlPrefill((sp) => {
     if (sp.get("create") === "1") setViewMode("create");
@@ -57,6 +64,7 @@ export default function AssetRequisitionsPage() {
   const reqs = useResource("asset-requisitions-list", () => assetsApi.listRequisitions());
 
   const [lines, setLines] = useState<LineDraft[]>(() => [newLine()]);
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
   const updateLine = (key: string, patch: Partial<LineDraft>) => setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const removeLine = (key: string) => setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.key !== key) : prev));
   const totalQty = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
@@ -83,7 +91,7 @@ export default function AssetRequisitionsPage() {
     }
     setSaving(true);
     try {
-      await assetsApi.createRequisition({
+      const payload = {
         ...form,
         lines: filled.map((l) => ({
           categoryId: l.categoryId || null,
@@ -92,8 +100,15 @@ export default function AssetRequisitionsPage() {
           quantity: Number(l.quantity),
           estimatedBudget: Number(l.estimatedBudget || 0),
         })),
-      });
-      toast.success(filled.length > 1 ? `Asset requisition with ${filled.length} items submitted!` : "Asset requisition submitted!");
+      };
+      if (editingId) {
+        await assetsApi.editRequisition(editingId, payload);
+        toast.success("Requisition updated; it goes through approval again.");
+      } else {
+        await assetsApi.createRequisition(payload);
+        toast.success(filled.length > 1 ? `Asset requisition with ${filled.length} items submitted!` : "Asset requisition submitted!");
+      }
+      setEditingId(null);
       setForm(emptyForm());
       setLines([newLine()]);
       reqs.reload();
@@ -103,6 +118,85 @@ export default function AssetRequisitionsPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const startNew = () => {
+    setEditingId(null);
+    setForm(emptyForm());
+    setLines([newLine()]);
+    setViewMode("create");
+  };
+
+  const startEdit = (r: AssetRequisitionDto) => {
+    setEditingId(r.id);
+    setForm({
+      requestedById: r.requestedById ?? "",
+      requestedByName: r.requestedByName,
+      officeId: r.officeId ?? "",
+      department: r.department ?? "",
+      priority: r.priority,
+      requiredDate: r.requiredDate ?? "",
+      purpose: r.purpose ?? "",
+    });
+    const source = r.lines?.length
+      ? r.lines
+      : [{ categoryId: r.categoryId, itemName: r.itemName, specification: r.specification, quantity: r.quantity, estimatedBudget: r.estimatedBudget }];
+    setLines(
+      source.map((l) => ({
+        ...newLine(),
+        categoryId: l.categoryId ?? "",
+        itemName: l.itemName,
+        specification: l.specification ?? "",
+        quantity: String(l.quantity),
+        estimatedBudget: l.estimatedBudget ? String(l.estimatedBudget) : "",
+      })),
+    );
+    setViewMode("create");
+  };
+
+  const cancelRequisition = async (reason: string) => {
+    if (!cancelTarget) return;
+    try {
+      await assetsApi.updateRequisition({ id: cancelTarget.id, status: "CANCELLED", rejectionReason: reason });
+      toast.success(`Requisition ${cancelTarget.requisitionNo} cancelled`);
+      setCancelTarget(null);
+      reqs.reload();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Cancel failed");
+    }
+  };
+
+  const printRequisition = (r: AssetRequisitionDto) => {
+    const officeName = (masters.data?.offices ?? []).find((o) => o.id === r.officeId)?.name ?? "";
+    const lines = r.lines?.length ? r.lines : [{ id: r.id, categoryName: r.categoryName, itemName: r.itemName, specification: r.specification, quantity: r.quantity, estimatedBudget: r.estimatedBudget, fulfilledQty: 0 }];
+    setPrintSpec({
+      title: "Asset Requisition",
+      officeName,
+      metaLeft: [
+        ["Requisition No", r.requisitionNo],
+        ["Requisition Date", fmtDate(r.createdAt)],
+        ["Requested By", r.requestedByName],
+        ["Department", r.department ?? ""],
+      ],
+      metaRight: [
+        ["Office", officeName],
+        ["Priority", r.priority],
+        ["Required By", fmtDate(r.requiredDate)],
+        ["Status", r.status.replace(/_/g, " ")],
+      ],
+      columns: [
+        { header: "SL", align: "center", widthClass: "w-10" },
+        { header: "Category" },
+        { header: "Requested Asset / Item" },
+        { header: "Specification" },
+        { header: "Qty", align: "right" },
+        { header: "Given", align: "right" },
+        { header: "Est. Budget", align: "right" },
+      ],
+      rows: lines.map((l, i) => [i + 1, l.categoryName || "General", l.itemName, l.specification || "", l.quantity, l.fulfilledQty ?? 0, fmtBdt(l.estimatedBudget)]),
+      totalRows: [["", "", "Total", "", r.quantity, "", fmtBdt(r.estimatedBudget)]],
+      signatures: [{ roleLabel: "Requested By", name: r.requestedByName }, { roleLabel: "Approved By", name: r.approvedBy ?? "" }, { roleLabel: "Received By" }],
+    });
   };
 
   const handleApprove = async (r: AssetRequisitionDto) => {
@@ -175,7 +269,8 @@ export default function AssetRequisitionsPage() {
     return (
       <AssetPageShell>
         <AssetFormHeader
-          title="Submit Asset Requisition"
+          title={editingId ? "Edit Asset Requisition" : "Submit Asset Requisition"}
+          badge={editingId ? "Approval restarts after saving" : undefined}
           onBack={() => setViewMode("list")}
           onSave={() => submit(false)}
           onSaveAndNew={() => submit(true)}
@@ -390,7 +485,7 @@ export default function AssetRequisitionsPage() {
         </div>
         <button
           type="button"
-          onClick={() => setViewMode("create")}
+          onClick={startNew}
           className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 shadow-2xs"
         >
           <Plus className="size-3.5" /> New Requisition
@@ -460,47 +555,111 @@ export default function AssetRequisitionsPage() {
                         )}
                       </td>
                       <td className="px-3 py-2 text-center">
-                        {r.status === "PENDING" ? (
-                          <div className="inline-flex items-center gap-1">
-                            <button type="button" onClick={() => handleApprove(r)} title="Approve (Multilayer)" className="rounded bg-emerald-600 p-1 text-white hover:bg-emerald-700">
-                              <Check className="size-3.5" />
-                            </button>
-                            <button type="button" onClick={() => updateStatus(r.id, "PROCUREMENT_REQUESTED")} title="Mark Procurement Requested" className="rounded bg-blue-600 p-1 text-white hover:bg-blue-700">
-                              <ShoppingCart className="size-3.5" />
-                            </button>
-                            <button type="button" onClick={() => handleReject(r)} title="Reject" className="rounded bg-rose-600 p-1 text-white hover:bg-rose-700">
-                              <XCircle className="size-3.5" />
-                            </button>
-                          </div>
-                        ) : r.status === "APPROVED" || r.status === "PROCUREMENT_REQUESTED" ? (
-                          <div className="inline-flex flex-wrap items-center justify-center gap-1">
-                            <Link
-                              href={poHref}
-                              className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
-                              title="Create Asset Purchase Order from this requisition"
-                            >
-                              <ShoppingCart className="size-3" /> Create PO
-                            </Link>
-                            {r.stockAvailable && (
+                        <AssetRowActions>
+                          <AssetIconAction
+                            icon={<Eye />}
+                            label={`View ${r.requisitionNo}`}
+                            tone="primary"
+                            onClick={() =>
+                              setViewSpec({
+                                title: `Asset Requisition — ${r.requisitionNo}`,
+                                info: [
+                                  ["Requisition No", r.requisitionNo],
+                                  ["Status", r.status.replace(/_/g, " ")],
+                                  ["Requested By", r.requestedByName],
+                                  ["Department", r.department],
+                                  ["Priority", r.priority],
+                                  ["Required Date", fmtDate(r.requiredDate)],
+                                  ["Stock Check", r.stockAvailable ? "In Stock" : "Needs Purchase"],
+                                  ["Total Qty", r.quantity],
+                                  ["Estimated Budget", fmtBdt(r.estimatedBudget)],
+                                  ["Approved By", r.approvedBy],
+                                  ["Purpose", r.purpose],
+                                  ["Rejection Reason", r.rejectionReason],
+                                ],
+                                table: {
+                                  columns: ["#", "Category", "Item / Asset", "Specification", "Qty", "Given", "Est. Budget", "Stock"],
+                                  alignRight: [4, 5, 6],
+                                  rows: (r.lines?.length
+                                    ? r.lines
+                                    : [
+                                        {
+                                          id: r.id,
+                                          lineNo: 1,
+                                          categoryName: r.categoryName,
+                                          itemName: r.itemName,
+                                          specification: r.specification,
+                                          quantity: r.quantity,
+                                          fulfilledQty: 0,
+                                          estimatedBudget: r.estimatedBudget,
+                                          stockAvailable: r.stockAvailable,
+                                        },
+                                      ]
+                                  ).map((l, idx) => [
+                                    idx + 1,
+                                    l.categoryName || "—",
+                                    l.itemName,
+                                    l.specification || "—",
+                                    l.quantity,
+                                    l.fulfilledQty ?? 0,
+                                    fmtBdt(l.estimatedBudget),
+                                    l.stockAvailable ? "In Stock" : "Purchase",
+                                  ]),
+                                },
+                              })
+                            }
+                          />
+                          {r.status === "PENDING" && (
+                            <>
+                              <AssetIconAction icon={<Check />} label={`Approve ${r.requisitionNo}`} tone="success" onClick={() => handleApprove(r)} />
+                              <AssetIconAction icon={<XCircle />} label={`Reject ${r.requisitionNo}`} tone="danger" onClick={() => handleReject(r)} />
+                              <AssetIconAction icon={<Pencil />} label={`Edit ${r.requisitionNo} (approval restarts)`} onClick={() => startEdit(r)} />
+                            </>
+                          )}
+                          {(r.status === "APPROVED" || r.status === "PROCUREMENT_REQUESTED") && (
+                            <>
                               <Link
-                                href={allocHref}
-                                className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                                title="Allocate an available asset to fulfill this requisition"
+                                href={poHref}
+                                title={`Create Asset PO from ${r.requisitionNo}`}
+                                aria-label={`Create PO from ${r.requisitionNo}`}
+                                className="inline-flex size-6 items-center justify-center rounded text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-500/10"
                               >
-                                <UserCheck className="size-3" /> Allocate
+                                <ShoppingCart className="size-3.5" />
                               </Link>
-                            )}
-                            <Link
-                              href={regHref}
-                              className="inline-flex items-center gap-1 rounded bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
-                              title="Register newly procured asset directly"
-                            >
-                              <Boxes className="size-3" /> Register
-                            </Link>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-ink-faint">{r.approvedBy || "Processed"}</span>
-                        )}
+                              {r.status === "APPROVED" && (
+                                <AssetIconAction
+                                  icon={<Send />}
+                                  label={`Mark ${r.requisitionNo} Procurement Requested`}
+                                  tone="primary"
+                                  onClick={() => updateStatus(r.id, "PROCUREMENT_REQUESTED")}
+                                />
+                              )}
+                              {r.stockAvailable && (
+                                <Link
+                                  href={allocHref}
+                                  title={`Allocate available asset for ${r.requisitionNo}`}
+                                  aria-label={`Allocate for ${r.requisitionNo}`}
+                                  className="inline-flex size-6 items-center justify-center rounded text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
+                                >
+                                  <UserCheck className="size-3.5" />
+                                </Link>
+                              )}
+                              <Link
+                                href={regHref}
+                                title={`Register newly procured asset for ${r.requisitionNo}`}
+                                aria-label={`Register asset for ${r.requisitionNo}`}
+                                className="inline-flex size-6 items-center justify-center rounded text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10"
+                              >
+                                <Boxes className="size-3.5" />
+                              </Link>
+                            </>
+                          )}
+                          <AssetPrintButton onClick={() => printRequisition(r)} label={`Print ${r.requisitionNo}`} />
+                          <AssetAttachmentsButton entityType="REQUISITION" entityId={r.id} label={r.requisitionNo} />
+                          {["PENDING", "APPROVED", "PROCUREMENT_REQUESTED"].includes(r.status) && (
+                            <AssetIconAction icon={<Ban />} label={`Cancel ${r.requisitionNo}`} tone="danger" onClick={() => setCancelTarget(r)} />
+                          )}
+                        </AssetRowActions>
                       </td>
                     </tr>
                   );
@@ -510,6 +669,16 @@ export default function AssetRequisitionsPage() {
           </table>
         </div>
       </div>
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
+      <AssetReasonPrompt
+        open={!!cancelTarget}
+        title={`Cancel ${cancelTarget?.requisitionNo ?? "requisition"}`}
+        detail="A cancelled requisition cannot be approved, ordered or edited again."
+        confirmLabel="Cancel Requisition"
+        onCancel={() => setCancelTarget(null)}
+        onConfirm={cancelRequisition}
+      />
     </div>
   );
 }
@@ -524,6 +693,11 @@ function RequestedItems({ r }: { r: AssetRequisitionDto }) {
           <span className="font-semibold text-ink">{l.itemName}</span>
           {lines.length > 1 && <span className="ml-1 tabular-nums text-ink-muted">× {l.quantity}</span>}
           <span className="ml-1 text-[11px] text-ink-muted">· {l.categoryName || "General"}</span>
+          {"fulfilledQty" in l && (l.fulfilledQty ?? 0) > 0 && (
+            <span className={`ml-1.5 rounded px-1 text-[10.5px] font-semibold tabular-nums ${(l.fulfilledQty ?? 0) >= l.quantity ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"}`}>
+              given {l.fulfilledQty}/{l.quantity}
+            </span>
+          )}
         </li>
       ))}
     </ul>

@@ -10,8 +10,12 @@ import { saveCompany } from "@/features/configuration/business-config/company-pr
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import { createDevice, uploadPunches } from "@/features/configuration/gateways/attendance-device/server/attendance-device.service";
 import {
+  expireStaleNotifications,
   formatAttendanceMessage,
-  processPendingAttendanceNotifications,
+  formatLateDuration,
+  processPendingAttendanceNotificationsDetailed,
+  recordGatewayDeliveryAck,
+  resolveTargetGroup,
   saveNotificationSettings,
 } from "@/features/configuration/gateways/attendance-notifications/server/attendance-notification.service";
 import { dayKey } from "@/features/hrm/attendance/services/attendance.service";
@@ -19,7 +23,50 @@ import { adminActor, businessUnitInput, companyInput, officeInput } from "./help
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
 
 let deviceId: string;
+let officeId: string;
 let employeeId: string;
+
+function mockGatewayFetch(opts: {
+  connected: boolean;
+  qrPending?: boolean;
+  sendMessageId?: string;
+  sendStatus?: number;
+  sendError?: string;
+}) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/health") || url.endsWith("/status")) {
+      return new Response(
+        JSON.stringify({
+          connected: opts.connected,
+          authenticated: opts.connected,
+          state: opts.connected ? "CONNECTED" : opts.qrPending ? "QR_REQUIRED" : "DISCONNECTED",
+          phone: opts.connected ? "8801325088126" : null,
+          qrPending: Boolean(opts.qrPending) && !opts.connected,
+          sessionPersisted: true,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.endsWith("/send")) {
+      if (!opts.connected || (opts.sendStatus && opts.sendStatus >= 400)) {
+        return new Response(JSON.stringify({ error: opts.sendError || "WhatsApp offline" }), {
+          status: opts.sendStatus || 503,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          accepted: true,
+          messageId: opts.sendMessageId || "wamid-123",
+          deliveryStatus: "SUBMITTED",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
+}
 
 beforeAll(async () => {
   await startTestDb();
@@ -34,6 +81,7 @@ beforeEach(async () => {
   await saveCompany(adminActor, companyInput);
   const bu = await createBusinessUnit(adminActor, businessUnitInput);
   const office = await createOffice(adminActor, bu.id, officeInput);
+  officeId = office.id;
   const dev = await createDevice(adminActor, {
     name: "Main Gate MB460",
     ipAddress: "192.168.0.119",
@@ -59,37 +107,55 @@ beforeEach(async () => {
 
   delete process.env.WHATSAPP_GATEWAY_URL;
   delete process.env.WHATSAPP_GATEWAY_TOKEN;
+  delete process.env.WASENDER_API_KEY;
+  delete process.env.WHATSAPP_PROVIDER;
 });
 
 describe("attendance whatsapp notifications", () => {
-  it("formats the exact WhatsApp attendance template", () => {
+  it("formats all attendance template variables including office, shift, and late duration", () => {
+    expect(formatLateDuration(0)).toBe("0 min");
+    expect(formatLateDuration(24)).toBe("24 min");
+    expect(formatLateDuration(65)).toBe("1h 05m");
+
     const msg = formatAttendanceMessage(
-      "Assalamualaikum Sir,\nName: {employee_name} (ID: {employee_id})\nDesig: {designation}\nIn-Time: {date} at {time} ({status} as per software report)",
+      "Assalamualaikum Sir,\nName: {employee_name} (ID: {employee_id})\nDesig: {designation}\nDept: {department} | Office: {office}\nShift: {shift}\nIn-Time: {date} at {time} ({status} by {late_duration})",
       {
         employeeName: "Md. Mizanur Rahman",
         employeeCode: "EMP-101",
         designation: "Assistant Manager, Supply Chain Management",
         department: "Supply Chain",
+        office: "MBB_PLC-HO",
+        shift: "General Shift (GS)",
         date: "2026-11-18",
-        time: "09:29 AM",
+        time: "09:49 AM",
         status: "Late",
+        lateMinutes: 24,
       },
     );
     expect(msg).toBe(
-      "Assalamualaikum Sir,\nName: Md. Mizanur Rahman (ID: EMP-101)\nDesig: Assistant Manager, Supply Chain Management\nIn-Time: 18-11-2026 at 09:29 AM (Late as per software report)",
+      "Assalamualaikum Sir,\nName: Md. Mizanur Rahman (ID: EMP-101)\nDesig: Assistant Manager, Supply Chain Management\nDept: Supply Chain | Office: MBB_PLC-HO\nShift: General Shift (GS)\nIn-Time: 18-11-2026 at 09:49 AM (Late by 24 min)",
     );
   });
 
-  it("enqueues one idempotent outbox entry per employee/day on punch and delivers via gateway", async () => {
+  it("resolves office-wise and department-wise routing with deterministic precedence", () => {
+    const defaults = { whatsappGroupId: "default@g.us", whatsappGroupName: "Default" };
+    const routes = [
+      { officeId: "off-1", department: null, whatsappGroupId: "office1@g.us", whatsappGroupName: "Office 1", isActive: true },
+      { officeId: null, department: "Supply Chain", whatsappGroupId: "dept-sc@g.us", whatsappGroupName: "SC Dept", isActive: true },
+      { officeId: "off-1", department: "Supply Chain", whatsappGroupId: "off1-sc@g.us", whatsappGroupName: "Office 1 SC", isActive: true },
+    ];
+
+    expect(resolveTargetGroup(defaults, routes, "off-1", "Supply Chain")?.groupId).toBe("off1-sc@g.us");
+    expect(resolveTargetGroup(defaults, routes, "off-2", "Supply Chain")?.groupId).toBe("dept-sc@g.us");
+    expect(resolveTargetGroup(defaults, routes, "off-1", "HR")?.groupId).toBe("office1@g.us");
+    expect(resolveTargetGroup(defaults, routes, "off-2", "HR")?.groupId).toBe("default@g.us");
+  });
+
+  it("enqueues one idempotent outbox entry per employee/day using Late template and upgrades to DELIVERED on ACK", async () => {
     process.env.WHATSAPP_GATEWAY_URL = "http://127.0.0.1:3100";
     process.env.WHATSAPP_GATEWAY_TOKEN = "secret-token";
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ accepted: true, messageId: "wamid-123" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    const fetchSpy = mockGatewayFetch({ connected: true, sendMessageId: "wamid-123" });
 
     await saveNotificationSettings(adminActor, {
       enabled: true,
@@ -99,12 +165,22 @@ describe("attendance whatsapp notifications", () => {
       whatsappGroupId: "120363012345678901@g.us",
       whatsappGroupName: "Attendance Alerts",
       departmentFilter: null,
-      messageTemplate:
-        "Assalamualaikum Sir,\nName: {employee_name} (ID: {employee_id})\nDesig: {designation}\nIn-Time: {date} at {time} ({status} as per software report)",
+      messageTemplate: "Check-In: {employee_name} at {time}",
+      checkInTemplate: "Check-In: {employee_name} ({office}) at {time}",
+      lateTemplate: "LATE: {employee_name} ({employee_id}) at {time} — late by {late_duration} [{office}/{department}]",
+      routes: [
+        {
+          officeId,
+          department: "Supply Chain",
+          whatsappGroupId: "120363099999999999@g.us",
+          whatsappGroupName: "HO Supply Chain Group",
+          isActive: true,
+        },
+      ],
     });
 
     const today = dayKey.format(new Date());
-    // 10:30 AM Asia/Dhaka (+06:00) is Late against default 09:25 AM rule.
+    // 10:30 AM Asia/Dhaka (+06:00) is 65 min late against default 09:25 AM rule.
     const punchIso = `${today}T10:30:00+06:00`;
     const first = await uploadPunches(adminActor, deviceId, {
       punches: [{ userId: "101", time: punchIso }],
@@ -115,31 +191,36 @@ describe("attendance whatsapp notifications", () => {
     expect(outbox).toHaveLength(1);
     expect(outbox[0].status).toBe("SENT");
     expect(outbox[0].attendanceStatus).toBe("Late");
+    expect(outbox[0].lateMinutes).toBe(65);
+    expect(outbox[0].groupId).toBe("120363099999999999@g.us");
+    expect(outbox[0].groupName).toBe("HO Supply Chain Group");
     expect(outbox[0].gatewayMessageId).toBe("wamid-123");
-    expect(outbox[0].messageText).toContain("Md. Mizanur Rahman (ID: EMP-101)");
-    expect(outbox[0].messageText).toContain("Late as per software report");
+    expect(outbox[0].messageText).toContain("LATE: Md. Mizanur Rahman (EMP-101)");
+    expect(outbox[0].messageText).toContain("1h 05m");
+
+    // Delivery ACK upgrades SENT -> DELIVERED
+    expect(await recordGatewayDeliveryAck("wamid-123", 2)).toBe(1);
+    const afterAck = await testPrisma().attendanceNotificationOutbox.findUniqueOrThrow({ where: { id: outbox[0].id } });
+    expect(afterAck.status).toBe("DELIVERED");
+    expect(afterAck.deliveredAt).not.toBeNull();
 
     // Re-punching later the same day must NOT create a duplicate notification.
+    const sendsBefore = fetchSpy.mock.calls.filter(([u]) => String(u).endsWith("/send")).length;
     await uploadPunches(adminActor, deviceId, {
       punches: [{ userId: "101", time: `${today}T10:35:00+06:00` }],
     });
     const outboxAfter = await testPrisma().attendanceNotificationOutbox.findMany({ where: { employeeId } });
     expect(outboxAfter).toHaveLength(1);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u).endsWith("/send")).length).toBe(sendsBefore);
 
     fetchSpy.mockRestore();
   });
 
-  it("sends Check-Out notification once when notifyCheckOut is enabled and employee punches out later", async () => {
+  it("sends Check-Out notification using dedicated checkOutTemplate when enabled", async () => {
     process.env.WHATSAPP_GATEWAY_URL = "http://127.0.0.1:3100";
     process.env.WHATSAPP_GATEWAY_TOKEN = "secret-token";
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ accepted: true, messageId: "wamid-out" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    const fetchSpy = mockGatewayFetch({ connected: true, sendMessageId: "wamid-out" });
 
     await saveNotificationSettings(adminActor, {
       enabled: true,
@@ -149,8 +230,9 @@ describe("attendance whatsapp notifications", () => {
       whatsappGroupId: "120363012345678901@g.us",
       whatsappGroupName: "Attendance Alerts",
       departmentFilter: null,
-      messageTemplate:
-        "Assalamualaikum Sir,\nName: {employee_name} (ID: {employee_id})\nDesig: {designation}\nIn-Time: {date} at {time} ({status} as per software report)",
+      messageTemplate: "In: {employee_name} at {time}",
+      checkInTemplate: "In: {employee_name} at {time}",
+      checkOutTemplate: "Out-Time: {employee_name} ({office}) departed at {time} ({status})",
     });
 
     const today = dayKey.format(new Date());
@@ -168,22 +250,17 @@ describe("attendance whatsapp notifications", () => {
     expect(outbox).toHaveLength(2);
     expect(outbox[0].eventType).toBe("CHECK_IN");
     expect(outbox[1].eventType).toBe("CHECK_OUT");
-    expect(outbox[1].messageText).toContain("Out-Time:");
+    expect(outbox[1].messageText).toContain("Out-Time: Md. Mizanur Rahman");
     expect(outbox[1].messageText).toContain("(Checked Out)");
 
     fetchSpy.mockRestore();
   });
 
-  it("never fails attendance ingestion when the WhatsApp gateway is offline", async () => {
+  it("pauses queue without burning retries when gateway is offline, resumes today's alerts on reconnect, and expires historical alerts", async () => {
     process.env.WHATSAPP_GATEWAY_URL = "http://127.0.0.1:3100";
     process.env.WHATSAPP_GATEWAY_TOKEN = "secret-token";
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ error: "WhatsApp offline" }), {
-        status: 503,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    const offlineSpy = mockGatewayFetch({ connected: false, qrPending: true });
 
     await saveNotificationSettings(adminActor, {
       enabled: true,
@@ -191,26 +268,64 @@ describe("attendance whatsapp notifications", () => {
       notifyLate: true,
       notifyCheckOut: false,
       whatsappGroupId: "120363012345678901@g.us",
-      whatsappGroupName: null,
+      whatsappGroupName: "Attendance Alerts",
       departmentFilter: null,
       messageTemplate: "In: {employee_name} ({status})",
+    });
+
+    // Seed a historical stuck PENDING notification from an earlier date
+    await testPrisma().attendanceNotificationOutbox.create({
+      data: {
+        employeeId,
+        employeeCode: "EMP-101",
+        employeeName: "Md. Mizanur Rahman",
+        attendanceDate: "2026-11-28",
+        eventType: "CHECK_IN",
+        attendanceStatus: "Present",
+        punchTime: new Date("2026-11-28T03:00:00Z"),
+        groupId: "120363012345678901@g.us",
+        messageText: "Old historical message",
+        status: "PENDING",
+      },
     });
 
     const today = dayKey.format(new Date());
     const result = await uploadPunches(adminActor, deviceId, {
       punches: [{ userId: "101", time: `${today}T09:00:00+06:00` }],
     });
+    // Attendance recording MUST succeed even when gateway is offline
     expect(result.inserted).toBe(1);
 
-    const outbox = await testPrisma().attendanceNotificationOutbox.findMany({ where: { employeeId } });
-    expect(outbox).toHaveLength(1);
-    expect(outbox[0].status).toBe("FAILED");
-    expect(outbox[0].attempts).toBe(1);
-    expect(outbox[0].lastError).toContain("WhatsApp offline");
+    const rowsWhileOffline = await testPrisma().attendanceNotificationOutbox.findMany({
+      where: { employeeId },
+      orderBy: { attendanceDate: "asc" },
+    });
+    expect(rowsWhileOffline).toHaveLength(2);
+    // Historical row was automatically expired
+    expect(rowsWhileOffline[0].attendanceDate).toBe("2026-11-28");
+    expect(rowsWhileOffline[0].status).toBe("EXPIRED");
+    // Today's row stayed safely PENDING with 0 attempts burned
+    expect(rowsWhileOffline[1].attendanceDate).toBe(today);
+    expect(rowsWhileOffline[1].status).toBe("PENDING");
+    expect(rowsWhileOffline[1].attempts).toBe(0);
+    expect(offlineSpy.mock.calls.filter(([u]) => String(u).endsWith("/send"))).toHaveLength(0);
+    offlineSpy.mockRestore();
 
-    // Process queue before nextRetryAt should not retry prematurely.
-    expect(await processPendingAttendanceNotifications(10)).toBe(0);
+    // Now gateway reconnects: today's PENDING row delivers, historical EXPIRED row is NOT sent!
+    const onlineSpy = mockGatewayFetch({ connected: true, sendMessageId: "wamid-resumed" });
+    const resume = await processPendingAttendanceNotificationsDetailed(10);
+    expect(resume.paused).toBe(false);
+    expect(resume.sent).toBe(1);
+    expect(await expireStaleNotifications()).toBe(0);
 
-    fetchSpy.mockRestore();
+    const rowsAfterReconnect = await testPrisma().attendanceNotificationOutbox.findMany({
+      where: { employeeId },
+      orderBy: { attendanceDate: "asc" },
+    });
+    expect(rowsAfterReconnect[0].status).toBe("EXPIRED");
+    expect(rowsAfterReconnect[1].status).toBe("SENT");
+    expect(rowsAfterReconnect[1].gatewayMessageId).toBe("wamid-resumed");
+
+    onlineSpy.mockRestore();
   });
 });

@@ -1,8 +1,8 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
 import { assertAssetInService, nonNegative } from "@/features/assets/server/validate";
+import { assetAccess } from "@/features/assets/server/scope";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -21,10 +21,10 @@ function computeNextDue(base: Date, frequency: string, interval = 1): Date {
 }
 
 export const GET = apiHandler("purchase:read", async (_request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const list = await prisma.assetMaintenanceSchedule.findMany({
-    where: { businessUnitId: { in: unitIds } },
+    where: { ...access.byAssetId },
     orderBy: { nextDueDate: "asc" },
   });
   return ok(
@@ -39,7 +39,7 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
 });
 
 export const POST = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as Record<string, unknown>;
 
@@ -47,7 +47,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const title = String(body.title ?? "").trim();
   if (!assetId || !title) throw badRequest("Asset and schedule title are required.");
 
-  const asset = await prisma.asset.findFirst({ where: { id: assetId, businessUnitId: { in: unitIds } } });
+  const asset = await prisma.asset.findFirst({ where: { id: assetId, ...access.direct } });
   if (!asset) throw notFound("Asset not found.");
   assertAssetInService(asset, "scheduled for maintenance");
 
@@ -79,13 +79,13 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 });
 
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as { id?: string; markServiced?: boolean; isActive?: boolean };
   if (!body.id) throw badRequest("Schedule id is required.");
 
   const existing = await prisma.assetMaintenanceSchedule.findFirst({
-    where: { id: body.id, businessUnitId: { in: unitIds } },
+    where: { id: body.id, ...access.byAssetId },
   });
   if (!existing) throw notFound("Schedule not found.");
 
@@ -123,11 +123,11 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
 });
 
 export const DELETE = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const id = new URL(request.url).searchParams.get("id") || "";
   if (!id) throw badRequest("Schedule id is required.");
   const prisma = db();
-  const existing = await prisma.assetMaintenanceSchedule.findFirst({ where: { id, businessUnitId: { in: unitIds } } });
+  const existing = await prisma.assetMaintenanceSchedule.findFirst({ where: { id, ...access.byAssetId } });
   if (!existing) throw notFound("Schedule not found.");
   await prisma.assetMaintenanceSchedule.delete({ where: { id } });
   return ok({ deleted: true });
