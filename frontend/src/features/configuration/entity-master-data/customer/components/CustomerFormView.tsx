@@ -72,6 +72,7 @@ type FormState = {
   creditDays: string;
   creditLimit: string;
   territoryId: string;
+  basePointId: string;
   salesPersonId: string;
   tolerancePercent: string;
   binNumber: string;
@@ -126,6 +127,7 @@ const EMPTY: FormState = {
   creditDays: "",
   creditLimit: "",
   territoryId: "",
+  basePointId: "",
   salesPersonId: "",
   tolerancePercent: "",
   binNumber: "",
@@ -212,6 +214,30 @@ function groupOptions(list: { id: string; name: string }[], others: { id: string
   const options = list.map((group) => ({ value: group.id, label: group.name }));
   const old = current && !list.some((group) => group.id === current) ? others.find((group) => group.id === current) : undefined;
   return old ? [...options, { value: old.id, label: `${old.name} (not in Sales Setup)` }] : options;
+}
+
+/**
+ * Default Sales Representative choices for the selected Base (or Sub Group when no
+ * Base is picked): the reps linked in Sales Setup at that point, below it (SRs on
+ * its routes) or above it (the TSM of its territory, the RSM of its division …).
+ * Nothing selected, or no rep linked there yet, lists every rep. The saved rep
+ * always stays listed.
+ */
+export function salesRepChoices(
+  reps: { id: string; name: string; code: string; chain?: string[] }[],
+  selection: string[],
+  current: string,
+) {
+  const linked = selection.length
+    ? reps.filter((rep) => rep.chain?.length && (selection.includes(rep.chain[0]) || rep.chain.includes(selection[0])))
+    : [];
+  const filtered = linked.length > 0;
+  const list = filtered ? linked : reps;
+  const kept = current && !list.some((rep) => rep.id === current) ? reps.filter((rep) => rep.id === current) : [];
+  return {
+    filtered,
+    options: [...list, ...kept].map((rep) => ({ value: rep.id, label: `${rep.name} (${rep.code})` })),
+  };
 }
 
 export function territoryHierarchy(options: Pick<CustomerFormOptions, "territories" | "territoryLayers">, businessUnitId: string | undefined, territoryId: string) {
@@ -330,7 +356,7 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
   const unit = options.offices.find((office) => office.id === form.officeId)?.businessUnitId;
   const ofUnit = <T extends { businessUnitId: string }>(list: T[]) => list.filter((item) => item.businessUnitId === unit);
   const toOptions = (list: { id: string; name: string }[]) => list.map((item) => ({ value: item.id, label: item.name }));
-  // Partner Group = a Sales Setup Division; Sub Group = a Base under the chosen Division.
+  // Partner Group = a Sales Setup Division; Sub Group = a Territory under it; Base = a Base Point under that.
   const groups = groupOptions(ofUnit(options.groups).filter((group) => !group.parentId), options.otherGroups, form.groupId);
   const subGroups = groupOptions(
     options.groups.filter((group) => form.groupId && group.parentId === form.groupId),
@@ -338,26 +364,53 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
     form.subGroupId,
   );
   const noDivisions = unit && ofUnit(options.groups).length === 0 ? "No divisions yet: add them in Sales Setup." : undefined;
-  // Partner Group, Sub Group and Base are one Sales Setup path (Division › Base): keep them in step.
-  const subGroupOfBase = (territoryId: string) => options.groups.find((group) => group.parentId && group.territoryId === territoryId);
-  const basesOfGroup = new Set(options.groups.filter((group) => form.groupId && group.parentId === form.groupId).map((group) => group.territoryId));
-  // Only a Sales Setup Division narrows the Bases; an older group (no Bases under it) does not.
-  // The saved Base always stays listed, even if it sits under another division.
-  const baseChoices = ofUnit(options.territories).filter(
-    (territory) => basesOfGroup.size === 0 || basesOfGroup.has(territory.id) || territory.id === form.territoryId,
-  );
+  // Partner Group › Sub Group › Base is one Sales Setup path (Division › Territory › Base Point): keep them in step.
+  const subGroupOfTerritory = (territoryId: string) => options.groups.find((group) => group.parentId && group.territoryId === territoryId);
+  const territoryNames = new Map(options.territories.map((territory) => [territory.id, territory.name]));
+  // Base Points under the selected Sub Group's territory; with none selected, every Base Point of the unit.
+  const basePoints = ofUnit(options.basePoints).filter((point) => !form.territoryId || point.territoryId === form.territoryId);
+  const basePointChoices = basePoints.map((point) => ({
+    value: point.id,
+    label: form.territoryId ? point.name : `${territoryNames.get(point.territoryId) ?? ""} › ${point.name}`,
+  }));
+  if (form.basePointId && !basePoints.some((point) => point.id === form.basePointId)) {
+    basePointChoices.push({ value: form.basePointId, label: "Current base (not in Sales Setup)" });
+  }
+  /** Clears the rep when a new Base / Sub Group has its own reps and the current one is not among them. */
+  const repFor = (chain: string[]) => {
+    const next = salesRepChoices(ofUnit(options.salesPersons), chain, "");
+    return next.filtered && !next.options.some((option) => option.value === form.salesPersonId) ? { salesPersonId: "" } : {};
+  };
+  const chainOf = (territoryId: string, basePointId: string) =>
+    options.basePoints.find((point) => point.id === basePointId)?.chain ?? options.territories.find((territory) => territory.id === territoryId)?.chain ?? [];
   const chooseGroup = (groupId: string) => {
-    const keepsBase = !!form.territoryId && options.groups.some((group) => group.parentId === groupId && group.territoryId === form.territoryId);
-    patch({ groupId, subGroupId: keepsBase ? (subGroupOfBase(form.territoryId)?.id ?? "") : "", territoryId: keepsBase ? form.territoryId : "" });
+    const keeps = !!form.territoryId && options.groups.some((group) => group.parentId === groupId && group.territoryId === form.territoryId);
+    patch(
+      keeps
+        ? { groupId, subGroupId: subGroupOfTerritory(form.territoryId)?.id ?? "" }
+        : { groupId, subGroupId: "", territoryId: "", basePointId: "" },
+    );
   };
   const chooseSubGroup = (subGroupId: string) => {
-    const base = options.groups.find((group) => group.id === subGroupId)?.territoryId;
-    patch({ subGroupId, ...(base ? { territoryId: base } : {}) });
+    const territoryId = options.groups.find((group) => group.id === subGroupId)?.territoryId ?? "";
+    const point = options.basePoints.find((item) => item.id === form.basePointId);
+    const basePointId = point && point.territoryId === territoryId ? form.basePointId : "";
+    patch({ subGroupId, territoryId, basePointId, ...repFor(chainOf(territoryId, basePointId)) });
   };
-  const chooseBase = (territoryId: string) => {
-    const sub = territoryId ? subGroupOfBase(territoryId) : undefined;
-    patch(sub ? { territoryId, groupId: sub.parentId!, subGroupId: sub.id } : { territoryId, subGroupId: territoryId ? form.subGroupId : "" });
+  const chooseBasePoint = (basePointId: string) => {
+    const point = options.basePoints.find((item) => item.id === basePointId);
+    const sub = point ? subGroupOfTerritory(point.territoryId) : undefined;
+    const territoryId = point?.territoryId ?? form.territoryId;
+    patch({
+      basePointId,
+      ...(point ? { territoryId } : {}),
+      ...(point && sub ? { groupId: sub.parentId!, subGroupId: sub.id } : {}),
+      ...repFor(chainOf(territoryId, basePointId)),
+    });
   };
+  // Reps follow the deepest point picked: the Base, else the Sub Group's territory.
+  const selectedChain = chainOf(form.territoryId, form.basePointId);
+  const reps = salesRepChoices(ofUnit(options.salesPersons), selectedChain, form.salesPersonId);
   const officeMissing = form.officeId ? undefined : "Select an office first.";
 
   const changeOffice = (officeId: string) => {
@@ -371,6 +424,7 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
             groupId: "",
             subGroupId: "",
             territoryId: "",
+            basePointId: "",
             salesPersonId: "",
             priceListId: "",
             taxBracketId: "",
@@ -552,7 +606,7 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
               <Field
                 label="Sub Group"
                 error={err("subGroupId")}
-                hint={officeMissing ?? (form.groupId ? "Bases of the selected division." : "Select a partner group first.")}
+                hint={officeMissing ?? (form.groupId ? "Territories of the selected partner group." : "Select a partner group first.")}
               >
                 {(id) => (
                   <Select
@@ -585,41 +639,48 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
               </Field>
               <Field
                 label="Base"
-                error={err("territoryId")}
+                error={err("basePointId") ?? err("territoryId")}
                 hint={
                   officeMissing ??
-                  (unit && ofUnit(options.territories).length === 0
-                    ? "No bases yet: add them in Sales Setup › Base."
-                    : form.groupId && basesOfGroup.size > 0
-                      ? "Bases of the selected division."
-                      : undefined)
+                  (unit && ofUnit(options.basePoints).length === 0
+                    ? "No base points yet: add them in Sales Setup."
+                    : form.territoryId
+                      ? basePoints.length > 0
+                        ? "Base points of the selected sub group."
+                        : "No base points under this sub group in Sales Setup."
+                      : "Select a sub group to narrow the list.")
                 }
               >
                 {(id) => (
                   <Select
                     id={id}
-                    value={form.territoryId}
+                    value={form.basePointId}
                     disabled={!unit}
-                    options={territoryOptions(baseChoices, options.otherTerritories, form.territoryId)}
-                    aria-invalid={invalid("territoryId")}
-                    onChange={(event) => chooseBase(event.target.value)}
+                    options={basePointChoices}
+                    aria-invalid={invalid("basePointId")}
+                    onChange={(event) => chooseBasePoint(event.target.value)}
                   />
                 )}
               </Field>
               {territoryHierarchy(options, unit, form.territoryId).map((level) => (
-                <Field key={level.layerId} label={level.label} hint="From the selected base in Sales Setup › Base.">
-                  {(id) => <Input id={id} value={level.value} readOnly tabIndex={-1} placeholder={form.territoryId ? "—" : "Select a base"} />}
+                <Field key={level.layerId} label={level.label} hint="From the selected sub group in Sales Setup.">
+                  {(id) => <Input id={id} value={level.value} readOnly tabIndex={-1} placeholder={form.territoryId ? "—" : "Select a sub group"} />}
                 </Field>
               ))}
-              <Field label="Default Sales Representative" error={err("salesPersonId")} hint={officeMissing}>
+              <Field
+                label="Default Sales Representative"
+                error={err("salesPersonId")}
+                hint={
+                  officeMissing ??
+                  (selectedChain.length === 0
+                    ? "Select a base to see its representatives."
+                    : reps.filtered
+                      ? `Representatives of the selected ${form.basePointId ? "base" : "sub group"} and its TSM / RSM.`
+                      : "No representative is linked to this base yet (Sales Person setup), so all are listed.")
+                }
+              >
                 {(id) => (
-                  <Select
-                    id={id}
-                    value={form.salesPersonId}
-                    disabled={!unit}
-                    options={ofUnit(options.salesPersons).map((person) => ({ value: person.id, label: `${person.name} (${person.code})` }))}
-                    onChange={text("salesPersonId")}
-                  />
+                  <Select id={id} value={form.salesPersonId} disabled={!unit} options={reps.options} onChange={text("salesPersonId")} />
                 )}
               </Field>
             </FormGrid>

@@ -1,6 +1,9 @@
 import { apiHandler, ok, parseId } from "@/lib/api/handler";
+import { badRequest } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
+import { db } from "@/lib/prisma/client";
 import { tableExport } from "@/features/sales/lib/table-export";
+import { unitIds, withOffice } from "./common";
 
 /**
  * Route handlers for RTM pages. Each page has its own API path
@@ -12,8 +15,22 @@ type IdContext = { params: Promise<{ id: string }> };
 const query = (request: Request): Query => Object.fromEntries([...new URL(request.url).searchParams].map(([k, v]) => [k, v || undefined]));
 const body = (request: Request) => request.json().catch(() => ({}));
 
+/** The RTM Office filter (?officeId): must be an office in one of the actor's business units. */
+async function checkedOffice(actor: Actor, officeId: string | undefined) {
+  if (!officeId) return undefined;
+  const id = parseId(officeId, "Office");
+  const office = await db().office.findFirst({ where: { id, businessUnitId: { in: await unitIds(actor) } }, select: { id: true, businessUnitId: true } });
+  if (!office) throw badRequest("Select an office you have access to.");
+  return { officeId: office.id, businessUnitId: office.businessUnitId };
+}
+
+/** A read: runs with the request's Office filter applied (see `withOffice` in common.ts). */
 export const get = (fn: (actor: Actor, q: Query) => Promise<unknown>) =>
-  apiHandler("sales:read", async (request, _c, actor) => ok(await fn(actor, query(request))));
+  apiHandler("sales:read", async (request, _c, actor) => {
+    const q = query(request);
+    const officeId = await checkedOffice(actor, q.officeId);
+    return ok(await withOffice(officeId, () => fn(actor, q)));
+  });
 
 export const write = (fn: (actor: Actor, body: unknown) => Promise<unknown>, status = 200) =>
   apiHandler("sales:write", async (request, _c, actor) => ok((await fn(actor, await body(request))) ?? null, status));

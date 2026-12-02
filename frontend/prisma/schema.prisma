@@ -808,11 +808,14 @@ model SalesPerson {
   name           String   @db.VarChar(150)
   designation    String?  @db.VarChar(100)
   phone          String?  @db.VarChar(30)
+  /// Sales Setup node the representative covers (SR: Base Point, TSM: Territory, RSM: Division …).
+  territoryNodeId String? @db.Uuid
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
   businessUnit BusinessUnit      @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  territoryNode SalesTerritoryNode? @relation("SalesPersonNode", fields: [territoryNodeId], references: [id], onDelete: SetNull)
   customers    Customer[]
   deliveries   SalesDelivery[]
   returns      SalesReturn[]
@@ -848,6 +851,8 @@ model Customer {
   creditLimit     Decimal?     @db.Decimal(14, 2)
   /// Default sales person for new documents.
   salesPersonId   String?      @db.Uuid
+  /// Sales Setup Base Point (the layer below the Territory layer) the customer belongs to.
+  basePointId     String?      @db.Uuid
   isActive        Boolean      @default(true)
   createdAt       DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
@@ -892,6 +897,7 @@ model Customer {
 
   businessUnit  BusinessUnit      @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   salesPerson   SalesPerson?      @relation(fields: [salesPersonId], references: [id], onDelete: SetNull)
+  basePoint     SalesTerritoryNode? @relation("CustomerBasePoint", fields: [basePointId], references: [id], onDelete: SetNull)
   deliveries    SalesDelivery[]
   returns       SalesReturn[]
   collections   SalesCollection[]
@@ -2025,6 +2031,8 @@ model SalesTerritoryNode {
   rtmTourPlans         RtmTourPlan[]      @relation("RtmTourPlanPoint")
   rtmOutletAreas       RtmOutletArea[]    @relation("RtmOutletAreaNode")
   customerGroup        CustomerGroup?
+  basePointCustomers   Customer[]         @relation("CustomerBasePoint")
+  salesPersons         SalesPerson[]      @relation("SalesPersonNode")
 
   @@unique([businessUnitId, code])
   @@index([parentId])
@@ -3945,12 +3953,32 @@ model ProductionEntry {
   outputWarehouse   Warehouse                    @relation("EntryOutputWarehouse", fields: [outputWarehouseId], references: [id], onDelete: Restrict)
   materials         ProductionEntryMaterial[]
   wastages          ProductionEntryWastage[]
+  batches           ProductionEntryBatch[]
 
   @@unique([businessUnitId, number])
   @@index([businessUnitId, productionDate])
   @@index([workCenterId, productionDate])
   @@index([orderId])
   @@map("production_entries")
+}
+
+/// "Create Batch/Lot" of a production entry: how a batch-tracked item's good output
+/// (netQty) splits into batches / lots, each with its manufacturing and expiry date.
+model ProductionEntryBatch {
+  id         String   @id @default(uuid()) @db.Uuid
+  entryId    String   @db.Uuid
+  lineNo     Int
+  batchNo    String   @db.VarChar(60)
+  mfgDate    DateTime @db.Timestamptz(3)
+  expiryDate DateTime @db.Timestamptz(3)
+  qty        Decimal  @db.Decimal(14, 3)
+
+  entry ProductionEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@unique([entryId, lineNo])
+  @@unique([entryId, batchNo])
+  @@index([batchNo])
+  @@map("production_entry_batches")
 }
 
 /// Kind of work center ("Finished Goods", "Packaging", ...).

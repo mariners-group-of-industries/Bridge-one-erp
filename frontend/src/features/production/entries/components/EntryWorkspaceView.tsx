@@ -23,8 +23,9 @@ import { OrderStatusBadge, day, money, qty2, stamp } from "@/features/production
 import { fetchWorkCenterLookups } from "@/features/production/work-centers/services/work-center.api";
 import { addDays, useToday } from "@/features/sales/lib/use-today";
 import { paths } from "../../paths";
-import { entryListQuerySchema, type EntryDetail, type EntryListQuery, type EntryRow, type QueueRow } from "../schemas/entry.schema";
+import { entryListQuerySchema, formatLocalDateTime, type EntryDetail, type EntryListQuery, type EntryRow, type QueueRow } from "../schemas/entry.schema";
 import { cancelEntry, entryPdfUrl, fetchEntries, fetchEntry, fetchEntryQueue } from "../services/entry.api";
+import { BatchMark } from "@/components/ui/batch-mark";
 import { EntryWastageDialog } from "./EntryWastageDialog";
 
 type Tab = "queue" | "list";
@@ -102,6 +103,7 @@ function QueueTab({ search }: { search: string }) {
       header: "Item",
       cell: (row) => (
         <span className="text-ink">
+          {row.batchTracked && <BatchMark />}
           {`${row.itemCode} - ${row.itemName} (${row.bomName})`}
         </span>
       ),
@@ -549,6 +551,30 @@ function EntryDetailsBody({ entry }: { entry: EntryDetail }) {
           empty="No material was consumed."
         />
       </section>
+
+      {entry.batches.length > 0 && (
+        <section aria-labelledby="entry-batches" className="flex flex-col gap-2">
+          <SectionHeading id="entry-batches">Batch / Lot</SectionHeading>
+          <LineTable
+            columns={[
+              { header: "SL", className: "w-12" },
+              { header: "Batch/Lot No." },
+              { header: "Mfg. Date" },
+              { header: "Expired Date" },
+              { header: "Shelf Life", align: "right" },
+              { header: "Quantity", align: "right" },
+            ]}
+            rows={entry.batches.map((batch, index) => [
+              index + 1,
+              <span key="batch" className="font-medium text-ink">{batch.batchNo}</span>,
+              <span key="mfg" className="whitespace-nowrap">{formatLocalDateTime(batch.mfgDate)}</span>,
+              <span key="exp" className="whitespace-nowrap">{formatLocalDateTime(batch.expiryDate)}</span>,
+              batch.shelfLifeDays === null ? "" : `${batch.shelfLifeDays} Days`,
+              qty2(batch.qty),
+            ])}
+          />
+        </section>
+      )}
 
       {entry.wastages.length > 0 && (
         <section aria-labelledby="entry-wastage" className="flex flex-col gap-2">

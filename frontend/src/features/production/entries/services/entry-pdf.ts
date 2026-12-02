@@ -1,5 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { pdfWriter } from "@/lib/pdf";
+import { formatLocalDateTime } from "../schemas/entry.schema";
 import { getEntry } from "./entry.service";
 
 const qty = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
@@ -79,6 +80,27 @@ export async function entryPdf(actor: Actor, id: string): Promise<{ number: stri
       qty(line.varianceQty),
     ]),
   );
+  if (entry.batches.length > 0) {
+    pdf.heading("Batch / Lot");
+    pdf.table(
+      [
+        { header: "SL", width: 6, align: "right" },
+        { header: "Batch/Lot No.", width: 24 },
+        { header: "Mfg. Date", width: 24 },
+        { header: "Expired Date", width: 24 },
+        { header: "Shelf Life", width: 12, align: "right" },
+        { header: "Quantity", width: 10, align: "right" },
+      ],
+      entry.batches.map((batch, index) => [
+        String(index + 1),
+        batch.batchNo,
+        formatLocalDateTime(batch.mfgDate),
+        formatLocalDateTime(batch.expiryDate),
+        batch.shelfLifeDays === null ? "" : `${batch.shelfLifeDays} Days`,
+        qty(batch.qty),
+      ]),
+    );
+  }
   if (entry.remarks) pdf.heading(`Remarks: ${entry.remarks}`);
   if (entry.cancelReason) pdf.heading(`Cancelled by ${entry.cancelledByName ?? ""}: ${entry.cancelReason}`);
   return { number: entry.number, bytes: await doc.save() };

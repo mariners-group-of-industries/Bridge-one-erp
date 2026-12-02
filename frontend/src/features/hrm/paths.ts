@@ -40,6 +40,9 @@ export const hrmPaths = {
   // Employee Directory & Management
   employees: `${ROOT}/employees`,
   employeeProfile: (id: string) => `${ROOT}/employees/${id}`,
+
+  // Analytics
+  workspaceAnalytics: `${ROOT}/workspace-analytics`,
 } as const;
 
 export const hrmPatterns = {

@@ -124,6 +124,7 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/configuration/sales-config/customer-prices/options": { feature: PAGE.customerPrice, read: { anyViewIn: SALES_READERS } },
   "/api/configuration/sales-config/territories": { feature: PAGE.salesSetup },
   "/api/configuration/sales-config/territories/nodes/*/employees": { feature: PAGE.salesSetup, action: "edit" },
+  "/api/configuration/sales-config/territories/nodes/*/sales-reps": { feature: PAGE.salesSetup, action: "edit" },
   "/api/configuration/sales-config/territories/customers": { feature: PAGE.salesSetup, read: { anyViewIn: SALES_READERS } },
   "/api/configuration/sales-config/standard-prices": { feature: PAGE.standardPrice },
   "/api/configuration/sales-config/standard-prices/options": { feature: PAGE.standardPrice, read: { anyViewIn: SALES_READERS } },
@@ -152,6 +153,15 @@ export const API_RULES: Record<string, ApiRule> = {
 
   // ── HRM ──
   "/api/hrm/options": { read: { anyViewIn: ["hrm"] } },
+
+  // ── HRM › Workspace Analytics ──
+  "/api/hrm/workspace-analytics/options": { feature: "/hrm/workspace-analytics", read: { anyViewIn: ["hrm"] } },
+  "/api/hrm/workspace-analytics/overview": { feature: "/hrm/workspace-analytics" },
+  "/api/hrm/workspace-analytics/attendance": { feature: "/hrm/workspace-analytics" },
+  "/api/hrm/workspace-analytics/leave": { feature: "/hrm/workspace-analytics" },
+  "/api/hrm/workspace-analytics/workforce": { feature: "/hrm/workspace-analytics" },
+  "/api/hrm/workspace-analytics/departments": { feature: "/hrm/workspace-analytics" },
+  "/api/hrm/workspace-analytics/payroll": { feature: "/hrm/workspace-analytics" },
   // The calendar list is read by Calendar Assign and the Attendance page's calendar info.
   "/api/hrm/calendar-assign/calendars": { feature: "/hrm/calendar-assign", read: { anyViewIn: ["hrm"] } },
   "/api/hrm/overtime": { feature: "/hrm/overtime" },
@@ -240,6 +250,7 @@ export const API_RULES: Record<string, ApiRule> = {
 
   // ── RTM (/api/rtm/<page>/… maps to its page automatically) ──
   "/api/rtm/lookups": { read: { anyViewIn: ["rtm"] } },
+  "/api/rtm/offices": { read: { anyViewIn: ["rtm"] } },
   "/api/rtm/stock": { read: { anyViewIn: ["rtm"] } },
   // Issuing moves stock that was already approved: the Issue page edits the transfer.
   "/api/rtm/distributor-stock-transfer-issue/*/issue": { feature: "/rtm/distributor-stock-transfer-issue", action: "edit" },

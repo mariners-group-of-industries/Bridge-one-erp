@@ -1,5 +1,6 @@
 import { apiRequest } from "@/lib/api/client";
 import { downloadFile } from "@/lib/download";
+import { rtmOfficeId } from "./rtm-office";
 
 /** Calls an RTM API path (/api/rtm/<path>). */
 const url = (path: string, q?: Record<string, string | undefined>) => {
@@ -7,8 +8,14 @@ const url = (path: string, q?: Record<string, string | undefined>) => {
   return `/api/rtm/${path}${params ? `?${params}` : ""}`;
 };
 
+/** Reads carry the RTM Office filter (picked in the page header) unless the caller sets one. */
+const withOffice = (q?: Record<string, string | undefined>) => {
+  const officeId = rtmOfficeId();
+  return officeId && q?.officeId === undefined ? { ...q, officeId } : q;
+};
+
 export const rtmApi = {
-  get: <T>(path: string, q?: Record<string, string | undefined>) => apiRequest<T>(url(path, q)),
+  get: <T>(path: string, q?: Record<string, string | undefined>) => apiRequest<T>(url(path, withOffice(q))),
   post: <T>(path: string, body: unknown = {}) => apiRequest<T>(url(path), { method: "POST", body: JSON.stringify(body) }),
   patch: <T>(path: string, body: unknown) => apiRequest<T>(url(path), { method: "PATCH", body: JSON.stringify(body) }),
   put: <T>(path: string, body: unknown) => apiRequest<T>(url(path), { method: "PUT", body: JSON.stringify(body) }),

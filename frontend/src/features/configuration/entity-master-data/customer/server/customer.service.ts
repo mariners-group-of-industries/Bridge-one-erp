@@ -97,6 +97,7 @@ function toDto(record: CustomerRecord): CustomerDto {
     creditDays: String(record.creditDays),
     creditLimit: str(record.creditLimit),
     territoryId: str(record.territoryId),
+    basePointId: str(record.basePointId),
     salesPersonId: str(record.salesPersonId),
     tolerancePercent: str(record.tolerancePercent),
     binNumber: str(record.binNumber),
@@ -153,6 +154,7 @@ function columns(data: CustomerData) {
     creditDays: data.creditDays === "" ? 0 : Number(data.creditDays),
     creditLimit: orNull(data.creditLimit),
     territoryId: orNull(data.territoryId),
+    basePointId: orNull(data.basePointId),
     salesPersonId: orNull(data.salesPersonId),
     tolerancePercent: orNull(data.tolerancePercent),
     binNumber: orNull(data.binNumber),
@@ -225,7 +227,15 @@ async function validateReferences(tx: Tx, businessUnitId: string, data: Customer
   }
   const area = (kind: "TERRITORY" | "SECTION") => (id: string) =>
     tx.salesArea.findFirst({ where: { id, kind }, select: { businessUnitId: true } });
-  await inUnit(data.territoryId, area("TERRITORY"), "Select a base of this office's business unit.");
+  await inUnit(data.territoryId, area("TERRITORY"), "Select a sub group (territory) of this office's business unit.");
+  if (data.basePointId) {
+    const point = await tx.salesTerritoryNode.findUnique({
+      where: { id: data.basePointId },
+      select: { businessUnitId: true, parent: { select: { salesAreaId: true } } },
+    });
+    if (!point || point.businessUnitId !== businessUnitId) throw badRequest("Select a base of this office's business unit.");
+    if (data.territoryId && point.parent?.salesAreaId !== data.territoryId) throw badRequest("Select a base under the selected sub group.");
+  }
   await inUnit(
     data.salesPersonId,
     (id) => tx.salesPerson.findUnique({ where: { id }, select: { businessUnitId: true } }),
@@ -417,10 +427,36 @@ export function territoriesFromSetup(
     .filter((area) => inTree.has(area.id))
     .map((area) => {
       const levels = ancestorsOf(inTree.get(area.id)!);
-      return { ...area, path: levels.map((level) => level.name).join(" › "), levels };
+      return { ...area, path: levels.map((level) => level.name).join(" › "), levels, chain: nodeChain(byId, inTree.get(area.id)!.id) };
     })
     .sort((a, b) => `${a.path} › ${a.name}`.localeCompare(`${b.path} › ${b.name}`));
   return { territories, otherTerritories: areas.filter((area) => !inTree.has(area.id)) };
+}
+
+/** `nodeId` and every Sales Setup node above it, nearest first (empty for an unknown node). */
+export function nodeChain(byId: Map<string, { id: string; parentId: string | null }>, nodeId: string | null | undefined) {
+  const chain: string[] = [];
+  for (let node = nodeId ? byId.get(nodeId) : undefined; node && !chain.includes(node.id); node = node.parentId ? byId.get(node.parentId) : undefined) {
+    chain.push(node.id);
+  }
+  return chain;
+}
+
+/**
+ * Base Points for the form: active nodes directly under an active Territory-layer
+ * node (the layer below Territory in Sales Setup), with the territory they sit in.
+ */
+export function basePointsFromSetup(
+  nodes: { id: string; parentId: string | null; name: string; code: string; businessUnitId: string; salesAreaId: string | null; isActive: boolean; layer: { isTerritory: boolean } }[],
+): CustomerFormOptions["basePoints"] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return nodes
+    .flatMap((node) => {
+      const parent = node.parentId ? byId.get(node.parentId) : undefined;
+      if (!node.isActive || !parent?.layer.isTerritory || !parent.isActive || !parent.salesAreaId) return [];
+      return [{ id: node.id, businessUnitId: node.businessUnitId, name: node.name, code: node.code, territoryId: parent.salesAreaId, chain: nodeChain(byId, node.id) }];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Per business unit, the Sales Setup layers above its Territory layer, top first. */
@@ -456,7 +492,7 @@ export function partnerGroupOptions(
       businessUnitId,
       parentId,
       name: salesTerritoryNode!.name,
-      // A Sub Group is a Base: the Base field uses the same Sales Setup Base.
+      // A Sub Group is a Territory: picking it sets the customer's territory.
       territoryId: salesTerritoryNode!.salesAreaId ?? null,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -468,7 +504,7 @@ export function partnerGroupOptions(
 export async function getFormOptions(actor: Actor): Promise<CustomerFormOptions> {
   const unit = { businessUnit: businessUnitScope(actor) };
   const bu = { id: true, name: true, businessUnitId: true } as const;
-  // Partner Group / Sub Group mirror Sales Setup (Division / Base): add or link any new ones first.
+  // Partner Group / Sub Group mirror Sales Setup (Division / Territory): add or link any new ones first.
   try {
     const units = await db().businessUnit.findMany({ where: businessUnitScope(actor), select: { id: true } });
     await syncPartnerGroups(units.map((row) => row.id));
@@ -489,7 +525,7 @@ export async function getFormOptions(actor: Actor): Promise<CustomerFormOptions>
       orderBy: { name: "asc" },
       select: { ...bu, kind: true },
     }),
-    db().salesPerson.findMany({ where: { ...unit, isActive: true }, orderBy: { name: "asc" }, select: { ...bu, code: true } }),
+    db().salesPerson.findMany({ where: { ...unit, isActive: true }, orderBy: { name: "asc" }, select: { ...bu, code: true, designation: true, territoryNodeId: true } }),
     db().priceList.findMany({ where: unit, orderBy: { name: "asc" }, select: bu }),
     db().taxBracket.findMany({ where: unit, orderBy: { name: "asc" }, select: { ...bu, ratePercent: true } }),
     db().district.findMany({ orderBy: { name: "asc" } }),
@@ -497,7 +533,7 @@ export async function getFormOptions(actor: Actor): Promise<CustomerFormOptions>
     // Sales Setup › Territory: the tree whose Territory-layer nodes are the customers' territories.
     db().salesTerritoryNode.findMany({
       where: unit,
-      select: { id: true, parentId: true, name: true, layerId: true, salesAreaId: true, isActive: true, layer: { select: { isTerritory: true } } },
+      select: { id: true, parentId: true, name: true, code: true, businessUnitId: true, layerId: true, salesAreaId: true, isActive: true, layer: { select: { isTerritory: true } } },
     }),
     db().salesTerritoryLayer.findMany({
       where: unit,
@@ -507,15 +543,17 @@ export async function getFormOptions(actor: Actor): Promise<CustomerFormOptions>
   const pick = (kind: string) => areas.filter((area) => area.kind === kind).map(({ kind: _kind, ...area }) => area);
   const { territories, otherTerritories } = territoriesFromSetup(pick("TERRITORY"), nodes);
   const { groups: setupGroups, otherGroups } = partnerGroupOptions(groups);
+  const nodesById = new Map(nodes.map((node) => [node.id, node]));
   return {
     offices,
     groups: setupGroups,
     otherGroups,
     territories,
+    basePoints: basePointsFromSetup(nodes),
     territoryLayers: layersAboveTerritory(layers),
     otherTerritories,
     sections: pick("SECTION"),
-    salesPersons,
+    salesPersons: salesPersons.map(({ territoryNodeId, ...person }) => ({ ...person, chain: nodeChain(nodesById, territoryNodeId) })),
     priceLists,
     taxBrackets: taxBrackets.map((bracket) => ({ ...bracket, ratePercent: bracket.ratePercent?.toString() ?? null })),
     districts,

@@ -1,7 +1,7 @@
 import { badRequest } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
-import { DATE, MONTH, dateRange, distributorStock, fromDbDate, num, r2, requireDistributor, unitIds } from "./common";
+import { DATE, MONTH, dateRange, distributorStock, fromDbDate, num, r2, requireDistributor, unitIds, distributorInOffice, employeeInOffice } from "./common";
 import { outletBalances } from "./sales.service";
 
 /** Sales are what was delivered to outlets (secondary sales), net of discounts. */
@@ -13,7 +13,7 @@ function checkRange(from: string, to: string) {
 const top = <T>(map: Map<string, T>, value: (t: T) => number, n = 10) => [...map.values()].sort((a, b) => value(b) - value(a)).slice(0, n);
 
 async function periodData(units: string[], from: string, to: string, extra: { distributorId?: string; srId?: string } = {}) {
-  const where = { businessUnitId: { in: units }, status: { not: "CANCELLED" as const }, ...extra };
+  const where = { businessUnitId: { in: units }, status: { not: "CANCELLED" as const }, ...distributorInOffice(), ...extra };
   const [deliveries, collections, returns, orders] = await Promise.all([
     db().rtmDelivery.findMany({
       where: { ...where, deliveryDate: dateRange(from, to) },
@@ -42,9 +42,9 @@ export async function rtmDashboard(actor: Actor, from: string, to: string) {
   checkRange(from, to);
   const units = await unitIds(actor);
   const { deliveries, collections, returns, orders } = await periodData(units, from, to);
-  const outlets = await db().rtmOutlet.findMany({ where: { businessUnitId: { in: units }, isActive: true }, select: { id: true } });
+  const outlets = await db().rtmOutlet.findMany({ where: { businessUnitId: { in: units }, isActive: true, ...distributorInOffice() }, select: { id: true } });
   const balances = await outletBalances(db(), outlets.map((o) => o.id));
-  const visits = await db().rtmVisit.count({ where: { businessUnitId: { in: units }, kind: "VISIT", visitedAt: { gte: new Date(`${from}T00:00:00Z`), lt: new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000) } } });
+  const visits = await db().rtmVisit.count({ where: { businessUnitId: { in: units }, kind: "VISIT", ...employeeInOffice("employee"), visitedAt: { gte: new Date(`${from}T00:00:00Z`), lt: new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000) } } });
 
   const byDistributor = new Map<string, { name: string; sales: number; collection: number; returns: number }>();
   const add = (id: string, name: string) => byDistributor.get(id) ?? byDistributor.set(id, { name, sales: 0, collection: 0, returns: 0 }).get(id)!;
@@ -153,9 +153,9 @@ export async function salesExecutiveDashboard(actor: Actor, month: string) {
   const to = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
   const { deliveries, collections, orders } = await periodData(units, from, to);
   const [targets, visits] = await Promise.all([
-    db().rtmTarget.findMany({ where: { businessUnitId: { in: units }, month, employeeId: { not: null } }, select: { employeeId: true, targetValue: true } }),
+    db().rtmTarget.findMany({ where: { businessUnitId: { in: units }, month, employeeId: { not: null }, ...employeeInOffice("employee") }, select: { employeeId: true, targetValue: true } }),
     db().rtmVisit.findMany({
-      where: { businessUnitId: { in: units }, kind: "VISIT", visitedAt: { gte: new Date(`${from}T00:00:00Z`), lt: new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000) } },
+      where: { businessUnitId: { in: units }, kind: "VISIT", ...employeeInOffice("employee"), visitedAt: { gte: new Date(`${from}T00:00:00Z`), lt: new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000) } },
       select: { employeeId: true, outletId: true, visitedAt: true },
     }),
   ]);

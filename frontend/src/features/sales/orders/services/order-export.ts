@@ -86,7 +86,7 @@ export async function ordersExcel(actor: Actor, raw: unknown): Promise<Uint8Arra
         row.route ?? "",
         row.section ?? "",
         row.territory ?? "",
-        row.salesPersonName ?? "",
+        row.salesPersonName ?? row.createdByName ?? "",
         row.refCustomerPo ?? "",
         ORDER_TYPE_LABELS[row.orderType],
         PAYMENT_METHOD_LABELS[row.paymentMethod],

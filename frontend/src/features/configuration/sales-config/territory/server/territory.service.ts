@@ -8,6 +8,7 @@ import {
   customerGroupQuerySchema,
   DEFAULT_LAYERS,
   layerInputSchema,
+  linkSalesRepSchema,
   nodeInputSchema,
   nodeUpdateSchema,
   type AssignEmployeeInput,
@@ -15,6 +16,9 @@ import {
   type AssignmentDto,
   type EmployeeOption,
   type LayerInput,
+  type LinkSalesRepInput,
+  type NodeSalesReps,
+  type SalesRepDto,
   type NodeInput,
   type NodeUpdate,
   type TerritoryCustomerGroupQuery,
@@ -365,6 +369,45 @@ export async function removeAssignment(actor: Actor, nodeId: string, assignmentI
   });
   if (count === 0) throw notFound("Assignment");
   return listAssignments(actor, nodeId);
+}
+
+// ─── Sales representatives ────────────────────────────────────────────────────
+
+/**
+ * The sales representatives linked to a node. Customer Profile lists, for a
+ * customer's Base, the reps linked at that Base, below it or above it (TSM, RSM).
+ */
+export async function nodeSalesReps(actor: Actor, nodeId: string): Promise<NodeSalesReps> {
+  const node = await loadNode(actor, nodeId);
+  const reps = await db().salesPerson.findMany({
+    where: { businessUnitId: node.businessUnitId, OR: [{ isActive: true }, { territoryNodeId: nodeId }] },
+    orderBy: { name: "asc" },
+    select: { id: true, code: true, name: true, designation: true, phone: true, territoryNodeId: true, territoryNode: { select: { name: true } } },
+  });
+  const dto = ({ territoryNodeId: _node, territoryNode, ...rep }: (typeof reps)[number]): SalesRepDto => ({ ...rep, nodeName: territoryNode?.name ?? null });
+  return {
+    linked: reps.filter((rep) => rep.territoryNodeId === nodeId).map(dto),
+    options: reps.filter((rep) => rep.territoryNodeId !== nodeId).map(dto),
+  };
+}
+
+/** Links a rep to this node; a rep is linked to one node, so this moves them from any other. */
+export async function linkSalesRep(actor: Actor, nodeId: string, input: LinkSalesRepInput) {
+  const { salesPersonId } = linkSalesRepSchema.parse(input);
+  const node = await loadNode(actor, nodeId);
+  const { count } = await db().salesPerson.updateMany({
+    where: { id: salesPersonId, businessUnitId: node.businessUnitId },
+    data: { territoryNodeId: nodeId },
+  });
+  if (count === 0) throw badRequest("Select a sales representative of this business unit.");
+  return nodeSalesReps(actor, nodeId);
+}
+
+export async function unlinkSalesRep(actor: Actor, nodeId: string, salesPersonId: string) {
+  await loadNode(actor, nodeId);
+  const { count } = await db().salesPerson.updateMany({ where: { id: salesPersonId, territoryNodeId: nodeId }, data: { territoryNodeId: null } });
+  if (count === 0) throw notFound("Sales representative");
+  return nodeSalesReps(actor, nodeId);
 }
 
 // ─── Territory wise customers ─────────────────────────────────────────────────

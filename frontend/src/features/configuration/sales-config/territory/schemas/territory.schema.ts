@@ -51,6 +51,10 @@ export const assignmentUpdateSchema = z.object({ distributionChannel: z.string()
 export type LayerInput = z.input<typeof layerInputSchema>;
 export type NodeInput = z.input<typeof nodeInputSchema>;
 export type NodeUpdate = z.input<typeof nodeUpdateSchema>;
+/** Links a sales representative to a node (SR on a Base Point, TSM on a Territory …). */
+export const linkSalesRepSchema = z.object({ salesPersonId: z.guid("Select a sales representative.") });
+export type LinkSalesRepInput = z.input<typeof linkSalesRepSchema>;
+
 export type AssignEmployeeInput = z.input<typeof assignEmployeeSchema>;
 export type AssignmentUpdateInput = z.input<typeof assignmentUpdateSchema>;
 
@@ -96,6 +100,22 @@ export interface TerritoryTree {
   businessUnitId: string;
   layers: LayerDto[];
   nodes: NodeDto[];
+}
+
+export interface SalesRepDto {
+  id: string;
+  code: string;
+  name: string;
+  designation: string | null;
+  phone: string | null;
+  /** The node the rep is linked to now (another node, for the add list). */
+  nodeName: string | null;
+}
+
+/** Sales representatives of a node and the unit's other active reps to add. */
+export interface NodeSalesReps {
+  linked: SalesRepDto[];
+  options: SalesRepDto[];
 }
 
 export interface AssignmentDto {

@@ -10,6 +10,12 @@ import { saveCompany } from "@/features/configuration/business-config/company-pr
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import { exportTree, importCustomers, importTree } from "@/features/configuration/sales-config/territory/server/territory-files";
 import {
+  filterByLayerSelection,
+  optionsForLayer,
+  sanitizeLayerFilter,
+  selectLayerFilter,
+} from "@/features/configuration/sales-config/territory/lib/table-filter";
+import {
   addLayer,
   assignEmployee,
   createNode,
@@ -225,5 +231,48 @@ describe("sales territory", () => {
 
     // Uploading the same file again adds nothing.
     expect((await importTree(adminActor, unitId, await workbook(sheet))).created).toBe(0);
+  });
+
+  it("cascades Sales Setup table header filters from National → Division → Territory → Base Point", async () => {
+    const { national, region: divisionId, territory: territoryId } = await chain();
+    const otherDiv = await createNode(adminActor, { businessUnitId: unitId, parentId: national, name: "Chattogram" });
+    const otherTer = await createNode(adminActor, { businessUnitId: unitId, parentId: otherDiv.id, name: "Cox's Bazar" });
+    const secondTer = await createNode(adminActor, { businessUnitId: unitId, parentId: divisionId, name: "Gazipur" });
+    const base = await createNode(adminActor, { businessUnitId: unitId, parentId: territoryId, name: "Badda" });
+    const secondBase = await createNode(adminActor, { businessUnitId: unitId, parentId: territoryId, name: "Ashulia" });
+    const fullTree = await getTree(adminActor, unitId);
+
+    // Before picking National, only level 1 has options.
+    expect(optionsForLayer(fullTree.nodes, 1, {}).map((n) => n.name)).toEqual(["Bangladesh"]);
+    expect(optionsForLayer(fullTree.nodes, 2, {})).toEqual([]);
+    expect(filterByLayerSelection(fullTree.nodes, {})).toBeNull();
+
+    // Pick National → Division lists only its divisions.
+    const s1 = selectLayerFilter({}, 1, national);
+    expect(optionsForLayer(fullTree.nodes, 2, s1).map((n) => n.name).sort()).toEqual(["Chattogram", "Dhaka Region"]);
+    expect(optionsForLayer(fullTree.nodes, 3, s1)).toEqual([]);
+
+    // Pick Division → Territory lists only that division's territories.
+    const s2 = selectLayerFilter(s1, 2, divisionId);
+    expect(optionsForLayer(fullTree.nodes, 3, s2).map((n) => n.name).sort()).toEqual(["Gazipur", "Savar"]);
+    expect(optionsForLayer(fullTree.nodes, 4, s2)).toEqual([]);
+
+    // Pick Territory → Base Point lists only that territory's base points, and table keeps ancestors + descendants.
+    const s3 = selectLayerFilter(s2, 3, territoryId);
+    expect(optionsForLayer(fullTree.nodes, 4, s3).map((n) => n.name).sort()).toEqual(["Ashulia", "Badda"]);
+    const visibleIds = filterByLayerSelection(fullTree.nodes, s3)!;
+    expect(visibleIds.has(national)).toBe(true);
+    expect(visibleIds.has(divisionId)).toBe(true);
+    expect(visibleIds.has(territoryId)).toBe(true);
+    expect(visibleIds.has(base.id)).toBe(true);
+    expect(visibleIds.has(secondBase.id)).toBe(true);
+    expect(visibleIds.has(secondTer.id)).toBe(false);
+    expect(visibleIds.has(otherDiv.id)).toBe(false);
+    expect(visibleIds.has(otherTer.id)).toBe(false);
+
+    // Changing a higher level clears deeper picks automatically; deleting a selected node sanitizes cleanly.
+    const resetToOtherDiv = selectLayerFilter(s3, 2, otherDiv.id);
+    expect(resetToOtherDiv).toEqual({ 1: national, 2: otherDiv.id });
+    expect(sanitizeLayerFilter(fullTree.nodes.filter((n) => n.id !== divisionId), s3)).toEqual({ 1: national });
   });
 });

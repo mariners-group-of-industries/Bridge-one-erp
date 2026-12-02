@@ -475,10 +475,25 @@ describe("sales orders", () => {
 
     const list = await listOrders(adminActor, { createdBy: user.id });
     expect(list.rows.map((row) => row.id)).toEqual([approved.id]);
+    expect(list.rows[0].createdByName).toBe("Md. Manik Miah");
     expect(list.creators).toEqual(expect.arrayContaining([{ id: user.id, name: "Md. Manik Miah" }, { id: adminActor.id, name: adminActor.id }]));
 
     const fresh = await getOrder(adminActor, approved.id);
     const closed = await act(adminActor, approved.id, fresh.updatedAt, "complete", "Customer stopped the order.");
     expect(closed).toMatchObject({ status: "COMPLETED", closedRemarks: "Customer stopped the order." });
+  });
+
+  it("rejects selecting the same item twice in one sales order", async () => {
+    await expect(
+      createOrder(
+        adminActor,
+        input({
+          lines: [
+            { itemId: noodlesId, qty: 10, unitPrice: 14.6, discountPercent: 0, vatPercent: 15, aitPercent: 0 },
+            { itemId: noodlesId, qty: 20, unitPrice: 14.6, discountPercent: 0, vatPercent: 15, aitPercent: 0 },
+          ],
+        }),
+      ),
+    ).rejects.toThrow("selected once");
   });
 });
