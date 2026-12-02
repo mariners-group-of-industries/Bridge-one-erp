@@ -20,7 +20,15 @@ export const AUTO_TRANS_TYPES: Record<string, string> = {
 };
 
 /** Voucher types of a manual journal (iBOS Journal › Voucher Type). */
-export const MANUAL_TRANS_TYPES = ["Cash Receive", "Cash Payment", "Bank Receive", "Bank Payment", "Journal Voucher", "Contra Voucher"] as const;
+export const MANUAL_TRANS_TYPES = [
+  "Journal Voucher",
+  "Adjustment Journal",
+  "Cash Receive",
+  "Cash Payment",
+  "Bank Receive",
+  "Bank Payment",
+  "Contra Voucher",
+] as const;
 
 /** iBOS Accounting Journal › Transaction Type filter (its hospital-only HMS types left out). */
 export const IBOS_TRANS_TYPES = [

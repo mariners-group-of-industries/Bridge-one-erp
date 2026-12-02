@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { journalPrefixFor, nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -197,9 +198,22 @@ export async function createVoucherInTx(tx: Prisma.TransactionClient, input: Pos
     throw new Error("Journal voucher requires at least two balanced non-zero lines.");
   }
 
+  const resolvedOfficeName = input.officeName || (await resolveOfficeNameById(tx, input.officeId)) || null;
   const voucherNumber =
     input.voucherNumber ||
-    `${input.journalType.slice(0, 2).toUpperCase()}-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
+    (await nextMonthlyDocNo(
+      journalPrefixFor(input.transType, input.journalType),
+      resolvedOfficeName,
+      input.transactionDate,
+      async (stem) =>
+        (
+          await tx.journalVoucher.findFirst({
+            where: { voucherNumber: { startsWith: stem } },
+            orderBy: { voucherNumber: "desc" },
+            select: { voucherNumber: true },
+          })
+        )?.voucherNumber,
+    ));
   const status = input.status || "POSTED";
 
   // Resolve accountIds cleanly if only accountCode is provided

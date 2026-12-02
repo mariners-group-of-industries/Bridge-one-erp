@@ -201,7 +201,7 @@ describe("iBOS form fields", () => {
     // Without a code (the form never sends one) the server numbers it.
     const numbered = await post(createBudgetRoute, "budget", { budgetName: "No code", budgetYear: "2026", items: [] });
     expect(numbered.status).toBe(201);
-    expect(numbered.json.data.budgetCode).toMatch(/^BGT-\d{6}-\d{3}$/);
+    expect(numbered.json.data.budgetCode).toMatch(/^BGT-\d{4}\d{4}\d{5}$/);
     expect((await post(createBudgetRoute, "budget", { budgetName: "", items: [] })).status).toBe(400);
 
     const backwards = await post(createBudgetRoute, "budget", { budgetCode: "BGT-M2", budgetName: "x", budgetYear: "2026", fromPeriod: "2027-01-01", toPeriod: "2026-01-01", items: [] });

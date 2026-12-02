@@ -127,7 +127,7 @@ describe("Bon Ruti: buy → return → bill → produce → sell → return → 
       },
       STAFF,
     );
-    expect(req.requisitionNumber).toMatch(/^PR-MG2611\d{5}$/);
+    expect(req.requisitionNumber).toMatch(/^PR-\d{4}2611\d{5}$/);
     expect(req.totalEstimatedAmount).toBe(9400);
     const approved = await purchaseStore.updateRequisitionStatus(req.id, "APPROVE", "Manager", "OK");
     expect(approved?.status).toBe("APPROVED");
@@ -155,7 +155,7 @@ describe("Bon Ruti: buy → return → bill → produce → sell → return → 
       },
       STAFF,
     );
-    expect(po.poNumber).toMatch(/^PO-MG2611\d{5}$/);
+    expect(po.poNumber).toMatch(/^PO-\d{4}2611\d{5}$/);
     expect(po.totalAmount).toBe(9400);
     expect(po.status).toBe("APPROVED"); // no approval pipeline configured
     expect((await purchaseStore.getRequisitionById(ids.requisition))?.status).toBe("CONVERTED_TO_PO");
@@ -173,7 +173,7 @@ describe("Bon Ruti: buy → return → bill → produce → sell → return → 
       },
       STAFF,
     );
-    expect(grn.grnNumber).toMatch(/^GRN-MG2611\d{5}$/);
+    expect(grn.grnNumber).toMatch(/^GRN-\d{4}2611\d{5}$/);
     expect(grn.totalReceivedAmount).toBe(9400);
     expect(await stock(ids.materialWh, ids.flour)).toBe(100);
     expect(await stock(ids.materialWh, ids.sugar)).toBe(20);

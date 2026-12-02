@@ -21,6 +21,10 @@ async function handlePATCH(
       const denied = denyUnless(actor, "/accounts/journal", "approve");
       if (denied) return denied;
     }
+    if (action === "CHANGE_DATE") {
+      const denied = denyUnless(actor, "/accounts/journal", "edit");
+      if (denied) return denied;
+    }
     const prisma = db();
 
     const voucher = await prisma.journalVoucher.findUnique({
@@ -60,6 +64,27 @@ async function handlePATCH(
         });
         await applyVoucherLinesToAccounts(tx, res.lines, 1);
         return res;
+      });
+      return NextResponse.json({ success: true, data: updated });
+    }
+
+    if (action === "CHANGE_DATE") {
+      const dateStr = String(body?.transactionDate ?? "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        return NextResponse.json({ success: false, error: "Enter a valid transaction date (YYYY-MM-DD)." }, { status: 400 });
+      }
+      const nextDate = new Date(`${dateStr}T00:00:00.000Z`);
+      if (Number.isNaN(nextDate.getTime())) {
+        return NextResponse.json({ success: false, error: "Invalid transaction date." }, { status: 400 });
+      }
+      const year = nextDate.getUTCFullYear();
+      const month = nextDate.getUTCMonth();
+      const fyStart = month >= 6 ? year : year - 1;
+      const fiscalYear = `${fyStart}-${fyStart + 1}`;
+      const updated = await prisma.journalVoucher.update({
+        where: { id },
+        data: { transactionDate: nextDate, fiscalYear },
+        include: { lines: true },
       });
       return NextResponse.json({ success: true, data: updated });
     }

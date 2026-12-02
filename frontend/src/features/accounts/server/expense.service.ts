@@ -2,6 +2,7 @@ import { db } from "@/lib/prisma/client";
 import { AppError } from "@/lib/api/errors";
 import { isoDateOrNull, uuidOrNull } from "@/lib/accounting/ids";
 import { createVoucherInTx } from "@/lib/accounting/accounts-service";
+import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import { hasApprovalPipeline } from "@/lib/approval/engine";
 import type { Actor } from "@/lib/auth/actor";
 
@@ -39,12 +40,26 @@ export async function createExpenseRecord(actor: Actor, body: Record<string, any
   }
 
   const prefix = kind === "ADVANCE" ? "ADV" : kind === "PROVISION" ? "PRV" : "EXP";
-  const number = body.expenseNumber || `${prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`;
   // yyyy-mm-dd from the form; anything else would be read the wrong way round (dd/mm vs mm/dd).
   const dateVal = isoDateOrNull(body.date) ?? new Date();
   const validDate = Number.isNaN(dateVal.getTime()) ? new Date() : dateVal;
+  const officeId = uuidOrNull(body.officeId);
 
   return prisma.$transaction(async (tx) => {
+    const resolvedOfficeName =
+      (typeof body.officeName === "string" && body.officeName.trim() ? body.officeName.trim() : null) ??
+      (await resolveOfficeNameById(tx, officeId));
+    const number =
+      (typeof body.expenseNumber === "string" && body.expenseNumber.trim() ? body.expenseNumber.trim() : null) ??
+      (await nextMonthlyDocNo(prefix, resolvedOfficeName, body.date || validDate, async (stem) =>
+        (
+          await tx.expenseRecord.findFirst({
+            where: { expenseNumber: { startsWith: stem } },
+            orderBy: { expenseNumber: "desc" },
+            select: { expenseNumber: true },
+          })
+        )?.expenseNumber,
+      ));
     // Resolve GL account if present (the first line's account when the expense has lines)
     const firstLineAccount = inputLines.length ? accountById.get(String(inputLines[0].accountId)) : undefined;
     let glAcc = firstLineAccount
@@ -69,8 +84,8 @@ export async function createExpenseRecord(actor: Actor, body: Record<string, any
       data: {
         expenseNumber: number,
         recordKind: kind,
-        officeId: uuidOrNull(body.officeId),
-        officeName: body.officeName || null,
+        officeId,
+        officeName: resolvedOfficeName,
         expenseType: body.expenseType || kind,
         accountId: glAcc?.id ?? null,
         accountCode: glAcc?.code ?? (body.accountCode || null),

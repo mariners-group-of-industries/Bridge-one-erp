@@ -30,13 +30,28 @@ export interface RuleLine {
   debit: number;
   credit: number;
   narration?: string;
+  partnerType?: "CUSTOMER" | "SUPPLIER" | "EMPLOYEE";
+  partnerId?: string;
+  partnerName?: string;
+}
+
+export interface JournalPartner {
+  type: "CUSTOMER" | "SUPPLIER" | "EMPLOYEE";
+  id: string;
+  name: string;
 }
 
 export interface Journal {
   date: Date;
   number: string;
   narration: string;
+  /** Optional builder that embeds the final issued voucher number (e.g. `Bank Receive- BR-1102261200001 TrId-...`). */
+  narrationForVoucher?: (voucherNumber: string) => string;
+  /** Explicit short serial prefix override (e.g. `BR`, `CR`, `BP`, `CP`, `JV`). */
+  voucherPrefix?: string;
   officeId?: string | null;
+  /** Partner automatically attached to RECEIVABLE / PAYABLE lines. */
+  partner?: JournalPartner;
   lines: RuleLine[];
 }
 

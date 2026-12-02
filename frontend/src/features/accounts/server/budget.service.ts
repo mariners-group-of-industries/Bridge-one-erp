@@ -1,6 +1,7 @@
 import { db } from "@/lib/prisma/client";
 import { AppError } from "@/lib/api/errors";
 import { isoDateOrNull, uuidOrNull } from "@/lib/accounting/ids";
+import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import type { Actor } from "@/lib/auth/actor";
 
 /**
@@ -31,14 +32,27 @@ export async function createBudget(actor: Actor, body: Record<string, any> & { i
     throw new AppError(400, "VALIDATION_ERROR", "The To Period cannot be before the From Period.");
   }
 
-  // The form does not send a code: number it BGT-YYYYMM-NNN, skipping any code already used.
+  const officeId = uuidOrNull(body.officeId);
+  const resolvedOfficeName =
+    (typeof body.officeName === "string" && body.officeName.trim() ? body.officeName.trim() : null) ??
+    (await resolveOfficeNameById(prisma, officeId));
+
+  // Monthly office-coded budget serial: BGT-<OFFICE_CODE><YY><MM><00001>.
   let budgetCode = typeof body.budgetCode === "string" && body.budgetCode.trim() ? body.budgetCode.trim().slice(0, 50) : "";
   if (!budgetCode) {
-    const now = new Date();
-    const prefix = `BGT-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}-`;
-    let seq = (await prisma.budget.count({ where: { budgetCode: { startsWith: prefix } } })) + 1;
-    while (await prisma.budget.findUnique({ where: { budgetCode: `${prefix}${String(seq).padStart(3, "0")}` }, select: { id: true } })) seq++;
-    budgetCode = `${prefix}${String(seq).padStart(3, "0")}`;
+    budgetCode = await nextMonthlyDocNo(
+      "BGT",
+      resolvedOfficeName,
+      body.createDate || body.fromPeriod || new Date(),
+      async (stem) =>
+        (
+          await prisma.budget.findFirst({
+            where: { budgetCode: { startsWith: stem } },
+            orderBy: { budgetCode: "desc" },
+            select: { budgetCode: true },
+          })
+        )?.budgetCode,
+    );
   } else if (await prisma.budget.findUnique({ where: { budgetCode }, select: { id: true } })) {
     throw new AppError(409, "CONFLICT", `Budget code ${budgetCode} is already used.`);
   }
@@ -56,8 +70,8 @@ export async function createBudget(actor: Actor, body: Record<string, any> & { i
       fromPeriod,
       toPeriod,
       remarks: typeof body.remarks === "string" && body.remarks.trim() ? body.remarks.trim().slice(0, 500) : null,
-      officeId: uuidOrNull(body.officeId),
-      officeName: body.officeName || null,
+      officeId,
+      officeName: resolvedOfficeName,
       costCenterId: uuidOrNull(body.costCenterId),
       costCenterName: body.costCenterName || null,
       budgetType: body.budgetType || "Expense",

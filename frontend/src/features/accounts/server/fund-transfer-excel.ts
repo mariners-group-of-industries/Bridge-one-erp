@@ -8,6 +8,7 @@ import {
 import { describe } from "@/features/configuration/entity-master-data/supplier/server/supplier-excel";
 import type { Actor } from "@/lib/auth/actor";
 import { accountByCode, loadAccountLookups, officeByName } from "./account-lookups";
+import { nextMonthlyDocNo } from "@/lib/doc-serial";
 import { db } from "@/lib/prisma/client";
 
 /**
@@ -83,11 +84,19 @@ export async function importFundTransfers(actor: Actor, _actorName: string, byte
       const purpose = get("purpose").trim();
       if (!purpose) throw new Error("Purpose is required.");
 
-      const num = `FT-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`;
+      const num = await nextMonthlyDocNo("FT", fromOffice.name, requestDate, async (stem) =>
+        (
+          await prisma.fundTransfer.findFirst({
+            where: { transferNumber: { startsWith: stem } },
+            orderBy: { transferNumber: "desc" },
+            select: { transferNumber: true },
+          })
+        )?.transferNumber,
+      );
       await prisma.fundTransfer.create({
         data: {
           transferNumber: num,
-          requestCode: `REQ-${num}`,
+          requestCode: num,
           requestDate: new Date(`${requestDate}T00:00:00.000Z`),
           expectedDate: expectedDate ? new Date(`${expectedDate}T00:00:00.000Z`) : null,
           fromOfficeId: fromOffice.id,

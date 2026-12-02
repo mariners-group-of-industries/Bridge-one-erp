@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { currentStages, decideWithPipeline } from "@/lib/approval/engine";
+import { nextMonthlyDocNo } from "@/lib/doc-serial";
 import { db } from "@/lib/prisma/client";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -91,7 +92,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const prisma = db();
   // The requisition belongs to its office's business unit (else the user's first unit).
   const officeId = text(body.officeId);
-  const office = officeId ? await prisma.office.findUnique({ where: { id: officeId }, select: { businessUnitId: true } }) : null;
+  const office = officeId ? await prisma.office.findUnique({ where: { id: officeId }, select: { businessUnitId: true, name: true } }) : null;
   if (officeId && (!office || !unitIds.includes(office.businessUnitId))) throw badRequest("Choose an office you have access to.");
   const businessUnitId = office?.businessUnitId ?? unitIds[0];
 
@@ -123,17 +124,21 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const first = lines[0];
   const totalQty = lines.reduce((s, l) => s + l.quantity, 0);
   const totalBudget = r2(lines.reduce((s, l) => s + l.estimatedBudget, 0));
-  const year = new Date().getFullYear();
-  const prefix = `ARQ-${year}-`;
 
   const created = await prisma.$transaction(async (tx) => {
-    // Next number after the highest of the year (a count would repeat numbers after deletes).
-    const last = await tx.assetRequisition.findFirst({ where: { requisitionNo: { startsWith: prefix } }, orderBy: { requisitionNo: "desc" }, select: { requisitionNo: true } });
-    const next = (Number(last?.requisitionNo.slice(prefix.length)) || 0) + 1;
+    const requisitionNo = await nextMonthlyDocNo("ARQ", office?.name, new Date(), async (stem) =>
+      (
+        await tx.assetRequisition.findFirst({
+          where: { requisitionNo: { startsWith: stem } },
+          orderBy: { requisitionNo: "desc" },
+          select: { requisitionNo: true },
+        })
+      )?.requisitionNo,
+    );
     return tx.assetRequisition.create({
       data: {
         businessUnitId,
-        requisitionNo: `${prefix}${String(next).padStart(5, "0")}`,
+        requisitionNo,
         officeId,
         department: text(body.department),
         requestedById: text(body.requestedById),

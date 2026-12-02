@@ -5,7 +5,7 @@ import { approvalNote, recordApproval, recordRejection } from "@/lib/approval/en
 import { db } from "@/lib/prisma/client";
 import { fromDbDate, toDbDate } from "@/features/sales/lib/dates";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
-import { companyDocumentNumber } from "@/features/sales/lib/sequence";
+import { issueMonthlySequenceNumber, resolveOfficeNameById } from "@/lib/doc-serial";
 import { assertStockAvailable, lockWarehouse, requireWarehouse } from "@/features/sales/deliveries/services/stock.service";
 import {
   inventoryDocumentSchema,
@@ -290,7 +290,15 @@ export async function createDocument(actor: Actor, type: InventoryDocType, raw: 
           : type === "GATE_PASS" && input.subtype === "Visitor"
             ? "PENDING"
             : "COMPLETED";
-    const number = await companyDocumentNumber(tx, businessUnitId, `INVENTORY_${type}`, PREFIX[type], input.docDate);
+    const officeName = await resolveOfficeNameById(tx, source?.officeId ?? target?.officeId ?? null);
+    const number = await issueMonthlySequenceNumber(tx, {
+      businessUnitId,
+      docType: `INVENTORY_${type}`,
+      prefix: PREFIX[type],
+      officeName,
+      date: input.docDate,
+      taken: async (n) => Boolean(await tx.inventoryDocument.findFirst({ where: { businessUnitId, number: n }, select: { id: true } })),
+    });
     const doc = await tx.inventoryDocument.create({
       data: {
         businessUnitId,

@@ -1,6 +1,7 @@
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
+import { nextMonthlyDocStart, resolveOfficeNameById, SERIAL_PADDING } from "@/lib/doc-serial";
 import { db } from "@/lib/prisma/client";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -49,8 +50,9 @@ export const POST = apiHandler<{ params: Promise<{ id: string }> }>(
       });
     }
 
-    const year = new Date().getFullYear();
+    const receiveDate = new Date();
     const result = await prisma.$transaction(async (tx) => {
+      const officeName = order.officeName || (await resolveOfficeNameById(tx, order.officeId));
       const registeredAssets: { id: string; assetTag: string; assetName: string }[] = [];
       let allReceived = true;
 
@@ -60,14 +62,20 @@ export const POST = apiHandler<{ params: Promise<{ id: string }> }>(
 
         if (qtyToReceive > 0) {
           const cat = (line.categoryId ? catById.get(line.categoryId) : null) ?? fallbackCategory!;
-          const prefix = `MG-${cat.code.toUpperCase()}-${year}-`;
-          let seq = await tx.asset.count({ where: { assetTag: { startsWith: prefix } } });
+          const { stem, nextSeq } = await nextMonthlyDocStart(cat.code, officeName, receiveDate, async (s) =>
+            (
+              await tx.asset.findFirst({
+                where: { assetTag: { startsWith: s } },
+                orderBy: { assetTag: "desc" },
+                select: { assetTag: true },
+              })
+            )?.assetTag,
+          );
           const unitCost = Number(line.unitPrice);
           const salvageValue = Math.round((unitCost * Number(cat.salvagePercent)) / 100);
 
           for (let i = 0; i < qtyToReceive; i++) {
-            seq += 1;
-            const assetTag = `${prefix}${String(seq).padStart(6, "0")}`;
+            const assetTag = `${stem}${String(nextSeq + i).padStart(SERIAL_PADDING, "0")}`;
             const created = await tx.asset.create({
               data: {
                 businessUnitId: order.businessUnitId,

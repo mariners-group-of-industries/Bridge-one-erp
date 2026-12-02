@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { toast } from "@/components/purchase/Toast";
+import { formatMonthlySerial, journalPrefixFor } from "@/lib/doc-serial";
 import type {
   AccountItem,
   AdvanceRecord,
@@ -103,6 +104,7 @@ export interface AccountingState {
   createVoucher: (voucher: Omit<JournalVoucher, "id" | "voucherNumber" | "totalDebit" | "totalCredit" | "createdAt">) => Promise<{ success: boolean; message: string; voucher?: JournalVoucher }>;
   postVoucher: (id: string) => Promise<{ success: boolean; message: string }>;
   reverseVoucher: (id: string, reason: string) => Promise<{ success: boolean; message: string }>;
+  changeVoucherDate: (id: string, transactionDate: string) => Promise<{ success: boolean; message: string }>;
 
   // Actions - Expenses & Advances
   createExpense: (expense: Omit<ExpenseRecord, "id" | "expenseNumber" | "createdAt">) => Promise<boolean>;
@@ -382,7 +384,10 @@ async function syncFromDatabase(): Promise<void> {
         })),
         vouchers: vouchers.map((v: any) => ({
           ...v,
+          createDate: toDateStr(v.createdAt || v.transactionDate),
           transactionDate: toDateStr(v.transactionDate),
+          createdAt: toDateStr(v.createdAt),
+          createdAtIso: v.createdAt ? String(v.createdAt) : undefined,
           totalDebit: Number(v.totalDebit || 0),
           totalCredit: Number(v.totalCredit || 0),
           lines: (v.lines || []).map((l: any) => ({
@@ -651,7 +656,12 @@ function getFullState(): AccountingState {
       const optimisticVoucher: JournalVoucher = {
         ...voucherData,
         id: `jv-${Date.now()}`,
-        voucherNumber: `JV-${new Date().getFullYear()}-${String(internalData.vouchers.length + 1).padStart(4, "0")}`,
+        voucherNumber: formatMonthlySerial(
+          journalPrefixFor(voucherData.transType, voucherData.journalType),
+          voucherData.officeName,
+          voucherData.transactionDate,
+          internalData.vouchers.length + 1,
+        ),
         totalDebit,
         totalCredit,
         createdAt: toDateStr(new Date()),
@@ -666,7 +676,16 @@ function getFullState(): AccountingState {
 
       await syncFromDatabase();
 
-      return { success: true, message: "Journal voucher submitted to database.", voucher: optimisticVoucher };
+      const createdVoucherNumber =
+        saved.data && typeof saved.data === "object" && "voucherNumber" in saved.data && typeof (saved.data as { voucherNumber?: unknown }).voucherNumber === "string"
+          ? (saved.data as { voucherNumber: string }).voucherNumber
+          : optimisticVoucher.voucherNumber;
+
+      return {
+        success: true,
+        message: "Journal voucher submitted to database.",
+        voucher: { ...optimisticVoucher, voucherNumber: createdVoucherNumber },
+      };
     },
 
     postVoucher: async (id) => {
@@ -705,6 +724,16 @@ function getFullState(): AccountingState {
       await syncFromDatabase();
 
       return { success: true, message: `Reversal triggered for ${original.voucherNumber}.` };
+    },
+
+    changeVoucherDate: async (id, transactionDate) => {
+      const saved = await apiJson(`/api/accounts/journal/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "CHANGE_DATE", transactionDate }),
+      }, true);
+      if (!saved.success) return { success: false, message: saved.error ?? "Could not change date." };
+      await syncFromDatabase();
+      return { success: true, message: "Transaction date updated." };
     },
 
     createExpense: (expenseData) => {

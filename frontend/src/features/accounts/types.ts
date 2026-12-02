@@ -79,6 +79,8 @@ export interface JournalVoucher {
   projectName?: string | null;
   attachmentId?: string | null;
   createdAt: string;
+  /** Full ISO timestamp of when the voucher was created (used for Transaction Date time display). */
+  createdAtIso?: string;
 }
 
 export type ExpenseStatus = "DRAFT" | "PENDING" | "APPROVED" | "PAID" | "REJECTED";

@@ -2,7 +2,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
-import { nextDocNo } from "@/features/assets/server/doc-number";
+import { nextMonthlyDocNo } from "@/lib/doc-serial";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -57,8 +57,16 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
     }),
   ]);
 
-  const year = new Date().getFullYear();
-  const auditNo = await nextDocNo(`AUD-${year}-`, 4, async (p) => (await prisma.assetAudit.findFirst({ where: { auditNo: { startsWith: p } }, orderBy: { auditNo: "desc" }, select: { auditNo: true } }))?.auditNo);
+  const auditDateInput = typeof body.auditDate === "string" && body.auditDate ? body.auditDate : new Date();
+  const auditNo = await nextMonthlyDocNo("AUD", office?.name, auditDateInput, async (stem) =>
+    (
+      await prisma.assetAudit.findFirst({
+        where: { auditNo: { startsWith: stem } },
+        orderBy: { auditNo: "desc" },
+        select: { auditNo: true },
+      })
+    )?.auditNo,
+  );
 
   const created = await prisma.assetAudit.create({
     data: {

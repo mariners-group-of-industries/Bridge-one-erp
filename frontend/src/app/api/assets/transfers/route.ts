@@ -2,7 +2,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
-import { nextDocNo } from "@/features/assets/server/doc-number";
+import { nextMonthlyDocStart, resolveOfficeNameById, SERIAL_PADDING } from "@/lib/doc-serial";
 import { approvalNote, currentStages, decideWithPipeline, hasApprovalPipeline } from "@/lib/approval/engine";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -105,16 +105,27 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   // Only two modes exist: wait for the receiver, or complete at once.
   const initialStatus = body.status === "COMPLETED" ? "COMPLETED" : "IN_TRANSIT";
   const reason = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : null;
-  const prefix = `TRF-${new Date().getFullYear()}-`;
+  const transferDateInput = typeof body.transferDate === "string" && body.transferDate ? body.transferDate : transferDate;
 
   const created = await prisma.$transaction(async (tx) => {
-    const firstNo = await nextDocNo(prefix, 5, async (p) => (await tx.assetTransfer.findFirst({ where: { transferNo: { startsWith: p } }, orderBy: { transferNo: "desc" }, select: { transferNo: true } }))?.transferNo);
-    const firstSeq = Number(firstNo.slice(prefix.length));
+    const nextByStem = new Map<string, number>();
 
     const records = [];
-    for (const [index, asset] of assets.entries()) {
-      // One transfer document per asset, numbered in sequence.
-      const transferNo = `${prefix}${String(firstSeq + index).padStart(5, "0")}`;
+    for (const asset of assets) {
+      const officeName = await resolveOfficeNameById(tx, asset.officeId ?? toOfficeId);
+      const { stem, nextSeq } = await nextMonthlyDocStart("TRF", officeName, transferDateInput, async (s) =>
+        (
+          await tx.assetTransfer.findFirst({
+            where: { transferNo: { startsWith: s } },
+            orderBy: { transferNo: "desc" },
+            select: { transferNo: true },
+          })
+        )?.transferNo,
+      );
+      const seq = nextByStem.get(stem) ?? nextSeq;
+      nextByStem.set(stem, seq + 1);
+      // One transfer document per asset, numbered in sequence per monthly office stem.
+      const transferNo = `${stem}${String(seq).padStart(SERIAL_PADDING, "0")}`;
       // With an "Asset Transfer" approval pipeline the transfer waits for approval first;
       // the asset is held (in transit) so nobody else moves it meanwhile.
       const waits = await hasApprovalPipeline(tx, "Asset Transfer", { businessUnitId: asset.businessUnitId, amount: Number(asset.netBookValue) });

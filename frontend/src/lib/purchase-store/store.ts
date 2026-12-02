@@ -21,7 +21,7 @@ import { approvalNote, hasApprovalPipeline, recordApproval, recordRejection, res
 import { db } from "@/lib/prisma/client";
 import { assertStockAvailable, lockWarehouse } from "@/features/sales/deliveries/services/stock.service";
 import { absorbInflowCost, releaseInflowCost } from "@/lib/inventory/moving-cost";
-import { formatNumber, nextNumber } from "@/features/sales/lib/sequence";
+import { issueMonthlySequenceNumber, resolveOfficeNameById } from "@/lib/doc-serial";
 import { listSupplierInvoices, listSupplierPayables, validatePaymentLink } from "./payables";
 import {
   assertPlaceInScope,
@@ -59,6 +59,7 @@ interface StockWarehouse {
   id: string;
   businessUnitId: string;
   officeId: string;
+  officeName: string;
 }
 
 /** The warehouse a receipt or return moves stock in; it decides the business unit. */
@@ -66,23 +67,28 @@ async function stockWarehouse(warehouseId: string | null | undefined): Promise<S
   const warehouse = isUuid(warehouseId)
     ? await db().warehouse.findUnique({
         where: { id: warehouseId! },
-        select: { id: true, officeId: true, office: { select: { businessUnitId: true } } },
+        select: { id: true, officeId: true, office: { select: { name: true, businessUnitId: true } } },
       })
     : null;
   if (!warehouse) throw badRequest("Select the warehouse the goods are received into or returned from.");
-  return { id: warehouse.id, officeId: warehouse.officeId, businessUnitId: warehouse.office.businessUnitId };
+  return {
+    id: warehouse.id,
+    officeId: warehouse.officeId,
+    officeName: warehouse.office.name,
+    businessUnitId: warehouse.office.businessUnitId,
+  };
 }
 
 /** Office + warehouse of a requisition or order; the warehouse must belong to the office. */
 async function officeAndWarehouse(officeId: string | undefined, warehouseId: string | undefined | null, client: Client = db()) {
   if (!isUuid(officeId)) throw badRequest("Select the office.");
-  const office = await client.office.findUnique({ where: { id: officeId! }, select: { id: true, businessUnitId: true } });
+  const office = await client.office.findUnique({ where: { id: officeId! }, select: { id: true, name: true, businessUnitId: true } });
   if (!office) throw badRequest("The selected office does not exist.");
-  if (!isUuid(warehouseId)) return { officeId: office.id, businessUnitId: office.businessUnitId, warehouseId: null };
+  if (!isUuid(warehouseId)) return { officeId: office.id, officeName: office.name, businessUnitId: office.businessUnitId, warehouseId: null };
   const warehouse = await client.warehouse.findUnique({ where: { id: warehouseId! }, select: { id: true, officeId: true } });
   if (!warehouse) throw badRequest("The selected warehouse does not exist.");
   if (warehouse.officeId !== office.id) throw badRequest("The warehouse does not belong to the selected office.");
-  return { officeId: office.id, businessUnitId: office.businessUnitId, warehouseId: warehouse.id };
+  return { officeId: office.id, officeName: office.name, businessUnitId: office.businessUnitId, warehouseId: warehouse.id };
 }
 
 /**
@@ -153,56 +159,26 @@ async function unpostStock(tx: Tx, warehouseId: string, source: StockSource, sou
 }
 
 /**
- * Next document number for the business unit and year, e.g. "PO-2026-00012".
- * Skips numbers already used (documents numbered before the sequence existed).
+ * Monthly office-coded purchase serial: `<PREFIX>-<OFFICE_CODE><YY><MM><00001>`,
+ * resetting to `00001` on the 1st of every month (e.g. `PO-1101261200001`).
  */
-async function issueNumber(
+async function issueOfficeMonthlyNumber(
   tx: Tx,
   businessUnitId: string,
   docType: string,
   prefix: string,
+  officeName: string | null | undefined,
   date: Date,
   taken: (number: string) => Promise<boolean>,
 ): Promise<string> {
-  const year = date.getUTCFullYear();
-  for (let attempt = 0; attempt < 500; attempt++) {
-    const number = formatNumber(prefix, year, await nextNumber(tx, businessUnitId, docType, year));
-    if (!(await taken(number))) return number;
-  }
-  throw badRequest(`Could not issue a ${prefix} number; check the document sequence.`);
-}
-
-/**
- * Purchase document number in the company format: prefix + company initials +
- * 2-digit year + 2-digit month + 5-digit serial that restarts every month,
- * e.g. "PO" in Nov 2026 for Mariners Group → "PO-MG261100016".
- */
-async function issueCompanyNumber(
-  tx: Tx,
-  businessUnitId: string,
-  docType: string,
-  prefix: string,
-  date: Date,
-  taken: (number: string) => Promise<boolean>,
-): Promise<string> {
-  const unit = await tx.businessUnit.findUniqueOrThrow({ where: { id: businessUnitId }, select: { company: { select: { name: true } } } });
-  const initials =
-    unit.company.name
-      .split(/\s+/)
-      .map((word) => word.replace(/[^A-Za-z]/g, "").charAt(0))
-      .join("")
-      .slice(0, 3)
-      .toUpperCase() || "BO";
-  const year = date.getUTCFullYear();
-  const month = date.getUTCMonth() + 1;
-  // The sequence's year column holds yyyymm so the serial restarts every month.
-  const period = year * 100 + month;
-  const stem = `${prefix}-${initials}${String(year).slice(-2)}${String(month).padStart(2, "0")}`;
-  for (let attempt = 0; attempt < 500; attempt++) {
-    const number = `${stem}${String(await nextNumber(tx, businessUnitId, docType, period)).padStart(5, "0")}`;
-    if (!(await taken(number))) return number;
-  }
-  throw badRequest(`Could not issue a ${prefix} number; check the document sequence.`);
+  return issueMonthlySequenceNumber(tx, {
+    businessUnitId,
+    docType,
+    prefix,
+    officeName,
+    date,
+    taken,
+  });
 }
 
 function toDateStr(d: Date | string | null | undefined): string {
@@ -917,7 +893,7 @@ class PurchaseDataStore {
   }
 
   public async createRequisition(input: CreateRequisitionInput, actorName: string = "Admin", actor?: PurchaseActor): Promise<PurchaseRequisition> {
-    const { officeId, warehouseId, businessUnitId } = await officeAndWarehouse(input.officeId, input.warehouseId);
+    const { officeId, officeName, warehouseId, businessUnitId } = await officeAndWarehouse(input.officeId, input.warehouseId);
     await assertPlaceInScope(actor, { businessUnitId, officeId, warehouseId });
     const { lines, total } = await this.buildRequisitionLines(businessUnitId, input.items);
     const requisitionDate = parseDate(input.requestDate, "Request date");
@@ -925,7 +901,7 @@ class PurchaseDataStore {
     if (requiredDate < requisitionDate) throw badRequest("The required delivery date cannot be before the request date.");
 
     const created = await db().$transaction(async (tx) => {
-      const number = await issueCompanyNumber(tx, businessUnitId, "PURCHASE_REQUISITION", "PR", requisitionDate, async (n) =>
+      const number = await issueOfficeMonthlyNumber(tx, businessUnitId, "PURCHASE_REQUISITION", "PR", officeName, requisitionDate, async (n) =>
         Boolean(await tx.purchaseRequisition.findFirst({ where: { businessUnitId, number: n }, select: { id: true } })),
       );
       return tx.purchaseRequisition.create({
@@ -1255,7 +1231,7 @@ class PurchaseDataStore {
     const expectedDeliveryDate = parseDate(input.expectedDeliveryDate || input.orderDate, "Expected delivery date");
     if (expectedDeliveryDate < orderDate) throw badRequest("The expected delivery date cannot be before the order date.");
 
-    const number = await issueCompanyNumber(tx, place.businessUnitId, "PURCHASE_ORDER", "PO", orderDate, async (n) =>
+    const number = await issueOfficeMonthlyNumber(tx, place.businessUnitId, "PURCHASE_ORDER", "PO", place.officeName, orderDate, async (n) =>
       Boolean(await tx.purchaseOrder.findFirst({ where: { businessUnitId: place.businessUnitId, number: n }, select: { id: true } })),
     );
     const needsApproval = !options?.autoApprove && (await hasApprovalPipeline(tx, "Purchase Order", { businessUnitId: place.businessUnitId, amount: totals.totalAmount }));
@@ -1622,7 +1598,7 @@ class PurchaseDataStore {
         return { line, received, rejected, accepted, rate, remarks: text(it.remarks, 500) };
       });
 
-      const number = await issueCompanyNumber(tx, warehouse.businessUnitId, "GOODS_RECEIPT", "GRN", receivedAt, async (n) =>
+      const number = await issueOfficeMonthlyNumber(tx, warehouse.businessUnitId, "GOODS_RECEIPT", "GRN", warehouse.officeName, receivedAt, async (n) =>
         Boolean(await tx.goodsReceipt.findFirst({ where: { businessUnitId: warehouse.businessUnitId, number: n }, select: { id: true } })),
       );
       const linesData = matched.map((m, idx) => ({
@@ -2010,7 +1986,7 @@ class PurchaseDataStore {
 
     const created = await prisma.$transaction(async (tx) => {
       await lockWarehouse(tx, warehouse.id);
-      const number = await issueNumber(tx, warehouse.businessUnitId, "PURCHASE_RETURN", "PR", returnedAt, async (n) =>
+      const number = await issueOfficeMonthlyNumber(tx, warehouse.businessUnitId, "PURCHASE_RETURN", "PRET", warehouse.officeName, returnedAt, async (n) =>
         Boolean(await tx.purchaseReturn.findFirst({ where: { businessUnitId: warehouse.businessUnitId, number: n }, select: { id: true } })),
       );
       // With a "Purchase Return" approval pipeline the return waits (SUBMITTED); the goods
@@ -2204,7 +2180,12 @@ class PurchaseDataStore {
       // With a "Payment Approval" pipeline, money leaves only after its last stage (DRAFT until then).
       // A payment against a bill is the exception: that same pipeline already approved the bill.
       const needsApproval = !billId && (await hasApprovalPipeline(tx, "Payment Approval", { businessUnitId: supplier.businessUnitId, amount }));
-      const number = await issueNumber(tx, supplier.businessUnitId, "SUPPLIER_PAYMENT", "PAY", paymentDate, async (n) =>
+      const resolvedOfficeId =
+        officeId ??
+        (receiptId ? (await tx.goodsReceipt.findUnique({ where: { id: receiptId }, select: { officeId: true } }))?.officeId ?? null : null) ??
+        (orderId ? (await tx.purchaseOrder.findUnique({ where: { id: orderId }, select: { officeId: true } }))?.officeId ?? null : null);
+      const officeName = await resolveOfficeNameById(tx, resolvedOfficeId);
+      const number = await issueOfficeMonthlyNumber(tx, supplier.businessUnitId, "SUPPLIER_PAYMENT", "PAY", officeName, paymentDate, async (n) =>
         Boolean(await tx.supplierPayment.findFirst({ where: { businessUnitId: supplier.businessUnitId, number: n }, select: { id: true } })),
       );
       const payment = await tx.supplierPayment.create({

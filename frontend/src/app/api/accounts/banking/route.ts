@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
 import { uuidOrNull } from "@/lib/accounting/ids";
+import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import type { Actor } from "@/lib/auth/actor";
 import { denyUnless } from "@/lib/permissions/require";
 import { bankingFeatureOf } from "@/features/accounts/paths";
@@ -66,14 +67,29 @@ async function handlePOST(request: Request, _context: unknown, actor: Actor) {
     }
 
     if (body.entityType === "chequeIssue") {
+      const issueDateInput = body.issueDate || new Date();
       const created = await prisma.$transaction(async (tx) => {
+        const officeName =
+          (typeof body.officeName === "string" && body.officeName.trim()) ||
+          (await resolveOfficeNameById(tx, uuidOrNull(body.officeId)));
+        const transactionNumber =
+          body.transactionNumber ||
+          (await nextMonthlyDocNo("CHQ", officeName, issueDateInput, async (stem) =>
+            (
+              await tx.chequeIssue.findFirst({
+                where: { transactionNumber: { startsWith: stem } },
+                orderBy: { transactionNumber: "desc" },
+                select: { transactionNumber: true },
+              })
+            )?.transactionNumber,
+          ));
         const issue = await tx.chequeIssue.create({
           data: {
             chequeBookId: uuidOrNull(body.chequeBookId),
             chequeNumber: body.chequeNumber,
             bankAccountId: uuidOrNull(body.bankAccountId),
             bankName: body.bankName,
-            transactionNumber: body.transactionNumber || `CHQ-${Date.now().toString().slice(-6)}`,
+            transactionNumber,
             payeeName: body.payeeName,
             issueDate: new Date(body.issueDate || Date.now()),
             chequeDate: new Date(body.chequeDate || Date.now()),
@@ -130,19 +146,31 @@ async function handlePOST(request: Request, _context: unknown, actor: Actor) {
           ? "LOAN"
           : "PARTNER";
       const prefix = facilityKind === "DEPOSIT" ? "FDR" : facilityKind === "LOAN" ? "LN" : "LP";
+      const openingDate = body.openingDate || body.disbursementDate;
+      const officeId = uuidOrNull(body.officeId);
+      const officeName =
+        (typeof body.officeName === "string" && body.officeName.trim()) ||
+        (await resolveOfficeNameById(prisma, officeId));
       const facilityNumber =
         body.depositNumber ||
         body.loanNumber ||
         body.facilityNumber ||
-        `${prefix}-${String(Date.now()).slice(-5)}`;
-      const openingDate = body.openingDate || body.disbursementDate;
+        (await nextMonthlyDocNo(prefix, officeName, openingDate || new Date(), async (stem) =>
+          (
+            await prisma.bankFacility.findFirst({
+              where: { facilityNumber: { startsWith: stem } },
+              orderBy: { facilityNumber: "desc" },
+              select: { facilityNumber: true },
+            })
+          )?.facilityNumber,
+        ));
       const created = await prisma.bankFacility.create({
         data: {
           facilityKind,
           facilityNumber,
           bankAccountId: uuidOrNull(body.bankAccountId),
-          officeId: uuidOrNull(body.officeId),
-          officeName: body.officeName || null,
+          officeId,
+          officeName: officeName || null,
           partyName: body.bankName || body.lenderName || body.partnerName || "Financial Partner",
           facilityType: body.depositType || body.loanType || body.accountType || facilityKind,
           category: body.category || null,
