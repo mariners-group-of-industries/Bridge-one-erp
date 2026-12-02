@@ -72,43 +72,46 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
         </ul>
       )}
 
-      {pinned.map((workspace) => {
-        const Icon = workspace.icon;
-        const active = isWithin(pathname, workspace.href);
-        return (
-          <Link
-            key={workspace.id}
-            href={workspace.href}
-            aria-current={active ? "page" : undefined}
-            onClick={onNavigate}
-            title={workspace.description}
-            className={cn(
-              "mt-0.5 flex h-7.5 items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
-              active ? "nav-current bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
-            )}
-          >
-            <IconTile active={active}>
-              <Icon />
-            </IconTile>
-            <span className="truncate">{workspace.label}</span>
-          </Link>
-        );
-      })}
-
-      {/* My Workspace for every login; its self-service pages explain how to get linked when the login has no employee record. */}
-      {user && <MyWorkspace pathname={pathname} onNavigate={onNavigate} cards={myPages} />}
-
-      {setup.length > 0 && (
+      {(pinned.length > 0 || user || setup.length > 0) && (
         <>
           <p className="mt-3.5 mb-1 flex items-center gap-2 px-2 text-[11.5px] font-semibold tracking-[0.1em] text-ink-faint uppercase">
             Setup
             <span aria-hidden="true" className="h-px flex-1 bg-line" />
           </p>
-          <ul className="flex flex-col gap-0.5">
-            {setup.map((workspace) => (
-              <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
-            ))}
-          </ul>
+
+          {pinned.map((workspace) => {
+            const Icon = workspace.icon;
+            const active = isWithin(pathname, workspace.href);
+            return (
+              <Link
+                key={workspace.id}
+                href={workspace.href}
+                aria-current={active ? "page" : undefined}
+                onClick={onNavigate}
+                title={workspace.description}
+                className={cn(
+                  "mt-0.5 flex h-7.5 items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
+                  active ? "nav-current bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
+                )}
+              >
+                <IconTile active={active}>
+                  <Icon />
+                </IconTile>
+                <span className="truncate">{workspace.label}</span>
+              </Link>
+            );
+          })}
+
+          {/* My Workspace for every login; its self-service pages explain how to get linked when the login has no employee record. */}
+          {user && <MyWorkspace pathname={pathname} onNavigate={onNavigate} cards={myPages} />}
+
+          {setup.length > 0 && (
+            <ul className="mt-0.5 flex flex-col gap-0.5">
+              {setup.map((workspace) => (
+                <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
+              ))}
+            </ul>
+          )}
         </>
       )}
     </nav>
