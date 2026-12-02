@@ -505,9 +505,61 @@ export async function currentApproverIds(target: ApprovalTarget): Promise<string
     stage = { ...first, approvedUserIds: [] };
   }
   if (stage.approverUserIds.length === 0) return null;
+  return waitingOn(stage);
+}
+
+/** Who may act on a stage that names its approvers: those whose turn it is, and the super approver. */
+export function waitingOn(stage: Pick<StageRow, "approvalOrder" | "approverUserIds" | "approvedUserIds" | "superApproverUserId">): string[] {
   const waiting =
     stage.approvalOrder === "SEQUENTIAL" ? [stage.approverUserIds[stage.approvedUserIds.length]] : stage.approverUserIds.filter((id) => !stage.approvedUserIds.includes(id));
   return [...new Set([...waiting, stage.superApproverUserId].filter((id): id is string => !!id))];
+}
+
+/** The stage a pending document waits at and who may act on it (`null` = whoever holds the page's Approve permission). */
+export interface WaitingStage {
+  approverIds: string[] | null;
+  /** Null without a pipeline (single-layer approval). */
+  stageName: string | null;
+}
+
+/** `currentApproverIds` for many pending documents of one feature, loading its pipeline once. */
+export async function waitingStages(feature: string, documents: Pick<ApprovalTarget, "documentId" | "amount" | "businessUnitId">[]): Promise<Map<string, WaitingStage>> {
+  const client = db() as unknown as Tx;
+  const stored = await client.documentApproval.findMany({
+    where: { feature: { in: featureAliases(feature) }, documentId: { in: documents.map((d) => d.documentId) } },
+    orderBy: { stageNo: "asc" },
+    select: { documentId: true, ...STAGE_SELECT },
+  });
+  const byDoc = new Map<string, typeof stored>();
+  for (const row of stored) byDoc.set(row.documentId, [...(byDoc.get(row.documentId) ?? []), row]);
+  const plan = await pipelineStages(client, feature);
+  const result = new Map<string, WaitingStage>();
+  for (const doc of documents) {
+    const trail = byDoc.get(doc.documentId) ?? [];
+    // A rejected round starts again from the pipeline.
+    const live = trail.some((s) => s.status === "REJECTED") ? [] : trail;
+    if (live.length > 0) {
+      const current = live.find((s) => s.status === "PENDING");
+      result.set(doc.documentId, !current ? { approverIds: [], stageName: null } : { approverIds: current.approverUserIds.length ? waitingOn(current) : null, stageName: current.stageName });
+      continue;
+    }
+    const target = { feature, ...doc };
+    const first = plan(target)[0];
+    if (!first) {
+      result.set(doc.documentId, { approverIds: null, stageName: null });
+      continue;
+    }
+    try {
+      // The first decision plans every stage strictly (ensureStages), so check them all.
+      plan(target, { strict: true });
+      result.set(doc.documentId, { approverIds: first.approverUserIds.length ? waitingOn({ ...first, approvedUserIds: [] }) : null, stageName: first.stageName });
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      // Some stage's approvers have no login: only the super approver can act.
+      result.set(doc.documentId, { approverIds: first.superApproverUserId ? [first.superApproverUserId] : [], stageName: first.stageName });
+    }
+  }
+  return result;
 }
 
 /** The document's stages with approver names, for detail views and the Multilayer Approval page. */

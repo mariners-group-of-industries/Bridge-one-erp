@@ -61,3 +61,25 @@ export interface PendingList {
   /** True when more documents are pending than were listed. */
   truncated: boolean;
 }
+
+/** A document waiting for the signed-in user's decision. */
+export interface ApprovalInboxItem {
+  id: string;
+  categoryId: string;
+  category: string;
+  module: string;
+  /** Page where the document is approved. */
+  href: string;
+  reference: string;
+  /** Approval stage it waits at (null without a pipeline). */
+  stage: string | null;
+  createdAt: string;
+}
+
+/** What the signed-in user can approve now, grouped by module in sidebar order. */
+export interface ApprovalInbox {
+  total: number;
+  modules: { module: string; count: number; categories: { id: string; label: string; href: string; count: number }[] }[];
+  /** Newest first. */
+  items: ApprovalInboxItem[];
+}
