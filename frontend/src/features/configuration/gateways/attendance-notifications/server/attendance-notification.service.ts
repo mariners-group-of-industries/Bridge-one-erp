@@ -292,6 +292,17 @@ export async function saveNotificationSettings(actor: Actor, raw: unknown) {
     });
   }
 
+  if (!input.notifyCheckOut) {
+    await db().attendanceNotificationOutbox.updateMany({
+      where: { eventType: "CHECK_OUT", status: { in: ["PENDING", "FAILED"] } },
+      data: {
+        status: "SKIPPED",
+        lastError: "Skipped: Check-Out notifications disabled",
+        nextRetryAt: null,
+      },
+    });
+  }
+
   return getNotificationSettings();
 }
 
@@ -700,8 +711,19 @@ export async function processPendingAttendanceNotificationsDetailed(limit = 25):
 
   const settings = await db().attendanceNotificationSetting.findFirst({
     orderBy: { createdAt: "asc" },
-    select: { maxRetryAttempts: true },
+    select: { maxRetryAttempts: true, enabled: true, notifyCheckOut: true },
   });
+  if (settings && !settings.notifyCheckOut) {
+    await db().attendanceNotificationOutbox.updateMany({
+      where: { eventType: "CHECK_OUT", status: { in: ["PENDING", "FAILED"] } },
+      data: {
+        status: "SKIPPED",
+        lastError: "Skipped: Check-Out notifications disabled",
+        nextRetryAt: null,
+        processingStartedAt: null,
+      },
+    });
+  }
   const maxAttempts = settings?.maxRetryAttempts || DEFAULT_MAX_ATTEMPTS;
 
   const health: GatewayHealth = await getGatewayHealth(false);
