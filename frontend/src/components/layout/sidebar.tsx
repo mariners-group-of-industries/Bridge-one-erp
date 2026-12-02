@@ -37,7 +37,7 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
   const workspaces = rest.filter((workspace) => !SETUP_WORKSPACES.has(workspace.id));
 
   return (
-    <nav aria-label="Modules" className="flex flex-col bg-surface px-2.5 py-3 text-[14px]">
+    <nav aria-label="Modules" className="flex flex-col bg-surface px-2 py-2.5 text-[13.5px]">
       {/* Dashboard (business overview) is for the master account only; others start at their permitted modules / My Workspace. */}
       {user?.isMaster && (
         <Link
