@@ -38,7 +38,7 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
 
   return (
     <nav aria-label="Modules" className="flex flex-col bg-surface px-2.5 py-3 text-[14px]">
-      {/* Home (business overview) is for the master account only; others start at My Workspace. */}
+      {/* Dashboard (business overview) is for the master account only; others start at their permitted modules / My Workspace. */}
       {user?.isMaster && (
         <Link
           href="/"
@@ -52,42 +52,61 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
           <IconTile active={pathname === "/"}>
             <House />
           </IconTile>
-          <span className="truncate">Home</span>
+          <span className="truncate">Dashboard</span>
         </Link>
       )}
 
-      {pinned.map((workspace) => {
-        const Icon = workspace.icon;
-        const active = isWithin(pathname, workspace.href);
-        return (
-          <Link
-            key={workspace.id}
-            href={workspace.href}
-            aria-current={active ? "page" : undefined}
-            onClick={onNavigate}
-            title={workspace.description}
-            className={cn(
-              "mt-0.5 flex h-7.5 items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
-              active ? "nav-current bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
-            )}
-          >
-            <IconTile active={active}>
-              <Icon />
-            </IconTile>
-            <span className="truncate">{workspace.label}</span>
-          </Link>
-        );
-      })}
+      {workspaces.length > 0 && (
+        <>
+          <p className={cn("mb-1 flex items-center gap-2 px-2 text-[11.5px] font-semibold tracking-[0.1em] text-ink-faint uppercase", user?.isMaster && "mt-3.5")}>
+            Modules
+            <span aria-hidden="true" className="h-px flex-1 bg-line" />
+          </p>
 
-      {/* My Workspace for every login; its self-service pages explain how to get linked when the login has no employee record. */}
-      {user && <MyWorkspace pathname={pathname} onNavigate={onNavigate} cards={myPages} />}
+          <ul className="flex flex-col gap-0.5">
+            {workspaces.map((workspace) => (
+              <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
+            ))}
+          </ul>
+        </>
+      )}
 
-      {top.length > 0 && (
-        <ul className="mt-0.5 flex flex-col gap-0.5">
-          {top.map((workspace) => (
-            <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
-          ))}
-        </ul>
+      {(pinned.length > 0 || user || top.length > 0) && (
+        <div className={cn("flex flex-col", (user?.isMaster || workspaces.length > 0) && "mt-3.5 border-t border-line pt-2.5")}>
+          {pinned.map((workspace) => {
+            const Icon = workspace.icon;
+            const active = isWithin(pathname, workspace.href);
+            return (
+              <Link
+                key={workspace.id}
+                href={workspace.href}
+                aria-current={active ? "page" : undefined}
+                onClick={onNavigate}
+                title={workspace.description}
+                className={cn(
+                  "mt-0.5 flex h-7.5 items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
+                  active ? "nav-current bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
+                )}
+              >
+                <IconTile active={active}>
+                  <Icon />
+                </IconTile>
+                <span className="truncate">{workspace.label}</span>
+              </Link>
+            );
+          })}
+
+          {/* My Workspace for every login; its self-service pages explain how to get linked when the login has no employee record. */}
+          {user && <MyWorkspace pathname={pathname} onNavigate={onNavigate} cards={myPages} />}
+
+          {top.length > 0 && (
+            <ul className="mt-0.5 flex flex-col gap-0.5">
+              {top.map((workspace) => (
+                <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       {setup.length > 0 && (
@@ -103,17 +122,6 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
           </ul>
         </>
       )}
-
-      <p className="mt-3.5 mb-1 flex items-center gap-2 px-2 text-[11.5px] font-semibold tracking-[0.1em] text-ink-faint uppercase">
-        Modules
-        <span aria-hidden="true" className="h-px flex-1 bg-line" />
-      </p>
-
-      <ul className="flex flex-col gap-0.5">
-        {workspaces.map((workspace) => (
-          <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
-        ))}
-      </ul>
     </nav>
   );
 }
