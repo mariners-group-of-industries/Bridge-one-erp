@@ -94,7 +94,6 @@ fi
 command -v pm2 >/dev/null 2>&1 || npm install -g pm2@latest
 env PATH="$PATH:/usr/bin" pm2 startup systemd -u "$DEPLOY_USER" --hp "/home/$DEPLOY_USER" >/dev/null 2>&1 || true
 
-apt-get install -y --no-install-recommends chromium-browser || apt-get install -y --no-install-recommends chromium || true
 apt-get install -y --no-install-recommends libasound2t64 || apt-get install -y --no-install-recommends libasound2 || true
 apt-get install -y --no-install-recommends \
   fonts-liberation libatk-bridge2.0-0 libatk1.0-0 libcairo2 libcups2 libdbus-1-3 libexpat1 \
@@ -103,7 +102,20 @@ apt-get install -y --no-install-recommends \
   libxcomposite1 libxcursor1 libxdamage1 libxext6 libxfixes3 libxi6 \
   libxrandr2 libxrender1 libxss1 libxtst6 xdg-utils
 
-CHROME_BIN="$(command -v chromium-browser || command -v chromium || command -v google-chrome || true)"
+# Prefer real Google Chrome (.deb) over Ubuntu's snap chromium wrapper, which fails under non-login users.
+if [[ ! -x /usr/bin/google-chrome ]] && [[ "$(dpkg --print-architecture)" == "amd64" ]]; then
+  echo "   Installing Google Chrome stable (.deb)..."
+  if curl -fsSL "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb" -o /tmp/chrome.deb; then
+    apt-get install -y --no-install-recommends /tmp/chrome.deb || true
+    rm -f /tmp/chrome.deb
+  fi
+fi
+
+if [[ ! -x /usr/bin/google-chrome ]]; then
+  apt-get install -y --no-install-recommends chromium-browser || apt-get install -y --no-install-recommends chromium || true
+fi
+
+CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
 echo "   Detected Chromium: ${CHROME_BIN:-bundled puppeteer}"
 
 echo "== 2. Installing whatsapp-gateway into $GW_DIR"
