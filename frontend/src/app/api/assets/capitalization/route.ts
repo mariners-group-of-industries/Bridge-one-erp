@@ -2,7 +2,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
-import { nextDocNo } from "@/features/assets/server/doc-number";
+import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import { assertAssetInService, nonNegative } from "@/features/assets/server/validate";
 import { approvalNote, currentStages, decideWithPipeline } from "@/lib/approval/engine";
 
@@ -52,8 +52,17 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const capitalizedValue = Math.round((acquisitionCost + additionalCosts) * 100) / 100;
   if (capitalizedValue <= 0) throw badRequest("Capitalized value must be more than 0.");
 
-  const year = new Date().getFullYear();
-  const capitalizationNo = await nextDocNo(`CAP-${year}-`, 5, async (p) => (await prisma.assetCapitalization.findFirst({ where: { capitalizationNo: { startsWith: p } }, orderBy: { capitalizationNo: "desc" }, select: { capitalizationNo: true } }))?.capitalizationNo);
+  const officeName = await resolveOfficeNameById(prisma, asset.officeId);
+  const capDateInput = typeof body.capitalizationDate === "string" && body.capitalizationDate ? body.capitalizationDate : new Date();
+  const capitalizationNo = await nextMonthlyDocNo("CAP", officeName, capDateInput, async (stem) =>
+    (
+      await prisma.assetCapitalization.findFirst({
+        where: { capitalizationNo: { startsWith: stem } },
+        orderBy: { capitalizationNo: "desc" },
+        select: { capitalizationNo: true },
+      })
+    )?.capitalizationNo,
+  );
 
   const created = await prisma.assetCapitalization.create({
     data: {
@@ -100,7 +109,7 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
   if (!rec) throw notFound("Capitalization record not found.");
   if (rec.status === "POSTED") throw badRequest("Posted capitalization records are immutable.");
 
-  const jvRef = body.status === "POSTED" ? `JV-CAP-${rec.capitalizationNo.slice(-5)}` : null;
+  const jvRef = body.status === "POSTED" ? rec.capitalizationNo.replace(/^CAP-/, "JV-") : null;
 
   // Approve / reject go through Approval Setup's pipeline for "Asset Capitalization"; the record is
   // only posted (asset updated, voucher referenced) when the last stage approves.

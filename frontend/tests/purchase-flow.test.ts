@@ -114,7 +114,7 @@ describe("purchase flow: requisition → order → receipt → return", () => {
       ACTOR,
     );
     requisitionId = req.id;
-    expect(req.requisitionNumber).toMatch(/^PR-[A-Z]{2,3}26\d{7}$/);
+    expect(req.requisitionNumber).toMatch(/^PR-\d{4}2611\d{5}$/);
     expect(req.status).toBe("SUBMITTED");
     expect(req.totalEstimatedAmount).toBe(7000);
     // Item code and name come from the item master.
@@ -172,7 +172,7 @@ describe("purchase flow: requisition → order → receipt → return", () => {
       ACTOR,
     );
     orderId = po.id;
-    expect(po.poNumber).toMatch(/^PO-[A-Z]{2,3}26\d{7}$/);
+    expect(po.poNumber).toMatch(/^PO-\d{4}2611\d{5}$/);
     expect(po.subtotal).toBe(7000);
     expect(po.totalDiscount).toBe(500);
     expect(po.totalTax).toBe(225);
@@ -200,7 +200,7 @@ describe("purchase flow: requisition → order → receipt → return", () => {
       ACTOR,
     );
     receiptId = grn.id;
-    expect(grn.grnNumber).toMatch(/^GRN-[A-Z]{2,3}26\d{7}$/);
+    expect(grn.grnNumber).toMatch(/^GRN-\d{4}2611\d{5}$/);
     expect(grn.challanNumber).toBe("CH-77");
     // 60 accepted × 47.25 effective unit cost
     expect(grn.totalReceivedAmount).toBe(2835);
@@ -224,7 +224,7 @@ describe("purchase flow: requisition → order → receipt → return", () => {
       { goodsReceiptId: receiptId, returnDate: "2026-11-06", items: [{ itemId: flourId, returnQuantity: 10, reason: "Wet" }] },
       ACTOR,
     );
-    expect(ret.returnNumber).toBe("PR-2026-00001");
+    expect(ret.returnNumber).toMatch(/^PRET-\d{4}261100001$/);
     expect(ret.totalReturnAmount).toBe(472.5);
     expect(await stockOf(flourId)).toBe(50);
     expect(await balanceOf()).toBe(2362.5);
@@ -277,14 +277,14 @@ describe("purchase flow: requisition → order → receipt → return", () => {
       ACTOR,
     );
     expect(grn.totalReceivedAmount).toBe(550);
-    expect(grn.poNumber).toMatch(/^PO-[A-Z]{2,3}26\d{7}$/);
+    expect(grn.poNumber).toMatch(/^PO-\d{4}2611\d{5}$/);
     expect(await stockOf(sugarId)).toBe(5);
     expect((await purchaseStore.getPurchaseOrderById(grn.purchaseOrderId))?.status).toBe("COMPLETED");
   });
 
   it("pays the supplier and reverses the payment on cancel", async () => {
     const payment = await purchaseStore.createSupplierPayment({ supplierId, amount: 200, method: "CASH", paymentDate: "2026-11-08" }, ACTOR);
-    expect(payment.number).toBe("PAY-2026-00001");
+    expect(payment.number).toMatch(/^PAY-\d{4}261100001$/);
     expect(await balanceOf()).toBe(350);
     await purchaseStore.cancelSupplierPayment(payment.id, ACTOR, "duplicate");
     expect(await balanceOf()).toBe(550);

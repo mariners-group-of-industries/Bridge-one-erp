@@ -8,7 +8,7 @@ import { decideWithPipeline } from "@/lib/approval/engine";
 import { loadWorkbook } from "@/lib/excel/load-workbook";
 import { db } from "@/lib/prisma/client";
 import { getStorage } from "@/lib/storage";
-import { DATE, actorName, fromDbDate, num, requireDistributor, toDbDate, unitIds, type Tx } from "./common";
+import { DATE, actorName, fromDbDate, num, requireDistributor, toDbDate, unitIds, inOffice, distributorInOffice, type Tx } from "./common";
 import { getSettings } from "./masters.service";
 import { territoryFilters } from "./territory.service";
 
@@ -69,7 +69,7 @@ export async function listOutlets(actor: Actor) {
   const units = await unitIds(actor);
   const [rows, territory] = await Promise.all([
     db().rtmOutlet.findMany({
-      where: { businessUnitId: { in: units } },
+      where: { businessUnitId: { in: units }, ...distributorInOffice() },
       include: {
         channel: { select: { name: true } },
         distributor: { select: { code: true, name: true } },
@@ -271,7 +271,7 @@ export async function outletFormOptions(actor: Actor) {
   const [districts, thanas, distributors, channels, used] = await Promise.all([
     db().district.findMany({ select: { id: true, name: true, division: true }, orderBy: { name: "asc" } }),
     db().thana.findMany({ select: { id: true, districtId: true, name: true }, orderBy: { name: "asc" } }),
-    db().customer.findMany({ where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } }),
+    db().customer.findMany({ where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true, ...inOffice() }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } }),
     db().rtmChannel.findMany({ where: { businessUnitId: { in: units }, isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db().rtmOutlet.findMany({ where: { businessUnitId: { in: units } }, select: { category: true, businessType: true, outletGroup: true }, distinct: ["category", "businessType", "outletGroup"], take: 500 }),
   ]);

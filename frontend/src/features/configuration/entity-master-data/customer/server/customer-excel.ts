@@ -9,6 +9,7 @@ import {
   MARITAL_STATUSES,
   MAX_CUSTOMER_IMPORT_ROWS,
   type CustomerFlag,
+  type CustomerFormOptions,
   type CustomerImportResult,
   type CustomerInput,
 } from "../schemas/customer.schema";
@@ -73,6 +74,47 @@ export function matchKey(value: string) {
     .trim();
 }
 
+/** Sales Setup names often end in " Base" (shown without it): match with or without. */
+const baseKey = (value: string) => matchKey(value).replace(/ (base|teritorry|territory)$/, "");
+
+export type ResolvedBase = { basePointId: string; territoryId: string; groupId: string; subGroupId: string };
+
+/**
+ * The sheet's Base column, matched the way the form picks it: a Base Point first
+ * (the layer below Territory), else a Territory. Territory, Sub Group and Partner
+ * Group then come from Sales Setup, so old group names in the sheet do not matter.
+ * `hint` (the Sub Group cell) only settles a Base Point name used in two territories.
+ */
+export function resolveBase(
+  options: Pick<CustomerFormOptions, "basePoints" | "territories" | "groups">,
+  unit: string,
+  value: string,
+  hint: string,
+): ResolvedBase {
+  const groupsFor = (territoryId: string) => {
+    const sub = options.groups.find((g) => g.businessUnitId === unit && g.parentId && g.territoryId === territoryId);
+    return { groupId: sub?.parentId ?? "", subGroupId: sub?.id ?? "" };
+  };
+  const territoryName = (id: string) => options.territories.find((t) => t.id === id)?.name ?? "";
+
+  let points = options.basePoints.filter((p) => p.businessUnitId === unit && matchKey(p.name) === matchKey(value));
+  if (points.length > 1 && hint) {
+    const narrowed = points.filter((p) => baseKey(territoryName(p.territoryId)).includes(baseKey(hint)));
+    if (narrowed.length > 0) points = narrowed;
+  }
+  if (points.length > 1) {
+    throw new Error(`Base "${value}" is in several territories (${points.map((p) => territoryName(p.territoryId)).join(", ")}). Put the territory in Sub Group.`);
+  }
+  if (points.length === 1) {
+    const point = points[0];
+    return { basePointId: point.id, territoryId: point.territoryId, ...groupsFor(point.territoryId) };
+  }
+
+  const territory = options.territories.find((t) => t.businessUnitId === unit && baseKey(t.name) === baseKey(value));
+  if (territory) return { basePointId: "", territoryId: territory.id, ...groupsFor(territory.id) };
+  throw new Error(`Base "${value}" not found under any Territory in Sales Setup.`);
+}
+
 export async function customerImportTemplate(): Promise<Uint8Array> {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Customers", { views: [{ state: "frozen", ySplit: 1 }] });
@@ -86,6 +128,7 @@ export async function customerImportTemplate(): Promise<Uint8Array> {
   [
     "One row per customer on the Customers sheet. Columns marked * are required.",
     "Office, Partner Group, Sub Group, Base, Price Type, District, Thana and Tax Bracket must match existing names (case does not matter).",
+    "Base: a Base Point (or Territory) from Sales Setup. With a Base, Territory, Sub Group and Partner Group are filled from Sales Setup.",
     "Default Sales Representative: the representative's code or name.",
     "Leave Partner Code empty to have a code generated (CUST-00001 …).",
     `Marital Status: ${MARITAL_STATUSES.join(", ")}. Gender: ${GENDERS.join(", ")}. Dates as YYYY-MM-DD.`,
@@ -144,7 +187,8 @@ export async function importCustomers(actor: Actor, bytes: Uint8Array): Promise<
   const createdSubGroups: string[] = [];
   async function partnerGroup(unit: string, name: string) {
     if (!name) return undefined;
-    const existing = groups.find((g) => g.businessUnitId === unit && same(g.name, name));
+    const named = groups.filter((g) => g.businessUnitId === unit && same(g.name, name));
+    const existing = named.find((g) => !g.parentId) ?? named[0];
     if (existing) {
       if (existing.parentId) {
         const parent = groups.find((g) => g.id === existing.parentId);
@@ -159,7 +203,8 @@ export async function importCustomers(actor: Actor, bytes: Uint8Array): Promise<
   }
   async function subGroupOf(unit: string, parent: { id: string; name: string }, name: string) {
     if (!name) return undefined;
-    const existing = groups.find((g) => g.businessUnitId === unit && same(g.name, name));
+    const named = groups.filter((g) => g.businessUnitId === unit && same(g.name, name));
+    const existing = named.find((g) => g.parentId === parent.id) ?? named[0];
     if (existing) {
       if (existing.parentId === parent.id) return existing;
       const owner = groups.find((g) => g.id === existing.parentId);
@@ -188,10 +233,17 @@ export async function importCustomers(actor: Actor, bytes: Uint8Array): Promise<
         if (!found) throw new Error(`${label} "${value}" not found.`);
         return found;
       };
-      if (get("subGroup") && !get("group")) throw new Error("Sub Group needs a Partner Group.");
-      const group = await partnerGroup(unit, get("group"));
-      const subGroup = group ? await subGroupOf(unit, group, get("subGroup")) : undefined;
-      const territory = find(options.territories, "Base", get("territory"), (t) => t.businessUnitId === unit);
+      // With a Base, Sales Setup decides Territory, Sub Group and Partner Group.
+      const base = get("territory") ? resolveBase(options, unit, get("territory"), get("subGroup")) : undefined;
+      let groupId = base?.groupId ?? "";
+      let subGroupId = base?.subGroupId ?? "";
+      if (!groupId) {
+        if (get("subGroup") && !get("group")) throw new Error("Sub Group needs a Partner Group.");
+        const group = await partnerGroup(unit, get("group"));
+        const subGroup = group && !base ? await subGroupOf(unit, group, get("subGroup")) : undefined;
+        groupId = group?.id ?? "";
+        subGroupId = subGroup?.id ?? "";
+      }
       const priceList = find(options.priceLists, "Price Type", get("priceType"), (p) => p.businessUnitId === unit);
       const taxBracket = find(options.taxBrackets, "Tax Bracket", get("taxBracket"), (t) => t.businessUnitId === unit);
       const district = find(options.districts, "District", get("district"), () => true);
@@ -222,11 +274,12 @@ export async function importCustomers(actor: Actor, bytes: Uint8Array): Promise<
         code: get("code"),
         mobile: get("mobile"),
         email: get("email"),
-        groupId: group?.id ?? "",
-        subGroupId: subGroup?.id ?? "",
+        groupId,
+        subGroupId,
         creditDays: get("creditDays"),
         creditLimit: get("creditLimit"),
-        territoryId: territory?.id ?? "",
+        territoryId: base?.territoryId ?? "",
+        basePointId: base?.basePointId ?? "",
         salesPersonId,
         tolerancePercent: get("tolerancePercent"),
         binNumber: get("binNumber"),

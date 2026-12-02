@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
 import { uuidOrNull } from "@/lib/accounting/ids";
+import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import type { Actor } from "@/lib/auth/actor";
 import { denyUnless } from "@/lib/permissions/require";
 
@@ -36,19 +37,35 @@ async function handlePOST(request: Request, _context: unknown, actor: Actor) {
       return NextResponse.json({ success: false, error: "Transfer amount must be positive." }, { status: 400 });
     }
 
-    const num = `FT-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`;
     const reqDate = body.requestDate ? new Date(body.requestDate) : new Date();
+    const validReqDate = Number.isNaN(reqDate.getTime()) ? new Date() : reqDate;
     const expDate = body.expectedDate ? new Date(body.expectedDate) : null;
+    const fromOfficeId = uuidOrNull(body.fromOfficeId);
+    const toOfficeId = uuidOrNull(body.toOfficeId);
+    const officeName =
+      (typeof body.fromOfficeName === "string" && body.fromOfficeName.trim()) ||
+      (await resolveOfficeNameById(prisma, fromOfficeId)) ||
+      (typeof body.toOfficeName === "string" && body.toOfficeName.trim()) ||
+      (await resolveOfficeNameById(prisma, toOfficeId));
+    const num = await nextMonthlyDocNo("FT", officeName, body.requestDate || validReqDate, async (stem) =>
+      (
+        await prisma.fundTransfer.findFirst({
+          where: { transferNumber: { startsWith: stem } },
+          orderBy: { transferNumber: "desc" },
+          select: { transferNumber: true },
+        })
+      )?.transferNumber,
+    );
 
     const created = await prisma.fundTransfer.create({
       data: {
         transferNumber: num,
-        requestCode: body.requestCode || `REQ-${num}`,
-        requestDate: Number.isNaN(reqDate.getTime()) ? new Date() : reqDate,
+        requestCode: body.requestCode || num,
+        requestDate: validReqDate,
         expectedDate: expDate && !Number.isNaN(expDate.getTime()) ? expDate : null,
-        fromOfficeId: uuidOrNull(body.fromOfficeId),
+        fromOfficeId,
         fromOfficeName: body.fromOfficeName || "",
-        toOfficeId: uuidOrNull(body.toOfficeId),
+        toOfficeId,
         toOfficeName: body.toOfficeName || "",
         fromAccountId: uuidOrNull(body.fromAccountId),
         fromAccountName: body.fromAccountName || "",

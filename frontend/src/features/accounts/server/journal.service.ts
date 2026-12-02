@@ -4,6 +4,7 @@ import { uuidOrNull } from "@/lib/accounting/ids";
 import { hasApprovalPipeline } from "@/lib/approval/engine";
 import { denyUnless } from "@/lib/permissions/require";
 import type { Actor } from "@/lib/auth/actor";
+import { journalPrefixFor, nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 
 /** Who a line can be for (iBOS Customer/Supplier/Employee column). */
 const PARTNER_TYPES = new Set(["CUSTOMER", "SUPPLIER", "EMPLOYEE"]);
@@ -48,13 +49,32 @@ export async function createJournalVoucher(actor: Actor, body: Record<string, un
     throw new AppError(400, "VALIDATION_ERROR", "A double-entry voucher must have at least two lines.");
   }
 
-  const count = await prisma.journalVoucher.count();
-  const voucherNumber =
-    typeof body.voucherNumber === "string" && body.voucherNumber.trim()
-      ? body.voucherNumber.trim()
-      : `JV-${new Date().getFullYear()}-${(count + 1).toString().padStart(4, "0")}`;
+  const txDateInput = (body.transactionDate as string) || null;
+  const transactionDate = new Date(txDateInput || Date.now());
+  const journalType = String(body.journalType || "GENERAL");
+  const transType = body.transType ? String(body.transType).slice(0, 50) : null;
+  const explicitVoucherNumber =
+    typeof body.voucherNumber === "string" && body.voucherNumber.trim() ? body.voucherNumber.trim() : null;
 
   return prisma.$transaction(async (tx) => {
+    const resolvedOfficeName =
+      (typeof body.officeName === "string" && body.officeName.trim() ? body.officeName.trim() : null) ??
+      (await resolveOfficeNameById(tx, String(body.officeId)));
+    const voucherNumber =
+      explicitVoucherNumber ??
+      (await nextMonthlyDocNo(
+        journalPrefixFor(transType, journalType),
+        resolvedOfficeName,
+        txDateInput || transactionDate,
+        async (stem) =>
+          (
+            await tx.journalVoucher.findFirst({
+              where: { voucherNumber: { startsWith: stem } },
+              orderBy: { voucherNumber: "desc" },
+              select: { voucherNumber: true },
+            })
+          )?.voucherNumber,
+      ));
     const needsApproval = finalised && (await hasApprovalPipeline(tx, "Journal Voucher"));
     const effectiveStatus = needsApproval ? "PENDING" : status;
 
@@ -62,12 +82,12 @@ export async function createJournalVoucher(actor: Actor, body: Record<string, un
       data: {
         voucherNumber,
         referenceNumber: text(body.referenceNumber, 100),
-        journalType: String(body.journalType || "GENERAL"),
-        transactionDate: new Date((body.transactionDate as string) || Date.now()),
+        journalType,
+        transactionDate,
         officeId: String(body.officeId),
-        officeName: (body.officeName as string) || null,
-        fiscalYear: (body.fiscalYear as string) || String(new Date().getFullYear()),
-        transType: body.transType ? String(body.transType).slice(0, 50) : null,
+        officeName: resolvedOfficeName,
+        fiscalYear: (body.fiscalYear as string) || String(transactionDate.getFullYear()),
+        transType,
         narration: (body.narration as string) || "",
         totalDebit,
         totalCredit,

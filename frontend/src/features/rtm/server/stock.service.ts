@@ -5,7 +5,7 @@ import { decideWithPipeline } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
 import ExcelJS from "exceljs";
 import { loadWorkbook } from "@/lib/excel/load-workbook";
-import { DATE, actorName, dateRange, distributorStock, documentNumber, fromDbDate, num, postDistributorStock, r2, r3, requireDistributor, requireItems, toDbDate, unitIds, type Client, type Tx } from "./common";
+import { DATE, actorName, dateRange, distributorStock, documentNumber, fromDbDate, num, postDistributorStock, r2, r3, requireDistributor, requireItems, toDbDate, unitIds, inOffice, distributorInOffice, selectedOffice, type Client, type Tx } from "./common";
 
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
 const itemSelect = { item: { select: { code: true, name: true, uom: true } } } as const;
@@ -78,10 +78,16 @@ const transferInclude = {
   lines: { orderBy: { lineNo: "asc" as const }, include: itemSelect },
 };
 
+/** Office filter for transfers: either end (from or to distributor) is in the office. */
+function transferInOffice() {
+  const officeId = selectedOffice();
+  return officeId ? { OR: [{ fromDistributor: { officeId } }, { toDistributor: { officeId } }] } : {};
+}
+
 export async function listTransfers(actor: Actor, f: { from?: string; to?: string; status?: string } = {}) {
   const units = await unitIds(actor);
   const rows = await db().rtmStockTransfer.findMany({
-    where: { businessUnitId: { in: units }, ...(f.from || f.to ? { requestDate: dateRange(f.from, f.to) } : {}), ...(f.status ? { status: f.status as never } : {}) },
+    where: { businessUnitId: { in: units }, ...transferInOffice(), ...(f.from || f.to ? { requestDate: dateRange(f.from, f.to) } : {}), ...(f.status ? { status: f.status as never } : {}) },
     include: transferInclude,
     orderBy: [{ requestDate: "desc" }, { createdAt: "desc" }],
     take: 2000,
@@ -221,7 +227,7 @@ export async function listAdjustments(actor: Actor, f: { from?: string; to?: str
       ? dateRange(f.from, f.to)
       : undefined;
   const rows = await db().rtmStockAdjustment.findMany({
-    where: { businessUnitId: { in: units }, ...(period ? { adjustDate: period } : {}), ...(f.distributorId ? { distributorId: f.distributorId } : {}) },
+    where: { businessUnitId: { in: units }, ...distributorInOffice(), ...(period ? { adjustDate: period } : {}), ...(f.distributorId ? { distributorId: f.distributorId } : {}) },
     include: { distributor: { select: { code: true, name: true } }, lines: { orderBy: { lineNo: "asc" }, include: { item: { select: { code: true, name: true, uom: true, dealerPrice: true, salesRate: true } } } } },
     orderBy: [{ adjustDate: "desc" }, { createdAt: "desc" }],
     take: 2000,
@@ -318,7 +324,7 @@ export async function rollbackAdjustment(actor: Actor, id: string) {
 export async function adjustmentOptions(actor: Actor) {
   const units = await unitIds(actor);
   const distributors = await db().customer.findMany({
-    where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true },
+    where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true, ...inOffice() },
     select: { id: true, code: true, name: true, territory: { select: { territoryNode: { select: { id: true } } } } },
     orderBy: { name: "asc" },
   });

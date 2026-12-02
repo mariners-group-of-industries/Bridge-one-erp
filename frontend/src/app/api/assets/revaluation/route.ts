@@ -2,7 +2,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
-import { nextDocNo } from "@/features/assets/server/doc-number";
+import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import { approvalNote, currentStages, decideWithPipeline } from "@/lib/approval/engine";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -50,8 +50,17 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const adjustmentAmount = Math.round((newValue - previousNbv) * 100) / 100;
   const valuationType = String(body.valuationType ?? (adjustmentAmount < 0 ? "IMPAIRMENT" : "REVALUATION"));
 
-  const year = new Date().getFullYear();
-  const valuationNo = await nextDocNo(`VAL-${year}-`, 5, async (p) => (await prisma.assetValuation.findFirst({ where: { valuationNo: { startsWith: p } }, orderBy: { valuationNo: "desc" }, select: { valuationNo: true } }))?.valuationNo);
+  const officeName = await resolveOfficeNameById(prisma, asset.officeId);
+  const valDateInput = typeof body.valuationDate === "string" && body.valuationDate ? body.valuationDate : new Date();
+  const valuationNo = await nextMonthlyDocNo("VAL", officeName, valDateInput, async (stem) =>
+    (
+      await prisma.assetValuation.findFirst({
+        where: { valuationNo: { startsWith: stem } },
+        orderBy: { valuationNo: "desc" },
+        select: { valuationNo: true },
+      })
+    )?.valuationNo,
+  );
 
   const created = await prisma.assetValuation.create({
     data: {
@@ -94,7 +103,7 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
   if (!rec) throw notFound("Valuation record not found.");
   if (rec.status === "POSTED") throw badRequest("Posted valuation adjustments are immutable.");
 
-  const jvRef = body.status === "POSTED" ? `JV-VAL-${rec.valuationNo.slice(-5)}` : null;
+  const jvRef = body.status === "POSTED" ? rec.valuationNo.replace(/^VAL-/, "JV-") : null;
 
   // Approve / reject go through Approval Setup's pipeline for "Asset Revaluation"; the record is
   // only posted (asset updated, voucher referenced) when the last stage approves.

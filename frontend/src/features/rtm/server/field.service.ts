@@ -4,7 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { decideWithPipeline } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
 import { salesForceScope, territoryFilters } from "./territory.service";
-import { DATE, MONTH, actorName, dateRange, documentNumber, fromDbDate, num, requireDistributor, requireEmployee, requireOutlet, toDbDate, unitIds } from "./common";
+import { DATE, MONTH, actorName, dateRange, documentNumber, fromDbDate, num, requireDistributor, requireEmployee, requireOutlet, toDbDate, unitIds, inOffice, distributorInOffice, employeeInOffice, selectedOffice } from "./common";
 import { getSettings } from "./masters.service";
 
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
@@ -73,7 +73,7 @@ const tourSchema = z.object({
 export async function listTourPlans(actor: Actor, f: { from?: string; to?: string; employeeId?: string } = {}) {
   const units = await unitIds(actor);
   const rows = await db().rtmTourPlan.findMany({
-    where: { businessUnitId: { in: units }, ...(f.from || f.to ? { planDate: dateRange(f.from, f.to) } : {}), ...(f.employeeId ? { employeeId: f.employeeId } : {}) },
+    where: { businessUnitId: { in: units }, ...employeeInOffice("employee"), ...(f.from || f.to ? { planDate: dateRange(f.from, f.to) } : {}), ...(f.employeeId ? { employeeId: f.employeeId } : {}) },
     include: { employee: { select: { name: true, employeeCode: true } }, route: { select: { name: true } }, distributor: { select: { name: true } } },
     orderBy: [{ planDate: "desc" }, { createdAt: "desc" }],
     take: 2000,
@@ -128,11 +128,11 @@ export async function tourPlanTsms(actor: Actor) {
   const units = await unitIds(actor);
   const [byDesignation, onTerritory] = await Promise.all([
     db().employee.findMany({
-      where: { isActive: true, office: { businessUnitId: { in: units } }, OR: [{ designation: { contains: "TSM", mode: "insensitive" } }, { designation: { contains: "Base Sales Manager", mode: "insensitive" } }] },
+      where: { isActive: true, ...inOffice(), office: { businessUnitId: { in: units } }, OR: [{ designation: { contains: "TSM", mode: "insensitive" } }, { designation: { contains: "Base Sales Manager", mode: "insensitive" } }] },
       select: { id: true, employeeCode: true, name: true, designation: true },
     }),
     db().salesTerritoryEmployee.findMany({
-      where: { employee: { isActive: true }, node: { businessUnitId: { in: units }, layer: { isTerritory: true } } },
+      where: { employee: { isActive: true, ...inOffice() }, node: { businessUnitId: { in: units }, layer: { isTerritory: true } } },
       select: { node: { select: { name: true } }, employee: { select: { id: true, employeeCode: true, name: true, designation: true } } },
     }),
   ]);
@@ -305,12 +305,19 @@ const layerTransferSchema = z.object({
 
 const nodeRef = { select: { code: true, name: true, parent: { select: { name: true } } } } as const;
 
+/** Office filter for layer transfers: employee transfers follow the employee's office; area transfers always show. */
+function layerTransferInOffice() {
+  const officeId = selectedOffice();
+  return officeId ? { OR: [{ employee: { officeId } }, { employeeId: null }] } : {};
+}
+
 export async function listLayerTransfers(actor: Actor, f: { status?: string; layerLevel?: string; type?: string; from?: string; to?: string } = {}) {
   const units = await unitIds(actor);
   const level = f.layerLevel && /^\d+$/.test(f.layerLevel) ? Number(f.layerLevel) : undefined;
   const rows = await db().rtmLayerTransfer.findMany({
     where: {
       businessUnitId: { in: units },
+      ...layerTransferInOffice(),
       ...(f.status ? { status: f.status as never } : {}),
       ...(f.type === "EMPLOYEE" || f.type === "AREA" ? { type: f.type } : {}),
       ...(level !== undefined ? { layer: { level } } : {}),
@@ -450,7 +457,7 @@ export async function employeeTracking(actor: Actor, date: string, employeeId?: 
   if (!DATE.test(date)) throw badRequest("Choose a date.");
   const units = await unitIds(actor);
   const visits = await db().rtmVisit.findMany({
-    where: { businessUnitId: { in: units }, visitedAt: dayBounds(date), ...(employeeId ? { employeeId } : {}) },
+    where: { businessUnitId: { in: units }, ...employeeInOffice("employee"), visitedAt: dayBounds(date), ...(employeeId ? { employeeId } : {}) },
     include: { employee: { select: { name: true, employeeCode: true, office: { select: { businessUnitId: true } } } }, outlet: { select: { name: true, code: true } } },
     orderBy: { visitedAt: "asc" },
   });
@@ -540,7 +547,7 @@ export async function outletTracking(actor: Actor, q: { date?: string; srId?: st
       select: { outletId: true, total: true },
     }),
     areaNodes.length
-      ? db().rtmOutlet.findMany({ where: { businessUnitId: { in: units }, isActive: true, areas: { some: { nodeId: { in: areaNodes } } } }, select: { id: true } })
+      ? db().rtmOutlet.findMany({ where: { businessUnitId: { in: units }, isActive: true, ...distributorInOffice(), areas: { some: { nodeId: { in: areaNodes } } } }, select: { id: true } })
       : Promise.resolve([]),
   ]);
 
@@ -607,11 +614,11 @@ export async function employeeLastActivity(actor: Actor, f: { nodeId?: string; s
   // Without a filter, anyone with field activity shows too.
   const active = scope
     ? []
-    : await db().rtmVisit.findMany({ where: { businessUnitId: { in: units }, employeeId: { notIn: [...known.keys()] } }, distinct: ["employeeId"], select: { employeeId: true } });
+    : await db().rtmVisit.findMany({ where: { businessUnitId: { in: units }, ...employeeInOffice("employee"), employeeId: { notIn: [...known.keys()] } }, distinct: ["employeeId"], select: { employeeId: true } });
   const ids = scope ?? [...known.keys(), ...active.map((v) => v.employeeId)];
   if (!ids.length) return [];
   const [employees, last] = await Promise.all([
-    db().employee.findMany({ where: { id: { in: ids }, office: { businessUnitId: { in: units } } }, select: { id: true, employeeCode: true, name: true, designation: true } }),
+    db().employee.findMany({ where: { id: { in: ids }, ...inOffice(), office: { businessUnitId: { in: units } } }, select: { id: true, employeeCode: true, name: true, designation: true } }),
     db().rtmVisit.findMany({
       where: { employeeId: { in: ids }, businessUnitId: { in: units } },
       distinct: ["employeeId"],

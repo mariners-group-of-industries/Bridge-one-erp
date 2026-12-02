@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import type { NavLink } from "@/lib/navigation/types";
 import { rtmApi, type Lookups } from "../services/rtm.api";
+import { OfficeFilter } from "./office-filter";
 
 /** Distributors, outlets, channels, routes, SRs and items the user can see. */
 export function useLookups() {
@@ -26,11 +27,20 @@ export const options = <T,>(rows: readonly T[] | undefined, label: (r: T) => str
   ...(rows ?? []).map((r) => ({ value: value(r), label: label(r) })),
 ];
 
-/** Page frame for an RTM page: title and description come from its menu link. */
+/** Page frame for an RTM page: title and description come from its menu link; the Office filter sits in its header. */
 export function RtmPage({ page, actions, children }: { page: NavLink; actions?: ReactNode; children: ReactNode }) {
   return (
     <PageContainer full>
-      <PageHead title={page.label} subtitle={page.description} actions={actions} />
+      <PageHead
+        title={page.label}
+        subtitle={page.description}
+        actions={
+          <>
+            <OfficeFilter />
+            {actions}
+          </>
+        }
+      />
       <div className="flex flex-col gap-4">{children}</div>
     </PageContainer>
   );

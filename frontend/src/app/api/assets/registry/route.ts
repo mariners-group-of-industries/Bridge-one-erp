@@ -1,6 +1,7 @@
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
+import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import { db } from "@/lib/prisma/client";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -143,16 +144,22 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
     if (dup) throw badRequest(`Duplicate serial number: already registered under ${dup.assetTag}.`);
   }
 
-  // Generate Permanent Asset ID: MG-<CAT>-<YEAR>-<000001>
-  const year = new Date().getFullYear();
-  const prefix = `MG-${category.code.toUpperCase()}-${year}-`;
-  const existingCount = await prisma.asset.count({
-    where: { assetTag: { startsWith: prefix } },
-  });
+  // Generate monthly office-coded Asset ID: <CAT>-<OFFICE_CODE><YY><MM><00001>
+  const officeId = typeof body.officeId === "string" && body.officeId ? body.officeId : null;
+  const officeName = await resolveOfficeNameById(prisma, officeId);
+  const tagDate = (typeof body.purchaseDate === "string" && body.purchaseDate.trim()) || new Date();
   const assetTag =
     typeof body.assetTag === "string" && body.assetTag.trim()
       ? body.assetTag.trim().toUpperCase()
-      : `${prefix}${String(existingCount + 1).padStart(6, "0")}`;
+      : await nextMonthlyDocNo(category.code, officeName, tagDate, async (stem) =>
+          (
+            await prisma.asset.findFirst({
+              where: { assetTag: { startsWith: stem } },
+              orderBy: { assetTag: "desc" },
+              select: { assetTag: true },
+            })
+          )?.assetTag,
+        );
 
   const purchaseCost = Number(body.purchaseCost ?? 0) || 0;
   const capitalizedCost = Number(body.capitalizedCost ?? purchaseCost) || purchaseCost;

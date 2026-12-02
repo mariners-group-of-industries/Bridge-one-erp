@@ -96,7 +96,7 @@ describe("Asset Management end-to-end connected lifecycle", () => {
     const asset = await json<{ id: string; assetTag: string; netBookValue: number }>(
       await createAsset(req("/api/assets/registry", "POST", { assetName: "Dell Latitude 5440", categoryId: cat.id, officeId, locationId: loc.id, purchaseCost: 100000, salvageValue: 5000, usefulLifeYears: 5, requisitionId: req1.id }), {} as never)
     );
-    expect(asset.assetTag).toMatch(/^MG-IT-\d{4}-000001$/);
+    expect(asset.assetTag).toMatch(/^IT-\d{4}\d{4}00001$/);
 
     const reqsAfterReg = await json<{ id: string; status: string }[]>(await listRequisitions(req("/api/assets/requisitions"), {} as never));
     expect(reqsAfterReg.find((r) => r.id === req1.id)?.status).toBe("FULFILLED");
@@ -282,7 +282,7 @@ describe("Asset Management end-to-end connected lifecycle", () => {
         {} as never
       )
     );
-    expect(po.poNumber).toMatch(/^APO-\d{4}-00001$/);
+    expect(po.poNumber).toMatch(/^APO-\d{4}\d{4}00001$/);
     expect(po.status).toBe("PENDING");
     expect(po.totalAmount).toBe(405000);
 
@@ -320,7 +320,7 @@ describe("Asset Management end-to-end connected lifecycle", () => {
     );
     expect(received.order.status).toBe("RECEIVED");
     expect(received.registeredAssets).toHaveLength(2);
-    expect(received.registeredAssets.every((a) => a.assetName === "MacBook Pro 14" && /^MG-IT-\d{4}-\d{6}$/.test(a.assetTag))).toBe(true);
+    expect(received.registeredAssets.every((a) => a.assetName === "MacBook Pro 14" && /^IT-\d{4}\d{4}\d{5}$/.test(a.assetTag))).toBe(true);
 
     const registeredAssets = await json<{ poNumber: string | null }[]>(await listAssets(req("/api/assets/registry"), {} as never));
     expect(registeredAssets.filter((a) => a.poNumber === po.poNumber)).toHaveLength(2);

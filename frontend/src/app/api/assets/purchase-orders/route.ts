@@ -3,7 +3,7 @@ import { badRequest } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { currentStages } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
-import { nextDocNo } from "@/features/assets/server/doc-number";
+import { nextMonthlyDocNo } from "@/lib/doc-serial";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -126,9 +126,18 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 
   const discountAmount = Math.max(0, Number(body.discountAmount ?? 0) || 0);
   const totalAmount = Math.max(0, r2(subtotal + vatAmount - discountAmount));
+  const orderDateInput = typeof body.orderDate === "string" && body.orderDate ? body.orderDate : null;
+  const orderDate = orderDateInput ? new Date(orderDateInput) : new Date();
 
-  const year = new Date().getFullYear();
-  const poNumber = await nextDocNo(`APO-${year}-`, 5, async (p) => (await prisma.assetPurchaseOrder.findFirst({ where: { poNumber: { startsWith: p } }, orderBy: { poNumber: "desc" }, select: { poNumber: true } }))?.poNumber);
+  const poNumber = await nextMonthlyDocNo("APO", office?.name, orderDateInput || orderDate, async (stem) =>
+    (
+      await prisma.assetPurchaseOrder.findFirst({
+        where: { poNumber: { startsWith: stem } },
+        orderBy: { poNumber: "desc" },
+        select: { poNumber: true },
+      })
+    )?.poNumber,
+  );
 
   const created = await prisma.$transaction(async (tx) => {
     const po = await tx.assetPurchaseOrder.create({
@@ -144,7 +153,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
         department: typeof body.department === "string" && body.department.trim() ? body.department.trim() : reqRec?.department ?? null,
         supplierId,
         supplierName,
-        orderDate: typeof body.orderDate === "string" && body.orderDate ? new Date(body.orderDate) : new Date(),
+        orderDate,
         expectedDeliveryDate: typeof body.expectedDeliveryDate === "string" && body.expectedDeliveryDate ? new Date(body.expectedDeliveryDate) : null,
         paymentTerms: typeof body.paymentTerms === "string" && body.paymentTerms.trim() ? body.paymentTerms.trim() : null,
         currencyCode: typeof body.currencyCode === "string" && body.currencyCode ? body.currencyCode : "BDT",

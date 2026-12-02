@@ -2,7 +2,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
-import { nextDocNo } from "@/features/assets/server/doc-number";
+import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import { nonNegative } from "@/features/assets/server/validate";
 import { approvalNote, currentStages, decideWithPipeline } from "@/lib/approval/engine";
 
@@ -58,8 +58,17 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   // Gain / Loss = Net Disposal Proceeds - Net Book Value
   const gainOrLoss = Math.round((saleProceeds - disposalExpenses - netBookValue) * 100) / 100;
 
-  const year = new Date().getFullYear();
-  const disposalNo = await nextDocNo(`DSP-${year}-`, 5, async (p) => (await prisma.assetDisposal.findFirst({ where: { disposalNo: { startsWith: p } }, orderBy: { disposalNo: "desc" }, select: { disposalNo: true } }))?.disposalNo);
+  const officeName = await resolveOfficeNameById(prisma, asset.officeId);
+  const dispDateInput = typeof body.disposalDate === "string" && body.disposalDate ? body.disposalDate : new Date();
+  const disposalNo = await nextMonthlyDocNo("DSP", officeName, dispDateInput, async (stem) =>
+    (
+      await prisma.assetDisposal.findFirst({
+        where: { disposalNo: { startsWith: stem } },
+        orderBy: { disposalNo: "desc" },
+        select: { disposalNo: true },
+      })
+    )?.disposalNo,
+  );
 
   const created = await prisma.$transaction(async (tx) => {
     const rec = await tx.assetDisposal.create({
@@ -112,7 +121,7 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
   if (!rec) throw notFound("Disposal request not found.");
   if (rec.status === "APPROVED") throw badRequest("Approved disposals are immutable.");
 
-  const jvRef = body.status === "APPROVED" ? `JV-DSP-${rec.disposalNo.slice(-5)}` : null;
+  const jvRef = body.status === "APPROVED" ? rec.disposalNo.replace(/^DSP-/, "JV-") : null;
 
   // Approve / reject go through Approval Setup's pipeline for "Asset Disposal"; the record is
   // only approved (asset updated, voucher referenced) when the last stage approves.

@@ -419,6 +419,11 @@ type Actions = {
   remove: (node: NodeDto) => void;
 };
 
+/** Strip a trailing " Base" (any case) from a node name for display only. */
+function displayName(name: string) {
+  return name.replace(/\s+base$/i, "");
+}
+
 function NodeButtons({
   node,
   tree,
@@ -597,14 +602,14 @@ function TreeView({
                     className="cursor-pointer text-left text-sm text-ink hover:text-accent-strong"
                     title={`${layer?.name ?? ""} · ${node.code}`}
                   >
-                    {node.name}
+                    {displayName(node.name)}
                   </button>
                 ) : (
                   <span
                     className="text-sm text-ink"
                     title={`${layer?.name ?? ""} · ${node.code}`}
                   >
-                    {node.name}
+                    {displayName(node.name)}
                   </span>
                 )}
                 {node.customerCount !== null && (
@@ -842,7 +847,7 @@ function TableView({
                             {layer.level === node.level && (
                               <>
                                 <span className="font-medium text-ink">
-                                  {node.name}
+                                  {displayName(node.name)}
                                 </span>{" "}
                                 <span className="text-xs text-ink-faint">
                                   {node.code}

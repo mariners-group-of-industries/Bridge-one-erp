@@ -2,7 +2,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
-import { nextDocNo } from "@/features/assets/server/doc-number";
+import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import { assertAssetInService, nonNegative } from "@/features/assets/server/validate";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -48,8 +48,17 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   if (!asset) throw notFound("Asset not found.");
   assertAssetInService(asset, "sent for maintenance");
 
-  const year = new Date().getFullYear();
-  const workOrderNo = await nextDocNo(`MWO-${year}-`, 5, async (p) => (await prisma.assetMaintenance.findFirst({ where: { workOrderNo: { startsWith: p } }, orderBy: { workOrderNo: "desc" }, select: { workOrderNo: true } }))?.workOrderNo);
+  const officeName = await resolveOfficeNameById(prisma, asset.officeId);
+  const scheduledDateInput = typeof body.scheduledDate === "string" && body.scheduledDate ? body.scheduledDate : new Date();
+  const workOrderNo = await nextMonthlyDocNo("MWO", officeName, scheduledDateInput, async (stem) =>
+    (
+      await prisma.assetMaintenance.findFirst({
+        where: { workOrderNo: { startsWith: stem } },
+        orderBy: { workOrderNo: "desc" },
+        select: { workOrderNo: true },
+      })
+    )?.workOrderNo,
+  );
 
   const laborCost = nonNegative(body.laborCost, "Labor cost");
   const partsCost = nonNegative(body.partsCost, "Parts cost");
