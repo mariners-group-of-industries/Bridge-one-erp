@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, PackageCheck, Plus, Trash2, XCircle } from "lucide-react";
+import { Ban, Check, Eye, PackageCheck, Pencil, Plus, Trash2, XCircle } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
 import { assetPaths } from "@/features/assets/paths";
 import { assetsApi } from "@/features/assets/services/assets.api";
 import { fmtBdt, type AssetPurchaseOrderDto } from "@/features/assets/types";
+import { AssetAttachmentsButton } from "@/features/assets/components/AssetAttachments";
+import { AssetPrintButton, AssetPrintModal, AssetReasonPrompt, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetDetailModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 import {
   AssetDataTable,
   AssetField,
@@ -71,6 +74,11 @@ export default function AssetPurchaseOrdersPage() {
   const [header, setHeader] = useState(emptyHeader);
   const [lines, setLines] = useState<LineDraft[]>([newLine()]);
   const [pendingReqId, setPendingReqId] = useState("");
+  // Editing an order still waiting for approval (null = a new one).
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<AssetPurchaseOrderDto | null>(null);
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
 
   const masters = useResource("asset-masters", () => assetsApi.masters());
   const orders = useResource("asset-purchase-orders-list", () => assetsApi.listPurchaseOrders());
@@ -158,6 +166,95 @@ export default function AssetPurchaseOrdersPage() {
     if (eligibleReqs.some((r) => r.id === pendingReqId)) applyRequisition(pendingReqId);
   }
 
+  const startNew = () => {
+    setEditingId(null);
+    setHeader(emptyHeader());
+    setLines([newLine()]);
+    setViewMode("create");
+  };
+
+  const startEdit = (po: AssetPurchaseOrderDto) => {
+    setEditingId(po.id);
+    setHeader({
+      requisitionId: po.requisitionId ?? "",
+      supplierId: po.supplierId ?? "",
+      supplierName: po.supplierName,
+      officeId: po.officeId ?? "",
+      locationId: po.locationId ?? "",
+      department: po.department ?? "",
+      orderDate: po.orderDate,
+      expectedDeliveryDate: po.expectedDeliveryDate ?? "",
+      paymentTerms: po.paymentTerms ?? "",
+      discountAmount: String(po.discountAmount ?? 0),
+      remarks: po.remarks ?? "",
+    });
+    setLines(
+      po.lines.map((l) =>
+        newLine({
+          categoryId: l.categoryId ?? "",
+          itemName: l.itemName,
+          brand: l.brand ?? "",
+          model: l.model ?? "",
+          specification: l.specification ?? "",
+          quantity: String(l.quantity),
+          unitPrice: String(l.unitPrice),
+          vatPercent: String(l.vatPercent),
+        }),
+      ),
+    );
+    setViewMode("create");
+  };
+
+  const cancelOrder = async (reason: string) => {
+    if (!cancelTarget) return;
+    try {
+      const res = await assetsApi.cancelPurchaseOrder(cancelTarget.id, reason);
+      toast.success(res.status === "CLOSED" ? `${cancelTarget.poNumber} closed; the rest will not be received.` : `${cancelTarget.poNumber} cancelled`);
+      setCancelTarget(null);
+      orders.reload();
+      approvedReqs.reload();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Cancel failed");
+    }
+  };
+
+  const printOrder = (po: AssetPurchaseOrderDto) => {
+    setPrintSpec({
+      title: "Asset Purchase Order",
+      officeName: po.officeName,
+      metaLeft: [
+        ["PO Number", po.poNumber],
+        ["Order Date", fmtDate(po.orderDate)],
+        ["Supplier", po.supplierName],
+        ["Requisition", po.requisitionNo ?? ""],
+      ],
+      metaRight: [
+        ["Office", po.officeName ?? ""],
+        ["Delivery Location", po.locationName ?? ""],
+        ["Expected Delivery", fmtDate(po.expectedDeliveryDate)],
+        ["Payment Terms", po.paymentTerms ?? ""],
+      ],
+      columns: [
+        { header: "SL", align: "center", widthClass: "w-10" },
+        { header: "Item" },
+        { header: "Brand / Model" },
+        { header: "Qty", align: "right" },
+        { header: "Received", align: "right" },
+        { header: "Unit Price", align: "right" },
+        { header: "VAT %", align: "right" },
+        { header: "Line Total", align: "right" },
+      ],
+      rows: po.lines.map((l, i) => [i + 1, l.itemName, [l.brand, l.model].filter(Boolean).join(" / "), l.quantity, l.receivedQuantity, fmtBdt(l.unitPrice), l.vatPercent, fmtBdt(l.lineTotal)]),
+      totalRows: [
+        ["", "", "", "", "", "", "Subtotal", fmtBdt(po.subtotal)],
+        ["", "", "", "", "", "", "VAT", fmtBdt(po.vatAmount)],
+        ["", "", "", "", "", "", "Discount", fmtBdt(po.discountAmount)],
+        ["", "", "", "", "", "", "Total", fmtBdt(po.totalAmount)],
+      ],
+      signatures: [{ roleLabel: "Prepared By", name: po.createdBy ?? "" }, { roleLabel: "Approved By", name: po.approvedBy ?? "" }, { roleLabel: "Supplier Acknowledgement" }],
+    });
+  };
+
   const submit = async (keepOpen: boolean) => {
     if (!header.supplierName.trim()) {
       toast.error("Supplier / Vendor is required.");
@@ -170,7 +267,8 @@ export default function AssetPurchaseOrdersPage() {
     }
     setSaving(true);
     try {
-      await assetsApi.createPurchaseOrder({
+      const save = editingId ? (body: Record<string, unknown>) => assetsApi.editPurchaseOrder(editingId, body) : assetsApi.createPurchaseOrder;
+      await save({
         ...header,
         discountAmount: discount,
         lines: validLines.map((l) => ({
@@ -184,7 +282,8 @@ export default function AssetPurchaseOrdersPage() {
           vatPercent: Math.max(0, Number(l.vatPercent) || 0),
         })),
       });
-      toast.success("Asset Purchase Order created & sent for Multilayer Approval!");
+      toast.success(editingId ? "Asset PO updated; it goes through approval again." : "Asset Purchase Order created & sent for Multilayer Approval!");
+      setEditingId(null);
       setHeader(emptyHeader());
       setLines([newLine()]);
       orders.reload();
@@ -252,8 +351,8 @@ export default function AssetPurchaseOrdersPage() {
     return (
       <AssetPageShell>
         <AssetFormHeader
-          title="Create Asset Purchase Order"
-          badge={header.requisitionId ? "Linked to Requisition" : undefined}
+          title={editingId ? "Edit Asset Purchase Order" : "Create Asset Purchase Order"}
+          badge={editingId ? "Approval restarts after saving" : header.requisitionId ? "Linked to Requisition" : undefined}
           onBack={() => setViewMode("list")}
           onSave={() => submit(false)}
           onSaveAndNew={() => submit(true)}
@@ -502,7 +601,7 @@ export default function AssetPurchaseOrdersPage() {
         </div>
         <button
           type="button"
-          onClick={() => setViewMode("create")}
+          onClick={startNew}
           className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 shadow-2xs"
         >
           <Plus className="size-3.5" /> New Asset PO
@@ -566,43 +665,77 @@ export default function AssetPurchaseOrdersPage() {
                         )}
                       </td>
                       <td className="px-3 py-2 text-center whitespace-nowrap">
-                        {po.status === "PENDING" ? (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleApprove(po)}
-                              title="Approve (Multilayer)"
-                              className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                            >
-                              <Check className="size-3" /> Approve
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleReject(po)}
-                              title="Reject"
-                              className="rounded bg-rose-600 p-1 text-white hover:bg-rose-700"
-                            >
-                              <XCircle className="size-3.5" />
-                            </button>
-                          </div>
-                        ) : po.status === "APPROVED" || po.status === "PARTIAL_RECEIVED" ? (
-                          <button
-                            type="button"
-                            disabled={receivingId === po.id}
-                            onClick={() => handleReceive(po)}
-                            className="inline-flex items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                            title="Receive assets & auto-register into Asset Registry"
-                          >
-                            {receivingId === po.id ? <Spinner className="size-3" /> : <PackageCheck className="size-3" />}
-                            Receive to Registry
-                          </button>
-                        ) : po.status === "RECEIVED" ? (
-                          <Link href={assetPaths.registry} className="text-[11px] font-semibold text-emerald-600 hover:underline">
-                            View in Registry →
-                          </Link>
-                        ) : (
-                          <span className="text-[11px] text-ink-faint">{po.rejectionReason || "Closed"}</span>
-                        )}
+                        <AssetRowActions>
+                          <AssetIconAction
+                            icon={<Eye />}
+                            label={`View ${po.poNumber}`}
+                            tone="primary"
+                            onClick={() =>
+                              setViewSpec({
+                                title: `Asset Purchase Order — ${po.poNumber}`,
+                                info: [
+                                  ["PO Number", po.poNumber],
+                                  ["Status", po.status.replace(/_/g, " ")],
+                                  ["Requisition", po.requisitionNo || "Direct PO"],
+                                  ["Supplier / Vendor", po.supplierName],
+                                  ["Office", po.officeName],
+                                  ["Location", po.locationName],
+                                  ["Department", po.department],
+                                  ["Order Date", fmtDate(po.orderDate)],
+                                  ["Expected Delivery", fmtDate(po.expectedDeliveryDate)],
+                                  ["Payment Terms", po.paymentTerms],
+                                  ["Subtotal", fmtBdt(po.subtotal)],
+                                  ["VAT", fmtBdt(po.vatAmount)],
+                                  ["Discount", fmtBdt(po.discountAmount)],
+                                  ["Grand Total", fmtBdt(po.totalAmount)],
+                                  ["Approved By", po.approvedBy],
+                                  ["Remarks", po.remarks],
+                                ],
+                                table: {
+                                  columns: ["#", "Asset / Item", "Category", "Brand / Model", "Ordered", "Received", "Unit Price", "VAT %", "Line Total"],
+                                  alignRight: [4, 5, 6, 7, 8],
+                                  rows: po.lines.map((l, idx) => [
+                                    idx + 1,
+                                    l.itemName,
+                                    l.categoryName || "—",
+                                    [l.brand, l.model].filter(Boolean).join(" ") || "—",
+                                    l.quantity,
+                                    l.receivedQuantity,
+                                    fmtBdt(l.unitPrice),
+                                    `${l.vatPercent}%`,
+                                    fmtBdt(l.lineTotal),
+                                  ]),
+                                },
+                              })
+                            }
+                          />
+                          {po.status === "PENDING" && (
+                            <>
+                              <AssetIconAction icon={<Check />} label={`Approve ${po.poNumber}`} tone="success" onClick={() => handleApprove(po)} />
+                              <AssetIconAction icon={<XCircle />} label={`Reject ${po.poNumber}`} tone="danger" onClick={() => handleReject(po)} />
+                              <AssetIconAction icon={<Pencil />} label={`Edit ${po.poNumber} (approval restarts)`} onClick={() => startEdit(po)} />
+                            </>
+                          )}
+                          {(po.status === "APPROVED" || po.status === "PARTIAL_RECEIVED") && (
+                            <AssetIconAction
+                              icon={<PackageCheck />}
+                              label={`Receive ${po.poNumber} into Asset Registry`}
+                              tone="primary"
+                              busy={receivingId === po.id}
+                              onClick={() => handleReceive(po)}
+                            />
+                          )}
+                          <AssetPrintButton onClick={() => printOrder(po)} label={`Print ${po.poNumber}`} />
+                          <AssetAttachmentsButton entityType="PURCHASE_ORDER" entityId={po.id} label={po.poNumber} />
+                          {["PENDING", "APPROVED", "PARTIAL_RECEIVED"].includes(po.status) && (
+                            <AssetIconAction
+                              icon={<Ban />}
+                              label={po.status === "PARTIAL_RECEIVED" ? `Close ${po.poNumber} (rest not coming)` : `Cancel ${po.poNumber}`}
+                              tone="danger"
+                              onClick={() => setCancelTarget(po)}
+                            />
+                          )}
+                        </AssetRowActions>
                       </td>
                     </tr>
                   );
@@ -612,6 +745,20 @@ export default function AssetPurchaseOrdersPage() {
           </table>
         </div>
       </div>
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
+      <AssetReasonPrompt
+        open={!!cancelTarget}
+        title={cancelTarget?.status === "PARTIAL_RECEIVED" ? `Close ${cancelTarget.poNumber}` : `Cancel ${cancelTarget?.poNumber ?? "order"}`}
+        detail={
+          cancelTarget?.status === "PARTIAL_RECEIVED"
+            ? "Assets already received stay registered; the rest of the order will not be received."
+            : "The order is cancelled and its requisition can be ordered again."
+        }
+        confirmLabel={cancelTarget?.status === "PARTIAL_RECEIVED" ? "Close Order" : "Cancel Order"}
+        onCancel={() => setCancelTarget(null)}
+        onConfirm={cancelOrder}
+      />
     </div>
   );
 }

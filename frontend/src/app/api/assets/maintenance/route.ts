@@ -1,24 +1,29 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
 import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import { assertAssetInService, nonNegative } from "@/features/assets/server/validate";
+import { approvalNote, currentStages, decideWithPipeline, hasApprovalPipeline } from "@/lib/approval/engine";
+import { assetAccess } from "@/features/assets/server/scope";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 export const GET = apiHandler("purchase:read", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const status = new URL(request.url).searchParams.get("status") || undefined;
 
   const list = await prisma.assetMaintenance.findMany({
     where: {
-      businessUnitId: { in: unitIds },
+      ...access.byAssetId,
       ...(status ? { status } : {}),
     },
     orderBy: { createdAt: "desc" },
   });
+  const pending = list.filter((m) => m.status === "PENDING_APPROVAL");
+  const stageMap = pending.length
+    ? await currentStages("Asset Maintenance", pending.map((m) => ({ documentId: m.id, businessUnitId: m.businessUnitId, amount: Number(m.totalCost) })))
+    : new Map();
 
   return ok(
     list.map((m) => ({
@@ -30,12 +35,13 @@ export const GET = apiHandler("purchase:read", async (request, _context, actor) 
       totalCost: Number(m.totalCost),
       downtimeHours: Number(m.downtimeHours),
       createdAt: m.createdAt.toISOString(),
+      currentStage: m.status === "PENDING_APPROVAL" ? stageMap.get(m.id) ?? null : null,
     }))
   );
 });
 
 export const POST = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as Record<string, unknown>;
 
@@ -44,7 +50,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   if (!assetId) throw badRequest("Asset is required.");
   if (!problemDescription) throw badRequest("Problem description is required.");
 
-  const asset = await prisma.asset.findFirst({ where: { id: assetId, businessUnitId: { in: unitIds } } });
+  const asset = await prisma.asset.findFirst({ where: { id: assetId, ...access.direct } });
   if (!asset) throw notFound("Asset not found.");
   assertAssetInService(asset, "sent for maintenance");
 
@@ -66,6 +72,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const downtimeHours = nonNegative(body.downtimeHours, "Downtime hours");
 
   const created = await prisma.$transaction(async (tx) => {
+    const waits = await hasApprovalPipeline(tx, "Asset Maintenance", { businessUnitId: asset.businessUnitId, amount: totalCost });
     const rec = await tx.assetMaintenance.create({
       data: {
         businessUnitId: asset.businessUnitId,
@@ -83,7 +90,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
         partsCost,
         totalCost,
         downtimeHours,
-        status: "OPEN",
+        status: waits ? "PENDING_APPROVAL" : "OPEN",
         createdBy: actor.name ?? actor.id,
       },
     });
@@ -113,20 +120,65 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 });
 
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as Record<string, unknown>;
   const id = String(body.id ?? "");
   if (!id) throw badRequest("Work order id is required.");
 
   const existing = await prisma.assetMaintenance.findFirst({
-    where: { id, businessUnitId: { in: unitIds } },
+    where: { id, ...access.byAssetId },
   });
   if (!existing) throw notFound("Maintenance work order not found.");
 
-  const laborCost = body.laborCost !== undefined ? Number(body.laborCost) : Number(existing.laborCost);
-  const partsCost = body.partsCost !== undefined ? Number(body.partsCost) : Number(existing.partsCost);
+  if (existing.status === "PENDING_APPROVAL" || body.status === "APPROVED" || body.status === "REJECTED") {
+    if (existing.status !== "PENDING_APPROVAL") throw badRequest(`Work order ${existing.workOrderNo} is not waiting for approval.`);
+    if (body.status !== "APPROVED" && body.status !== "REJECTED") throw badRequest(`Work order ${existing.workOrderNo} must be approved before work starts.`);
+    const result = await decideWithPipeline(
+      actor,
+      {
+        feature: "Asset Maintenance",
+        documentId: existing.id,
+        businessUnitId: existing.businessUnitId,
+        amount: Number(existing.totalCost),
+        comment: typeof body.comment === "string" ? body.comment.trim() || null : null,
+      },
+      body.status === "REJECTED" ? "reject" : "approve",
+      async (tx) => {
+        await tx.assetMaintenance.update({ where: { id }, data: { status: body.status === "REJECTED" ? "REJECTED" : "OPEN" } });
+      },
+    );
+    const decided = await prisma.assetMaintenance.findUniqueOrThrow({ where: { id } });
+    return ok({
+      ...decided,
+      scheduledDate: toIsoDate(decided.scheduledDate),
+      completionDate: toIsoDate(decided.completionDate),
+      laborCost: Number(decided.laborCost),
+      partsCost: Number(decided.partsCost),
+      totalCost: Number(decided.totalCost),
+      downtimeHours: Number(decided.downtimeHours),
+      createdAt: decided.createdAt.toISOString(),
+      final: result?.final ?? true,
+      approvalNote: result ? approvalNote(result) : null,
+    });
+  }
+  if (existing.status === "REJECTED") throw badRequest(`Work order ${existing.workOrderNo} was rejected.`);
+
+  const laborCost = body.laborCost !== undefined ? nonNegative(body.laborCost, "Labor cost") : Number(existing.laborCost);
+  const partsCost = body.partsCost !== undefined ? nonNegative(body.partsCost, "Parts cost") : Number(existing.partsCost);
   const nextStatus = typeof body.status === "string" ? body.status : existing.status;
+  // Open stages, then COMPLETED → VERIFIED → CLOSED; a finished order never reopens.
+  const ORDER = ["OPEN", "ASSIGNED", "IN_PROGRESS", "PENDING_PARTS", "COMPLETED", "VERIFIED", "CLOSED"];
+  const DONE = ["COMPLETED", "VERIFIED", "CLOSED"];
+  if (!ORDER.includes(nextStatus)) throw badRequest(`Unknown work order status "${nextStatus}".`);
+  if (DONE.includes(existing.status) && ORDER.indexOf(nextStatus) < ORDER.indexOf(existing.status)) {
+    throw badRequest(`Work order ${existing.workOrderNo} is ${existing.status.toLowerCase()} and cannot be reopened.`);
+  }
+  // Costs are posted to the ledger when the order is completed, so they are final from then on.
+  if (DONE.includes(existing.status) && (body.laborCost !== undefined || body.partsCost !== undefined)) {
+    throw badRequest(`Work order ${existing.workOrderNo} is ${existing.status.toLowerCase()}; its costs are posted and cannot change.`);
+  }
+  const downtimeHours = body.downtimeHours !== undefined ? nonNegative(body.downtimeHours, "Downtime hours") : undefined;
 
   const updated = await prisma.assetMaintenance.update({
     where: { id },
@@ -135,7 +187,7 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
       laborCost,
       partsCost,
       totalCost: laborCost + partsCost,
-      ...(body.downtimeHours !== undefined ? { downtimeHours: Number(body.downtimeHours) } : {}),
+      ...(downtimeHours !== undefined ? { downtimeHours } : {}),
       ...(typeof body.serviceReport === "string" ? { serviceReport: body.serviceReport.trim() || null } : {}),
       ...(nextStatus === "COMPLETED" || nextStatus === "CLOSED" ? { completionDate: new Date() } : {}),
     },

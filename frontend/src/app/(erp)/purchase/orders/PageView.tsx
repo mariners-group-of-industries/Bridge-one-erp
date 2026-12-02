@@ -392,7 +392,6 @@ export default function PurchaseOrdersPage() {
     e.preventDefault();
     if (!form) return;
     if (!form.supplierId) return toast.error("Select the supplier.", { title: "Purchase Order" });
-    if (!form.warehouseId) return toast.error("Select the receiving warehouse.", { title: "Purchase Order" });
     const bad = form.lines.findIndex((l) => !l.itemId || !(Number(l.orderedQuantity) > 0));
     if (bad >= 0) return toast.error(`Line ${bad + 1}: select an item and enter a quantity.`, { title: "Purchase Order" });
     saveMutation.mutate(form);
@@ -1051,15 +1050,14 @@ export default function PurchaseOrdersPage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-ink-muted font-medium mb-1">Receiving Warehouse *</span>
+                <span className="block text-ink-muted font-medium mb-1">Receiving Warehouse</span>
                 <select
                   value={form.warehouseId}
                   onChange={(e) => patchForm({ warehouseId: e.target.value })}
                   disabled={!form.officeId}
                   className={`${inputCls} disabled:bg-control disabled:text-ink-faint disabled:cursor-not-allowed`}
-                  required
                 >
-                  <option value="">{form.officeId ? "Select warehouse" : "Select office first"}</option>
+                  <option value="">{form.officeId ? "No warehouse (Optional)" : "Select office first"}</option>
                   {formWarehouses.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.name}

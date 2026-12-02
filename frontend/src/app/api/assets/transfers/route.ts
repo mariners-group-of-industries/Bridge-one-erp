@@ -1,22 +1,23 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
 import { nextMonthlyDocStart, resolveOfficeNameById, SERIAL_PADDING } from "@/lib/doc-serial";
 import { approvalNote, currentStages, decideWithPipeline, hasApprovalPipeline } from "@/lib/approval/engine";
 import type { Prisma } from "@/generated/prisma/client";
+import { assetAccess } from "@/features/assets/server/scope";
+import { assertLocationInOffice } from "@/features/assets/server/validate";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 export const GET = apiHandler("purchase:read", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const { searchParams } = new URL(request.url);
   const status = searchParams.get("status") || undefined;
 
   const list = await prisma.assetTransfer.findMany({
     where: {
-      businessUnitId: { in: unitIds },
+      ...access.viaAsset,
       ...(status ? { status } : {}),
     },
     include: { asset: { select: { assetTag: true, assetName: true, netBookValue: true } } },
@@ -60,7 +61,7 @@ export const GET = apiHandler("purchase:read", async (request, _context, actor) 
 });
 
 export const POST = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as Record<string, unknown>;
 
@@ -75,7 +76,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   if (!assetIds.length) throw badRequest("Select at least one asset to transfer.");
 
   const assets = await prisma.asset.findMany({
-    where: { id: { in: assetIds }, businessUnitId: { in: unitIds } },
+    where: { id: { in: assetIds }, ...access.direct },
     include: { location: { select: { name: true } } },
   });
   if (assets.length !== assetIds.length) throw notFound("One of the selected assets was not found.");
@@ -92,6 +93,8 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const transferType = typeof body.transferType === "string" && body.transferType ? body.transferType : "LOCATION_TO_LOCATION";
   const toOfficeId = typeof body.toOfficeId === "string" && body.toOfficeId ? body.toOfficeId : null;
   const toLocationId = typeof body.toLocationId === "string" && body.toLocationId ? body.toLocationId : null;
+  // The destination location must be in the destination office (or the asset's office when staying).
+  for (const asset of assets) await assertLocationInOffice(toLocationId, (typeof body.toOfficeId === "string" && body.toOfficeId) || asset.officeId);
   const toLocationName = typeof body.toLocationName === "string" && body.toLocationName.trim() ? body.toLocationName.trim() : null;
   const toEmployeeId = typeof body.toEmployeeId === "string" && body.toEmployeeId ? body.toEmployeeId : null;
   const toEmployeeName = typeof body.toEmployeeName === "string" && body.toEmployeeName.trim() ? body.toEmployeeName.trim() : null;
@@ -162,6 +165,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
         data:
           status === "COMPLETED"
             ? {
+                ...(toOfficeId ? { officeId: toOfficeId } : {}),
                 ...(toLocationId ? { locationId: toLocationId } : {}),
                 ...(toDepartment ? { department: toDepartment } : {}),
                 ...(toEmployeeName ? { custodianName: toEmployeeName, custodianEmployeeId: toEmployeeId, allocationStatus: "ALLOCATED" } : {}),
@@ -229,13 +233,13 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 });
 
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as { id?: string; status?: string; receivedBy?: string; comment?: string };
 
   if (!body.id || !body.status) throw badRequest("Transfer id and status are required.");
   const transfer = await prisma.assetTransfer.findFirst({
-    where: { id: body.id, businessUnitId: { in: unitIds } },
+    where: { id: body.id, ...access.viaAsset },
     include: { asset: true },
   });
   if (!transfer) throw notFound("Transfer not found.");

@@ -1,7 +1,7 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
-import { notFound } from "@/lib/api/errors";
+import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { assetAccess } from "@/features/assets/server/scope";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -9,11 +9,11 @@ export const GET = apiHandler<{ params: Promise<{ id: string }> }>(
   "purchase:read",
   async (_request, context, actor) => {
     const { id } = await context.params;
-    const unitIds = await scopedBusinessUnitIds(actor);
+    const access = await assetAccess(actor);
     const prisma = db();
 
     const asset = await prisma.asset.findFirst({
-      where: { id, businessUnitId: { in: unitIds } },
+      where: { id, ...access.direct },
       include: {
         category: { select: { name: true, code: true } },
         location: { select: { name: true } },
@@ -130,13 +130,23 @@ export const PATCH = apiHandler<{ params: Promise<{ id: string }> }>(
   "purchase:write",
   async (request, context, actor) => {
     const { id } = await context.params;
-    const unitIds = await scopedBusinessUnitIds(actor);
+    const access = await assetAccess(actor);
     const prisma = db();
 
-    const existing = await prisma.asset.findFirst({ where: { id, businessUnitId: { in: unitIds } } });
+    const existing = await prisma.asset.findFirst({ where: { id, ...access.direct } });
     if (!existing) throw notFound("Asset not found.");
 
     const body = (await request.json()) as Record<string, unknown>;
+    if (typeof body.lifecycleStatus === "string" && body.lifecycleStatus !== existing.lifecycleStatus) {
+      // Disposal and write-off go through the disposal approval; a retired asset stays retired.
+      const editable = ["DRAFT", "REGISTERED", "ACTIVE"];
+      if (!editable.includes(existing.lifecycleStatus)) {
+        throw badRequest(`Asset ${existing.assetTag} is ${existing.lifecycleStatus.replace(/_/g, " ").toLowerCase()}; its status cannot be changed here.`);
+      }
+      if (!editable.includes(body.lifecycleStatus)) {
+        throw badRequest("Status can only be Draft, Registered or Active here. Use Asset Disposal to dispose or write off.");
+      }
+    }
     const updated = await prisma.asset.update({
       where: { id },
       data: {
@@ -172,11 +182,24 @@ export const DELETE = apiHandler<{ params: Promise<{ id: string }> }>(
   "purchase:write",
   async (_request, context, actor) => {
     const { id } = await context.params;
-    const unitIds = await scopedBusinessUnitIds(actor);
+    const access = await assetAccess(actor);
     const prisma = db();
 
-    const existing = await prisma.asset.findFirst({ where: { id, businessUnitId: { in: unitIds } } });
+    const existing = await prisma.asset.findFirst({ where: { id, ...access.direct } });
     if (!existing) throw notFound("Asset not found.");
+    // Only a mistaken entry with no history may be deleted; anything used is disposed instead.
+    const [assignments, transfers, maintenances, caps, deps, vals, disposals] = await Promise.all([
+      prisma.assetAssignment.count({ where: { assetId: id } }),
+      prisma.assetTransfer.count({ where: { assetId: id } }),
+      prisma.assetMaintenance.count({ where: { assetId: id } }),
+      prisma.assetCapitalization.count({ where: { assetId: id } }),
+      prisma.assetDepreciationEntry.count({ where: { assetId: id } }),
+      prisma.assetValuation.count({ where: { assetId: id } }),
+      prisma.assetDisposal.count({ where: { assetId: id } }),
+    ]);
+    if (assignments + transfers + maintenances + caps + deps + vals + disposals > 0) {
+      throw badRequest(`Asset ${existing.assetTag} already has history (allocations, transfers, maintenance or postings). Use Asset Disposal instead of deleting it.`);
+    }
 
     await prisma.asset.delete({ where: { id } });
     return ok({ deleted: true });

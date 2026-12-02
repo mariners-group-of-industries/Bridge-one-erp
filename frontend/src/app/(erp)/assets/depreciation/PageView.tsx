@@ -1,12 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Calculator, Play, RotateCcw, TrendingDown } from "lucide-react";
+import Link from "next/link";
+import { Calculator, Eye, Play, RotateCcw, TrendingDown } from "lucide-react";
+import { AssetPrintButton, AssetPrintModal, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetConfirm, AssetDetailModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
+import { assetPaths } from "@/features/assets/paths";
 import { assetsApi } from "@/features/assets/services/assets.api";
-import { fmtBdt, type AssetDepreciationPreviewDto } from "@/features/assets/types";
+import { fmtBdt, type AssetDepreciationPreviewDto, type AssetDepreciationRunDto } from "@/features/assets/types";
 
 const field = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-blue-500";
 
@@ -18,6 +22,9 @@ export default function AssetDepreciationPage() {
   const [preview, setPreview] = useState<AssetDepreciationPreviewDto | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
+  const [reversing, setReversing] = useState<AssetDepreciationRunDto | null>(null);
 
   // Interactive Depreciation Calculator (Spec Section 6.1)
   const [calcMethod, setCalcMethod] = useState<"STRAIGHT_LINE" | "REDUCING_BALANCE">("STRAIGHT_LINE");
@@ -51,7 +58,7 @@ export default function AssetDepreciationPage() {
   const runPreview = async () => {
     setLoadingPreview(true);
     try {
-      const res = await assetsApi.previewDepreciation(periodType);
+      const res = await assetsApi.previewDepreciation(periodType, periodKey, bookType);
       setPreview(res);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Preview failed");
@@ -78,11 +85,103 @@ export default function AssetDepreciationPage() {
     try {
       await assetsApi.reverseDepreciationRun(id);
       toast.success("Depreciation run reversed & asset book values restored!");
+      setReversing(null);
       runs.reload();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Reversal failed");
     }
   };
+
+  const viewRun = (r: AssetDepreciationRunDto) =>
+    setViewSpec({
+      title: `Depreciation Run ${r.runNo}`,
+      subtitle: `${r.periodKey} · ${r.periodType} · ${r.bookType} Book`,
+      info: [
+        ["Run No", r.runNo],
+        ["Status", r.status],
+        ["Period", `${r.periodKey} (${r.periodType})`],
+        ["Asset Book", r.bookType],
+        ["Run Date", fmtDate(r.runDate)],
+        ["Depreciated Assets", String(r.assetCount)],
+        ["Total Depreciation", fmtBdt(r.totalDepreciation)],
+        ["JV Reference", r.journalVoucherRef ?? "—"],
+        ["Posted By", r.postedBy ?? "—"],
+        ["Reversed By", r.reversedBy ?? "—"],
+      ],
+      extra: r.entries?.length ? (
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">
+            Asset Entries ({r.entries.length})
+          </div>
+          <div className="max-h-60 overflow-auto rounded border border-line">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="bg-control text-left text-[11px] font-semibold">
+                  <th className="px-2.5 py-1.5">Asset</th>
+                  <th className="px-2.5 py-1.5">Method</th>
+                  <th className="px-2.5 py-1.5 text-right">Opening NBV</th>
+                  <th className="px-2.5 py-1.5 text-right">Depreciation</th>
+                  <th className="px-2.5 py-1.5 text-right">Closing NBV</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.entries.map((e, idx) => (
+                  <tr key={e.id ?? `${e.assetId}-${idx}`} className="border-t border-line/60">
+                    <td className="px-2.5 py-1.5">
+                      <Link href={assetPaths.assetDetail(e.assetId)} className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline">
+                        {e.assetTag}
+                      </Link>
+                      <div className="text-[10.5px] text-ink-muted">{e.assetName}</div>
+                    </td>
+                    <td className="px-2.5 py-1.5 text-[11px]">{e.method.replace(/_/g, " ")}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{fmtBdt(e.openingNbv)}</td>
+                    <td className="px-2.5 py-1.5 text-right font-semibold text-amber-700 dark:text-amber-400 tabular-nums">{fmtBdt(e.depreciationAmount)}</td>
+                    <td className="px-2.5 py-1.5 text-right font-semibold tabular-nums">{fmtBdt(e.closingNbv)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null,
+    });
+
+  const printRun = (r: AssetDepreciationRunDto) =>
+    setPrintSpec({
+      title: "Periodic Depreciation Schedule",
+      metaLeft: [
+        ["Run No", r.runNo],
+        ["Period", `${r.periodKey} (${r.periodType})`],
+        ["Asset Book", r.bookType],
+        ["Run Date", fmtDate(r.runDate)],
+      ],
+      metaRight: [
+        ["Status", r.status],
+        ["Assets Count", String(r.assetCount)],
+        ["JV Reference", r.journalVoucherRef ?? "—"],
+        ["Posted By", r.postedBy ?? "—"],
+      ],
+      columns: [
+        { header: "SL", align: "center", widthClass: "w-10" },
+        { header: "Asset Tag" },
+        { header: "Asset Name" },
+        { header: "Method" },
+        { header: "Opening NBV", align: "right" },
+        { header: "Depreciation", align: "right" },
+        { header: "Closing NBV", align: "right" },
+      ],
+      rows: (r.entries ?? []).map((e, i) => [
+        i + 1,
+        e.assetTag,
+        e.assetName,
+        e.method.replace(/_/g, " "),
+        fmtBdt(e.openingNbv),
+        fmtBdt(e.depreciationAmount),
+        fmtBdt(e.closingNbv),
+      ]),
+      totalRows: [["", "", "", "", "Total Depreciation", fmtBdt(r.totalDepreciation), ""]],
+      signatures: [{ roleLabel: "Prepared By", name: r.postedBy ?? undefined }, { roleLabel: "Accounts Review" }, { roleLabel: "Approved By" }],
+    });
 
   return (
     <div className="bg-[#eff4fa] dark:bg-canvas min-h-[calc(100dvh-3.5rem)] p-4 space-y-4 text-ink">
@@ -208,14 +307,18 @@ export default function AssetDepreciationPage() {
                           {r.status}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-center">
-                        {r.status === "POSTED" ? (
-                          <button type="button" onClick={() => reverseRun(r.id)} className="inline-flex items-center gap-1 rounded border border-rose-300 px-2 py-0.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50">
-                            <RotateCcw className="size-3" /> Reverse
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-ink-faint">Reversed</span>
-                        )}
+                      <td className="px-2 py-2 text-center whitespace-nowrap">
+                        <AssetRowActions>
+                          <AssetIconAction icon={<Eye />} label={`View ${r.runNo} entries`} tone="primary" onClick={() => viewRun(r)} />
+                          <AssetPrintButton label={`Print ${r.runNo} schedule`} onClick={() => printRun(r)} />
+                          <AssetIconAction
+                            icon={<RotateCcw />}
+                            label={r.status === "POSTED" ? `Reverse ${r.runNo}` : "Already reversed"}
+                            tone="danger"
+                            disabled={r.status !== "POSTED"}
+                            onClick={() => setReversing(r)}
+                          />
+                        </AssetRowActions>
                       </td>
                     </tr>
                   ))
@@ -294,6 +397,18 @@ export default function AssetDepreciationPage() {
           </div>
         </div>
       </div>
+
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
+      <AssetConfirm
+        open={!!reversing}
+        question={`Reverse depreciation run ${reversing?.runNo ?? ""}?`}
+        detail={`This will restore opening net book values for ${reversing?.assetCount ?? 0} asset(s) and post a reversing journal entry for ${fmtBdt(reversing?.totalDepreciation ?? 0)}.`}
+        onNo={() => setReversing(null)}
+        onYes={() => {
+          if (reversing) void reverseRun(reversing.id);
+        }}
+      />
     </div>
   );
 }

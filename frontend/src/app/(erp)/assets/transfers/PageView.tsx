@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Plus, XCircle } from "lucide-react";
+import { CheckCircle2, Eye, Plus, XCircle } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -24,6 +24,8 @@ import {
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
 import { AssetMultiPicker } from "@/features/assets/components/AssetMultiPicker";
+import { AssetPrintButton, AssetPrintModal, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetDetailModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 
 const emptyForm = () => ({
   assetIds: [] as string[],
@@ -42,6 +44,63 @@ export default function AssetTransfersPage() {
   const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
+
+  const openView = (t: AssetTransferDto) =>
+    setViewSpec({
+      title: `Asset Transfer — ${t.transferNo}`,
+      info: [
+        ["Transfer No", t.transferNo],
+        ["Status", t.status.replace(/_/g, " ")],
+        ["Asset Tag", t.assetTag],
+        ["Asset Name", t.assetName],
+        ["Transfer Type", t.transferType.replace(/_/g, " ")],
+        ["From Location / Dept", [t.fromLocationName, t.fromDepartment].filter(Boolean).join(" · ")],
+        ["From Employee", t.fromEmployeeName],
+        ["To Location / Dept", [t.toLocationName, t.toDepartment].filter(Boolean).join(" · ")],
+        ["To Employee", t.toEmployeeName],
+        ["Transfer Date", fmtDate(t.transferDate)],
+        ["Received Date", fmtDate(t.receivedDate)],
+        ["Approved By", t.approvedBy],
+        ["Received By", t.receivedBy],
+        ["Reason", t.reason],
+      ],
+      footer: (
+        <div className="flex justify-end">
+          <Link href={assetPaths.assetDetail(t.assetId)} className="text-xs font-semibold text-blue-600 hover:underline">
+            Open Asset Profile →
+          </Link>
+        </div>
+      ),
+    });
+
+  const printTransfer = (t: AssetTransferDto) =>
+    setPrintSpec({
+      title: "Asset Transfer Challan",
+      metaLeft: [
+        ["Transfer No", t.transferNo],
+        ["Transfer Type", t.transferType.replace(/_/g, " ")],
+        ["From", t.fromEmployeeName || t.fromLocationName || t.fromDepartment || "—"],
+      ],
+      metaRight: [
+        ["Transfer Date", fmtDate(t.transferDate)],
+        ["Status", t.status.replace(/_/g, " ")],
+        ["To", t.toEmployeeName || t.toLocationName || t.toDepartment || "—"],
+      ],
+      columns: [
+        { header: "SL", align: "center", widthClass: "w-10" },
+        { header: "Asset Tag" },
+        { header: "Asset Name" },
+        { header: "Reason / Remarks" },
+      ],
+      rows: [[1, t.assetTag ?? "", t.assetName ?? "", t.reason ?? ""]],
+      signatures: [
+        { roleLabel: "Issued By", name: t.createdBy ?? "" },
+        { roleLabel: "Approved By", name: t.approvedBy ?? "" },
+        { roleLabel: "Received By", name: t.receivedBy ?? t.toEmployeeName ?? "" },
+      ],
+    });
 
   useUrlPrefill((sp) => {
     if (sp.get("create") === "1") {
@@ -309,27 +368,26 @@ export default function AssetTransfersPage() {
                     <td className="px-3 py-2">{t.transferDate}</td>
                     <td className="px-3 py-2"><AssetStatusPill status={t.status} /><AssetApprovalStage status={t.status} stage={t.currentStage} /></td>
                     <td className="px-3 py-2 text-center">
-                      {t.status === "PENDING_APPROVAL" || t.status === "IN_TRANSIT" ? (
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateTransfer(t.id, t.status === "PENDING_APPROVAL" ? "APPROVED" : "COMPLETED")}
-                            className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                          >
-                            <CheckCircle2 className="size-3" /> {t.status === "PENDING_APPROVAL" ? "Approve" : "Receive"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateTransfer(t.id, "REJECTED")}
-                            title="Reject Transfer"
-                            className="inline-flex items-center gap-1 rounded bg-rose-600 p-1 text-white hover:bg-rose-700"
-                          >
-                            <XCircle className="size-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-ink-faint">{t.receivedDate || "Done"}</span>
-                      )}
+                      <AssetRowActions>
+                        <AssetIconAction icon={<Eye />} label={`View ${t.transferNo}`} tone="primary" onClick={() => openView(t)} />
+                        <AssetPrintButton onClick={() => printTransfer(t)} label={`Print challan ${t.transferNo}`} />
+                        {(t.status === "PENDING_APPROVAL" || t.status === "IN_TRANSIT") && (
+                          <>
+                            <AssetIconAction
+                              icon={<CheckCircle2 />}
+                              label={t.status === "PENDING_APPROVAL" ? `Approve ${t.transferNo}` : `Receive ${t.transferNo}`}
+                              tone="success"
+                              onClick={() => updateTransfer(t.id, t.status === "PENDING_APPROVAL" ? "APPROVED" : "COMPLETED")}
+                            />
+                            <AssetIconAction
+                              icon={<XCircle />}
+                              label={`Reject ${t.transferNo}`}
+                              tone="danger"
+                              onClick={() => updateTransfer(t.id, "REJECTED")}
+                            />
+                          </>
+                        )}
+                      </AssetRowActions>
                     </td>
                   </tr>
                 ))
@@ -338,6 +396,8 @@ export default function AssetTransfersPage() {
           </table>
         </div>
       </div>
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
     </div>
   );
 }

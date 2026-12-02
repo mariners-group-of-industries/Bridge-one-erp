@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Plus, RotateCcw } from "lucide-react";
+import { Eye, Plus, RotateCcw } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -22,6 +22,8 @@ import {
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
 import { AssetMultiPicker } from "@/features/assets/components/AssetMultiPicker";
+import { AssetPrintButton, AssetPrintModal, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetDetailModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 
 const emptyForm = () => ({
   requisitionId: "",
@@ -42,8 +44,38 @@ const emptyForm = () => ({
 
 export default function AssetAllocationsPage() {
   const [viewMode, setViewMode] = useState<"list" | "create">("list");
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
+
+  /** Asset handover slip: what the custodian received, in what condition, signed by both sides. */
+  const printHandover = (a: AssetAssignmentDto) =>
+    setPrintSpec({
+      title: "Asset Handover Slip",
+      officeName: a.locationName ?? null,
+      metaLeft: [
+        ["Custodian", a.employeeName],
+        ["Department", a.department ?? ""],
+        ["Handover Date", fmtDate(a.assignedDate)],
+        ["Expected Return", fmtDate(a.expectedReturnDate)],
+      ],
+      metaRight: [
+        ["Location", a.locationName ?? ""],
+        ["Status", a.status],
+        ["Returned On", fmtDate(a.returnedDate)],
+        ["Prepared By", a.createdBy ?? ""],
+      ],
+      columns: [
+        { header: "SL", align: "center", widthClass: "w-10" },
+        { header: "Asset Tag" },
+        { header: "Asset Name" },
+        { header: "Condition at Handover" },
+        { header: "Accessories" },
+      ],
+      rows: [[1, a.assetTag ?? "", a.assetName ?? "", a.handoverCondition, a.accessories ?? ""]],
+      signatures: [{ roleLabel: "Handed Over By", name: a.createdBy ?? "" }, { roleLabel: "Received By (Custodian)", name: a.employeeName }, { roleLabel: "Witness" }],
+    });
 
   useUrlPrefill((sp) => {
     if (sp.get("create") === "1") {
@@ -327,16 +359,51 @@ export default function AssetAllocationsPage() {
                     <td className="px-3 py-2">{a.handoverCondition}</td>
                     <td className="px-3 py-2"><AssetStatusPill status={a.status} /></td>
                     <td className="px-3 py-2 text-center">
-                      {a.status === "ACTIVE" ? (
-                        <Link
-                          href={`${assetPaths.returns}?create=1&assignmentId=${encodeURIComponent(a.id)}`}
-                          className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50"
-                        >
-                          <RotateCcw className="size-3" /> Return
-                        </Link>
-                      ) : (
-                        <span className="text-[11px] text-ink-faint">{a.returnedDate || "Closed"}</span>
-                      )}
+                      <AssetRowActions>
+                        <AssetIconAction
+                          icon={<Eye />}
+                          label={`View allocation of ${a.assetTag}`}
+                          tone="primary"
+                          onClick={() =>
+                            setViewSpec({
+                              title: `Asset Allocation — ${a.assetTag ?? ""}`,
+                              info: [
+                                ["Asset Tag", a.assetTag],
+                                ["Asset Name", a.assetName],
+                                ["Assigned Custodian", a.employeeName],
+                                ["Department", a.department],
+                                ["Location", a.locationName],
+                                ["Assigned Date", fmtDate(a.assignedDate)],
+                                ["Expected Return", fmtDate(a.expectedReturnDate)],
+                                ["Returned Date", fmtDate(a.returnedDate)],
+                                ["Handover Condition", a.handoverCondition],
+                                ["Return Condition", a.returnCondition],
+                                ["Accessories", a.accessories],
+                                ["Status", a.status],
+                                ["Remarks", a.remarks],
+                              ],
+                              footer: (
+                                <div className="flex justify-end">
+                                  <Link href={assetPaths.assetDetail(a.assetId)} className="text-xs font-semibold text-blue-600 hover:underline">
+                                    Open Asset Profile →
+                                  </Link>
+                                </div>
+                              ),
+                            })
+                          }
+                        />
+                        <AssetPrintButton onClick={() => printHandover(a)} label={`Print handover slip of ${a.assetTag}`} />
+                        {a.status === "ACTIVE" && (
+                          <Link
+                            href={`${assetPaths.returns}?create=1&assignmentId=${encodeURIComponent(a.id)}`}
+                            title={`Return ${a.assetTag}`}
+                            aria-label={`Return ${a.assetTag}`}
+                            className="inline-flex size-6 items-center justify-center rounded text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10"
+                          >
+                            <RotateCcw className="size-3.5" />
+                          </Link>
+                        )}
+                      </AssetRowActions>
                     </td>
                   </tr>
                 ))
@@ -345,6 +412,8 @@ export default function AssetAllocationsPage() {
           </table>
         </div>
       </div>
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
     </div>
   );
 }

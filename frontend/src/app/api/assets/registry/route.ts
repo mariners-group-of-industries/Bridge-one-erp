@@ -1,14 +1,18 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import { db } from "@/lib/prisma/client";
+import { assertLocationInOffice, nonNegative } from "@/features/assets/server/validate";
+import { recordRequisitionFulfilment } from "@/features/assets/server/requisition";
+import { assertOfficeAccess, assetAccess } from "@/features/assets/server/scope";
+import type { Prisma } from "@/generated/prisma/client";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const parseDate = (v: unknown) => (typeof v === "string" && v.trim() ? new Date(v) : null);
 
 export const GET = apiHandler("purchase:read", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
+  const unitIds = access.unitIds;
   const prisma = db();
   const { searchParams } = new URL(request.url);
   const search = searchParams.get("search")?.trim() || "";
@@ -18,47 +22,53 @@ export const GET = apiHandler("purchase:read", async (request, _context, actor) 
   const allocationStatus = searchParams.get("allocationStatus") || undefined;
   const lifecycleStatus = searchParams.get("lifecycleStatus") || undefined;
   const physicalCondition = searchParams.get("physicalCondition") || undefined;
+  // Paging for the registry table; without "page" every match is returned (pickers, CSV export).
+  const page = Math.max(0, Math.floor(Number(searchParams.get("page")) || 0));
+  const pageSize = Math.min(200, Math.max(1, Math.floor(Number(searchParams.get("pageSize")) || 50)));
 
-  const [assets, offices] = await Promise.all([
+  const where: Prisma.AssetWhereInput = {
+    ...access.direct,
+    ...(categoryId ? { categoryId } : {}),
+    ...(locationId ? { locationId } : {}),
+    ...(officeId ? { officeId } : {}),
+    ...(allocationStatus ? { allocationStatus } : {}),
+    ...(lifecycleStatus ? { lifecycleStatus } : {}),
+    ...(physicalCondition ? { physicalCondition } : {}),
+    ...(search
+      ? {
+          OR: [
+            { assetTag: { contains: search, mode: "insensitive" } },
+            { assetName: { contains: search, mode: "insensitive" } },
+            { serialNumber: { contains: search, mode: "insensitive" } },
+            { brand: { contains: search, mode: "insensitive" } },
+            { model: { contains: search, mode: "insensitive" } },
+            { custodianName: { contains: search, mode: "insensitive" } },
+            { department: { contains: search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+
+  const [assets, offices, total] = await Promise.all([
     prisma.asset.findMany({
-      where: {
-        businessUnitId: { in: unitIds },
-        ...(categoryId ? { categoryId } : {}),
-        ...(locationId ? { locationId } : {}),
-        ...(officeId ? { officeId } : {}),
-        ...(allocationStatus ? { allocationStatus } : {}),
-        ...(lifecycleStatus ? { lifecycleStatus } : {}),
-        ...(physicalCondition ? { physicalCondition } : {}),
-        ...(search
-          ? {
-              OR: [
-                { assetTag: { contains: search, mode: "insensitive" } },
-                { assetName: { contains: search, mode: "insensitive" } },
-                { serialNumber: { contains: search, mode: "insensitive" } },
-                { brand: { contains: search, mode: "insensitive" } },
-                { model: { contains: search, mode: "insensitive" } },
-                { custodianName: { contains: search, mode: "insensitive" } },
-                { department: { contains: search, mode: "insensitive" } },
-              ],
-            }
-          : {}),
-      },
+      where,
       include: {
         category: { select: { name: true, code: true } },
         location: { select: { name: true } },
       },
       orderBy: { createdAt: "desc" },
+      ...(page ? { skip: (page - 1) * pageSize, take: pageSize } : {}),
     }),
     prisma.office.findMany({
       where: { businessUnitId: { in: unitIds } },
       select: { id: true, name: true },
     }),
+    page ? prisma.asset.count({ where }) : Promise.resolve(0),
   ]);
 
   const officeMap = new Map(offices.map((o) => [o.id, o.name]));
 
-  return ok(
-    assets.map((a) => ({
+  const rows = assets.map((a) => ({
       id: a.id,
       businessUnitId: a.businessUnitId,
       officeId: a.officeId,
@@ -111,12 +121,13 @@ export const GET = apiHandler("purchase:read", async (request, _context, actor) 
       createdBy: a.createdBy,
       createdAt: a.createdAt.toISOString(),
       updatedAt: a.updatedAt.toISOString(),
-    }))
-  );
+    }));
+  return ok(page ? { rows, total, page, pageSize } : rows);
 });
 
 export const POST = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
+  const unitIds = access.unitIds;
   if (!unitIds.length) throw badRequest("No business unit assigned to your account.");
 
   const body = (await request.json()) as Record<string, unknown>;
@@ -146,6 +157,8 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 
   // Generate monthly office-coded Asset ID: <CAT>-<OFFICE_CODE><YY><MM><00001>
   const officeId = typeof body.officeId === "string" && body.officeId ? body.officeId : null;
+  assertOfficeAccess(access, officeId);
+  await assertLocationInOffice(typeof body.locationId === "string" ? body.locationId : null, officeId);
   const officeName = await resolveOfficeNameById(prisma, officeId);
   const tagDate = (typeof body.purchaseDate === "string" && body.purchaseDate.trim()) || new Date();
   const assetTag =
@@ -161,16 +174,17 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
           )?.assetTag,
         );
 
-  const purchaseCost = Number(body.purchaseCost ?? 0) || 0;
-  const capitalizedCost = Number(body.capitalizedCost ?? purchaseCost) || purchaseCost;
-  const salvageValue = Number(body.salvageValue ?? 0) || 0;
+  const purchaseCost = nonNegative(body.purchaseCost, "Purchase cost");
+  const capitalizedCost = nonNegative(body.capitalizedCost, "Capitalized cost", purchaseCost) || purchaseCost;
+  const salvageValue = nonNegative(body.salvageValue, "Salvage value");
+  if (salvageValue > capitalizedCost) throw badRequest("Salvage value cannot be more than the asset's cost.");
   const accumulatedDepreciation = Number(body.accumulatedDepreciation ?? 0) || 0;
   const netBookValue = Math.max(0, capitalizedCost - accumulatedDepreciation);
   const requisitionId = typeof body.requisitionId === "string" && body.requisitionId.trim() ? body.requisitionId.trim() : null;
 
   const created = await prisma.$transaction(async (tx) => {
     const reqRec = requisitionId
-      ? await tx.assetRequisition.findFirst({ where: { id: requisitionId, businessUnitId: { in: unitIds } } })
+      ? await tx.assetRequisition.findFirst({ where: { id: requisitionId, ...access.direct } })
       : null;
 
     const asset = await tx.asset.create({
@@ -232,11 +246,9 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
       },
     });
 
+    // One unit against the requisition line of this category.
     if (reqRec && reqRec.status !== "FULFILLED") {
-      await tx.assetRequisition.update({
-        where: { id: reqRec.id },
-        data: { status: "FULFILLED", stockAvailable: true, approvedBy: reqRec.approvedBy ?? actor.name ?? actor.id, approvedAt: reqRec.approvedAt ?? new Date() },
-      });
+      await recordRequisitionFulfilment(tx, reqRec.id, [{ categoryId }], actor.name ?? actor.id);
     }
 
     return asset;

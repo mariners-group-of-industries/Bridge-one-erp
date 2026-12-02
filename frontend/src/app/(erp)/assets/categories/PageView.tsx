@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { AssetConfirm, AssetEditModal, AssetIconAction, AssetRowActions } from "@/features/assets/components/AssetRowKit";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -59,6 +60,21 @@ export default function AssetCategoriesPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const [editing, setEditing] = useState<AssetCategoryDto | null>(null);
+  const [editingInitial, setEditingInitial] = useState<Record<string, string | boolean>>({});
+  const [deleting, setDeleting] = useState<AssetCategoryDto | null>(null);
+  const startEdit = (c: AssetCategoryDto) => {
+    setEditingInitial({
+      name: c.name,
+      depreciationMethod: c.depreciationMethod,
+      usefulLifeYears: String(c.usefulLifeYears),
+      depreciationRate: String(c.depreciationRate),
+      salvagePercent: String(c.salvagePercent),
+      isActive: c.isActive !== false,
+    });
+    setEditing(c);
   };
 
   const handleDelete = async (id: string) => {
@@ -190,15 +206,16 @@ export default function AssetCategoriesPage() {
                   <td className="px-3 py-2 text-right">{c.salvagePercent}%</td>
                   <td className="px-3 py-2 text-right font-semibold">{c.assetCount ?? 0}</td>
                   <td className="px-3 py-2 text-center">
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(c.id)}
-                      disabled={(c.assetCount ?? 0) > 0}
-                      className="rounded p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-30"
-                      title="Delete Category"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                    <AssetRowActions>
+                      <AssetIconAction icon={<Pencil />} label={`Edit ${c.name}`} onClick={() => startEdit(c)} />
+                      <AssetIconAction
+                        icon={<Trash2 />}
+                        label={(c.assetCount ?? 0) > 0 ? "A category with assets cannot be deleted" : `Delete ${c.name}`}
+                        tone="danger"
+                        disabled={(c.assetCount ?? 0) > 0}
+                        onClick={() => setDeleting(c)}
+                      />
+                    </AssetRowActions>
                   </td>
                 </tr>
               ))
@@ -206,6 +223,49 @@ export default function AssetCategoriesPage() {
           </tbody>
         </table>
       </div>
+      <AssetEditModal
+        open={!!editing}
+        title={`Edit category ${editing?.code ?? ""}`}
+        initial={editingInitial}
+        fields={[
+          { name: "name", label: "Category Name", required: true, wide: true },
+          { name: "depreciationMethod", label: "Depreciation Method", type: "select", options: DEPRECIATION_METHODS.map((m) => ({ value: m.value, label: m.label })) },
+          { name: "usefulLifeYears", label: "Useful Life (years)", type: "number", min: 1, step: "1" },
+          { name: "depreciationRate", label: "Depreciation Rate (%)", type: "number", min: 0, max: 100, step: "0.01" },
+          { name: "salvagePercent", label: "Salvage (%)", type: "number", min: 0, max: 100, step: "0.01" },
+          { name: "isActive", label: "Active (offered when registering assets)", type: "checkbox" },
+        ]}
+        onClose={() => setEditing(null)}
+        onSave={async (v) => {
+          if (!editing) return;
+          try {
+            await assetsApi.updateCategory({
+              id: editing.id,
+              name: v.name,
+              depreciationMethod: v.depreciationMethod,
+              usefulLifeYears: Number(v.usefulLifeYears),
+              depreciationRate: Number(v.depreciationRate),
+              salvagePercent: Number(v.salvagePercent),
+              isActive: v.isActive === true,
+            });
+            toast.success("Category updated");
+            setEditing(null);
+            categories.reload();
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Update failed");
+          }
+        }}
+      />
+      <AssetConfirm
+        open={!!deleting}
+        question={`Delete category ${deleting?.name ?? ""}?`}
+        onNo={() => setDeleting(null)}
+        onYes={async () => {
+          if (!deleting) return;
+          await handleDelete(deleting.id);
+          setDeleting(null);
+        }}
+      />
     </div>
   );
 }

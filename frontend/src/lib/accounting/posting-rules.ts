@@ -19,6 +19,16 @@ export const POSTING_KEYS = {
   WORK_IN_PROGRESS: "Work in progress (materials issued to production)",
   SALARY_EXPENSE: "Salary expense",
   SALARY_PAYABLE: "Salary payable",
+  FIXED_ASSET: "Fixed assets (property, plant & equipment)",
+  ACCUMULATED_DEPRECIATION: "Accumulated depreciation",
+  DEPRECIATION_EXPENSE: "Depreciation expense",
+  ASSET_CLEARING: "Asset clearing (capitalized costs not yet billed)",
+  REVALUATION_RESERVE: "Revaluation reserve (asset value increase)",
+  IMPAIRMENT_LOSS: "Impairment loss (asset value decrease)",
+  ASSET_DISPOSAL_GAIN_LOSS: "Gain / loss on asset disposal",
+  ASSET_DISPOSAL_PROCEEDS: "Asset sale proceeds received (cash / receivable)",
+  ASSET_MAINTENANCE_EXPENSE: "Asset repair & maintenance expense",
+  ASSET_MAINTENANCE_PAYABLE: "Asset maintenance payable / paid from",
 } as const;
 
 export type PostingKey = keyof typeof POSTING_KEYS;
@@ -138,4 +148,43 @@ export function fiscalYearOf(date: Date): string {
   const year = date.getUTCFullYear();
   const start = date.getUTCMonth() >= 6 ? year : year - 1;
   return `${start}-${start + 1}`;
+}
+
+// ── Asset management ─────────────────────────────────────────────────────────
+
+/** An asset bought on an asset purchase order: the asset against what the supplier is owed. */
+export const assetPurchaseLines = (cost: number) => clean([dr("FIXED_ASSET", cost), cr("PAYABLE", cost)]);
+/** Capitalized cost added to an asset, held in clearing until the bills arrive. */
+export const assetCapitalizationLines = (amount: number) => clean([dr("FIXED_ASSET", amount), cr("ASSET_CLEARING", amount)]);
+/** A depreciation run: the expense of the period against accumulated depreciation. */
+export const assetDepreciationLines = (amount: number) => clean([dr("DEPRECIATION_EXPENSE", amount), cr("ACCUMULATED_DEPRECIATION", amount)]);
+/** Revaluation up goes to the reserve; impairment down is a loss. */
+export const assetRevaluationLines = (adjustment: number) =>
+  clean(adjustment >= 0 ? [dr("FIXED_ASSET", adjustment), cr("REVALUATION_RESERVE", adjustment)] : [dr("IMPAIRMENT_LOSS", -adjustment), cr("FIXED_ASSET", -adjustment)]);
+/**
+ * Asset sold / scrapped / written off: its accumulated depreciation and the net proceeds
+ * clear its carrying amount (book value + accumulated depreciation); the rest is the gain or loss.
+ */
+export function assetDisposalLines(input: { netBookValue: number; accumulated: number; proceeds: number; expenses: number }): RuleLine[] {
+  const net = input.proceeds - input.expenses;
+  const gain = net - input.netBookValue;
+  return clean([
+    dr("ACCUMULATED_DEPRECIATION", input.accumulated),
+    net >= 0 ? dr("ASSET_DISPOSAL_PROCEEDS", net) : cr("ASSET_DISPOSAL_PROCEEDS", -net),
+    cr("FIXED_ASSET", input.netBookValue + input.accumulated),
+    gain >= 0 ? cr("ASSET_DISPOSAL_GAIN_LOSS", gain) : dr("ASSET_DISPOSAL_GAIN_LOSS", -gain),
+  ]);
+}
+/** A completed work order: repair expense against what is owed / paid for it. */
+export const assetMaintenanceLines = (cost: number) => clean([dr("ASSET_MAINTENANCE_EXPENSE", cost), cr("ASSET_MAINTENANCE_PAYABLE", cost)]);
+
+/** Last day of an asset depreciation period ("2026-11", "2026-Q4", "2026"). */
+export function periodEndDate(periodKey: string): Date {
+  const q = /^(\d{4})-Q([1-4])$/.exec(periodKey);
+  if (q) return new Date(Date.UTC(Number(q[1]), Number(q[2]) * 3, 0));
+  const m = /^(\d{4})-(\d{2})$/.exec(periodKey);
+  if (m) return new Date(Date.UTC(Number(m[1]), Number(m[2]), 0));
+  const y = /^(\d{4})$/.exec(periodKey);
+  if (y) return new Date(Date.UTC(Number(y[1]), 11, 31));
+  return new Date();
 }

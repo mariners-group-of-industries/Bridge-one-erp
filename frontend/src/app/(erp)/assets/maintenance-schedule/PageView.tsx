@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Plus, Trash2, Wrench } from "lucide-react";
+import { CheckCircle2, Eye, Plus, Trash2, Wrench } from "lucide-react";
+import { AssetPrintButton, AssetPrintModal, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetConfirm, AssetDetailModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -37,6 +39,9 @@ export default function MaintenanceSchedulePage() {
   const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
+  const [deleting, setDeleting] = useState<AssetMaintenanceScheduleDto | null>(null);
 
   useUrlPrefill((sp) => {
     if (sp.get("create") === "1") {
@@ -88,11 +93,56 @@ export default function MaintenanceSchedulePage() {
     try {
       await assetsApi.deleteSchedule(id);
       toast.success("Schedule removed");
+      setDeleting(null);
       schedules.reload();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Delete failed");
     }
   };
+
+  const viewSchedule = (s: AssetMaintenanceScheduleDto) =>
+    setViewSpec({
+      title: `Preventive Schedule — ${s.assetTag}`,
+      subtitle: `${s.title} · ${s.frequency.replace(/_/g, " ")}`,
+      openHref: assetPaths.assetDetail(s.assetId),
+      info: [
+        ["Asset", `${s.assetTag} — ${s.assetName}`],
+        ["Service Task", s.title],
+        ["Maintenance Type", s.maintenanceType.replace(/_/g, " ")],
+        ["Frequency", `Every ${s.intervalValue} × ${s.frequency.replace(/_/g, " ")}`],
+        ["Next Due Date", fmtDate(s.nextDueDate)],
+        ["Last Serviced", s.lastServiceDate ? fmtDate(s.lastServiceDate) : "Never"],
+        ["Assigned To", s.assignedTo ?? "—"],
+        ["Estimated Cost", fmtBdt(s.estimatedCost)],
+        ["Status", s.isActive ? "Active" : "Inactive"],
+        ["Notes", s.notes ?? "—"],
+      ],
+    });
+
+  const printSchedule = (s: AssetMaintenanceScheduleDto) =>
+    setPrintSpec({
+      title: "Preventive Maintenance Schedule Card",
+      metaLeft: [
+        ["Asset Tag", s.assetTag],
+        ["Asset Name", s.assetName],
+        ["Service Task", s.title],
+        ["Maintenance Type", s.maintenanceType.replace(/_/g, " ")],
+      ],
+      metaRight: [
+        ["Frequency", `Every ${s.intervalValue} × ${s.frequency.replace(/_/g, " ")}`],
+        ["Next Due Date", fmtDate(s.nextDueDate)],
+        ["Last Serviced", s.lastServiceDate ? fmtDate(s.lastServiceDate) : "Never"],
+        ["Assigned To", s.assignedTo ?? "—"],
+      ],
+      columns: [
+        { header: "Service Item" },
+        { header: "Interval" },
+        { header: "Est. Cost", align: "right" },
+        { header: "Notes / Checklist" },
+      ],
+      rows: [[s.title, `Every ${s.intervalValue} × ${s.frequency.replace(/_/g, " ")}`, fmtBdt(s.estimatedCost), s.notes ?? "—"]],
+      signatures: [{ roleLabel: "Assigned Technician", name: s.assignedTo ?? undefined }, { roleLabel: "Maintenance Supervisor" }, { roleLabel: "Asset Officer" }],
+    });
 
   const list = schedules.data ?? [];
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -209,7 +259,7 @@ export default function MaintenanceSchedulePage() {
                 <th className="px-3 py-2">Assigned To</th>
                 <th className="px-3 py-2">Last Serviced</th>
                 <th className="px-3 py-2 text-right">Est. Cost</th>
-                <th className="px-3 py-2 text-center">Actions</th>
+                <th className="px-3 py-2 text-center whitespace-nowrap">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -239,22 +289,14 @@ export default function MaintenanceSchedulePage() {
                       <td className="px-3 py-2">{s.assignedTo || "—"}</td>
                       <td className="px-3 py-2">{s.lastServiceDate || "Never"}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{fmtBdt(s.estimatedCost)}</td>
-                      <td className="px-3 py-2 text-center">
-                        <div className="inline-flex items-center gap-1.5">
-                          <Link
-                            href={woHref}
-                            className="inline-flex items-center gap-1 rounded bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
-                            title="Create Maintenance Work Order from this schedule"
-                          >
-                            <Wrench className="size-3" /> Work Order
-                          </Link>
-                          <button type="button" onClick={() => markServiced(s.id)} className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
-                            <CheckCircle2 className="size-3" /> Serviced
-                          </button>
-                          <button type="button" onClick={() => remove(s.id)} className="rounded p-1 text-rose-600 hover:bg-rose-50" title="Delete Schedule">
-                            <Trash2 className="size-3.5" />
-                          </button>
-                        </div>
+                      <td className="px-2 py-2 text-center whitespace-nowrap">
+                        <AssetRowActions>
+                          <AssetIconAction icon={<Eye />} label={`View schedule for ${s.assetTag}`} tone="primary" onClick={() => viewSchedule(s)} />
+                          <AssetIconAction icon={<Wrench />} label="Create Maintenance Work Order" tone="primary" href={woHref} />
+                          <AssetIconAction icon={<CheckCircle2 />} label="Mark Serviced & Roll Next Due" tone="success" onClick={() => markServiced(s.id)} />
+                          <AssetPrintButton label={`Print schedule for ${s.assetTag}`} onClick={() => printSchedule(s)} />
+                          <AssetIconAction icon={<Trash2 />} label={`Delete schedule ${s.title}`} tone="danger" onClick={() => setDeleting(s)} />
+                        </AssetRowActions>
                       </td>
                     </tr>
                   );
@@ -264,6 +306,18 @@ export default function MaintenanceSchedulePage() {
           </table>
         </div>
       </div>
+
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
+      <AssetConfirm
+        open={!!deleting}
+        question={`Delete maintenance schedule "${deleting?.title ?? ""}"?`}
+        detail={`This removes the recurring servicing schedule for ${deleting?.assetTag ?? "this asset"}. Existing maintenance work orders are not affected.`}
+        onNo={() => setDeleting(null)}
+        onYes={() => {
+          if (deleting) void remove(deleting.id);
+        }}
+      />
     </div>
   );
 }

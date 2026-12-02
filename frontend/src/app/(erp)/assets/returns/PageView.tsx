@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Plus, RotateCcw, Trash2, Wrench } from "lucide-react";
+import { ArchiveX, Eye, Plus, RotateCcw, Trash2, UserCheck, Wrench } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -21,6 +21,8 @@ import {
   useUrlPrefill,
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
+import { AssetPrintButton, AssetPrintModal, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetDetailModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 
 const emptyForm = () => ({
   /** Narrows the assignment list to one custodian (e.g. exit clearance). */
@@ -40,6 +42,63 @@ export default function AssetReturnsPage() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [rows, setRows] = useState<ReturnRow[]>([]);
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
+
+  const openView = (a: AssetAssignmentDto) =>
+    setViewSpec({
+      title: `Asset Return / Allocation — ${a.assetTag ?? ""}`,
+      info: [
+        ["Asset Tag", a.assetTag],
+        ["Asset Name", a.assetName],
+        ["Custodian", a.employeeName],
+        ["Department", a.department],
+        ["Location", a.locationName],
+        ["Assigned Date", fmtDate(a.assignedDate)],
+        ["Expected Return", fmtDate(a.expectedReturnDate)],
+        ["Return Date", fmtDate(a.returnedDate)],
+        ["Handover Condition", a.handoverCondition],
+        ["Return Condition", a.returnCondition],
+        ["Receiving Officer", a.receivingOfficer],
+        ["Inspection / Damage Notes", a.damageNotes],
+        ["Status", a.status],
+      ],
+      footer: (
+        <div className="flex justify-end">
+          <Link href={assetPaths.assetDetail(a.assetId)} className="text-xs font-semibold text-blue-600 hover:underline">
+            Open Asset Profile →
+          </Link>
+        </div>
+      ),
+    });
+
+  const printReturnSlip = (a: AssetAssignmentDto) =>
+    setPrintSpec({
+      title: "Asset Return Receipt",
+      metaLeft: [
+        ["Returned By", a.employeeName],
+        ["Department", a.department ?? ""],
+        ["Receiving Officer", a.receivingOfficer ?? ""],
+      ],
+      metaRight: [
+        ["Assigned Date", fmtDate(a.assignedDate)],
+        ["Return Date", fmtDate(a.returnedDate)],
+        ["Return Condition", a.returnCondition ?? ""],
+      ],
+      columns: [
+        { header: "SL", align: "center", widthClass: "w-10" },
+        { header: "Asset Tag" },
+        { header: "Asset Name" },
+        { header: "Condition" },
+        { header: "Inspection / Damage Notes" },
+      ],
+      rows: [[1, a.assetTag ?? "", a.assetName ?? "", a.returnCondition ?? "", a.damageNotes ?? "No damage reported"]],
+      signatures: [
+        { roleLabel: "Returned By", name: a.employeeName },
+        { roleLabel: "Receiving Officer", name: a.receivingOfficer ?? "" },
+        { roleLabel: "Asset Manager" },
+      ],
+    });
 
   const active = useResource("asset-assignments-active", () => assetsApi.listAssignments("ACTIVE"));
   const returned = useResource("asset-assignments-returned", () => assetsApi.listAssignments("RETURNED"));
@@ -320,13 +379,10 @@ export default function AssetReturnsPage() {
                     <td className="px-3 py-2">{a.assignedDate}</td>
                     <td className="px-3 py-2">{a.expectedReturnDate || "—"}</td>
                     <td className="px-3 py-2 text-center">
-                      <button
-                        type="button"
-                        onClick={() => openReturnFor(a)}
-                        className="inline-flex items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
-                      >
-                        <RotateCcw className="size-3" /> Process Return
-                      </button>
+                      <AssetRowActions>
+                        <AssetIconAction icon={<Eye />} label={`View allocation of ${a.assetTag}`} tone="primary" onClick={() => openView(a)} />
+                        <AssetIconAction icon={<RotateCcw />} label={`Process return of ${a.assetTag}`} tone="success" onClick={() => openReturnFor(a)} />
+                      </AssetRowActions>
                     </td>
                   </tr>
                 ))
@@ -351,7 +407,7 @@ export default function AssetReturnsPage() {
                 <th className="px-3 py-2">Return Condition</th>
                 <th className="px-3 py-2">Receiving Officer</th>
                 <th className="px-3 py-2">Inspection Notes</th>
-                <th className="px-3 py-2 text-center">Next Step</th>
+                <th className="px-3 py-2 text-center">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -372,16 +428,37 @@ export default function AssetReturnsPage() {
                     <td className="px-3 py-2">{a.receivingOfficer || "—"}</td>
                     <td className="px-3 py-2 text-ink-muted">{a.damageNotes || "No damage reported"}</td>
                     <td className="px-3 py-2 text-center">
-                      {a.returnCondition === "DAMAGED" || a.returnCondition === "POOR" || a.returnCondition === "UNSERVICEABLE" ? (
+                      <AssetRowActions>
+                        <AssetIconAction icon={<Eye />} label={`View return of ${a.assetTag}`} tone="primary" onClick={() => openView(a)} />
+                        <AssetPrintButton onClick={() => printReturnSlip(a)} label={`Print return receipt of ${a.assetTag}`} />
+                        {a.returnCondition === "DAMAGED" || a.returnCondition === "POOR" || a.returnCondition === "UNSERVICEABLE" ? (
+                          <Link
+                            href={`${assetPaths.maintenance}?create=1&assetId=${encodeURIComponent(a.assetId)}&problem=${encodeURIComponent(a.damageNotes || `Returned in ${a.returnCondition} condition`)}`}
+                            title={`Open Repair Work Order for ${a.assetTag}`}
+                            aria-label={`Open repair for ${a.assetTag}`}
+                            className="inline-flex size-6 items-center justify-center rounded text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-500/10"
+                          >
+                            <Wrench className="size-3.5" />
+                          </Link>
+                        ) : (
+                          <Link
+                            href={`${assetPaths.allocations}?create=1&assetId=${encodeURIComponent(a.assetId)}`}
+                            title={`Re-Allocate ${a.assetTag}`}
+                            aria-label={`Re-allocate ${a.assetTag}`}
+                            className="inline-flex size-6 items-center justify-center rounded text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
+                          >
+                            <UserCheck className="size-3.5" />
+                          </Link>
+                        )}
                         <Link
-                          href={`${assetPaths.maintenance}?create=1&assetId=${encodeURIComponent(a.assetId)}&problem=${encodeURIComponent(a.damageNotes || `Returned in ${a.returnCondition} condition`)}`}
-                          className="inline-flex items-center gap-1 rounded bg-amber-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+                          href={`${assetPaths.disposal}?create=1&assetId=${encodeURIComponent(a.assetId)}`}
+                          title={`Dispose ${a.assetTag}`}
+                          aria-label={`Dispose ${a.assetTag}`}
+                          className="inline-flex size-6 items-center justify-center rounded text-ink-muted hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"
                         >
-                          <Wrench className="size-3" /> Open Repair
+                          <ArchiveX className="size-3.5" />
                         </Link>
-                      ) : (
-                        <span className="text-[11px] text-emerald-600 font-medium">Available</span>
-                      )}
+                      </AssetRowActions>
                     </td>
                   </tr>
                 ))
@@ -390,6 +467,8 @@ export default function AssetReturnsPage() {
           </table>
         </div>
       </div>
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
     </div>
   );
 }

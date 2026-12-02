@@ -1,19 +1,26 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
 import { nonNegative, requiredDate } from "@/features/assets/server/validate";
+import { assetAccess } from "@/features/assets/server/scope";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 export const GET = apiHandler("purchase:read", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const recordType = new URL(request.url).searchParams.get("recordType") || undefined;
 
+  // A warranty / policy past its expiry date is no longer active.
+  const today = new Date(new Date().toISOString().slice(0, 10));
+  await prisma.assetWarrantyInsurance.updateMany({
+    where: { ...access.byAssetId, status: "ACTIVE", expiryDate: { lt: today } },
+    data: { status: "EXPIRED" },
+  });
+
   const list = await prisma.assetWarrantyInsurance.findMany({
     where: {
-      businessUnitId: { in: unitIds },
+      ...access.byAssetId,
       ...(recordType ? { recordType } : {}),
     },
     orderBy: { expiryDate: "asc" },
@@ -32,7 +39,7 @@ export const GET = apiHandler("purchase:read", async (request, _context, actor) 
 });
 
 export const POST = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as Record<string, unknown>;
 
@@ -40,7 +47,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const provider = String(body.provider ?? "").trim();
   if (!assetId || !provider) throw badRequest("Asset and Provider are required.");
 
-  const asset = await prisma.asset.findFirst({ where: { id: assetId, businessUnitId: { in: unitIds } } });
+  const asset = await prisma.asset.findFirst({ where: { id: assetId, ...access.direct } });
   if (!asset) throw notFound("Asset not found.");
 
   const recordType = String(body.recordType ?? "WARRANTY");
@@ -89,15 +96,19 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 });
 
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as { id?: string; claimStatus?: string; claimNotes?: string; status?: string };
   if (!body.id) throw badRequest("Record id is required.");
 
   const existing = await prisma.assetWarrantyInsurance.findFirst({
-    where: { id: body.id, businessUnitId: { in: unitIds } },
+    where: { id: body.id, ...access.byAssetId },
   });
   if (!existing) throw notFound("Record not found.");
+  const CLAIMS = ["NONE", "CLAIMED", "APPROVED", "REJECTED", "SETTLED"];
+  const STATUSES = ["ACTIVE", "EXPIRED", "CANCELLED"];
+  if (body.claimStatus && !CLAIMS.includes(body.claimStatus)) throw badRequest(`Unknown claim status "${body.claimStatus}".`);
+  if (body.status && !STATUSES.includes(body.status)) throw badRequest(`Unknown status "${body.status}".`);
 
   const updated = await prisma.assetWarrantyInsurance.update({
     where: { id: existing.id },

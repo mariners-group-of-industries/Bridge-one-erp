@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Plus, Wrench } from "lucide-react";
+import { Ban, CheckCircle2, ExternalLink, Eye, Plus, Printer, Wrench } from "lucide-react";
+import { AssetPrintModal, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetConfirm, AssetDetailModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -79,6 +81,39 @@ export default function AssetAuditPage() {
       toast.error(err instanceof Error ? err.message : "Verification update failed");
     }
   };
+
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
+  const [cancellingAudit, setCancellingAudit] = useState<AssetAuditDto | null>(null);
+  /** Audit report: every asset in scope with what was found. */
+  const printAudit = (a: AssetAuditDto) =>
+    setPrintSpec({
+      title: "Physical Asset Audit Report",
+      officeName: a.officeName,
+      metaLeft: [
+        ["Audit No", a.auditNo],
+        ["Title", a.title],
+        ["Audit Date", fmtDate(a.auditDate)],
+        ["Auditor", a.auditorName],
+      ],
+      metaRight: [
+        ["Office", a.officeName ?? ""],
+        ["Location", a.locationName ?? ""],
+        ["Status", a.status.replace(/_/g, " ")],
+        ["Checked", `${a.items.filter((i) => i.result !== "PENDING_VERIFICATION").length} / ${a.items.length}`],
+      ],
+      columns: [
+        { header: "SL", align: "center", widthClass: "w-10" },
+        { header: "Asset Tag" },
+        { header: "Asset Name" },
+        { header: "Expected Location" },
+        { header: "Expected Custodian" },
+        { header: "Condition" },
+        { header: "Result" },
+      ],
+      rows: a.items.map((it, i) => [i + 1, it.assetTag, it.assetName, it.expectedLocation ?? "", it.expectedCustodian ?? "", it.physicalCondition ?? "", it.result.replace(/_/g, " ")]),
+      signatures: [{ roleLabel: "Auditor", name: a.auditorName }, { roleLabel: "Store / Custodian" }, { roleLabel: "Approved By" }],
+    });
 
   const completeAudit = async (auditId: string) => {
     try {
@@ -228,15 +263,33 @@ export default function AssetAuditPage() {
                     Auditor: {activeAudit.auditorName} · Scope: {activeAudit.officeName} / {activeAudit.locationName} · Date: {activeAudit.auditDate}
                   </p>
                 </div>
-                {activeAudit.status !== "COMPLETED" && (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => completeAudit(activeAudit.id)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    onClick={() => printAudit(activeAudit)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-control"
                   >
-                    <CheckCircle2 className="size-3.5" /> Complete Audit
+                    <Printer className="size-3.5" /> Print Report
                   </button>
-                )}
+                  {activeAudit.status === "IN_PROGRESS" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setCancellingAudit(activeAudit)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-rose-300 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10"
+                      >
+                        <Ban className="size-3.5" /> Cancel Session
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => completeAudit(activeAudit.id)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        <CheckCircle2 className="size-3.5" /> Complete Audit
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
               <div className="overflow-auto">
@@ -249,7 +302,7 @@ export default function AssetAuditPage() {
                       <th className="px-3 py-2">Expected Custodian</th>
                       <th className="px-3 py-2">Condition</th>
                       <th className="px-3 py-2">Audit Result</th>
-                      <th className="px-3 py-2 text-center">Follow-up</th>
+                      <th className="px-3 py-2 text-center whitespace-nowrap">Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -277,6 +330,7 @@ export default function AssetAuditPage() {
                             <td className="px-3 py-2">
                               <select
                                 value={it.physicalCondition || "GOOD"}
+                                disabled={activeAudit.status !== "IN_PROGRESS"}
                                 onChange={(e) => verifyItem(it.id, it.result === "PENDING_VERIFICATION" ? "VERIFIED" : it.result, e.target.value)}
                                 className="h-7 rounded border border-line bg-surface px-2 text-[11px]"
                               >
@@ -286,6 +340,7 @@ export default function AssetAuditPage() {
                             <td className="px-3 py-2">
                               <select
                                 value={it.result}
+                                disabled={activeAudit.status !== "IN_PROGRESS"}
                                 onChange={(e) => verifyItem(it.id, e.target.value, it.physicalCondition ?? undefined)}
                                 className="h-7 rounded border border-line bg-surface px-2 text-[11px] font-semibold"
                               >
@@ -294,17 +349,55 @@ export default function AssetAuditPage() {
                                 ))}
                               </select>
                             </td>
-                            <td className="px-3 py-2 text-center">
-                              {needsRepair && it.assetId ? (
-                                <Link
-                                  href={`${assetPaths.maintenance}?create=1&assetId=${encodeURIComponent(it.assetId)}&problem=${encodeURIComponent(`Flagged during Audit ${activeAudit.auditNo} (${it.physicalCondition || it.result})`)}`}
-                                  className="inline-flex items-center gap-1 rounded bg-amber-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
-                                >
-                                  <Wrench className="size-3" /> Repair
-                                </Link>
-                              ) : (
-                                <span className="text-[11px] text-ink-faint">—</span>
-                              )}
+                            <td className="px-2 py-2 text-center whitespace-nowrap">
+                              <AssetRowActions>
+                                <AssetIconAction
+                                  icon={<Eye />}
+                                  label={`View audit item ${it.assetTag}`}
+                                  tone="primary"
+                                  onClick={() =>
+                                    setViewSpec({
+                                      title: `Audit Verification — ${it.assetTag}`,
+                                      subtitle: `${activeAudit.auditNo} · ${activeAudit.title}`,
+                                      openHref: it.assetId ? assetPaths.assetDetail(it.assetId) : undefined,
+                                      info: [
+                                        ["Asset Tag", it.assetTag],
+                                        ["Asset Name", it.assetName],
+                                        ["Expected Location", it.expectedLocation ?? "—"],
+                                        ["Expected Custodian", it.expectedCustodian ?? "Unassigned"],
+                                        ["Physical Condition", it.physicalCondition ?? "GOOD"],
+                                        ["Audit Result", it.result.replace(/_/g, " ")],
+                                        ["Verified At", it.verifiedAt ? fmtDate(it.verifiedAt) : "Pending"],
+                                        ["Remarks", it.remarks ?? "—"],
+                                      ],
+                                    })
+                                  }
+                                />
+                                {activeAudit.status === "IN_PROGRESS" && it.result === "PENDING_VERIFICATION" && (
+                                  <AssetIconAction
+                                    icon={<CheckCircle2 />}
+                                    label={`Quick Verify ${it.assetTag}`}
+                                    tone="success"
+                                    onClick={() => verifyItem(it.id, "VERIFIED", it.physicalCondition ?? "GOOD")}
+                                  />
+                                )}
+                                {it.assetId && (
+                                  <AssetIconAction
+                                    icon={<Wrench />}
+                                    label={needsRepair ? `Create Repair Work Order (${it.physicalCondition || it.result})` : "Log Maintenance Work Order"}
+                                    tone={needsRepair ? "warn" : "neutral"}
+                                    href={`${assetPaths.maintenance}?create=1&assetId=${encodeURIComponent(it.assetId)}&problem=${encodeURIComponent(`Flagged during Audit ${activeAudit.auditNo} (${it.physicalCondition || it.result})`)}`}
+                                  />
+                                )}
+                                {it.assetId && (
+                                  <AssetIconAction
+                                    icon={<ExternalLink />}
+                                    label={`Open profile for ${it.assetTag}`}
+                                    tone="neutral"
+                                    href={assetPaths.assetDetail(it.assetId)}
+                                  />
+                                )}
+                              </AssetRowActions>
                             </td>
                           </tr>
                         );
@@ -317,6 +410,25 @@ export default function AssetAuditPage() {
           )}
         </div>
       )}
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
+      <AssetConfirm
+        open={!!cancellingAudit}
+        question={`Cancel audit ${cancellingAudit?.auditNo ?? ""}?`}
+        detail="A cancelled audit keeps what was recorded but can no longer be changed or completed."
+        onNo={() => setCancellingAudit(null)}
+        onYes={async () => {
+          if (!cancellingAudit) return;
+          try {
+            await assetsApi.updateAuditStatus({ auditId: cancellingAudit.id, auditStatus: "CANCELLED" });
+            toast.success("Audit session cancelled");
+            setCancellingAudit(null);
+            audits.reload();
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Cancel failed");
+          }
+        }}
+      />
     </div>
   );
 }

@@ -1,14 +1,15 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { assertOfficeAccess, assetAccess } from "@/features/assets/server/scope";
 
 export const GET = apiHandler("purchase:read", async (_request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
+  const unitIds = access.unitIds;
   const prisma = db();
   const [list, offices] = await Promise.all([
     prisma.assetLocation.findMany({
-      where: { businessUnitId: { in: unitIds } },
+      where: { ...access.direct },
       include: { _count: { select: { assets: true } } },
       orderBy: { name: "asc" },
     }),
@@ -36,7 +37,8 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
 });
 
 export const POST = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
+  const unitIds = access.unitIds;
   if (!unitIds.length) throw badRequest("No business unit assigned.");
   const body = (await request.json()) as Record<string, unknown>;
   const code = String(body.code ?? "").trim().toUpperCase();
@@ -44,6 +46,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   if (!code || !name) throw badRequest("Location code and name are required.");
 
   const prisma = db();
+  assertOfficeAccess(access, typeof body.officeId === "string" && body.officeId ? body.officeId : null);
   const created = await prisma.assetLocation.create({
     data: {
       businessUnitId: unitIds[0],
@@ -59,13 +62,13 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 });
 
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const body = (await request.json()) as Record<string, unknown>;
   const id = String(body.id ?? "");
   if (!id) throw badRequest("Location id is required.");
 
   const prisma = db();
-  const existing = await prisma.assetLocation.findFirst({ where: { id, businessUnitId: { in: unitIds } } });
+  const existing = await prisma.assetLocation.findFirst({ where: { id, ...access.direct } });
   if (!existing) throw notFound("Location not found.");
 
   const updated = await prisma.assetLocation.update({
@@ -82,13 +85,15 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
 });
 
 export const DELETE = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const id = new URL(request.url).searchParams.get("id") || "";
   if (!id) throw badRequest("Location id is required.");
 
   const prisma = db();
-  const existing = await prisma.assetLocation.findFirst({ where: { id, businessUnitId: { in: unitIds } } });
+  const existing = await prisma.assetLocation.findFirst({ where: { id, ...access.direct } });
   if (!existing) throw notFound("Location not found.");
+  const inUse = await prisma.asset.count({ where: { locationId: id } });
+  if (inUse) throw badRequest(`${inUse} asset(s) are at this location. Move them first, or mark the location inactive.`);
 
   await prisma.assetLocation.delete({ where: { id } });
   return ok({ deleted: true });

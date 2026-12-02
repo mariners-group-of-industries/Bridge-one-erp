@@ -1724,6 +1724,9 @@ export default function AccountingJournalPage() {
             <thead>
               <tr className="bg-[#edf3fb] dark:bg-blue-950/40 text-left text-[12.5px] font-semibold text-slate-700 dark:text-blue-100 border-b border-line">
                 <th className="px-3 py-2.5 border-r border-line/60 w-12 text-center whitespace-nowrap">SL</th>
+                <th className="px-2.5 py-2.5 border-r border-line/60 text-center whitespace-nowrap w-20 print:hidden">
+                  Action
+                </th>
                 {isColVisible("createDate") && (
                   <th
                     onClick={() => toggleSort("createDate")}
@@ -1823,25 +1826,22 @@ export default function AccountingJournalPage() {
                     </span>
                   </th>
                 )}
-                <th className="px-3 py-2.5 text-center whitespace-nowrap print:hidden">
-                  <div className="inline-flex items-center gap-2">
-                    <span>Action</span>
-                    <button
-                      type="button"
-                      onClick={() => setColMenuOpen((o) => !o)}
-                      title="Toggle Columns"
-                      className="inline-flex size-6 items-center justify-center rounded text-blue-600 hover:bg-blue-100/70 dark:text-blue-400"
-                    >
-                      <Columns3 className="size-3.5" />
-                    </button>
-                  </div>
+                <th className="px-2 py-2.5 w-9 text-center whitespace-nowrap print:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setColMenuOpen((o) => !o)}
+                    title="Toggle Columns"
+                    className="inline-flex size-6 items-center justify-center rounded text-blue-600 hover:bg-blue-100/70 dark:text-blue-400"
+                  >
+                    <Columns3 className="size-3.5" />
+                  </button>
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line/60 text-ink">
               {paginatedVouchers.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-12 text-center text-ink-faint">
+                  <td colSpan={13} className="py-12 text-center text-ink-faint">
                     No journal vouchers found for the selected filter criteria.
                   </td>
                 </tr>
@@ -1852,6 +1852,62 @@ export default function AccountingJournalPage() {
                     <tr key={v.id} className="hover:bg-[#f8fbff] dark:hover:bg-blue-950/20 transition-colors">
                       <td className="px-3 py-2 text-center text-ink-muted border-r border-line/40 whitespace-nowrap">
                         {sl}
+                      </td>
+                      <td className="px-2 py-2 text-center border-r border-line/40 whitespace-nowrap print:hidden">
+                        <div className="row-actions flex items-center justify-center">
+                          {activeTab === "PENDING_VOUCHER" ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setViewingVoucherId(v.id);
+                                  setDateChangeOpen(false);
+                                  setNextDateInput(dayOf(v.transactionDate));
+                                }}
+                                title="Review Voucher"
+                                className="text-ink-muted hover:text-blue-600"
+                              >
+                                <Pencil className="size-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!perms.approve}
+                                onClick={() => setApproveConfirmTarget(v)}
+                                title={!perms.approve ? needsPermission("approve") : "Approve & Post Voucher"}
+                                className="text-amber-600 hover:text-emerald-700 disabled:opacity-40"
+                              >
+                                <ShieldCheck className="size-3.5" />
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => printSingleVoucher(v)}
+                                title="Print Voucher"
+                                className="text-ink-muted hover:text-blue-600"
+                              >
+                                <Printer className="size-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setViewingVoucherId(v.id);
+                                  setDateChangeOpen(false);
+                                  setNextDateInput(dayOf(v.transactionDate));
+                                }}
+                                title="View Account Journal Details"
+                                className="text-ink-muted hover:text-blue-600"
+                              >
+                                {activeTab === "ACCOUNTING_JOURNAL" ? (
+                                  <Tag className="size-3.5" />
+                                ) : (
+                                  <Eye className="size-3.5" />
+                                )}
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </td>
                       {isColVisible("createDate") && (
                         <td className="px-3 py-2 text-ink-muted border-r border-line/40 whitespace-nowrap tabular-nums">
@@ -1924,62 +1980,7 @@ export default function AccountingJournalPage() {
                           )}
                         </td>
                       )}
-                      <td className="px-2 py-2 text-center whitespace-nowrap print:hidden">
-                        <div className="row-actions flex items-center justify-center">
-                          {activeTab === "PENDING_VOUCHER" ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setViewingVoucherId(v.id);
-                                  setDateChangeOpen(false);
-                                  setNextDateInput(dayOf(v.transactionDate));
-                                }}
-                                title="Review Voucher"
-                                className="text-ink-muted hover:text-blue-600"
-                              >
-                                <Pencil className="size-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!perms.approve}
-                                onClick={() => setApproveConfirmTarget(v)}
-                                title={!perms.approve ? needsPermission("approve") : "Approve & Post Voucher"}
-                                className="text-amber-600 hover:text-emerald-700 disabled:opacity-40"
-                              >
-                                <ShieldCheck className="size-3.5" />
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => printSingleVoucher(v)}
-                                title="Print Voucher"
-                                className="text-ink-muted hover:text-blue-600"
-                              >
-                                <Printer className="size-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setViewingVoucherId(v.id);
-                                  setDateChangeOpen(false);
-                                  setNextDateInput(dayOf(v.transactionDate));
-                                }}
-                                title="View Account Journal Details"
-                                className="text-ink-muted hover:text-blue-600"
-                              >
-                                {activeTab === "ACCOUNTING_JOURNAL" ? (
-                                  <Tag className="size-3.5" />
-                                ) : (
-                                  <Eye className="size-3.5" />
-                                )}
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
+                      <td className="print:hidden" />
                     </tr>
                   );
                 })

@@ -1,16 +1,17 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
 import { nextMonthlyDocNo } from "@/lib/doc-serial";
+import { assertOfficeAccess, assetAccess } from "@/features/assets/server/scope";
+import { assertLocationInOffice } from "@/features/assets/server/validate";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 export const GET = apiHandler("purchase:read", async (_request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const audits = await prisma.assetAudit.findMany({
-    where: { businessUnitId: { in: unitIds } },
+    where: { ...access.direct },
     include: { items: { orderBy: { assetTag: "asc" } } },
     orderBy: { createdAt: "desc" },
   });
@@ -30,7 +31,8 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
 
 /** Create a Physical Audit session & auto-populate all assets matching the chosen office/location. */
 export const POST = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
+  const unitIds = access.unitIds;
   if (!unitIds.length) throw badRequest("No business unit assigned.");
   const prisma = db();
   const body = (await request.json()) as Record<string, unknown>;
@@ -40,13 +42,16 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 
   const businessUnitId = unitIds[0];
   const officeId = typeof body.officeId === "string" && body.officeId ? body.officeId : null;
+  assertOfficeAccess(access, officeId);
   const locationId = typeof body.locationId === "string" && body.locationId ? body.locationId : null;
+  await assertLocationInOffice(locationId, officeId);
 
   const [office, location, scopedAssets] = await Promise.all([
     officeId ? prisma.office.findUnique({ where: { id: officeId }, select: { name: true } }) : null,
     locationId ? prisma.assetLocation.findUnique({ where: { id: locationId }, select: { name: true } }) : null,
     prisma.asset.findMany({
       where: {
+        ...access.direct,
         businessUnitId,
         lifecycleStatus: { notIn: ["DISPOSED", "WRITTEN_OFF"] },
         ...(officeId ? { officeId } : {}),
@@ -105,8 +110,11 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 });
 
 /** Verify an individual audit item or finalize an audit session. */
+const AUDIT_RESULTS = ["PENDING_VERIFICATION", "VERIFIED", "LOCATION_MISMATCH", "CUSTODIAN_MISMATCH", "DAMAGED", "MISSING", "UNREGISTERED"];
+
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
+  const unitIds = access.unitIds;
   const prisma = db();
   const body = (await request.json()) as {
     auditId?: string;
@@ -122,7 +130,9 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
       where: { id: body.itemId },
       include: { audit: true },
     });
-    if (!item || !unitIds.includes(item.audit.businessUnitId)) throw notFound("Audit item not found.");
+    if (!item || !unitIds.includes(item.audit.businessUnitId) || !access.canUseOffice(item.audit.officeId)) throw notFound("Audit item not found.");
+    if (item.audit.status !== "IN_PROGRESS") throw badRequest(`Audit ${item.audit.auditNo} is ${item.audit.status.toLowerCase()}; its results are final.`);
+    if (!AUDIT_RESULTS.includes(body.result)) throw badRequest(`Unknown audit result "${body.result}".`);
 
     const updated = await prisma.assetAuditItem.update({
       where: { id: item.id },
@@ -157,9 +167,11 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
 
   if (body.auditId && body.auditStatus) {
     const audit = await prisma.assetAudit.findFirst({
-      where: { id: body.auditId, businessUnitId: { in: unitIds } },
+      where: { id: body.auditId, ...access.direct },
     });
     if (!audit) throw notFound("Audit session not found.");
+    if (!["IN_PROGRESS", "COMPLETED", "CANCELLED"].includes(body.auditStatus)) throw badRequest(`Unknown audit status "${body.auditStatus}".`);
+    if (audit.status !== "IN_PROGRESS") throw badRequest(`Audit ${audit.auditNo} is already ${audit.status.toLowerCase()}.`);
     const updated = await prisma.assetAudit.update({
       where: { id: audit.id },
       data: { status: body.auditStatus },
