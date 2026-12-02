@@ -1,6 +1,7 @@
 "use client";
 
 import { toast } from "@/components/purchase/Toast";
+import { LETTERHEAD_PRINT_CSS, letterheadHtml, printWhenReady } from "@/components/ui/print-letterhead";
 import { usePending } from "@/hooks/use-pending";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -115,8 +116,8 @@ function printSingleVoucher(v: JournalVoucher) {
     .join("");
   win.document.write(`<!doctype html><html><head><title>Voucher ${escHtml(v.voucherNumber)}</title>
     <style>
-      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; padding: 28px; font-size: 12px; }
-      h1 { font-size: 16px; margin: 0 0 12px; }
+      ${LETTERHEAD_PRINT_CSS}
+      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 12px; }
       .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 16px; margin-bottom: 16px; font-size: 12px; }
       .meta strong { color: #0f172a; }
       table { width: 100%; border-collapse: collapse; }
@@ -127,7 +128,7 @@ function printSingleVoucher(v: JournalVoucher) {
       .sig { border-top: 1px solid #94a3b8; padding-top: 6px; font-size: 11px; color: #475569; }
     </style>
   </head><body>
-    <h1>Account Journal Details — ${escHtml(v.voucherNumber)}</h1>
+    ${letterheadHtml("Account Journal Details", v.voucherNumber, { officeName: v.officeName || undefined })}
     <div class="meta">
       <div><strong>Transaction No:</strong> ${escHtml(v.voucherNumber)}</div>
       <div><strong>Transaction Date:</strong> ${escHtml(fmtTransDateTime(v))}</div>
@@ -164,8 +165,7 @@ function printSingleVoucher(v: JournalVoucher) {
     </div>
   </body></html>`);
   win.document.close();
-  win.focus();
-  win.print();
+  printWhenReady(win);
 }
 
 const filterFieldCls =

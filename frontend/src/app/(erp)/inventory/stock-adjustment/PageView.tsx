@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useInventoryPrint } from "@/features/inventory/components/InventoryPrint";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
@@ -70,6 +71,9 @@ export default function StockUpdatePage() {
   // The period the list was loaded for (View applies the dates).
   const [period, setPeriod] = useState({ from: fromDate, to: toDate });
   const docs = useResource(`stock-adjustment-${period.from}-${period.to}`, () => inventoryApi.list("stock-adjustment", period));
+  // Print: each document in the Purchase Order format (company letterhead, A4).
+  const invPrint = useInventoryPrint();
+  const findInvDoc = (id: string) => (docs.data ?? []).find((d) => d.id === id);
   const [busyId, setBusyId] = useState<string | null>(null);
   const rowsAll = useMemo<StockUpdateRow[]>(
     () =>
@@ -192,6 +196,7 @@ export default function StockUpdatePage() {
 
   return (
     <div className="bg-surface space-y-2 p-3 flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
+      {invPrint.dialog}
       <InventoryTabBar
         title="Stock Update"
         tabs={[{ id: "STOCK_UPDATE", label: "Stock Update" }]}
@@ -416,7 +421,7 @@ export default function StockUpdatePage() {
                       >
                         <Eye className="w-3.5 h-3.5" />
                       </button>
-                      <button
+                      <button onClick={() => invPrint.print(findInvDoc(row.id))}
                         type="button"
                         className="p-1 hover:text-blue-600 dark:hover:text-blue-400"
                         title="Print"
