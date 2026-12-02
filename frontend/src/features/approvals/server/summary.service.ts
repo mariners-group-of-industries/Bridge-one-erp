@@ -321,6 +321,23 @@ const SOURCES: readonly Source[] = [
         createdAt: r.createdAt,
       })),
   },
+  {
+    id: "asset-maintenance",
+    module: "Asset Management",
+    label: "Asset Maintenance",
+    href: "/assets/maintenance",
+    pipelineFeature: "Asset Maintenance",
+    pending: ["PENDING_APPROVAL"],
+    approved: ["OPEN", "ASSIGNED", "IN_PROGRESS", "PENDING_PARTS", "COMPLETED", "VERIFIED", "CLOSED"],
+    rejected: ["REJECTED"],
+    counts: async (units) => rows(await db().assetMaintenance.groupBy({ ...groupArgs, where: inUnits(units) })),
+    oldest: async (units, take) =>
+      (await db().assetMaintenance.findMany({ ...pick(take), where: { ...inUnits(units), status: "PENDING_APPROVAL" }, select: { id: true, workOrderNo: true, assetName: true, createdAt: true } })).map((r) => ({
+        id: r.id,
+        reference: `${r.workOrderNo} — ${r.assetName}`,
+        createdAt: r.createdAt,
+      })),
+  },
   // ── Production ──
   {
     id: "production-order",

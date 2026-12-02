@@ -1,9 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Eye, FileSpreadsheet, Plus, QrCode, Search } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
+import { useRouter } from "next/navigation";
+import { ArchiveX, ArrowLeftRight, Calculator, Pencil, ShieldCheck, Trash2, UserCheck, Wrench } from "lucide-react";
+import { AssetAttachmentsButton } from "@/features/assets/components/AssetAttachments";
+import { AssetConfirm, AssetEditModal, AssetIconAction, AssetRowActions } from "@/features/assets/components/AssetRowKit";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
 import { assetPaths } from "@/features/assets/paths";
@@ -91,20 +95,47 @@ export default function AssetRegistryPage() {
   });
 
   const masters = useResource("asset-masters", () => assetsApi.masters());
-  const assets = useResource(
-    `assets-registry-${search}-${officeId}-${categoryId}-${locationId}-${allocationStatus}-${physicalCondition}`,
-    () =>
-      assetsApi.listAssets({
-        search: search || undefined,
-        officeId: officeId || undefined,
-        categoryId: categoryId || undefined,
-        locationId: locationId || undefined,
-        allocationStatus: allocationStatus || undefined,
-        physicalCondition: physicalCondition || undefined,
-      })
-  );
+  // The table loads one page of 50 from the server; a filter change goes back to page 1.
+  const PAGE_SIZE = 50;
+  const filters = {
+    search: search || undefined,
+    officeId: officeId || undefined,
+    categoryId: categoryId || undefined,
+    locationId: locationId || undefined,
+    allocationStatus: allocationStatus || undefined,
+    physicalCondition: physicalCondition || undefined,
+  };
+  const filterKey = `${search}-${officeId}-${categoryId}-${locationId}-${allocationStatus}-${physicalCondition}`;
+  const [page, setPage] = useState(1);
+  const [pageFilterKey, setPageFilterKey] = useState(filterKey);
+  if (pageFilterKey !== filterKey) {
+    setPageFilterKey(filterKey);
+    setPage(1);
+  }
+  const assets = useResource(`assets-registry-${filterKey}-${page}`, () => assetsApi.listAssetsPage(filters, page, PAGE_SIZE));
 
-  const list = assets.data ?? [];
+  const list = assets.data?.rows ?? [];
+  const router = useRouter();
+  const [editing, setEditing] = useState<AssetDto | null>(null);
+  const [deleting, setDeleting] = useState<AssetDto | null>(null);
+  const retired = (a: AssetDto) => a.lifecycleStatus === "DISPOSED" || a.lifecycleStatus === "WRITTEN_OFF";
+  const editingInitial = useMemo<Record<string, string | boolean>>(
+    () =>
+      editing
+        ? {
+            assetName: editing.assetName,
+            department: editing.department ?? "",
+            physicalCondition: editing.physicalCondition,
+            lifecycleStatus: ["DRAFT", "REGISTERED", "ACTIVE"].includes(editing.lifecycleStatus) ? editing.lifecycleStatus : "ACTIVE",
+            remarks: editing.remarks ?? "",
+          }
+        : ({} as Record<string, string | boolean>),
+    [editing],
+  );
+  const go = (path: string, a: AssetDto) => router.push(`${path}?create=1&assetId=${encodeURIComponent(a.id)}`);
+  const total = assets.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const [exporting, setExporting] = useState(false);
   const formLocations = form.officeId
     ? (masters.data?.locations ?? []).filter((l) => !l.officeId || l.officeId === form.officeId)
     : masters.data?.locations ?? [];
@@ -136,12 +167,23 @@ export default function AssetRegistryPage() {
     }
   };
 
-  const exportCsv = () => {
+  const exportCsv = async () => {
+    // Every asset matching the filters, not only the page on screen.
+    setExporting(true);
+    let all: AssetDto[];
+    try {
+      all = await assetsApi.listAssets(filters);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Export failed");
+      setExporting(false);
+      return;
+    }
+    setExporting(false);
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const headers = ["Asset Tag", "Asset Name", "Category", "Brand", "Model", "Serial No", "Office", "Location", "Custodian", "Purchase Cost", "Net Book Value", "Allocation", "Condition"];
     const lines = [
       headers.map(esc).join(","),
-      ...list.map((a) =>
+      ...all.map((a) =>
         [
           a.assetTag,
           a.assetName,
@@ -490,10 +532,10 @@ export default function AssetRegistryPage() {
           <button
             type="button"
             onClick={exportCsv}
-            disabled={!list.length}
+            disabled={!total || exporting}
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink shadow-2xs hover:bg-control disabled:opacity-50"
           >
-            <FileSpreadsheet className="size-3.5 text-emerald-600" /> Excel
+            {exporting ? <Spinner className="size-3.5" /> : <FileSpreadsheet className="size-3.5 text-emerald-600" />} Excel
           </button>
           <Link
             href={assetPaths.labels}
@@ -620,13 +662,24 @@ export default function AssetRegistryPage() {
                     <td className="px-3 py-2 border-r border-line/40 whitespace-nowrap">
                       <ConditionBadge condition={a.physicalCondition} />
                     </td>
-                    <td className="px-3 py-2 text-center whitespace-nowrap">
-                      <Link
-                        href={assetPaths.assetDetail(a.id)}
-                        className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10"
-                      >
-                        <Eye className="size-3" /> Profile
-                      </Link>
+                    <td className="px-2 py-2 text-center whitespace-nowrap">
+                      <AssetRowActions>
+                        <AssetIconAction icon={<Eye />} label={`View ${a.assetTag}`} tone="primary" onClick={() => router.push(assetPaths.assetDetail(a.id))} />
+                        <AssetIconAction icon={<Pencil />} label={`Edit ${a.assetTag}`} disabled={retired(a)} onClick={() => setEditing(a)} />
+                        <AssetIconAction
+                          icon={<UserCheck />}
+                          label={a.allocationStatus === "AVAILABLE" ? `Allocate ${a.assetTag}` : "Only an available asset can be allocated"}
+                          disabled={retired(a) || a.allocationStatus !== "AVAILABLE"}
+                          onClick={() => go(assetPaths.allocations, a)}
+                        />
+                        <AssetIconAction icon={<ArrowLeftRight />} label={`Transfer ${a.assetTag}`} disabled={retired(a) || a.allocationStatus === "IN_TRANSIT"} onClick={() => go(assetPaths.transfers, a)} />
+                        <AssetIconAction icon={<Wrench />} label={`Maintenance for ${a.assetTag}`} disabled={retired(a)} onClick={() => go(assetPaths.maintenance, a)} />
+                        <AssetIconAction icon={<ShieldCheck />} label={`Warranty / insurance for ${a.assetTag}`} disabled={retired(a)} onClick={() => go(assetPaths.warrantyInsurance, a)} />
+                        <AssetIconAction icon={<Calculator />} label={`Capitalize ${a.assetTag}`} disabled={retired(a)} onClick={() => go(assetPaths.capitalization, a)} />
+                        <AssetAttachmentsButton entityType="ASSET" entityId={a.id} label={a.assetTag} />
+                        <AssetIconAction icon={<ArchiveX />} label={`Dispose ${a.assetTag}`} tone="danger" disabled={retired(a) || a.lifecycleStatus === "PENDING_DISPOSAL" || a.allocationStatus === "IN_TRANSIT"} onClick={() => go(assetPaths.disposal, a)} />
+                        <AssetIconAction icon={<Trash2 />} label={`Delete ${a.assetTag} (only without history)`} tone="danger" onClick={() => setDeleting(a)} />
+                      </AssetRowActions>
                     </td>
                   </tr>
                 ))
@@ -634,10 +687,74 @@ export default function AssetRegistryPage() {
             </tbody>
           </table>
         </div>
-        <div className="border-t border-line px-3 py-2 text-xs text-ink-muted shrink-0">
-          Total Registered Assets: <strong className="text-ink">{list.length}</strong>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs text-ink-muted shrink-0">
+          <span>
+            Total Registered Assets: <strong className="text-ink">{total}</strong>
+            {total > 0 && (
+              <span className="ml-2">
+                (showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)})
+              </span>
+            )}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1 || assets.loading} className="h-7 rounded border border-line px-2.5 font-medium text-ink hover:bg-control disabled:opacity-40">
+              Prev
+            </button>
+            <span className="px-1 tabular-nums">
+              Page {page} / {pages}
+            </span>
+            <button type="button" onClick={() => setPage((p) => Math.min(pages, p + 1))} disabled={page >= pages || assets.loading} className="h-7 rounded border border-line px-2.5 font-medium text-ink hover:bg-control disabled:opacity-40">
+              Next
+            </button>
+          </span>
         </div>
       </div>
+      <AssetEditModal
+        open={!!editing}
+        title={`Edit ${editing?.assetTag ?? "asset"}`}
+        initial={editingInitial}
+        fields={[
+          { name: "assetName", label: "Asset Name", required: true, wide: true },
+          { name: "department", label: "Department" },
+          { name: "physicalCondition", label: "Condition", type: "select", options: PHYSICAL_CONDITIONS.map((c) => ({ value: c, label: c })) },
+          {
+            name: "lifecycleStatus",
+            label: "Status",
+            type: "select",
+            options: ["DRAFT", "REGISTERED", "ACTIVE"].map((c) => ({ value: c, label: c })),
+          },
+          { name: "remarks", label: "Remarks", type: "textarea" },
+        ]}
+        onClose={() => setEditing(null)}
+        onSave={async (v) => {
+          if (!editing) return;
+          try {
+            await assetsApi.updateAsset(editing.id, v);
+            toast.success(`${editing.assetTag} updated`);
+            setEditing(null);
+            assets.reload();
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Update failed");
+          }
+        }}
+      />
+      <AssetConfirm
+        open={!!deleting}
+        question={`Delete ${deleting?.assetTag ?? "asset"}?`}
+        detail="Only an asset registered by mistake, with no allocation, transfer, maintenance or posting, can be deleted. Otherwise use Disposal."
+        onNo={() => setDeleting(null)}
+        onYes={async () => {
+          if (!deleting) return;
+          try {
+            await assetsApi.deleteAsset(deleting.id);
+            toast.success(`${deleting.assetTag} deleted`);
+            setDeleting(null);
+            assets.reload();
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Delete failed");
+          }
+        }}
+      />
     </div>
   );
 }

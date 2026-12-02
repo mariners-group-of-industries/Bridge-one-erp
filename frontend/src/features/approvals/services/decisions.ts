@@ -99,6 +99,7 @@ const ACTIONS: Record<string, CategoryActions> = {
   "asset-capitalization": assetStatusRoutes("/api/assets/capitalization", "POSTED"),
   "asset-revaluation": assetStatusRoutes("/api/assets/revaluation", "POSTED"),
   "asset-disposal": assetStatusRoutes("/api/assets/disposal", "APPROVED"),
+  "asset-maintenance": assetStatusRoutes("/api/assets/maintenance", "APPROVED"),
   // ── Production ──
   "production-order": {
     approve: ({ doc, remarks }) => post(`/api/production/orders/${id(doc)}/actions`, { action: "approve", version: needVersion(doc), comment: remarks || undefined }),

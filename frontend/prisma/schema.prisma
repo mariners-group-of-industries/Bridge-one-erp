@@ -469,48 +469,88 @@ model AttendancePunch {
 
 /// Admin configuration for automatic WhatsApp Group attendance notifications.
 model AttendanceNotificationSetting {
+  id                        String   @id @default(uuid()) @db.Uuid
+  enabled                   Boolean  @default(false)
+  notifyCheckIn             Boolean  @default(true)
+  notifyLate                Boolean  @default(true)
+  notifyCheckOut            Boolean  @default(false)
+  whatsappGroupId           String?  @db.VarChar(120)
+  whatsappGroupName         String?  @db.VarChar(200)
+  departmentFilter          String?  @db.VarChar(500)
+  messageTemplate           String   @db.Text
+  checkInTemplate           String?  @db.Text
+  lateTemplate              String?  @db.Text
+  checkOutTemplate          String?  @db.Text
+  maxRetryAttempts          Int      @default(5)
+  maxNotificationAgeMinutes Int      @default(360)
+  updatedBy                 String?  @db.VarChar(150)
+  createdAt                 DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime @updatedAt @db.Timestamptz(3)
+
+  routes AttendanceNotificationRoute[]
+
+  @@map("attendance_notification_settings")
+}
+
+/// Office-wise and/or department-wise WhatsApp group routing rules.
+/// Precedence: (office + department) -> (department) -> (office) -> default group.
+model AttendanceNotificationRoute {
   id                String   @id @default(uuid()) @db.Uuid
-  enabled           Boolean  @default(false)
-  notifyCheckIn     Boolean  @default(true)
-  notifyLate        Boolean  @default(true)
-  notifyCheckOut    Boolean  @default(false)
-  whatsappGroupId   String?  @db.VarChar(120)
+  settingId         String   @db.Uuid
+  officeId          String?  @db.Uuid
+  department        String?  @db.VarChar(120)
+  whatsappGroupId   String   @db.VarChar(120)
   whatsappGroupName String?  @db.VarChar(200)
-  departmentFilter  String?  @db.VarChar(500)
-  messageTemplate   String   @db.Text
-  updatedBy         String?  @db.VarChar(150)
+  isActive          Boolean  @default(true)
   createdAt         DateTime @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime @updatedAt @db.Timestamptz(3)
 
-  @@map("attendance_notification_settings")
+  setting AttendanceNotificationSetting @relation(fields: [settingId], references: [id], onDelete: Cascade)
+  office  Office?                       @relation(fields: [officeId], references: [id], onDelete: SetNull)
+
+  @@index([settingId, isActive])
+  @@index([officeId, department])
+  @@map("attendance_notification_routes")
 }
 
 /// Persistent idempotent outbox for attendance notifications sent to WhatsApp.
 /// Unique per (employeeId, attendanceDate, eventType) so re-synced punches never duplicate.
 model AttendanceNotificationOutbox {
-  id               String    @id @default(uuid()) @db.Uuid
-  employeeId       String?   @db.Uuid
-  employeeCode     String    @db.VarChar(30)
-  employeeName     String    @db.VarChar(150)
-  designation      String?   @db.VarChar(120)
-  department       String?   @db.VarChar(100)
-  attendanceDate   String    @db.VarChar(10)
-  eventType        String    @db.VarChar(20)
-  attendanceStatus String    @db.VarChar(30)
-  punchTime        DateTime  @db.Timestamptz(3)
-  groupId          String    @db.VarChar(120)
-  messageText      String    @db.Text
-  status           String    @default("PENDING") @db.VarChar(20)
-  attempts         Int       @default(0)
-  gatewayMessageId String?   @db.VarChar(150)
-  lastError        String?   @db.VarChar(500)
-  nextRetryAt      DateTime? @db.Timestamptz(3)
-  sentAt           DateTime? @db.Timestamptz(3)
-  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+  id                  String    @id @default(uuid()) @db.Uuid
+  employeeId          String?   @db.Uuid
+  employeeCode        String    @db.VarChar(30)
+  employeeName        String    @db.VarChar(150)
+  designation         String?   @db.VarChar(120)
+  department          String?   @db.VarChar(100)
+  officeId            String?   @db.Uuid
+  officeName          String?   @db.VarChar(150)
+  shiftName           String?   @db.VarChar(120)
+  lateMinutes         Int       @default(0)
+  attendanceDate      String    @db.VarChar(10)
+  eventType           String    @db.VarChar(20)
+  attendanceStatus    String    @db.VarChar(30)
+  punchTime           DateTime  @db.Timestamptz(3)
+  groupId             String    @db.VarChar(120)
+  groupName           String?   @db.VarChar(200)
+  messageText         String    @db.Text
+  status              String    @default("PENDING") @db.VarChar(20)
+  attempts            Int       @default(0)
+  gatewayMessageId    String?   @db.VarChar(150)
+  lastError           String?   @db.VarChar(500)
+  nextRetryAt         DateTime? @db.Timestamptz(3)
+  processingStartedAt DateTime? @db.Timestamptz(3)
+  expiresAt           DateTime? @db.Timestamptz(3)
+  sentAt              DateTime? @db.Timestamptz(3)
+  deliveredAt         DateTime? @db.Timestamptz(3)
+  expiredAt           DateTime? @db.Timestamptz(3)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
 
   @@unique([employeeId, attendanceDate, eventType])
   @@index([status, nextRetryAt])
+  @@index([attendanceDate, status])
+  @@index([officeId, department])
+  @@index([gatewayMessageId])
   @@index([createdAt])
   @@map("attendance_notification_outbox")
 }
@@ -686,9 +726,10 @@ model Office {
   customers            Customer[]
   openingStockReceipts OpeningStockReceipt[]
   groupPriceSetups     CustomerGroupPriceSetup[]
-  salesWallets         SalesWallet[]
-  attendanceDevices    AttendanceDevice[]
-  payrollRuns          PayrollRun[]
+  salesWallets                 SalesWallet[]
+  attendanceDevices            AttendanceDevice[]
+  attendanceNotificationRoutes AttendanceNotificationRoute[]
+  payrollRuns                  PayrollRun[]
   payrollBatches       PayrollBatch[]
   bonusRuns            BonusRun[]
   hrPolicyRecords      HrPolicyRecord[]
@@ -6054,6 +6095,8 @@ model AssetRequisitionLine {
   quantity        Int     @default(1)
   estimatedBudget Decimal @default(0) @db.Decimal(14, 2)
   stockAvailable  Boolean @default(false)
+  /// Units already given against this line (allocated, received on a PO or registered).
+  fulfilledQty    Int     @default(0)
 
   requisition AssetRequisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
 
@@ -6369,4 +6412,22 @@ model AssetDisposal {
   @@index([businessUnitId, status])
   @@index([assetId])
   @@map("asset_disposals")
+}
+
+/// Files attached to asset records (invoice, warranty card, photos, disposal papers …).
+/// entityType + entityId name the record; the bytes live in object storage under storageKey.
+model AssetAttachment {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  entityType     String   @db.VarChar(30)
+  entityId       String   @db.Uuid
+  storageKey     String   @db.VarChar(300)
+  originalName   String   @db.VarChar(255)
+  mimeType       String   @db.VarChar(100)
+  size           Int
+  createdBy      String?  @db.VarChar(150)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([entityType, entityId])
+  @@map("asset_attachments")
 }

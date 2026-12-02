@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Eye, Pencil, Plus } from "lucide-react";
+import { AssetAttachmentsButton } from "@/features/assets/components/AssetAttachments";
+import { AssetPrintButton, AssetPrintModal, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetDetailModal, AssetEditModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -15,6 +18,7 @@ import {
   AssetFormHeader,
   AssetPageShell,
   AssetSectionCard,
+  AssetApprovalStage,
   AssetStatusPill,
   assetInputCls,
   assetReadonlyCls,
@@ -90,10 +94,81 @@ export default function AssetMaintenancePage() {
     }
   };
 
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
+  const [editing, setEditing] = useState<AssetMaintenanceDto | null>(null);
+  const [editingInitial, setEditingInitial] = useState<Record<string, string | boolean>>({});
+  // Costs can change while the work is going on; once completed they are posted to the ledger.
+  const OPEN_STATES = ["OPEN", "ASSIGNED", "IN_PROGRESS", "PENDING_PARTS"];
+
+  const view = (w: AssetMaintenanceDto) =>
+    setViewSpec({
+      title: `Work Order ${w.workOrderNo}`,
+      info: [
+        ["Asset", `${w.assetTag} — ${w.assetName}`],
+        ["Type", w.maintenanceType.replace(/_/g, " ")],
+        ["Status", w.status.replace(/_/g, " ")],
+        ["Scheduled", fmtDate(w.scheduledDate)],
+        ["Completed", fmtDate(w.completionDate)],
+        ["Technician", w.assignedTechnician ?? ""],
+        ["Service Vendor", w.serviceVendor ?? ""],
+        ["Spare Parts", w.spareParts ?? ""],
+        ["Labor Cost", fmtBdt(w.laborCost)],
+        ["Parts Cost", fmtBdt(w.partsCost)],
+        ["Total Cost", fmtBdt(w.totalCost)],
+        ["Downtime", `${w.downtimeHours} h`],
+        ["Problem", w.problemDescription],
+        ["Service Report", w.serviceReport ?? ""],
+      ],
+    });
+
+  const print = (w: AssetMaintenanceDto) =>
+    setPrintSpec({
+      title: "Maintenance Work Order",
+      metaLeft: [
+        ["Work Order No", w.workOrderNo],
+        ["Asset", `${w.assetTag} — ${w.assetName}`],
+        ["Type", w.maintenanceType.replace(/_/g, " ")],
+        ["Scheduled", fmtDate(w.scheduledDate)],
+      ],
+      metaRight: [
+        ["Status", w.status.replace(/_/g, " ")],
+        ["Technician", w.assignedTechnician ?? ""],
+        ["Vendor", w.serviceVendor ?? ""],
+        ["Completed", fmtDate(w.completionDate)],
+      ],
+      columns: [{ header: "Particulars" }, { header: "Details / Amount (৳)", align: "right" }],
+      rows: [
+        ["Problem / work", w.problemDescription],
+        ["Spare parts", w.spareParts ?? ""],
+        ["Labor cost", fmtBdt(w.laborCost)],
+        ["Parts cost", fmtBdt(w.partsCost)],
+        ["Downtime (hours)", String(w.downtimeHours)],
+      ],
+      totalRows: [["Total cost", fmtBdt(w.totalCost)]],
+      signatures: [{ roleLabel: "Requested By", name: w.createdBy ?? "" }, { roleLabel: "Technician", name: w.assignedTechnician ?? "" }, { roleLabel: "Verified By" }],
+    });
+
+  const startEdit = (w: AssetMaintenanceDto) => {
+    setEditingInitial({
+      laborCost: String(w.laborCost),
+      partsCost: String(w.partsCost),
+      downtimeHours: String(w.downtimeHours),
+      serviceReport: w.serviceReport ?? "",
+    });
+    setEditing(w);
+  };
+
   const changeStatus = async (id: string, status: string) => {
     try {
-      await assetsApi.updateMaintenance({ id, status });
-      toast.success(`Work Order updated to ${status.replace(/_/g, " ")}`);
+      const res = await assetsApi.updateMaintenance({ id, status });
+      toast.success(
+        res.final === false && res.approvalNote
+          ? res.approvalNote
+          : status === "APPROVED"
+            ? "Work order approved; work can start."
+            : `Work Order updated to ${status.replace(/_/g, " ")}`,
+      );
       workOrders.reload();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Update failed");
@@ -120,7 +195,7 @@ export default function AssetMaintenancePage() {
     { key: "tech", header: "Technician / Vendor", render: (w) => w.assignedTechnician || w.serviceVendor || "—" },
     { key: "date", header: "Scheduled", render: (w) => w.scheduledDate },
     { key: "cost", header: "Total Cost", align: "right", render: (w) => <span className="font-semibold tabular-nums">{fmtBdt(w.totalCost)}</span> },
-    { key: "status", header: "Status", render: (w) => <AssetStatusPill status={w.status} /> },
+    { key: "status", header: "Status", render: (w) => <><AssetStatusPill status={w.status} /><AssetApprovalStage status={w.status} stage={w.currentStage} /></> },
   ];
 
   if (viewMode === "create") {
@@ -235,13 +310,14 @@ export default function AssetMaintenancePage() {
                 <th className="px-3 py-2 text-right">Total Cost</th>
                 <th className="px-3 py-2 text-right">Downtime</th>
                 <th className="px-3 py-2">Status</th>
+                <th className="px-3 py-2 text-center">Action</th>
               </tr>
             </thead>
             <tbody>
               {workOrders.loading ? (
-                <tr><td colSpan={9} className="py-10 text-center"><Spinner label="Loading work orders..." /></td></tr>
+                <tr><td colSpan={10} className="py-10 text-center"><Spinner label="Loading work orders..." /></td></tr>
               ) : !list.length ? (
-                <tr><td colSpan={9} className="py-10 text-center text-ink-faint">No maintenance work orders yet.</td></tr>
+                <tr><td colSpan={10} className="py-10 text-center text-ink-faint">No maintenance work orders yet.</td></tr>
               ) : (
                 list.map((w) => (
                   <tr key={w.id} className="border-b border-line/60 hover:bg-[#f8fbff] dark:hover:bg-blue-950/20">
@@ -257,15 +333,50 @@ export default function AssetMaintenancePage() {
                     <td className="px-3 py-2 text-right font-semibold tabular-nums">{fmtBdt(w.totalCost)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{w.downtimeHours}h</td>
                     <td className="px-3 py-2">
-                      <select
-                        value={w.status}
-                        onChange={(e) => changeStatus(w.id, e.target.value)}
-                        className="h-7 rounded border border-line bg-surface px-2 text-[11px] font-semibold"
-                      >
-                        {WORK_ORDER_STATUSES.map((s) => (
-                          <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
-                        ))}
-                      </select>
+                      {w.status === "PENDING_APPROVAL" ? (
+                        // Multilayer approval (Approval Setup › Asset Maintenance) before any work starts.
+                        <div className="flex flex-col items-start gap-1">
+                          <AssetStatusPill status={w.status} />
+                          <AssetApprovalStage status={w.status} stage={w.currentStage} />
+                          <div className="inline-flex gap-1">
+                            <button type="button" onClick={() => changeStatus(w.id, "APPROVED")} className="inline-flex items-center rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
+                              Approve
+                            </button>
+                            <button type="button" onClick={() => changeStatus(w.id, "REJECTED")} className="inline-flex items-center rounded bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700">
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                      ) : w.status === "REJECTED" ? (
+                        <AssetStatusPill status={w.status} />
+                      ) : (
+                        <select
+                          value={w.status}
+                          onChange={(e) => changeStatus(w.id, e.target.value)}
+                          aria-label={`Status of ${w.workOrderNo}`}
+                          className="h-7 rounded border border-line bg-surface px-2 text-[11px] font-semibold"
+                        >
+                          {/* A finished order only moves forward (completed → verified → closed). */}
+                          {WORK_ORDER_STATUSES.filter(
+                            (s) => !["COMPLETED", "VERIFIED", "CLOSED"].includes(w.status) || WORK_ORDER_STATUSES.indexOf(s) >= WORK_ORDER_STATUSES.indexOf(w.status as (typeof WORK_ORDER_STATUSES)[number]),
+                          ).map((s) => (
+                            <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
+                    <td className="px-2 py-2 text-center whitespace-nowrap">
+                      <AssetRowActions>
+                        <AssetIconAction icon={<Eye />} label={`View ${w.workOrderNo}`} tone="primary" onClick={() => view(w)} />
+                        <AssetIconAction
+                          icon={<Pencil />}
+                          label={OPEN_STATES.includes(w.status) ? `Edit costs of ${w.workOrderNo}` : "Costs are final once the order is completed (or waiting for approval)"}
+                          disabled={!OPEN_STATES.includes(w.status)}
+                          onClick={() => startEdit(w)}
+                        />
+                        <AssetPrintButton onClick={() => print(w)} label={`Print ${w.workOrderNo}`} />
+                        <AssetAttachmentsButton entityType="MAINTENANCE" entityId={w.id} label={w.workOrderNo} />
+                      </AssetRowActions>
                     </td>
                   </tr>
                 ))
@@ -274,6 +385,37 @@ export default function AssetMaintenancePage() {
           </table>
         </div>
       </div>
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
+      <AssetEditModal
+        open={!!editing}
+        title={`Edit ${editing?.workOrderNo ?? "work order"}`}
+        initial={editingInitial}
+        fields={[
+          { name: "laborCost", label: "Labor Cost (৳)", type: "number", min: 0, step: "0.01" },
+          { name: "partsCost", label: "Parts Cost (৳)", type: "number", min: 0, step: "0.01" },
+          { name: "downtimeHours", label: "Downtime (hours)", type: "number", min: 0, step: "0.5" },
+          { name: "serviceReport", label: "Service Report", type: "textarea" },
+        ]}
+        onClose={() => setEditing(null)}
+        onSave={async (v) => {
+          if (!editing) return;
+          try {
+            await assetsApi.updateMaintenance({
+              id: editing.id,
+              laborCost: Number(v.laborCost || 0),
+              partsCost: Number(v.partsCost || 0),
+              downtimeHours: Number(v.downtimeHours || 0),
+              serviceReport: String(v.serviceReport ?? ""),
+            });
+            toast.success(`${editing.workOrderNo} updated`);
+            setEditing(null);
+            workOrders.reload();
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Update failed");
+          }
+        }}
+      />
     </div>
   );
 }

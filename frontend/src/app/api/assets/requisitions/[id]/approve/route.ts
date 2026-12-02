@@ -1,8 +1,8 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { approvalNote, decideWithPipeline } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
+import { assetAccess } from "@/features/assets/server/scope";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -11,10 +11,10 @@ export const POST = apiHandler<{ params: Promise<{ id: string }> }>(
   "purchase:write",
   async (request, context, actor) => {
     const { id } = await context.params;
-    const unitIds = await scopedBusinessUnitIds(actor);
+    const access = await assetAccess(actor);
     const prisma = db();
     const existing = await prisma.assetRequisition.findFirst({
-      where: { id, businessUnitId: { in: unitIds } },
+      where: { id, ...access.direct },
     });
     if (!existing) throw notFound("Asset requisition not found.");
     if (existing.status !== "PENDING") {

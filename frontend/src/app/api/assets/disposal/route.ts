@@ -1,18 +1,18 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
 import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import { nonNegative } from "@/features/assets/server/validate";
 import { approvalNote, currentStages, decideWithPipeline } from "@/lib/approval/engine";
+import { assetAccess } from "@/features/assets/server/scope";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 export const GET = apiHandler("purchase:read", async (_request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const list = await prisma.assetDisposal.findMany({
-    where: { businessUnitId: { in: unitIds } },
+    where: { ...access.byAssetId },
     orderBy: { createdAt: "desc" },
   });
   // Stage each pending record is waiting on (multilayer approval, Approval Setup).
@@ -36,7 +36,7 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
 });
 
 export const POST = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as Record<string, unknown>;
 
@@ -45,7 +45,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   if (!assetId) throw badRequest("Asset is required.");
   if (!disposalReason) throw badRequest("Disposal reason is required.");
 
-  const asset = await prisma.asset.findFirst({ where: { id: assetId, businessUnitId: { in: unitIds } } });
+  const asset = await prisma.asset.findFirst({ where: { id: assetId, ...access.direct } });
   if (!asset) throw notFound("Asset not found.");
   if (asset.lifecycleStatus === "DISPOSED" || asset.lifecycleStatus === "WRITTEN_OFF") {
     throw badRequest(`Asset ${asset.assetTag} is already ${asset.lifecycleStatus}.`);
@@ -53,6 +53,8 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 
   const netBookValue = Number(asset.netBookValue);
   if (asset.lifecycleStatus === "PENDING_DISPOSAL") throw badRequest(`Asset ${asset.assetTag} already has a disposal waiting for approval.`);
+  // A transfer on the way would otherwise move a disposed asset when received.
+  if (asset.allocationStatus === "IN_TRANSIT") throw badRequest(`Asset ${asset.assetTag} is in transit; complete or reject the transfer before disposing of it.`);
   const saleProceeds = nonNegative(body.saleProceeds, "Sale proceeds");
   const disposalExpenses = nonNegative(body.disposalExpenses, "Disposal expenses");
   // Gain / Loss = Net Disposal Proceeds - Net Book Value
@@ -112,12 +114,12 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 });
 
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as { id?: string; status?: string; comment?: string };
   if (!body.id || !body.status) throw badRequest("Disposal id and status are required.");
 
-  const rec = await prisma.assetDisposal.findFirst({ where: { id: body.id, businessUnitId: { in: unitIds } } });
+  const rec = await prisma.assetDisposal.findFirst({ where: { id: body.id, ...access.byAssetId } });
   if (!rec) throw notFound("Disposal request not found.");
   if (rec.status === "APPROVED") throw badRequest("Approved disposals are immutable.");
 

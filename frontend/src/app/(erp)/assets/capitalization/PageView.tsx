@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Plus, XCircle } from "lucide-react";
+import { CheckCircle2, Eye, Plus, XCircle } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
@@ -23,6 +23,8 @@ import {
   useUrlPrefill,
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
+import { AssetPrintButton, AssetPrintModal, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetDetailModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 
 const emptyForm = () => ({
   assetId: "",
@@ -40,6 +42,66 @@ export default function AssetCapitalizationPage() {
   const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
+
+  const openView = (c: AssetCapitalizationDto) =>
+    setViewSpec({
+      title: `Asset Capitalization — ${c.capitalizationNo}`,
+      info: [
+        ["Capitalization No", c.capitalizationNo],
+        ["Status", c.status.replace(/_/g, " ")],
+        ["Asset Tag", c.assetTag],
+        ["Asset Name", c.assetName],
+        ["Capitalization Date", fmtDate(c.capitalizationDate)],
+        ["Available For Use", fmtDate(c.availableForUseDate)],
+        ["CWIP Transfer", c.isCwip ? "Yes" : "No"],
+        ["Acquisition Cost", fmtBdt(c.acquisitionCost)],
+        ["Additional Costs", fmtBdt(c.additionalCosts)],
+        ["Total Capitalized Value", fmtBdt(c.capitalizedValue)],
+        ["GL Asset Account (Dr)", c.glAssetAccount],
+        ["GL Clearing Account (Cr)", c.glClearingAccount],
+        ["GL Voucher Ref", c.journalVoucherRef],
+        ["Approved By", c.approvedBy],
+        ["Remarks", c.remarks],
+      ],
+      footer: (
+        <div className="flex justify-end">
+          <Link href={assetPaths.assetDetail(c.assetId)} className="text-xs font-semibold text-blue-600 hover:underline">
+            Open Asset Profile →
+          </Link>
+        </div>
+      ),
+    });
+
+  const printCap = (c: AssetCapitalizationDto) =>
+    setPrintSpec({
+      title: "Asset Capitalization Voucher",
+      metaLeft: [
+        ["Capitalization No", c.capitalizationNo],
+        ["Asset", `${c.assetTag} — ${c.assetName}`],
+        ["GL Asset (Dr)", c.glAssetAccount ?? "—"],
+      ],
+      metaRight: [
+        ["Date", fmtDate(c.capitalizationDate)],
+        ["Status", c.status.replace(/_/g, " ")],
+        ["GL Clearing (Cr)", c.glClearingAccount ?? "—"],
+      ],
+      columns: [
+        { header: "Particulars" },
+        { header: "Amount", align: "right", widthClass: "w-36" },
+      ],
+      rows: [
+        ["Acquisition Cost", fmtBdt(c.acquisitionCost)],
+        ["Additional Installation / Freight Costs", fmtBdt(c.additionalCosts)],
+      ],
+      totalRows: [["Total Capitalized Value", fmtBdt(c.capitalizedValue)]],
+      signatures: [
+        { roleLabel: "Prepared By" },
+        { roleLabel: "Accounts Review" },
+        { roleLabel: "Approved By", name: c.approvedBy ?? "" },
+      ],
+    });
 
   useUrlPrefill((sp) => {
     if (sp.get("create") === "1") {
@@ -254,18 +316,16 @@ export default function AssetCapitalizationPage() {
                       {c.journalVoucherRef && <div className="mt-0.5 font-mono text-[10.5px] text-ink-muted">{c.journalVoucherRef}</div>}
                     </td>
                     <td className="px-3 py-2 text-center">
-                      {c.status === "PENDING_APPROVAL" ? (
-                        <div className="inline-flex gap-1">
-                          <button type="button" onClick={() => updateStatus(c.id, "POSTED")} className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
-                            <CheckCircle2 className="size-3" /> Post GL
-                          </button>
-                          <button type="button" onClick={() => updateStatus(c.id, "REJECTED")} className="rounded bg-rose-600 p-1 text-white hover:bg-rose-700">
-                            <XCircle className="size-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-ink-faint">{c.approvedBy || "Locked"}</span>
-                      )}
+                      <AssetRowActions>
+                        <AssetIconAction icon={<Eye />} label={`View ${c.capitalizationNo}`} tone="primary" onClick={() => openView(c)} />
+                        <AssetPrintButton onClick={() => printCap(c)} label={`Print ${c.capitalizationNo}`} />
+                        {c.status === "PENDING_APPROVAL" && (
+                          <>
+                            <AssetIconAction icon={<CheckCircle2 />} label={`Approve & Post ${c.capitalizationNo}`} tone="success" onClick={() => updateStatus(c.id, "POSTED")} />
+                            <AssetIconAction icon={<XCircle />} label={`Reject ${c.capitalizationNo}`} tone="danger" onClick={() => updateStatus(c.id, "REJECTED")} />
+                          </>
+                        )}
+                      </AssetRowActions>
                     </td>
                   </tr>
                 ))
@@ -274,6 +334,8 @@ export default function AssetCapitalizationPage() {
           </table>
         </div>
       </div>
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
     </div>
   );
 }

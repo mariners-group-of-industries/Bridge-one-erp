@@ -44,6 +44,11 @@ export const assetsApi = {
     lifecycleStatus?: string;
     physicalCondition?: string;
   }) => apiRequest<AssetDto[]>(`/api/assets/registry${qs(q ?? {})}`),
+  /** One page of the registry (server paging) with the total count. */
+  listAssetsPage: (filters: Record<string, string | undefined>, page: number, pageSize: number) =>
+    apiRequest<{ rows: AssetDto[]; total: number; page: number; pageSize: number }>(
+      `/api/assets/registry${qs({ ...filters, page: String(page), pageSize: String(pageSize) })}`,
+    ),
   getAsset: (id: string) => apiRequest<AssetDetailDto>(`/api/assets/registry/${id}`),
   createAsset: (body: Record<string, unknown>) =>
     apiRequest<AssetDto>("/api/assets/registry", { method: "POST", body: JSON.stringify(body) }),
@@ -87,6 +92,8 @@ export const assetsApi = {
     apiRequest<AssetRequisitionDto[]>(`/api/assets/requisitions${qs({ status })}`),
   createRequisition: (body: Record<string, unknown>) =>
     apiRequest<AssetRequisitionDto>("/api/assets/requisitions", { method: "POST", body: JSON.stringify(body) }),
+  editRequisition: (id: string, body: Record<string, unknown>) =>
+    apiRequest<AssetRequisitionDto>(`/api/assets/requisitions/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
   updateRequisition: (body: { id: string; status: string; rejectionReason?: string }) =>
     apiRequest<AssetRequisitionDto>("/api/assets/requisitions", { method: "PATCH", body: JSON.stringify(body) }),
   approveRequisition: (id: string, comment?: string) =>
@@ -104,6 +111,10 @@ export const assetsApi = {
     apiRequest<AssetPurchaseOrderDto[]>(`/api/assets/purchase-orders${qs({ status })}`),
   createPurchaseOrder: (body: Record<string, unknown>) =>
     apiRequest<AssetPurchaseOrderDto>("/api/assets/purchase-orders", { method: "POST", body: JSON.stringify(body) }),
+  editPurchaseOrder: (id: string, body: Record<string, unknown>) =>
+    apiRequest<AssetPurchaseOrderDto>(`/api/assets/purchase-orders/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
+  cancelPurchaseOrder: (id: string, reason: string) =>
+    apiRequest<AssetPurchaseOrderDto>(`/api/assets/purchase-orders/${encodeURIComponent(id)}/cancel`, { method: "POST", body: JSON.stringify({ reason }) }),
   approvePurchaseOrder: (id: string, comment?: string) =>
     apiRequest<AssetPurchaseOrderDto & { approvalNote?: string | null; final?: boolean }>(`/api/assets/purchase-orders/${encodeURIComponent(id)}/approve`, {
       method: "POST",
@@ -125,13 +136,15 @@ export const assetsApi = {
   createMaintenance: (body: Record<string, unknown>) =>
     apiRequest<AssetMaintenanceDto>("/api/assets/maintenance", { method: "POST", body: JSON.stringify(body) }),
   updateMaintenance: (body: Record<string, unknown>) =>
-    apiRequest<AssetMaintenanceDto>("/api/assets/maintenance", { method: "PATCH", body: JSON.stringify(body) }),
+    apiRequest<AssetMaintenanceDto & { approvalNote?: string | null; final?: boolean }>("/api/assets/maintenance", { method: "PATCH", body: JSON.stringify(body) }),
 
   listSchedules: () => apiRequest<AssetMaintenanceScheduleDto[]>("/api/assets/maintenance-schedule"),
   createSchedule: (body: Record<string, unknown>) =>
     apiRequest<AssetMaintenanceScheduleDto>("/api/assets/maintenance-schedule", { method: "POST", body: JSON.stringify(body) }),
   markScheduleServiced: (id: string) =>
     apiRequest<AssetMaintenanceScheduleDto>("/api/assets/maintenance-schedule", { method: "PATCH", body: JSON.stringify({ id, markServiced: true }) }),
+  updateSchedule: (body: { id: string; isActive?: boolean; markServiced?: boolean }) =>
+    apiRequest<AssetMaintenanceScheduleDto>("/api/assets/maintenance-schedule", { method: "PATCH", body: JSON.stringify(body) }),
   deleteSchedule: (id: string) =>
     apiRequest<{ deleted: boolean }>(`/api/assets/maintenance-schedule${qs({ id })}`, { method: "DELETE" }),
 
@@ -158,8 +171,8 @@ export const assetsApi = {
     apiRequest<AssetCapitalizationDto & { approvalNote?: string | null; final?: boolean }>("/api/assets/capitalization", { method: "PATCH", body: JSON.stringify(body) }),
 
   listDepreciationRuns: () => apiRequest<AssetDepreciationRunDto[]>("/api/assets/depreciation"),
-  previewDepreciation: (periodType: string) =>
-    apiRequest<AssetDepreciationPreviewDto>(`/api/assets/depreciation?preview=1&periodType=${encodeURIComponent(periodType)}`),
+  previewDepreciation: (periodType: string, periodKey?: string, bookType?: string) =>
+    apiRequest<AssetDepreciationPreviewDto>(`/api/assets/depreciation${qs({ preview: "1", periodType, periodKey, bookType })}`),
   postDepreciationRun: (body: { periodKey: string; periodType: string; bookType: string }) =>
     apiRequest<AssetDepreciationRunDto>("/api/assets/depreciation", { method: "POST", body: JSON.stringify(body) }),
   reverseDepreciationRun: (id: string) =>

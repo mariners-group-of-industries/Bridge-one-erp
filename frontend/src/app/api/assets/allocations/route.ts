@@ -1,19 +1,21 @@
-import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { apiHandler, ok } from "@/lib/api/handler";
 import { db } from "@/lib/prisma/client";
+import { recordRequisitionFulfilment } from "@/features/assets/server/requisition";
+import { assetAccess } from "@/features/assets/server/scope";
+import { assertLocationInOffice } from "@/features/assets/server/validate";
 
 const toIsoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 export const GET = apiHandler("purchase:read", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const { searchParams } = new URL(request.url);
   const status = searchParams.get("status") || undefined;
 
   const list = await prisma.assetAssignment.findMany({
     where: {
-      businessUnitId: { in: unitIds },
+      ...access.viaAsset,
       ...(status ? { status } : {}),
     },
     include: { asset: { select: { assetTag: true, assetName: true } } },
@@ -50,7 +52,7 @@ export const GET = apiHandler("purchase:read", async (request, _context, actor) 
 
 /** Assign an available asset to an employee / department / location. */
 export const POST = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as Record<string, unknown>;
 
@@ -66,7 +68,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   if (!assetIds.length) throw badRequest("Select at least one asset.");
   if (!employeeName) throw badRequest("Employee / Custodian name is required.");
 
-  const assets = await prisma.asset.findMany({ where: { id: { in: assetIds }, businessUnitId: { in: unitIds } } });
+  const assets = await prisma.asset.findMany({ where: { id: { in: assetIds }, ...access.direct } });
   if (assets.length !== assetIds.length) throw notFound("One of the selected assets was not found.");
   for (const asset of assets) {
     if (asset.lifecycleStatus === "DISPOSED" || asset.lifecycleStatus === "WRITTEN_OFF" || asset.lifecycleStatus === "PENDING_DISPOSAL") {
@@ -88,6 +90,8 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
   const chosenCondition = typeof body.handoverCondition === "string" && body.handoverCondition ? body.handoverCondition : null;
   const department = typeof body.department === "string" && body.department.trim() ? body.department.trim() : null;
   const chosenLocationId = typeof body.locationId === "string" && body.locationId ? body.locationId : null;
+  // The location must be in the office of every asset handed over.
+  for (const asset of assets) await assertLocationInOffice(chosenLocationId, asset.officeId);
   const locationName = typeof body.locationName === "string" && body.locationName.trim() ? body.locationName.trim() : null;
   const requisitionId = typeof body.requisitionId === "string" && body.requisitionId.trim() ? body.requisitionId.trim() : null;
   const accessories = typeof body.accessories === "string" && body.accessories.trim() ? body.accessories.trim() : null;
@@ -95,7 +99,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 
   const created = await prisma.$transaction(async (tx) => {
     const reqRec = requisitionId
-      ? await tx.assetRequisition.findFirst({ where: { id: requisitionId, businessUnitId: { in: unitIds } } })
+      ? await tx.assetRequisition.findFirst({ where: { id: requisitionId, ...access.direct } })
       : null;
 
     const records = [];
@@ -148,11 +152,10 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
       });
     }
 
+    // Counts the allocated assets against the requisition lines (by category); it is
+    // fulfilled once every line has been given in full.
     if (reqRec && reqRec.status !== "FULFILLED") {
-      await tx.assetRequisition.update({
-        where: { id: reqRec.id },
-        data: { status: "FULFILLED", approvedBy: reqRec.approvedBy ?? actor.name ?? actor.id, approvedAt: reqRec.approvedAt ?? new Date() },
-      });
+      await recordRequisitionFulfilment(tx, reqRec.id, assets.map((a) => ({ categoryId: a.categoryId })), actor.name ?? actor.id);
     }
 
     return records;
@@ -174,7 +177,7 @@ export const POST = apiHandler("purchase:write", async (request, _context, actor
 
 /** Process an Asset Return (check-in from custodian). */
 export const PATCH = apiHandler("purchase:write", async (request, _context, actor) => {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const access = await assetAccess(actor);
   const prisma = db();
   const body = (await request.json()) as Record<string, unknown>;
 
@@ -194,7 +197,7 @@ export const PATCH = apiHandler("purchase:write", async (request, _context, acto
   if (new Set(items.map((i) => i.assignmentId)).size !== items.length) throw badRequest("The same assignment is listed twice.");
 
   const assignments = await prisma.assetAssignment.findMany({
-    where: { id: { in: items.map((i) => i.assignmentId) }, businessUnitId: { in: unitIds } },
+    where: { id: { in: items.map((i) => i.assignmentId) }, ...access.viaAsset },
     include: { asset: true },
   });
   if (assignments.length !== items.length) throw notFound("Assignment record not found.");

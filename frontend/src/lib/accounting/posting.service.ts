@@ -4,11 +4,18 @@ import { nextMonthlyDocNo } from "@/lib/doc-serial";
 import { db } from "@/lib/prisma/client";
 import {
   POSTING_KEYS,
+  assetCapitalizationLines,
+  assetDepreciationLines,
+  assetDisposalLines,
+  assetMaintenanceLines,
+  assetPurchaseLines,
+  assetRevaluationLines,
   billLines,
   collectionLines,
   fiscalYearOf,
   isBalanced,
   payrollLines,
+  periodEndDate,
   productionIssueLines,
   productionLines,
   receiptLines,
@@ -425,7 +432,176 @@ const SOURCES: SourceDef[] = [
       })),
     ],
   },
+  // ── Asset management ──
+  {
+    // Assets registered from an asset purchase order receipt: the asset against the supplier.
+    type: "ASSET_PURCHASE",
+    label: "Asset purchases (asset PO receipts)",
+    pending: async (posted) =>
+      (
+        await db().asset.findMany({
+          where: { acquisitionType: "PO_GRN", ...notIn(posted) },
+          select: { id: true, assetTag: true, assetName: true, poNumber: true, purchaseCost: true, officeId: true, supplierId: true, supplierName: true, createdAt: true },
+          take: BATCH,
+        })
+      ).map((a) => ({
+        id: a.id,
+        journal: {
+          date: a.createdAt,
+          number: a.assetTag,
+          narration: `Asset ${a.assetTag} (${a.assetName}) received${a.poNumber ? ` on ${a.poNumber}` : ""}${a.supplierName ? ` from ${a.supplierName}` : ""}`,
+          officeId: a.officeId,
+          ...(a.supplierId && a.supplierName ? { partner: { type: "SUPPLIER" as const, id: a.supplierId, name: a.supplierName } } : {}),
+          lines: assetPurchaseLines(num(a.purchaseCost)),
+        },
+      })),
+    // An asset deleted after posting (a mistaken entry with no history) is reversed.
+    cancelled: async (posted) => {
+      if (!posted.length) return [];
+      const alive = new Set((await db().asset.findMany({ where: { id: { in: posted } }, select: { id: true } })).map((a) => a.id));
+      return posted.filter((id) => !alive.has(id));
+    },
+  },
+  {
+    type: "ASSET_CAPITALIZATION",
+    label: "Asset capitalizations",
+    pending: async (posted) => {
+      const caps = await db().assetCapitalization.findMany({
+        where: { status: "POSTED", ...notIn(posted) },
+        select: { id: true, capitalizationNo: true, assetId: true, assetTag: true, capitalizationDate: true, capitalizedValue: true, additionalCosts: true },
+        take: BATCH,
+      });
+      const assets = await assetInfo(caps.map((c) => c.assetId));
+      return caps.map((c) => {
+        const asset = assets.get(c.assetId);
+        // A PO asset is already in fixed assets at its purchase cost: only the extra costs are added.
+        const amount = asset?.acquisitionType === "PO_GRN" ? num(c.additionalCosts) : num(c.capitalizedValue);
+        return {
+          id: c.id,
+          journal: {
+            date: c.capitalizationDate,
+            number: c.capitalizationNo,
+            narration: `Asset capitalization ${c.capitalizationNo} (${c.assetTag})`,
+            officeId: asset?.officeId ?? null,
+            lines: assetCapitalizationLines(amount),
+          },
+        };
+      });
+    },
+  },
+  {
+    // Financial book only; the tax book is a memo.
+    type: "ASSET_DEPRECIATION",
+    label: "Asset depreciation runs",
+    pending: async (posted) => {
+      const runs = await db().assetDepreciationRun.findMany({
+        where: { status: "POSTED", bookType: "FINANCIAL", ...notIn(posted) },
+        select: { id: true, runNo: true, periodKey: true, totalDepreciation: true, entries: { select: { assetId: true } } },
+        take: BATCH,
+      });
+      const assets = await assetInfo(runs.flatMap((r) => r.entries.map((e) => e.assetId)));
+      return runs.map((r) => {
+        const offices = [...new Set(r.entries.map((e) => assets.get(e.assetId)?.officeId).filter((id): id is string => !!id))];
+        return {
+          id: r.id,
+          journal: {
+            date: periodEndDate(r.periodKey),
+            number: r.runNo,
+            narration: `Depreciation ${r.periodKey} (${r.runNo})`,
+            officeId: offices.length === 1 ? offices[0] : null,
+            lines: assetDepreciationLines(num(r.totalDepreciation)),
+          },
+        };
+      });
+    },
+    // Reversed, or replaced by a new run of the same period (the reversed run is then deleted).
+    cancelled: async (posted) => {
+      if (!posted.length) return [];
+      const live = new Set((await db().assetDepreciationRun.findMany({ where: { id: { in: posted }, status: "POSTED" }, select: { id: true } })).map((r) => r.id));
+      return posted.filter((id) => !live.has(id));
+    },
+  },
+  {
+    type: "ASSET_REVALUATION",
+    label: "Asset revaluations & impairments",
+    pending: async (posted) => {
+      const rows = await db().assetValuation.findMany({
+        where: { status: "POSTED", ...notIn(posted) },
+        select: { id: true, valuationNo: true, valuationType: true, assetId: true, assetTag: true, valuationDate: true, previousNbv: true, newValue: true },
+        take: BATCH,
+      });
+      const assets = await assetInfo(rows.map((v) => v.assetId));
+      return rows.map((v) => ({
+        id: v.id,
+        journal: {
+          date: v.valuationDate,
+          number: v.valuationNo,
+          narration: `${v.valuationType.replace(/_/g, " ")} ${v.valuationNo} (${v.assetTag})`,
+          officeId: assets.get(v.assetId)?.officeId ?? null,
+          lines: assetRevaluationLines(num(v.newValue) - num(v.previousNbv)),
+        },
+      }));
+    },
+  },
+  {
+    type: "ASSET_DISPOSAL",
+    label: "Asset disposals",
+    pending: async (posted) => {
+      const rows = await db().assetDisposal.findMany({
+        where: { status: "APPROVED", ...notIn(posted) },
+        select: { id: true, disposalNo: true, disposalMethod: true, assetId: true, assetTag: true, disposalDate: true, netBookValue: true, saleProceeds: true, disposalExpenses: true },
+        take: BATCH,
+      });
+      const assets = await assetInfo(rows.map((d) => d.assetId));
+      return rows.map((d) => ({
+        id: d.id,
+        journal: {
+          date: d.disposalDate,
+          number: d.disposalNo,
+          narration: `Asset disposal ${d.disposalNo} (${d.assetTag}, ${d.disposalMethod.replace(/_/g, " ").toLowerCase()})`,
+          officeId: assets.get(d.assetId)?.officeId ?? null,
+          lines: assetDisposalLines({
+            netBookValue: num(d.netBookValue),
+            accumulated: num(assets.get(d.assetId)?.accumulatedDepreciation),
+            proceeds: num(d.saleProceeds),
+            expenses: num(d.disposalExpenses),
+          }),
+        },
+      }));
+    },
+  },
+  {
+    type: "ASSET_MAINTENANCE",
+    label: "Asset maintenance (completed work orders)",
+    pending: async (posted) => {
+      const rows = await db().assetMaintenance.findMany({
+        where: { status: { in: ["COMPLETED", "VERIFIED", "CLOSED"] }, totalCost: { gt: 0 }, ...notIn(posted) },
+        select: { id: true, workOrderNo: true, assetId: true, assetTag: true, completionDate: true, scheduledDate: true, totalCost: true, serviceVendor: true },
+        take: BATCH,
+      });
+      const assets = await assetInfo(rows.map((m) => m.assetId));
+      return rows.map((m) => ({
+        id: m.id,
+        journal: {
+          date: m.completionDate ?? m.scheduledDate,
+          number: m.workOrderNo,
+          narration: `Maintenance ${m.workOrderNo} (${m.assetTag})${m.serviceVendor ? ` by ${m.serviceVendor}` : ""}`,
+          officeId: assets.get(m.assetId)?.officeId ?? null,
+          lines: assetMaintenanceLines(num(m.totalCost)),
+        },
+      }));
+    },
+  },
 ];
+
+/** Office, acquisition type and accumulated depreciation of assets, for their documents' vouchers. */
+async function assetInfo(ids: string[]) {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map<string, { officeId: string | null; acquisitionType: string; accumulatedDepreciation: unknown }>();
+  return new Map(
+    (await db().asset.findMany({ where: { id: { in: unique } }, select: { id: true, officeId: true, acquisitionType: true, accumulatedDepreciation: true } })).map((a) => [a.id, a]),
+  );
+}
 
 export const POSTING_SOURCES = SOURCES.map((s) => ({ type: s.type, label: s.label }));
 

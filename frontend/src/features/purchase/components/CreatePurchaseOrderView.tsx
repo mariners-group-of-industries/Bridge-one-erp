@@ -150,7 +150,9 @@ function CreatePurchaseOrderForm({
   // Header Fields
   const [orderDate, setOrderDate] = useState(editOrder?.orderDate || todayStr);
   const [pickedOfficeId, setPickedOfficeId] = useState<string | null>(editOrder?.officeId || initialReq?.officeId || null);
-  const [pickedWarehouseId, setPickedWarehouseId] = useState(editOrder?.warehouseId || initialReq?.warehouseId || "");
+  const [pickedWarehouseId, setPickedWarehouseId] = useState<string | null>(
+    editOrder ? (editOrder.warehouseId || "") : initialReq ? (initialReq.warehouseId || "") : null
+  );
   const [inventoryType, setInventoryType] = useState("Inventory Item");
   const [supplierId, setSupplierId] = useState(editOrder?.supplierId || "");
   const [shippingAddress, setShippingAddress] = useState("");
@@ -263,9 +265,16 @@ function CreatePurchaseOrderForm({
     () => (selectedOfficeId ? warehouses.filter((w) => w.officeId === selectedOfficeId) : []),
     [warehouses, selectedOfficeId]
   );
-  const selectedWarehouseId = selectedOfficeId && availableWarehouses.some((w) => w.id === pickedWarehouseId)
-    ? pickedWarehouseId
-    : (availableWarehouses[0]?.id ?? "");
+  const selectedWarehouseId =
+    !selectedOfficeId
+      ? ""
+      : pickedWarehouseId === null
+        ? (availableWarehouses[0]?.id ?? "")
+        : pickedWarehouseId === ""
+          ? ""
+          : availableWarehouses.some((w) => w.id === pickedWarehouseId)
+            ? pickedWarehouseId
+            : (availableWarehouses[0]?.id ?? "");
 
   const selectedOfficeObj = offices.find((o) => o.id === selectedOfficeId);
   const etaPreview = useMemo(() => {
@@ -533,7 +542,6 @@ function CreatePurchaseOrderForm({
   const saveMutation = useMutation({
     mutationFn: async (saveAndNew: boolean) => {
       if (!selectedOfficeId) throw new Error("Office is required.");
-      if (!selectedWarehouseId) throw new Error("Warehouse is required.");
       if (!supplierId) throw new Error("Select a supplier.");
       const activeLines = addedLines.filter((l) => l.selected !== false);
       if (activeLines.length === 0) throw new Error("Select or add at least one item to the Purchase Order.");
@@ -1025,7 +1033,7 @@ function CreatePurchaseOrderForm({
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-ink-muted">
-                    <span className="text-red-500 font-bold mr-0.5">*</span>Receiving Warehouse
+                    Receiving Warehouse
                   </label>
                   <select
                     value={selectedWarehouseId}
@@ -1036,13 +1044,16 @@ function CreatePurchaseOrderForm({
                     {!selectedOfficeId ? (
                       <option value="">Select office first</option>
                     ) : availableWarehouses.length === 0 ? (
-                      <option value="">No warehouse for this office</option>
+                      <option value="">No warehouse for this office (Optional)</option>
                     ) : (
-                      availableWarehouses.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name}
-                        </option>
-                      ))
+                      <>
+                        <option value="">No warehouse (Optional)</option>
+                        {availableWarehouses.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.name}
+                          </option>
+                        ))}
+                      </>
                     )}
                   </select>
                 </div>

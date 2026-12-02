@@ -868,6 +868,7 @@ export default function FundTransferPage() {
               <thead>
                 <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
+                  <th className="py-2 px-3 text-center w-20">Action</th>
                   <th className="py-2 px-3 w-24">Request Date</th>
                   <th className="py-2 px-3 w-24">Expect Date</th>
                   <th className="py-2 px-3 w-24">Req Code</th>
@@ -877,7 +878,6 @@ export default function FundTransferPage() {
                   <th className="py-2 px-3 text-right w-28">Req Amount</th>
                   <th className="py-2 px-3 text-right w-28">Approve Amount</th>
                   <th className="py-2 px-3 text-center w-24">Status</th>
-                  <th className="py-2 px-3 text-center w-20">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink-muted">
@@ -893,21 +893,6 @@ export default function FundTransferPage() {
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
-                        <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.requestDate}</td>
-                        <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.expectedDate}</td>
-                        <td className="py-2 px-3 font-mono text-ink-faint">{t.reqCode || ""}</td>
-                        <td className="py-2 px-3 font-mono text-ink-muted whitespace-nowrap">{t.outCode || t.transferNumber}</td>
-                        <td className="py-2 px-3 whitespace-nowrap font-medium text-ink">{t.toOfficeName}</td>
-                        <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.responsiblePerson}</td>
-                        <td className="py-2 px-3 text-right font-mono text-ink whitespace-nowrap">
-                          {t.requestedAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono font-medium text-ink whitespace-nowrap">
-                          {t.approvedAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                        <td className="py-2 px-3 text-center whitespace-nowrap">
-                          <span className={`font-semibold ${statusOf(t.status).tone}`}>{statusOf(t.status).label}</span>
-                        </td>
                         <td className="py-2 px-3 text-center">
                           <div className="row-actions flex items-center justify-center gap-1.5 text-ink-faint">
                             <button
@@ -932,6 +917,21 @@ export default function FundTransferPage() {
                             )}
                           </div>
                         </td>
+                        <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.requestDate}</td>
+                        <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.expectedDate}</td>
+                        <td className="py-2 px-3 font-mono text-ink-faint">{t.reqCode || ""}</td>
+                        <td className="py-2 px-3 font-mono text-ink-muted whitespace-nowrap">{t.outCode || t.transferNumber}</td>
+                        <td className="py-2 px-3 whitespace-nowrap font-medium text-ink">{t.toOfficeName}</td>
+                        <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.responsiblePerson}</td>
+                        <td className="py-2 px-3 text-right font-mono text-ink whitespace-nowrap">
+                          {t.requestedAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-medium text-ink whitespace-nowrap">
+                          {t.approvedAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2 px-3 text-center whitespace-nowrap">
+                          <span className={`font-semibold ${statusOf(t.status).tone}`}>{statusOf(t.status).label}</span>
+                        </td>
                       </tr>
                     );
                   })
@@ -946,6 +946,7 @@ export default function FundTransferPage() {
               <thead>
                 <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
+                  <th className="py-2 px-3 text-center w-24">Action</th>
                   <th className="py-2 px-3 w-24">Date</th>
                   <th className="py-2 px-3 w-24">Req Code</th>
                   <th className="py-2 px-3 w-36">Out Code</th>
@@ -954,7 +955,6 @@ export default function FundTransferPage() {
                   <th className="py-2 px-3 w-36">Responsible Person</th>
                   <th className="py-2 px-3 text-right w-28">Amount</th>
                   <th className="py-2 px-3 text-center w-24">Status</th>
-                  <th className="py-2 px-3 text-center w-24">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink-muted">
@@ -970,18 +970,6 @@ export default function FundTransferPage() {
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
-                        <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.date || t.requestDate}</td>
-                        <td className="py-2 px-3 font-mono text-ink-faint">{t.reqCode || ""}</td>
-                        <td className="py-2 px-3 font-mono text-ink-muted whitespace-nowrap">{t.outCode || t.transferNumber}</td>
-                        <td className="py-2 px-3 whitespace-nowrap font-medium text-ink">{t.fromOfficeName}</td>
-                        <td className="py-2 px-3 whitespace-nowrap font-medium text-ink">{t.toOfficeName}</td>
-                        <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.responsiblePerson}</td>
-                        <td className="py-2 px-3 text-right font-mono font-medium text-ink whitespace-nowrap">
-                          {t.transferredAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                        <td className="py-2 px-3 text-center whitespace-nowrap">
-                          <span className={`font-semibold ${statusOf(t.status).tone}`}>{statusOf(t.status).label}</span>
-                        </td>
                         <td className="py-2 px-3 text-center">
                           <div className="row-actions flex items-center justify-center gap-1.5 text-ink-faint">
                             {isApproved(t.status) && (
@@ -1018,6 +1006,18 @@ export default function FundTransferPage() {
                             </button>
                           </div>
                         </td>
+                        <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.date || t.requestDate}</td>
+                        <td className="py-2 px-3 font-mono text-ink-faint">{t.reqCode || ""}</td>
+                        <td className="py-2 px-3 font-mono text-ink-muted whitespace-nowrap">{t.outCode || t.transferNumber}</td>
+                        <td className="py-2 px-3 whitespace-nowrap font-medium text-ink">{t.fromOfficeName}</td>
+                        <td className="py-2 px-3 whitespace-nowrap font-medium text-ink">{t.toOfficeName}</td>
+                        <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.responsiblePerson}</td>
+                        <td className="py-2 px-3 text-right font-mono font-medium text-ink whitespace-nowrap">
+                          {t.transferredAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2 px-3 text-center whitespace-nowrap">
+                          <span className={`font-semibold ${statusOf(t.status).tone}`}>{statusOf(t.status).label}</span>
+                        </td>
                       </tr>
                     );
                   })
@@ -1032,6 +1032,7 @@ export default function FundTransferPage() {
               <thead>
                 <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
+                  <th className="py-2 px-3 text-center w-24">In/Receive</th>
                   <th className="py-2 px-3 w-28">Pay Date</th>
                   <th className="py-2 px-3 w-24">Req Code</th>
                   <th className="py-2 px-3 w-36">Out Code</th>
@@ -1041,7 +1042,6 @@ export default function FundTransferPage() {
                   <th className="py-2 px-3 text-right w-28">Sent Amount</th>
                   <th className="py-2 px-3 text-right w-28">Received Amount</th>
                   <th className="py-2 px-3 text-right w-28">Remaining Amount</th>
-                  <th className="py-2 px-3 text-center w-24">In/Receive</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink-muted">
@@ -1057,6 +1057,17 @@ export default function FundTransferPage() {
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
+                        <td className="py-2 px-3 text-center">
+                          <div className="row-actions flex items-center justify-center">
+                            <button disabled={!perms.edit}
+                              onClick={() => setReceiveTarget(t)}
+                              title={!perms.edit ? needsPermission("edit") : "Receive Fund"}
+                              className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              <DollarSign className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
                         <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.payDate || t.requestDate}</td>
                         <td className="py-2 px-3 font-mono text-ink-faint">{t.reqCode || ""}</td>
                         <td className="py-2 px-3 font-mono text-ink-muted whitespace-nowrap">{t.outCode}</td>
@@ -1072,15 +1083,6 @@ export default function FundTransferPage() {
                         <td className="py-2 px-3 text-right font-mono font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">
                           {(t.remainingAmount || t.transferredAmount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
-                        <td className="py-2 px-3 text-center">
-                          <button disabled={!perms.edit}
-                            onClick={() => setReceiveTarget(t)}
-                            title={!perms.edit ? needsPermission("edit") : "Receive Fund"}
-                            className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-medium disabled:opacity-40 disabled:cursor-not-allowed"
-                          >
-                            <DollarSign className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
                       </tr>
                     );
                   })
@@ -1095,6 +1097,7 @@ export default function FundTransferPage() {
               <thead>
                 <tr className="bg-canvas text-ink-muted font-semibold border-b border-line uppercase text-[12px] tracking-wider">
                   <th className="py-2 px-3 w-10 text-center">SL</th>
+                  <th className="py-2 px-3 text-center w-16">Action</th>
                   <th className="py-2 px-3 w-24">Receive Date</th>
                   <th className="py-2 px-3 w-20">Req Code</th>
                   <th className="py-2 px-3 w-32">Out Code</th>
@@ -1105,7 +1108,6 @@ export default function FundTransferPage() {
                   <th className="py-2 px-3 w-32">Received Person</th>
                   <th className="py-2 px-3 w-32">Transaction Type</th>
                   <th className="py-2 px-3 text-right w-28">Receive Amount</th>
-                  <th className="py-2 px-3 text-center w-16">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink-muted">
@@ -1121,6 +1123,17 @@ export default function FundTransferPage() {
                     return (
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
+                        <td className="py-2 px-3 text-center">
+                          <div className="row-actions flex items-center justify-center">
+                            <button
+                              onClick={() => setViewingTransfer(t)}
+                              title="View"
+                              className="text-ink-faint hover:text-blue-600 dark:hover:text-blue-400 transition"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
                         <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.receiveDate || "10/12/2026"}</td>
                         <td className="py-2 px-3 font-mono text-ink-faint">{t.reqCode || ""}</td>
                         <td className="py-2 px-3 font-mono text-ink-muted whitespace-nowrap">{t.outCode}</td>
@@ -1132,15 +1145,6 @@ export default function FundTransferPage() {
                         <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.transactionType || "Bank Transfer"}</td>
                         <td className="py-2 px-3 text-right font-mono font-medium text-ink whitespace-nowrap">
                           {(t.receiveAmount || t.receivedAmount || t.transferredAmount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                        <td className="py-2 px-3 text-center">
-                          <button
-                            onClick={() => setViewingTransfer(t)}
-                            title="View"
-                            className="text-ink-faint hover:text-blue-600 dark:hover:text-blue-400 transition"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
                         </td>
                       </tr>
                     );

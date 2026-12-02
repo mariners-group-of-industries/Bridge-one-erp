@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Plus, XCircle } from "lucide-react";
+import { CheckCircle2, Eye, Plus, XCircle } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/purchase/Toast";
 import { useResource } from "@/hooks/use-resource";
 import { assetPaths } from "@/features/assets/paths";
 import { assetsApi } from "@/features/assets/services/assets.api";
 import { DISPOSAL_METHODS, fmtBdt, type AssetDisposalDto } from "@/features/assets/types";
+import { AssetAttachmentsButton } from "@/features/assets/components/AssetAttachments";
+import { AssetPrintButton, AssetPrintModal, fmtDate, type AssetPrintSpec } from "@/features/assets/components/AssetDocs";
+import { AssetDetailModal, AssetIconAction, AssetRowActions, type DetailSpec } from "@/features/assets/components/AssetRowKit";
 import {
   AssetDataTable,
   AssetField,
@@ -38,6 +41,35 @@ export default function AssetDisposalPage() {
   const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
+
+  const openView = (d: AssetDisposalDto) =>
+    setViewSpec({
+      title: `Asset Disposal — ${d.disposalNo}`,
+      info: [
+        ["Disposal No", d.disposalNo],
+        ["Status", d.status.replace(/_/g, " ")],
+        ["Asset Tag", d.assetTag],
+        ["Asset Name", d.assetName],
+        ["Disposal Method", d.disposalMethod.replace(/_/g, " ")],
+        ["Disposal Date", fmtDate(d.disposalDate)],
+        ["Buyer / Recipient", d.buyerName],
+        ["Net Book Value", fmtBdt(d.netBookValue)],
+        ["Sale Proceeds", fmtBdt(d.saleProceeds)],
+        ["Disposal Expenses", fmtBdt(d.disposalExpenses)],
+        ["Gain / (Loss)", d.gainOrLoss >= 0 ? `+${fmtBdt(d.gainOrLoss)}` : `(${fmtBdt(Math.abs(d.gainOrLoss))})`],
+        ["GL Voucher Ref", d.journalVoucherRef],
+        ["Approved By", d.approvedBy],
+        ["Reason", d.disposalReason],
+      ],
+      footer: (
+        <div className="flex justify-end">
+          <Link href={assetPaths.assetDetail(d.assetId)} className="text-xs font-semibold text-blue-600 hover:underline">
+            Open Asset Profile →
+          </Link>
+        </div>
+      ),
+    });
 
   useUrlPrefill((sp) => {
     if (sp.get("create") === "1") {
@@ -77,6 +109,33 @@ export default function AssetDisposalPage() {
       setSaving(false);
     }
   };
+
+  const [printSpec, setPrintSpec] = useState<AssetPrintSpec | null>(null);
+  /** Disposal voucher: book value, proceeds, gain or loss and the approval trail. */
+  const printDisposal = (d: AssetDisposalDto) =>
+    setPrintSpec({
+      title: "Asset Disposal Voucher",
+      metaLeft: [
+        ["Disposal No", d.disposalNo],
+        ["Disposal Date", fmtDate(d.disposalDate)],
+        ["Asset", `${d.assetTag} — ${d.assetName}`],
+        ["Method", d.disposalMethod.replace(/_/g, " ")],
+      ],
+      metaRight: [
+        ["Buyer", d.buyerName ?? ""],
+        ["Status", d.status.replace(/_/g, " ")],
+        ["Approved By", d.approvedBy ?? ""],
+        ["Reason", d.disposalReason ?? ""],
+      ],
+      columns: [{ header: "Particulars" }, { header: "Amount (৳)", align: "right" }],
+      rows: [
+        ["Net book value at disposal", fmtBdt(d.netBookValue)],
+        ["Sale proceeds", fmtBdt(d.saleProceeds)],
+        ["Disposal expenses", fmtBdt(d.disposalExpenses)],
+      ],
+      totalRows: [[d.gainOrLoss >= 0 ? "Gain on disposal" : "Loss on disposal", fmtBdt(Math.abs(d.gainOrLoss))]],
+      signatures: [{ roleLabel: "Prepared By" }, { roleLabel: "Approved By", name: d.approvedBy ?? "" }, { roleLabel: "Received By (Buyer)", name: d.buyerName ?? "" }],
+    });
 
   const updateStatus = async (id: string, status: string) => {
     try {
@@ -244,18 +303,17 @@ export default function AssetDisposalPage() {
                       {d.journalVoucherRef && <div className="mt-0.5 font-mono text-[10.5px] text-ink-muted">{d.journalVoucherRef}</div>}
                     </td>
                     <td className="px-3 py-2 text-center">
-                      {d.status === "PENDING_APPROVAL" ? (
-                        <div className="inline-flex gap-1">
-                          <button type="button" onClick={() => updateStatus(d.id, "APPROVED")} className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
-                            <CheckCircle2 className="size-3" /> Approve
-                          </button>
-                          <button type="button" onClick={() => updateStatus(d.id, "REJECTED")} className="rounded bg-rose-600 p-1 text-white hover:bg-rose-700">
-                            <XCircle className="size-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-ink-faint">{d.approvedBy || "Closed"}</span>
-                      )}
+                      <AssetRowActions>
+                        <AssetIconAction icon={<Eye />} label={`View ${d.disposalNo}`} tone="primary" onClick={() => openView(d)} />
+                        <AssetPrintButton onClick={() => printDisposal(d)} label={`Print ${d.disposalNo}`} />
+                        <AssetAttachmentsButton entityType="DISPOSAL" entityId={d.id} label={d.disposalNo} />
+                        {d.status === "PENDING_APPROVAL" && (
+                          <>
+                            <AssetIconAction icon={<CheckCircle2 />} label={`Approve ${d.disposalNo}`} tone="success" onClick={() => updateStatus(d.id, "APPROVED")} />
+                            <AssetIconAction icon={<XCircle />} label={`Reject ${d.disposalNo}`} tone="danger" onClick={() => updateStatus(d.id, "REJECTED")} />
+                          </>
+                        )}
+                      </AssetRowActions>
                     </td>
                   </tr>
                 ))
@@ -264,6 +322,8 @@ export default function AssetDisposalPage() {
           </table>
         </div>
       </div>
+      <AssetDetailModal spec={viewSpec} onClose={() => setViewSpec(null)} />
+      <AssetPrintModal spec={printSpec} onClose={() => setPrintSpec(null)} />
     </div>
   );
 }
