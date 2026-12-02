@@ -1,15 +1,14 @@
 "use client";
 
 import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { CONTROL, CheckboxField, SelectField, TextField } from "@/components/ui/form-field";
+import { CheckboxField, SelectField, TextField } from "@/components/ui/form-field";
 import { EmptyState } from "@/features/sales/components/EmptyState";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
-import { cn } from "@/lib/cn";
 import { formatQty } from "../../dashboard/lib/format";
 import { SearchPick } from "../../components/SearchPick";
 import { issuesToErrors, requiredNumber } from "../../lib/form";
@@ -29,6 +28,7 @@ export function DriverPick({
   required,
   error,
   listAll,
+  external,
 }: {
   businessUnitId: string | null;
   selected: { id: string; name: string } | null;
@@ -39,8 +39,15 @@ export function DriverPick({
   error?: string;
   /** Load every active employee of the business unit up front and filter while typing. */
   listAll?: boolean;
+  /**
+   * The "Driver Name(External)" field: a name typed here that is no employee goes there instead of
+   * being lost (only while that field is empty or still holds what was copied from here).
+   */
+  external?: { value: string; set: (name: string) => void };
 }) {
   const [text, setText] = useState("");
+  const copied = useRef("");
+  const owns = useRef(false);
   const needle = listAll ? "" : text.trim();
   const found = useResource(businessUnitId && (listAll || needle.length >= 3) ? `drivers:${businessUnitId}:${needle}` : null, () => searchDrivers(businessUnitId!, needle));
   const label_ = (driver: { name: string; code?: string }) => (driver.code ? `${driver.name} (${driver.code})` : driver.name);
@@ -58,8 +65,24 @@ export function DriverPick({
       options={options}
       maxOptions={listAll ? Infinity : undefined}
       selectedId={selected?.id ?? ""}
-      onSearch={setText}
-      onPick={(id) => onChange(id ? (found.data?.find((driver) => driver.id === id) ?? (selected ? { id: selected.id, code: "", name: selected.name, mobile: null } : null)) : null)}
+      onSearch={(next) => {
+        setText(next);
+        if (!external) return;
+        owns.current = external.value === "" || external.value === copied.current;
+        if (owns.current) {
+          copied.current = next.trim();
+          external.set(copied.current);
+        }
+      }}
+      onPick={(id) => {
+        const driver = id ? (found.data?.find((candidate) => candidate.id === id) ?? (selected ? { id: selected.id, code: "", name: selected.name, mobile: null } : null)) : null;
+        // An employee was picked: the text copied to the external name was only the search.
+        if (driver && external && owns.current) {
+          copied.current = "";
+          external.set("");
+        }
+        onChange(driver);
+      }}
     />
   );
 }
@@ -82,7 +105,6 @@ export function VehicleSection({
   vehicles: VehicleOption[];
   onVehicleCreated: (vehicle: VehicleOption) => void;
 }) {
-  const fieldId = useId();
   const [creating, setCreating] = useState(false);
   const [details, setDetails] = useState(Boolean(values.transporterName));
   const vehicle = vehicles.find((candidate) => candidate.id === values.vehicleId);
@@ -105,42 +127,43 @@ export function VehicleSection({
     <div className="flex flex-col gap-3">
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.2fr]">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <label htmlFor={`${fieldId}-vehicle`} className="text-xs font-semibold text-ink-muted">
+          <div className="flex min-h-6 items-center justify-between">
+            <span aria-hidden="true" className="text-xs text-ink-muted">
               Vehicle Number
-            </label>
-            <button type="button" className="text-xs font-medium text-accent-strong hover:underline disabled:text-ink-faint" disabled={!businessUnitId} onClick={() => setCreating(true)}>
-              + ADD NEW
+            </span>
+            <button
+              type="button"
+              className="inline-flex min-h-6 items-center gap-0.5 px-1 text-xs font-medium text-accent-strong hover:underline disabled:text-ink-faint"
+              disabled={!businessUnitId}
+              onClick={() => setCreating(true)}
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+              ADD NEW
             </button>
           </div>
-          {vehicles.length > 0 ? (
-            <select
-              id={`${fieldId}-vehicle`}
-              value={values.vehicleId}
-              onChange={(event) => pickVehicle(vehicles.find((candidate) => candidate.id === event.target.value))}
-              className={cn(CONTROL, "h-8")}
-            >
-              <option value="">Select a Vehicle Number</option>
-              {vehicles.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  {candidate.vehicleNumber}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              id={`${fieldId}-vehicle`}
-              placeholder="Vehicle number (or + ADD NEW)"
-              value={values.vehicleNo}
-              onChange={(event) => set("vehicleNo", event.target.value)}
-              className={cn(CONTROL, "h-8", errors.vehicleNo && "ring-1 ring-danger")}
-            />
-          )}
-          {errors.vehicleNo && <p className="text-xs text-danger">{errors.vehicleNo}</p>}
+          {/* Search the registered vehicles, or type the number of one that isn't registered. */}
+          <SearchPick
+            label="Vehicle Number"
+            hideLabel
+            freeText
+            placeholder={vehicles.length ? "Select/Search Vehicle Number" : "Vehicle number (or + ADD NEW)"}
+            options={vehicles.map((candidate) => ({ id: candidate.id, label: candidate.vehicleNumber }))}
+            text={values.vehicleNo}
+            error={errors.vehicleNo}
+            onText={(text) => {
+              const match = vehicles.find((candidate) => candidate.vehicleNumber.toLowerCase() === text.trim().toLowerCase());
+              if (match) pickVehicle(match);
+              else {
+                set("vehicleId", "");
+                set("vehicleNo", text);
+              }
+            }}
+          />
         </div>
         <DriverPick
           businessUnitId={businessUnitId}
           selected={values.driverEmployeeId ? { id: values.driverEmployeeId, name: values.driverEmployeeName } : null}
+          external={{ value: values.driverName, set: (name) => set("driverName", name) }}
           onChange={(driver) => {
             set("driverEmployeeId", driver?.id ?? "");
             set("driverEmployeeName", driver?.name ?? "");
@@ -313,7 +336,7 @@ export function VehicleDialog({ businessUnitId, onClose, onSaved }: { businessUn
         <fieldset className="rounded-lg border border-line p-3">
           <legend className="px-1 text-sm font-semibold text-ink">Driver Information</legend>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <DriverPick businessUnitId={businessUnitId} label="Driver" selected={driver} onChange={(next) => {
+            <DriverPick businessUnitId={businessUnitId} label="Driver" selected={driver} external={{ value: values.driverName, set: (name) => setValues((current) => ({ ...current, driverName: name })) }} onChange={(next) => {
               setDriver(next ? { id: next.id, name: next.name } : null);
               if (next?.mobile && !values.driverContact) setValues((current) => ({ ...current, driverContact: next.mobile ?? "" }));
             }} />

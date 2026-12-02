@@ -348,9 +348,9 @@ export async function createDocument(actor: Actor, type: InventoryDocType, raw: 
       const movements: Movement[] =
         type === "TRANSFER"
           ? input.lines.flatMap((l): Movement[] => [
-              { warehouseId: source.id, itemId: l.itemId, qty: -l.qty, source: "TRANSFER_OUT" },
-              ...(directIn && target ? [{ warehouseId: target.id, itemId: l.itemId, qty: l.qty, source: "TRANSFER_IN" as const }] : []),
-            ])
+            { warehouseId: source.id, itemId: l.itemId, qty: -l.qty, source: "TRANSFER_OUT" },
+            ...(directIn && target ? [{ warehouseId: target.id, itemId: l.itemId, qty: l.qty, source: "TRANSFER_IN" as const }] : []),
+          ])
           : type === "STORE_ISSUE"
             ? input.lines.map((l) => ({ warehouseId: source.id, itemId: l.itemId, qty: -l.qty, source: "STORE_ISSUE" }))
             : [];
@@ -418,9 +418,9 @@ export async function approveDocument(actor: Actor, type: InventoryDocType, id: 
         doc,
         type === "CONVERSION"
           ? doc.lines.flatMap((l) => [
-              { warehouseId: doc.warehouseId!, itemId: l.itemId, qty: -num(l.qty), source: "CONVERSION_OUT" as const },
-              { warehouseId: doc.warehouseId!, itemId: l.toItemId!, qty: num(l.toQty), source: "CONVERSION_IN" as const },
-            ])
+            { warehouseId: doc.warehouseId!, itemId: l.itemId, qty: -num(l.qty), source: "CONVERSION_OUT" as const },
+            { warehouseId: doc.warehouseId!, itemId: l.toItemId!, qty: num(l.toQty), source: "CONVERSION_IN" as const },
+          ])
           : doc.lines.map((l) => ({ warehouseId: doc.warehouseId!, itemId: l.itemId, qty: num(l.qty), source: "ADJUSTMENT" as const })),
         actorName(actor),
       );

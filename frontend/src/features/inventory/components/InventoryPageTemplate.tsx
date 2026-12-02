@@ -69,6 +69,7 @@ export function InventoryPageTemplate({
             </button>
             <button
               type="button"
+              onClick={() => window.print()}
               className="h-8 px-3 rounded border border-line dark:border-slate-700 bg-surface dark:bg-slate-900 text-xs font-medium text-ink-muted dark:text-slate-300 hover:bg-canvas flex items-center gap-1.5 shadow-2xs"
             >
               <Printer className="size-3.5 text-ink-faint" />

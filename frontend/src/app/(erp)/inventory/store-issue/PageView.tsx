@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useInventoryPrint } from "@/features/inventory/components/InventoryPrint";
 import { useResource } from "@/hooks/use-resource";
 import { InventoryTabBar, tabBarButton } from "@/features/inventory/components/InventoryTabBar";
 import { InventoryDocumentDialog, type DocumentFormConfig } from "@/features/inventory/components/InventoryDocumentDialog";
@@ -108,6 +109,9 @@ export default function StoreIssuePage() {
 
   const approvedDocs = useResource("store-requisition-approved", () => inventoryApi.list("store-requisition", { status: "APPROVED" }));
   const issueDocs = useResource("store-issue-all", () => inventoryApi.list("store-issue"));
+  // Print: each document in the Purchase Order format (company letterhead, A4).
+  const invPrint = useInventoryPrint();
+  const findInvDoc = (id: string) => ([...(issueDocs.data ?? []), ...(approvedDocs.data ?? [])]).find((d) => d.id === id);
   const reload = () => {
     approvedDocs.reload();
     issueDocs.reload();
@@ -189,6 +193,7 @@ export default function StoreIssuePage() {
 
   return (
     <div className="bg-surface space-y-2 p-3 flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
+      {invPrint.dialog}
       <InventoryTabBar
         title="Store Issue"
         tabs={[
@@ -435,7 +440,7 @@ export default function StoreIssuePage() {
                               <Paperclip className="w-3.5 h-3.5" />
                             </a>
                           )}
-                          <button
+                          <button onClick={() => invPrint.print(findInvDoc(row.id))}
                             type="button"
                             className="p-1 hover:text-blue-600 dark:hover:text-blue-400"
                             title="Print"

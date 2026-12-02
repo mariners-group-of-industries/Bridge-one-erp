@@ -127,7 +127,7 @@ describe("sales delivery", () => {
     orderId = order.id;
     noodlesLine = order.lines[0].id;
     muriLine = order.lines[1].id;
-    await changeOrderStatus(adminActor, orderId, { action: "submit", version: order.updatedAt, today: TODAY });
+    await changeOrderStatus(adminActor, orderId, { action: "approve", version: order.updatedAt, today: TODAY });
   });
 
   afterAll(stopTestDb);
@@ -160,7 +160,7 @@ describe("sales delivery", () => {
       challanNo: "CH-MG260000001",
       deliveryType: "SALES_ORDER",
       confirmation: "PENDING",
-      orderNumber: "SO-MG260000001",
+      orderNumber: "SO-1101261000001",
       itemsTotal: 8174,
       discountAmount: 50,
       totalAmount: 8124,

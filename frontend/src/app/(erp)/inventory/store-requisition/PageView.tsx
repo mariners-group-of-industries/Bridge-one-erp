@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useInventoryPrint } from "@/features/inventory/components/InventoryPrint";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
@@ -53,6 +54,9 @@ export default function StoreRequisitionPage() {
   const toast = useToast();
   const [activeTab, setActiveTab] = useState<StoreRequisitionTab>("REQUISITION_LIST");
   const docs = useResource("store-requisition-all", () => inventoryApi.list("store-requisition"));
+  // Print: each document in the Purchase Order format (company letterhead, A4).
+  const invPrint = useInventoryPrint();
+  const findInvDoc = (id: string) => (docs.data ?? []).find((d) => d.id === id);
   const allRequisitions = useMemo(() => docs.data ?? [], [docs.data]);
   const requisitionRows = useMemo<RequisitionRow[]>(
     () =>
@@ -222,6 +226,7 @@ export default function StoreRequisitionPage() {
 
   return (
     <div className="bg-surface space-y-2 p-3 flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
+      {invPrint.dialog}
       <InventoryTabBar
         title="Store Requisition"
         tabs={[
@@ -386,7 +391,7 @@ export default function StoreRequisitionPage() {
                               </button>
                             </>
                           )}
-                          <button
+                          <button onClick={() => invPrint.print(findInvDoc(row.id))}
                             type="button"
                             className="p-1 hover:text-blue-600 dark:hover:text-blue-400"
                             title="Print"

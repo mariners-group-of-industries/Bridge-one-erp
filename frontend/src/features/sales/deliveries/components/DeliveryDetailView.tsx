@@ -154,7 +154,8 @@ function DeliveryBody({ today, delivery, onChanged, onReload }: { today: string;
     run(async () => {
       await deleteDelivery(delivery.id, delivery.updatedAt, "");
       toast.success(`${delivery.number} deleted. Stock and order quantities were restored.`);
-      router.replace(paths.deliveryTab(listTab));
+      // Back to Approved SO, where the order can be delivered again (an exchange goes back to its own list).
+      router.replace(paths.deliveryTab(delivery.deliveryType === "EXCHANGE" ? "exchanges" : "approved"));
     });
 
   const menu: MenuItem[] = [

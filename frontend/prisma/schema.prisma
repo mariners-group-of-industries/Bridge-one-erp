@@ -697,6 +697,7 @@ model Office {
   id             String   @id @default(uuid()) @db.Uuid
   businessUnitId String   @db.Uuid
   name           String   @db.VarChar(150)
+  code           String?  @db.VarChar(20)
   address        String   @db.VarChar(500)
   email          String?  @db.VarChar(254)
   phone          String?  @db.VarChar(30)
@@ -2070,6 +2071,7 @@ model SalesTerritoryNode {
   rtmLayerTransfersOut RtmLayerTransfer[] @relation("RtmLayerTransferSource")
   rtmLayerTransfersIn  RtmLayerTransfer[] @relation("RtmLayerTransferDestination")
   rtmTourPlans         RtmTourPlan[]      @relation("RtmTourPlanPoint")
+  rtmCalendarDays      RtmSrCalendarDay[] @relation("RtmSrCalendarRoute")
   rtmOutletAreas       RtmOutletArea[]    @relation("RtmOutletAreaNode")
   customerGroup        CustomerGroup?
   basePointCustomers   Customer[]         @relation("CustomerBasePoint")
@@ -5689,11 +5691,15 @@ model RtmSrCalendarDay {
   day            DateTime   @db.Date
   dayType        RtmDayType
   remarks        String?    @db.VarChar(200)
+  /// Route the SR covers that day (a Route node under their Base Point in Sales Setup).
+  routeNodeId    String?    @db.Uuid
 
-  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  businessUnit BusinessUnit        @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  employee     Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  route        SalesTerritoryNode? @relation("RtmSrCalendarRoute", fields: [routeNodeId], references: [id], onDelete: SetNull)
 
   @@unique([employeeId, day])
+  @@index([routeNodeId])
   @@map("rtm_sr_calendar_days")
 }
 

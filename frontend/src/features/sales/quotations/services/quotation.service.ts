@@ -4,7 +4,7 @@ import { assertCompanyAccess, canOn, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { richTextToPlain, type RichTextNode } from "@/lib/rich-text";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { companyDocumentNumber } from "../../lib/sequence";
 import { assertMinPrices, salesPricing } from "../../pricing/services/pricing.service";
 import { quotationTotals } from "../lib/totals";
@@ -131,6 +131,7 @@ export async function listQuotations(actor: Actor, query: QuotationListQuery): P
   const rows = await db().salesQuotation.findMany({
     where: {
       businessUnitId: { in: unitIds },
+      ...(await customerInArea(actor)),
       ...(query.officeId ? { officeId: query.officeId } : {}),
       ...(query.from || query.to
         ? { quotationDate: { ...(query.from ? { gte: toDbDate(query.from) } : {}), ...(query.to ? { lte: toDbDate(query.to) } : {}) } }
@@ -174,6 +175,7 @@ async function loadQuotation(actor: Actor, id: string): Promise<QuotationRecord>
   const record = await db().salesQuotation.findUnique({ where: { id }, include: detailInclude });
   if (!record) throw notFound("Quotation");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Quotation");
+  await assertCustomerInArea(actor, record.customerId, "Quotation");
   return record;
 }
 
@@ -192,6 +194,7 @@ const jsonOrNull = (value: RichTextNode | null | undefined) => (value ? (value a
  * items all belong to its business unit; returns the stored header and lines.
  */
 async function prepare(actor: Actor, input: ParsedInput) {
+  await assertCustomerInArea(actor, input.customerId);
   const office = await requireOffice(actor, input.officeId);
   const businessUnitId = office.businessUnitId;
   const itemIds = [...new Set(input.lines.map((line) => line.itemId))];

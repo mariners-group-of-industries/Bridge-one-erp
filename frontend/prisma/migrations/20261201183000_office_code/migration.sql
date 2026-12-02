@@ -1,0 +1,1 @@
+ALTER TABLE "offices" ADD COLUMN "code" VARCHAR(20);

@@ -6,7 +6,7 @@ import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { assertStockAvailable, lockWarehouse, requireWarehouse } from "../../deliveries/services/stock.service";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
 import { companyDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
@@ -103,6 +103,7 @@ export async function listReturnableDeliveries(actor: Actor, raw: unknown): Prom
   const deliveries = await db().salesDelivery.findMany({
     where: {
       businessUnitId: { in: unitIds },
+      ...(await customerInArea(actor)),
       status: "SUBMITTED",
       officeId: query.officeId ? query.officeId : { not: null },
       ...(query.customerId ? { customerId: query.customerId } : {}),
@@ -170,6 +171,7 @@ export async function getDeliveryForReturn(actor: Actor, deliveryId: string, edi
   });
   if (!delivery || !delivery.officeId || !delivery.office) throw notFound("Delivery");
   assertCompanyAccess(actor, delivery.businessUnit.companyId, "Delivery");
+  await assertCustomerInArea(actor, delivery.customerId, "Delivery");
   if (delivery.status !== "SUBMITTED") throw conflict("This delivery was deleted and cannot be returned.");
 
   const returned = await returnedByLine(db(), delivery.id, editingReturnId);
@@ -228,6 +230,7 @@ export async function listReturns(actor: Actor, raw: unknown): Promise<ReturnLis
   };
   const where: Prisma.SalesReturnWhereInput = {
     businessUnitId: { in: unitIds },
+    ...(await customerInArea(actor)),
     // "All" lists deleted returns too, as in Managerium.
     ...(query.status ? { status: query.status } : {}),
     ...(query.kind ? { kind: query.kind } : {}),
@@ -414,6 +417,7 @@ async function loadReturn(actor: Actor, id: string): Promise<ReturnRecord> {
   const record = await db().salesReturn.findUnique({ where: { id }, include: detailInclude });
   if (!record) throw notFound("Sales return");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Sales return");
+  await assertCustomerInArea(actor, record.customerId, "Sales return");
   return record;
 }
 
@@ -483,6 +487,7 @@ async function plan(actor: Actor, input: ParsedInput): Promise<Plan> {
     const customer = await db().customer.findFirst({ where: { id: input.customerId, businessUnitId }, select: { isActive: true } });
     if (!customer) throw badRequest("Customer does not belong to the office's business unit.");
     if (!customer.isActive) throw badRequest("Customer is disabled.");
+    await assertCustomerInArea(actor, input.customerId);
     const itemIds = [...new Set(input.lines.map((line) => line.itemId))];
     const items = await db().item.findMany({ where: { id: { in: itemIds }, businessUnitId }, select: { id: true, uom: true } });
     if (items.length !== itemIds.length) throw badRequest("An item does not belong to the office's business unit.");

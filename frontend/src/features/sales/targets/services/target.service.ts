@@ -4,7 +4,7 @@ import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { requireBusinessUnit, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { customerInArea, requireBusinessUnit, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { formatNumber, nextNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import {
@@ -194,8 +194,8 @@ export async function targetReport(actor: Actor, raw: unknown): Promise<TargetRe
       where: { businessUnitId: { in: unitIds }, budget: { basis: query.basis }, month: range, ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}) },
       select: { salesPersonId: true, month: true, amount: true, qty: true },
     }),
-    db().salesDelivery.findMany({ where: { businessUnitId: { in: unitIds }, status: LIVE, deliveryDate: range, ...person }, select: { salesPersonId: true, deliveryDate: true, totalAmount: true, totalQty: true } }),
-    db().salesReturn.findMany({ where: { businessUnitId: { in: unitIds }, status: LIVE, returnDate: range, ...person }, select: { salesPersonId: true, returnDate: true, totalAmount: true, totalQty: true } }),
+    db().salesDelivery.findMany({ where: { businessUnitId: { in: unitIds }, status: LIVE, deliveryDate: range, ...person, ...(await customerInArea(actor)) }, select: { salesPersonId: true, deliveryDate: true, totalAmount: true, totalQty: true } }),
+    db().salesReturn.findMany({ where: { businessUnitId: { in: unitIds }, status: LIVE, returnDate: range, ...person, ...(await customerInArea(actor)) }, select: { salesPersonId: true, returnDate: true, totalAmount: true, totalQty: true } }),
   ]);
 
   const cells = new Map<string, { salesPersonId: string; month: number; target: number; achieved: number }>();

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useInventoryPrint } from "@/features/inventory/components/InventoryPrint";
 import { useResource } from "@/hooks/use-resource";
 import { InventoryTabBar, tabBarButton } from "@/features/inventory/components/InventoryTabBar";
 import { InventoryDocumentDialog } from "@/features/inventory/components/InventoryDocumentDialog";
@@ -148,6 +149,9 @@ export default function TransferPage() {
   };
 
   const docs = useMemo(() => transfers.data ?? [], [transfers.data]);
+  // Print: each document in the Purchase Order format (company letterhead, A4).
+  const invPrint = useInventoryPrint();
+  const findInvDoc = (id: string) => ([...docs, ...(approved.data ?? [])]).find((d) => d.id === id);
   const transferOutRows = useMemo(() => docs.map(toTransferOutRow), [docs]);
   const inTransitRows = useMemo(() => docs.filter((d) => d.status === "IN_TRANSIT").map(toTransferOutRow), [docs]);
   // What was not received went back to the sending warehouse.
@@ -371,6 +375,7 @@ export default function TransferPage() {
 
   return (
     <div className="bg-surface space-y-2 p-3 flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
+      {invPrint.dialog}
       <InventoryTabBar
         title="Transfer"
         tabs={tabs}
@@ -712,7 +717,7 @@ export default function TransferPage() {
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-center">
                       <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
-                        <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
                           <Printer className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -917,7 +922,7 @@ export default function TransferPage() {
                         >
                           Receive
                         </button>
-                        <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
                           <Printer className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -1218,7 +1223,7 @@ export default function TransferPage() {
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-center">
                       <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
-                        <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
                           <Printer className="w-3.5 h-3.5" />
                         </button>
                         <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="View">

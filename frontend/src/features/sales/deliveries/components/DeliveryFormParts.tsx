@@ -183,7 +183,13 @@ interface TransportProps {
 /** "Transportation Details": where, when, who and the document references. */
 export function TransportSection({ values, errors, set, offices, businessUnitId, warehouses, salesPersons, addresses }: TransportProps) {
   const [showMore, setShowMore] = useState(Boolean(values.terms));
-  const officeWarehouses = warehouses.filter((warehouse) => warehouse.officeId === values.officeId);
+  const unitOffices = offices.filter((office) => !businessUnitId || office.businessUnitId === businessUnitId);
+  const officeName = new Map(unitOffices.map((office) => [office.id, office.name]));
+  // Every warehouse of the business unit: the office's own first, then the others (picking one moves the
+  // delivery to that office), so an office without a warehouse can still deliver from the factory's.
+  const unitWarehouses = warehouses
+    .filter((warehouse) => officeName.has(warehouse.officeId))
+    .sort((a, b) => Number(b.officeId === values.officeId) - Number(a.officeId === values.officeId));
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
@@ -228,9 +234,7 @@ export function TransportSection({ values, errors, set, offices, businessUnitId,
           error={errors.officeId}
           options={[
             { value: "", label: "Select office" },
-            ...offices
-              .filter((office) => !businessUnitId || office.businessUnitId === businessUnitId)
-              .map((office) => ({ value: office.id, label: office.name })),
+            ...unitOffices.map((office) => ({ value: office.id, label: office.name })),
           ]}
           onChange={(event) => {
             set("officeId", event.target.value);
@@ -242,9 +246,25 @@ export function TransportSection({ values, errors, set, offices, businessUnitId,
           required
           value={values.warehouseId}
           error={errors.warehouseId}
-          hint={values.officeId && officeWarehouses.length === 0 ? "This office has no warehouse. Add one in Configuration." : undefined}
-          options={[{ value: "", label: "Select warehouse" }, ...officeWarehouses.map((warehouse) => ({ value: warehouse.id, label: warehouse.name }))]}
-          onChange={(event) => set("warehouseId", event.target.value)}
+          hint={
+            unitWarehouses.length === 0
+              ? "No warehouse in this business unit. Add one in Configuration."
+              : values.officeId && !unitWarehouses.some((warehouse) => warehouse.officeId === values.officeId)
+                ? "This office has no warehouse; pick another office's."
+                : undefined
+          }
+          options={[
+            { value: "", label: "Select warehouse" },
+            ...unitWarehouses.map((warehouse) => ({
+              value: warehouse.id,
+              label: warehouse.officeId === values.officeId ? warehouse.name : `${warehouse.name} (${officeName.get(warehouse.officeId)})`,
+            })),
+          ]}
+          onChange={(event) => {
+            const picked = warehouses.find((warehouse) => warehouse.id === event.target.value);
+            if (picked && picked.officeId !== values.officeId) set("officeId", picked.officeId);
+            set("warehouseId", event.target.value);
+          }}
         />
         <TextField label="Remarks" className="xl:col-span-2" value={values.remarks} error={errors.remarks} onChange={(event) => set("remarks", event.target.value)} />
       </div>
