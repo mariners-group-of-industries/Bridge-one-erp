@@ -1,0 +1,104 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/prisma/client", async () => {
+  const { testPrisma } = await import("./helpers/test-db");
+  return { db: testPrisma };
+});
+import { createBusinessUnit } from "@/features/configuration/business-config/company-profile/server/business-unit.service";
+import { saveCompany } from "@/features/configuration/business-config/company-profile/server/company.service";
+import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
+import { createNode } from "@/features/configuration/sales-config/territory/server/territory.service";
+import { getCalendar, listCalendars, saveCalendar, tourPlanTsms } from "@/features/rtm/server/field.service";
+import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
+import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
+
+let unitId: string;
+let officeId: string;
+
+beforeAll(async () => {
+  await startTestDb();
+});
+afterAll(async () => {
+  await stopTestDb();
+});
+beforeEach(async () => {
+  await resetTestDb();
+  await saveCompany(adminActor, companyInput);
+  unitId = (await createBusinessUnit(adminActor, businessUnitInput)).id;
+  officeId = (await createOffice(adminActor, unitId, officeInput)).id;
+});
+
+const node = async (parentId: string, name: string) => (await createNode(adminActor, { businessUnitId: unitId, parentId, name })).id;
+const employee = (code: string, designation: string, isActive = true) =>
+  testPrisma().employee.create({ data: { officeId, employeeCode: code, name: `SR ${code}`, designation, isActive, joiningDate: new Date("2024-01-01") } });
+/** Saves the whole month, as SR Calendar Create does. */
+const create = async (employeeId: string, month = "2026-12") =>
+  saveCalendar(adminActor, { employeeId, month, days: (await getCalendar(adminActor, employeeId, month)).map((d) => ({ day: d.day, dayType: d.dayType })) });
+
+describe("SR Calendar Setup list", () => {
+  it("lists SRs with a calendar, with position and territory, filtered by base point, employee and status", async () => {
+    // National › Dhaka (division) › Gazipur (territory) › Tongi (base point); › Savar (territory) › Hemayetpur (base point)
+    const dhaka = await node(await node("", "Bangladesh"), "Dhaka");
+    const tongi = await node(await node(dhaka, "Gazipur"), "Tongi");
+    const hemayetpur = await node(await node(dhaka, "Savar"), "Hemayetpur");
+    const a = await employee("101", "Sales Representative");
+    const b = await employee("102", "Senior SR");
+    const gone = await employee("103", "Sales Representative", false);
+    const none = await employee("104", "Sales Representative");
+    const place = (nodeId: string, employeeId: string) => testPrisma().salesTerritoryEmployee.create({ data: { nodeId, employeeId } });
+    await place(tongi, a.id);
+    await place(hemayetpur, b.id);
+    await place(hemayetpur, none.id);
+    await create(a.id);
+    await create(b.id);
+    await testPrisma().rtmSrCalendarDay.create({ data: { businessUnitId: unitId, employeeId: gone.id, day: new Date("2026-12-01"), dayType: "WORKING" } });
+
+    const names = async (f: Record<string, string>) => (await listCalendars(adminActor, f)).map((r) => r.name);
+    const all = await listCalendars(adminActor, { status: "ACTIVE" });
+    expect(all.map((r) => r.name)).toEqual(["SR 101", "SR 102"]); // 104 has no calendar, 103 is inactive
+    expect(all[0]).toMatchObject({ position: "Sales Representative", territory: "Gazipur", status: "ACTIVE", from: "2026-12-01", to: "2026-12-31" });
+    expect(all[1]).toMatchObject({ position: "Senior SR", territory: "Savar" });
+
+    expect(await names({ status: "ACTIVE", basePointId: tongi })).toEqual(["SR 101"]);
+    expect(await names({ status: "ACTIVE", employeeId: b.id })).toEqual(["SR 102"]);
+    expect(await names({ status: "INACTIVE" })).toEqual(["SR 103"]);
+    expect(await names({ status: "" })).toEqual(["SR 101", "SR 102", "SR 103"]);
+  });
+
+  it("saves a route for each day and refuses a route of another business unit", async () => {
+    const point = await node(await node(await node(await node("", "Bangladesh"), "Dhaka"), "Gazipur"), "Tongi");
+    const route = await node(point, "Tongi Bazar");
+    const sr = await employee("201", "Sales Representative");
+    const days = await getCalendar(adminActor, sr.id, "2026-12");
+    await saveCalendar(adminActor, { employeeId: sr.id, month: "2026-12", days: days.map((d) => ({ day: d.day, dayType: d.dayType, routeNodeId: d.weekday === "SATURDAY" ? route : undefined })) });
+
+    const saved = await getCalendar(adminActor, sr.id, "2026-12");
+    const saturdays = saved.filter((d) => d.weekday === "SATURDAY");
+    expect(saturdays.every((d) => d.routeNodeId === route && d.routeName === "Tongi Bazar")).toBe(true);
+    expect(saved.filter((d) => d.weekday !== "SATURDAY").every((d) => d.routeNodeId === "" && d.routeName === null)).toBe(true);
+
+    const otherUnit = (await createBusinessUnit(adminActor, { ...businessUnitInput, name: "Other Unit" })).id;
+    const foreign = (await createNode(adminActor, { businessUnitId: otherUnit, parentId: "", name: "Elsewhere" })).id;
+    await expect(saveCalendar(adminActor, { employeeId: sr.id, month: "2026-12", days: [{ day: "2026-12-05", dayType: "WORKING", routeNodeId: foreign }] })).rejects.toThrow(/business unit/);
+  });
+
+  it("Tour Plan Setup lists every active employee, TSMs first", async () => {
+    const gazipur = await node(await node(await node("", "Bangladesh"), "Dhaka"), "Gazipur");
+    await employee("301", "Sales Representative");
+    await employee("302", "Base Sales Manager");
+    await employee("303", "Accountant");
+    await employee("304", "TSM");
+    await employee("305", "Driver", false);
+    const placed = await employee("306", "Area Manager");
+    await testPrisma().salesTerritoryEmployee.create({ data: { nodeId: gazipur, employeeId: placed.id } });
+
+    const list = await tourPlanTsms(adminActor);
+    // TSMs (by designation or placed on a Territory) first, then everyone else; the inactive 305 is left out.
+    expect(list.map((e) => e.code)).toEqual(["304", "306", "301", "302", "303"]);
+    expect(list.find((e) => e.code === "306")).toMatchObject({ territories: ["Gazipur"] });
+  });
+
+  it("is empty before any calendar is created", async () => {
+    expect(await listCalendars(adminActor, {})).toEqual([]);
+  });
+});

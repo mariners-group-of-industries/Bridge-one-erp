@@ -27,20 +27,31 @@ export async function getCalendar(actor: Actor, employeeId: string, month: strin
   const weekly = (await getSettings(unit)).weeklyHoliday;
   const [y, m] = month.split("-").map(Number);
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const saved = await db().rtmSrCalendarDay.findMany({ where: { employeeId, day: { gte: toDbDate(`${month}-01`), lte: toDbDate(`${month}-${String(days).padStart(2, "0")}`) } } });
+  const saved = await db().rtmSrCalendarDay.findMany({
+    where: { employeeId, day: { gte: toDbDate(`${month}-01`), lte: toDbDate(`${month}-${String(days).padStart(2, "0")}`) } },
+    include: { route: { select: { name: true } } },
+  });
   const byDay = new Map(saved.map((d) => [fromDbDate(d.day), d]));
   return Array.from({ length: days }, (_, i) => {
     const day = `${month}-${String(i + 1).padStart(2, "0")}`;
     const weekday = DAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()];
     const s = byDay.get(day);
-    return { day, weekday, dayType: s?.dayType ?? (weekday === weekly ? "WEEKEND" : "WORKING"), remarks: s?.remarks ?? "", saved: !!s };
+    return {
+      day,
+      weekday,
+      dayType: s?.dayType ?? (weekday === weekly ? "WEEKEND" : "WORKING"),
+      remarks: s?.remarks ?? "",
+      routeNodeId: s?.routeNodeId ?? "",
+      routeName: s?.route?.name ?? null,
+      saved: !!s,
+    };
   });
 }
 
 const calendarSchema = z.object({
   employeeId: z.guid(),
   month: z.string().regex(MONTH),
-  days: z.array(z.object({ day: z.string().regex(DATE), dayType: z.enum(DAY_TYPES), remarks: text(200) })).max(31),
+  days: z.array(z.object({ day: z.string().regex(DATE), dayType: z.enum(DAY_TYPES), remarks: text(200), routeNodeId: optUuid })).max(31),
 });
 
 export async function saveCalendar(actor: Actor, raw: unknown) {
@@ -48,16 +59,81 @@ export async function saveCalendar(actor: Actor, raw: unknown) {
   await requireEmployee(actor, input.employeeId);
   const unit = await employeeUnit(input.employeeId);
   if (input.days.some((d) => !d.day.startsWith(input.month))) throw badRequest("All days must be in the chosen month.");
+  // Routes must be territory nodes of the SR's business unit.
+  const routeIds = [...new Set(input.days.map((d) => d.routeNodeId).filter((id): id is string => !!id))];
+  if (routeIds.length && (await db().salesTerritoryNode.count({ where: { id: { in: routeIds }, businessUnitId: unit } })) !== routeIds.length) {
+    throw badRequest("A route is not in this employee's business unit.");
+  }
   await db().$transaction(
     input.days.map((d) =>
       db().rtmSrCalendarDay.upsert({
         where: { employeeId_day: { employeeId: input.employeeId, day: toDbDate(d.day) } },
-        create: { businessUnitId: unit, employeeId: input.employeeId, day: toDbDate(d.day), dayType: d.dayType, remarks: d.remarks ?? null },
-        update: { dayType: d.dayType, remarks: d.remarks ?? null },
+        create: { businessUnitId: unit, employeeId: input.employeeId, day: toDbDate(d.day), dayType: d.dayType, remarks: d.remarks ?? null, routeNodeId: d.routeNodeId ?? null },
+        update: { dayType: d.dayType, remarks: d.remarks ?? null, routeNodeId: d.routeNodeId ?? null },
       }),
     ),
   );
   return getCalendar(actor, input.employeeId, input.month);
+}
+
+const calendarListSchema = z.object({
+  basePointId: optUuid,
+  employeeId: optUuid,
+  status: z.enum(["ACTIVE", "INACTIVE", ""]).optional(),
+});
+
+/**
+ * SR Calendar Setup list: every SR with a saved calendar, their position, the Territory
+ * they sit under in Sales Setup, and Active / Inactive (the employee's status).
+ * `basePointId` keeps SRs assigned on that Base Point or below it.
+ */
+export async function listCalendars(actor: Actor, raw: unknown) {
+  const f = calendarListSchema.parse(raw);
+  const units = await unitIds(actor);
+  const withDays = await db().rtmSrCalendarDay.groupBy({
+    by: ["employeeId"],
+    where: { businessUnitId: { in: units }, ...(f.employeeId ? { employeeId: f.employeeId } : {}) },
+    _min: { day: true },
+    _max: { day: true },
+  });
+  if (withDays.length === 0) return [];
+  const ids = withDays.map((d) => d.employeeId);
+  const [employees, nodes, layers, assigned] = await Promise.all([
+    db().employee.findMany({
+      where: { id: { in: ids }, ...(f.status === "ACTIVE" ? { isActive: true } : f.status === "INACTIVE" ? { isActive: false } : {}), ...inOffice() },
+      select: { id: true, employeeCode: true, name: true, designation: true, isActive: true },
+    }),
+    db().salesTerritoryNode.findMany({ where: { businessUnitId: { in: units } }, select: { id: true, parentId: true, layerId: true, name: true } }),
+    db().salesTerritoryLayer.findMany({ where: { businessUnitId: { in: units }, isTerritory: true }, select: { id: true } }),
+    db().salesTerritoryEmployee.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, nodeId: true } }),
+  ]);
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const isTerritory = new Set(layers.map((l) => l.id));
+  const ancestors = (id: string) => {
+    const out: string[] = [];
+    for (let n = byId.get(id); n && !out.includes(n.id); n = n.parentId ? byId.get(n.parentId) : undefined) out.push(n.id);
+    return out;
+  };
+  const range = new Map(withDays.map((d) => [d.employeeId, { from: d._min.day ? fromDbDate(d._min.day) : null, to: d._max.day ? fromDbDate(d._max.day) : null }]));
+  return employees
+    .map((e) => {
+      const places = assigned.filter((a) => a.employeeId === e.id).map((a) => ancestors(a.nodeId));
+      const territories = [...new Set(places.map((path) => path.find((id) => isTerritory.has(byId.get(id)!.layerId))).filter(Boolean).map((id) => byId.get(id!)!.name))];
+      return {
+        employeeId: e.id,
+        code: e.employeeCode,
+        name: e.name,
+        position: e.designation,
+        territory: territories.join(", ") || null,
+        status: e.isActive ? "ACTIVE" : "INACTIVE",
+        from: range.get(e.id)?.from ?? null,
+        to: range.get(e.id)?.to ?? null,
+        onBasePoint: !f.basePointId || places.some((path) => path.includes(f.basePointId!)),
+      };
+    })
+    .filter((row) => row.onBasePoint)
+    .map(({ onBasePoint: _, ...row }) => row)
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // ── Tour plans ───────────────────────────────────────────────────────────────
@@ -126,9 +202,10 @@ const TSM_DESIGNATION = /\b(tsm|territory\s+sales\s+manager)\b/i;
 
 export async function tourPlanTsms(actor: Actor) {
   const units = await unitIds(actor);
-  const [byDesignation, onTerritory] = await Promise.all([
+  const [employees, onTerritory] = await Promise.all([
+    // Every active employee can get a tour plan (TSMs first in the list).
     db().employee.findMany({
-      where: { isActive: true, ...inOffice(), office: { businessUnitId: { in: units } }, OR: [{ designation: { contains: "TSM", mode: "insensitive" } }, { designation: { contains: "Base Sales Manager", mode: "insensitive" } }] },
+      where: { isActive: true, ...inOffice(), office: { businessUnitId: { in: units } } },
       select: { id: true, employeeCode: true, name: true, designation: true },
     }),
     db().salesTerritoryEmployee.findMany({
@@ -137,14 +214,15 @@ export async function tourPlanTsms(actor: Actor) {
     }),
   ]);
   const tsms = new Map<string, { id: string; code: string; name: string; designation: string | null; territories: string[] }>();
-  for (const e of byDesignation.filter((x) => TSM_DESIGNATION.test(x.designation ?? ""))) tsms.set(e.id, { id: e.id, code: e.employeeCode, name: e.name, designation: e.designation, territories: [] });
+  for (const e of employees) tsms.set(e.id, { id: e.id, code: e.employeeCode, name: e.name, designation: e.designation, territories: [] });
   for (const a of onTerritory) {
     const e = a.employee;
     const entry = tsms.get(e.id) ?? { id: e.id, code: e.employeeCode, name: e.name, designation: e.designation, territories: [] };
     entry.territories.push(a.node.name);
     tsms.set(e.id, entry);
   }
-  return [...tsms.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const isTsm = (e: { designation: string | null; territories: string[] }) => e.territories.length > 0 || TSM_DESIGNATION.test(e.designation ?? "");
+  return [...tsms.values()].sort((a, b) => Number(isTsm(b)) - Number(isTsm(a)) || a.name.localeCompare(b.name));
 }
 
 const monthRange = (year: number, month: number) => ({ gte: new Date(Date.UTC(year, month - 1, 1)), lt: new Date(Date.UTC(year, month, 1)) });
