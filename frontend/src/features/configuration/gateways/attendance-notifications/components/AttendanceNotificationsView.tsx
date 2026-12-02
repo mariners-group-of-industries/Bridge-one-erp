@@ -133,6 +133,27 @@ const formatLate = (mins: number) => {
   return m === 0 ? `${h}h` : `${h}h ${String(m).padStart(2, "0")}m`;
 };
 
+function renderWhatsAppRichText(text: string) {
+  const parts = text.split(/(\*[^*\n]+\*|_[^_\n]+_)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return (
+        <strong key={idx} className="font-bold text-ink">
+          {part.slice(1, -1)}
+        </strong>
+      );
+    }
+    if (part.startsWith("_") && part.endsWith("_") && part.length > 2) {
+      return (
+        <em key={idx} className="italic">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
 function renderPreview(template: string, tab: "CHECK_IN" | "LATE" | "CHECK_OUT"): string {
   const status = tab === "CHECK_OUT" ? "Checked Out" : tab === "LATE" ? "Late" : "Present";
   const time = tab === "CHECK_OUT" ? "05:35 PM" : tab === "LATE" ? "09:43 AM" : "08:58 AM";
@@ -958,6 +979,9 @@ export function AttendanceNotificationsView() {
                         {v}
                       </button>
                     ))}
+                    <span className="ml-auto text-[11px] text-ink-faint">
+                      Tip: WhatsApp bold er jonno <code className="rounded bg-canvas px-1 font-mono">*text*</code> use korun (jemon <code className="rounded bg-canvas px-1 font-mono">*Late Arrival*</code>)
+                    </span>
                   </div>
                 </div>
 
@@ -968,7 +992,7 @@ export function AttendanceNotificationsView() {
                     <span className="text-success">Sample Data</span>
                   </div>
                   <div className="flex-1 whitespace-pre-wrap rounded-lg border border-success/25 bg-surface p-3 font-sans text-xs leading-relaxed text-ink shadow-2xs">
-                    {renderPreview(activeTemplateValue, templateTab)}
+                    {renderWhatsAppRichText(renderPreview(activeTemplateValue, templateTab))}
                   </div>
                 </div>
               </div>
