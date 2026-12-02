@@ -515,6 +515,7 @@ export default function BudgetManagementPage() {
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[12px]">
+                      <th className="py-2.5 px-3 w-16 text-center">Action</th>
                       <th className="py-2.5 px-3 whitespace-nowrap">Account Head</th>
                       <th className="py-2.5 px-3 whitespace-nowrap">Expense Name</th>
                       {periodMonths.map((k) => (
@@ -523,7 +524,6 @@ export default function BudgetManagementPage() {
                         </th>
                       ))}
                       <th className="py-2.5 px-3 text-right">Total</th>
-                      <th className="py-2.5 px-3 w-16 text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -537,16 +537,6 @@ export default function BudgetManagementPage() {
                     ) : (
                       createForm.items.map((it) => (
                         <tr key={it.id} className="hover:bg-slate-50/50">
-                          <td className="py-2 px-3 text-slate-700 whitespace-nowrap">{it.headName}</td>
-                          <td className="py-2 px-3 font-medium text-slate-900 whitespace-nowrap">
-                            {it.accountCode} - {it.accountName}
-                          </td>
-                          {periodMonths.map((k) => (
-                            <td key={k} className="py-2 px-3 text-right font-mono text-slate-700">
-                              {it.monthlyAmounts?.[k] ? formatAmount(it.monthlyAmounts[k]) : "—"}
-                            </td>
-                          ))}
-                          <td className="py-2 px-3 text-right font-semibold text-slate-900">{formatAmount(it.allocatedAmount)}</td>
                           <td className="py-2 px-3 text-center">
                             <button
                               type="button"
@@ -557,6 +547,16 @@ export default function BudgetManagementPage() {
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </td>
+                          <td className="py-2 px-3 text-slate-700 whitespace-nowrap">{it.headName}</td>
+                          <td className="py-2 px-3 font-medium text-slate-900 whitespace-nowrap">
+                            {it.accountCode} - {it.accountName}
+                          </td>
+                          {periodMonths.map((k) => (
+                            <td key={k} className="py-2 px-3 text-right font-mono text-slate-700">
+                              {it.monthlyAmounts?.[k] ? formatAmount(it.monthlyAmounts[k]) : "—"}
+                            </td>
+                          ))}
+                          <td className="py-2 px-3 text-right font-semibold text-slate-900">{formatAmount(it.allocatedAmount)}</td>
                         </tr>
                       ))
                     )}
@@ -564,11 +564,11 @@ export default function BudgetManagementPage() {
                   {createForm.items.length > 0 && (
                     <tfoot>
                       <tr className="bg-slate-50 font-semibold text-slate-900 border-t border-slate-200">
+                        <td />
                         <td colSpan={periodMonths.length + 2} className="py-2.5 px-3 text-right">
                           Total Budget:
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono">৳{formatAmount(createTotal)}</td>
-                        <td />
                       </tr>
                     </tfoot>
                   )}

@@ -985,11 +985,11 @@ export default function ChartOfAccountsPage() {
               <thead className="bg-grid-head border-b border-line text-[12px] font-bold text-ink">
                 <tr>
                   <th className="px-3 py-2 w-12 border-r border-line text-center">SL</th>
+                  <th className="px-3 py-2 w-40 border-r border-line text-center print:hidden">Action</th>
                   <th className="px-3 py-2 w-28 border-r border-line">Code</th>
                   <th className="px-4 py-2 border-r border-line">Description</th>
                   <th className="px-3 py-2 w-36 border-r border-line text-right">Amount</th>
-                  <th className="px-3 py-2 w-32 border-r border-line">Account Type</th>
-                  <th className="px-3 py-2 w-40 text-center print:hidden">Action</th>
+                  <th className="px-3 py-2 w-32">Account Type</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -1024,44 +1024,7 @@ export default function ChartOfAccountsPage() {
                           {index + 1}
                         </td>
 
-                        <td className="px-3 py-2 text-ink border-r border-line text-xs tabular-nums">
-                          {acc.code}
-                        </td>
-
-                        <td className={`py-2 pr-4 border-r border-line ${paddingLeft}`}>
-                          <span
-                            className={
-                              isGroup
-                                ? "font-semibold text-ink"
-                                : isClass || isCategory
-                                  ? "font-medium text-ink"
-                                  : "text-ink-muted"
-                            }
-                          >
-                            {acc.name}
-                          </span>
-                        </td>
-
-                        <td className="px-3 py-2 text-right text-ink border-r border-line text-xs tabular-nums">
-                          {isGL ? (
-                            <button
-                              type="button"
-                              onClick={() => setLedgerAccount(acc)}
-                              title="View General Ledger transactions"
-                              className="underline decoration-ink-faint hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer tabular-nums"
-                            >
-                              {fmtAmount(acc.rollupBalance)}
-                            </button>
-                          ) : (
-                            <span>{fmtAmount(acc.rollupBalance)}</span>
-                          )}
-                        </td>
-
-                        <td className="px-3 py-2 text-ink-muted border-r border-line text-xs">
-                          {acc.tier}
-                        </td>
-
-                        <td className="px-3 py-2 text-center print:hidden">
+                        <td className="px-3 py-2 text-center border-r border-line print:hidden">
                           <div className="row-actions flex items-center justify-center gap-2">
                             {(isGroup || isClass || isCategory) && (
                               <button disabled={!perms.create}
@@ -1128,6 +1091,43 @@ export default function ChartOfAccountsPage() {
                               </button>
                             )}
                           </div>
+                        </td>
+
+                        <td className="px-3 py-2 text-ink border-r border-line text-xs tabular-nums">
+                          {acc.code}
+                        </td>
+
+                        <td className={`py-2 pr-4 border-r border-line ${paddingLeft}`}>
+                          <span
+                            className={
+                              isGroup
+                                ? "font-semibold text-ink"
+                                : isClass || isCategory
+                                  ? "font-medium text-ink"
+                                  : "text-ink-muted"
+                            }
+                          >
+                            {acc.name}
+                          </span>
+                        </td>
+
+                        <td className="px-3 py-2 text-right text-ink border-r border-line text-xs tabular-nums">
+                          {isGL ? (
+                            <button
+                              type="button"
+                              onClick={() => setLedgerAccount(acc)}
+                              title="View General Ledger transactions"
+                              className="underline decoration-ink-faint hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer tabular-nums"
+                            >
+                              {fmtAmount(acc.rollupBalance)}
+                            </button>
+                          ) : (
+                            <span>{fmtAmount(acc.rollupBalance)}</span>
+                          )}
+                        </td>
+
+                        <td className="px-3 py-2 text-ink-muted text-xs">
+                          {acc.tier}
                         </td>
                       </tr>
                     );
@@ -1283,10 +1283,10 @@ export default function ChartOfAccountsPage() {
               <thead className="bg-grid-head border-b border-line text-[12px] font-bold text-ink">
                 <tr>
                   <th className="px-3 py-2 w-16 border-r border-line text-center">SL</th>
+                  <th className="px-3 py-2 w-32 border-r border-line text-center">Action</th>
                   <th className="px-4 py-2 border-r border-line">Employee Name</th>
                   <th className="px-4 py-2 border-r border-line">Voucher Type</th>
-                  <th className="px-4 py-2 border-r border-line">Account Head</th>
-                  <th className="px-3 py-2 w-32 text-center">Action</th>
+                  <th className="px-4 py-2">Account Head</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -1302,24 +1302,7 @@ export default function ChartOfAccountsPage() {
                       <td className="px-3 py-2 text-center text-ink-faint border-r border-line tabular-nums">
                         {index + 1}
                       </td>
-                      <td className="px-4 py-2 font-medium text-ink border-r border-line">
-                        {perm.employeeName}
-                        <span className="text-[11px] text-ink-faint block font-mono">
-                          {perm.employeeId}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2 text-ink-muted border-r border-line">
-                        <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[12px] font-semibold">
-                          {perm.voucherType}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2 text-ink border-r border-line">
-                        <span className="font-mono text-blue-700 dark:text-blue-300 font-semibold mr-1.5">
-                          {perm.accountHeadCode}
-                        </span>
-                        {perm.accountHeadName}
-                      </td>
-                      <td className="px-3 py-2 text-center">
+                      <td className="px-3 py-2 text-center border-r border-line">
                         <div className="row-actions flex items-center justify-center gap-2">
                           <button disabled={!perms.edit}
                             type="button"
@@ -1344,6 +1327,23 @@ export default function ChartOfAccountsPage() {
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
+                      </td>
+                      <td className="px-4 py-2 font-medium text-ink border-r border-line">
+                        {perm.employeeName}
+                        <span className="text-[11px] text-ink-faint block font-mono">
+                          {perm.employeeId}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2 text-ink-muted border-r border-line">
+                        <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[12px] font-semibold">
+                          {perm.voucherType}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2 text-ink">
+                        <span className="font-mono text-blue-700 dark:text-blue-300 font-semibold mr-1.5">
+                          {perm.accountHeadCode}
+                        </span>
+                        {perm.accountHeadName}
                       </td>
                     </tr>
                   ))

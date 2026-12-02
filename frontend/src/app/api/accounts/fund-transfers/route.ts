@@ -42,12 +42,20 @@ async function handlePOST(request: Request, _context: unknown, actor: Actor) {
     const expDate = body.expectedDate ? new Date(body.expectedDate) : null;
     const fromOfficeId = uuidOrNull(body.fromOfficeId);
     const toOfficeId = uuidOrNull(body.toOfficeId);
-    const officeName =
+    const reqStatus = String(body.status || "SUBMITTED").toUpperCase();
+    const isCompleted = reqStatus === "COMPLETED" || reqStatus === "RECEIVED";
+    const isDispatched = isCompleted || reqStatus === "IN_TRANSIT";
+    const fromOfficeNameResolved =
       (typeof body.fromOfficeName === "string" && body.fromOfficeName.trim()) ||
       (await resolveOfficeNameById(prisma, fromOfficeId)) ||
       (typeof body.toOfficeName === "string" && body.toOfficeName.trim()) ||
       (await resolveOfficeNameById(prisma, toOfficeId));
-    const num = await nextMonthlyDocNo("FT", officeName, body.requestDate || validReqDate, async (stem) =>
+    const toOfficeNameResolved =
+      (typeof body.toOfficeName === "string" && body.toOfficeName.trim()) ||
+      (await resolveOfficeNameById(prisma, toOfficeId)) ||
+      fromOfficeNameResolved;
+    const txDateInput = body.requestDate || validReqDate;
+    const num = await nextMonthlyDocNo("FT", fromOfficeNameResolved, txDateInput, async (stem) =>
       (
         await prisma.fundTransfer.findFirst({
           where: { transferNumber: { startsWith: stem } },
@@ -56,11 +64,35 @@ async function handlePOST(request: Request, _context: unknown, actor: Actor) {
         })
       )?.transferNumber,
     );
+    const outCode = isDispatched
+      ? await nextMonthlyDocNo("FTO", fromOfficeNameResolved, txDateInput, async (stem) =>
+          (
+            await prisma.fundTransfer.findFirst({
+              where: { outCode: { startsWith: stem } },
+              orderBy: { outCode: "desc" },
+              select: { outCode: true },
+            })
+          )?.outCode,
+        )
+      : null;
+    const receiveCode = isCompleted
+      ? await nextMonthlyDocNo("FTR", toOfficeNameResolved, txDateInput, async (stem) =>
+          (
+            await prisma.fundTransfer.findFirst({
+              where: { receiveCode: { startsWith: stem } },
+              orderBy: { receiveCode: "desc" },
+              select: { receiveCode: true },
+            })
+          )?.receiveCode,
+        )
+      : null;
 
     const created = await prisma.fundTransfer.create({
       data: {
         transferNumber: num,
         requestCode: body.requestCode || num,
+        outCode,
+        receiveCode,
         requestDate: validReqDate,
         expectedDate: expDate && !Number.isNaN(expDate.getTime()) ? expDate : null,
         fromOfficeId,

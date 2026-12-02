@@ -1462,6 +1462,7 @@ export default function RequisitionsView() {
                   <thead>
                     <tr>
                       <th>SL</th>
+                      <th className="text-center">Action</th>
                       <th>Section / Department</th>
                       <th className="text-center">Total Requests</th>
                       <th className="text-right">Total Est. Amount</th>
@@ -1470,7 +1471,6 @@ export default function RequisitionsView() {
                       <th className="text-center">Approved</th>
                       <th className="text-center">Converted to PO</th>
                       <th className="text-center">Rejected/Closed</th>
-                      <th className="text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1484,6 +1484,20 @@ export default function RequisitionsView() {
                       departmentSummary.map((d, idx) => (
                         <tr key={d.department} className="hover:bg-canvas transition-colors">
                           <td className="text-center font-mono text-ink-faint">{idx + 1}</td>
+                          <td className="text-center">
+                            <div className="row-actions flex items-center justify-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedSection(d.department);
+                                  handleTabChange("PURCHASE_REQUISITION");
+                                }}
+                                className="px-2.5 py-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline font-semibold"
+                              >
+                                View List &rarr;
+                              </button>
+                            </div>
+                          </td>
                           <td className="font-semibold text-ink">{d.department}</td>
                           <td className="text-center font-mono font-medium">{d.totalCount}</td>
                           <td className="text-right font-mono font-bold text-ink">
@@ -1494,18 +1508,6 @@ export default function RequisitionsView() {
                           <td className="text-center font-mono text-emerald-600 dark:text-emerald-400 font-semibold">{d.approved}</td>
                           <td className="text-center font-mono text-blue-600 dark:text-blue-400 font-semibold">{d.converted}</td>
                           <td className="text-center font-mono text-rose-500">{d.rejected}</td>
-                          <td className="text-center">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedSection(d.department);
-                                handleTabChange("PURCHASE_REQUISITION");
-                              }}
-                              className="px-2.5 py-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline font-semibold"
-                            >
-                              View List &rarr;
-                            </button>
-                          </td>
                         </tr>
                       ))
                     )}

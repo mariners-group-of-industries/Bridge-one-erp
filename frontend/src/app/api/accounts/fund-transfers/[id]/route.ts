@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
 import { createVoucherInTx } from "@/lib/accounting/accounts-service";
+import { nextMonthlyDocNo } from "@/lib/doc-serial";
 import type { Actor } from "@/lib/auth/actor";
 import { denyUnless } from "@/lib/permissions/require";
 import { approvalNote, recordApproval } from "@/lib/approval/engine";
@@ -73,10 +74,20 @@ async function handlePATCH(
           });
         }
 
+        const outCode = await nextMonthlyDocNo("FTO", transfer.fromOfficeName || transfer.toOfficeName, new Date(), async (stem) =>
+          (
+            await tx.fundTransfer.findFirst({
+              where: { outCode: { startsWith: stem } },
+              orderBy: { outCode: "desc" },
+              select: { outCode: true },
+            })
+          )?.outCode,
+        );
+
         return tx.fundTransfer.update({
           where: { id },
           data: {
-            outCode: `OUT-${transfer.transferNumber}`,
+            outCode,
             transferredAmount: sent,
             status: "IN_TRANSIT",
             dispatchedAt: new Date(),
@@ -111,10 +122,20 @@ async function handlePATCH(
           });
         }
 
+        const receiveCode = await nextMonthlyDocNo("FTR", transfer.toOfficeName || transfer.fromOfficeName, new Date(), async (stem) =>
+          (
+            await tx.fundTransfer.findFirst({
+              where: { receiveCode: { startsWith: stem } },
+              orderBy: { receiveCode: "desc" },
+              select: { receiveCode: true },
+            })
+          )?.receiveCode,
+        );
+
         return tx.fundTransfer.update({
           where: { id },
           data: {
-            receiveCode: `RCV-${transfer.transferNumber}`,
+            receiveCode,
             receivedAmount: received,
             receivedPerson: actor.name,
             status: "RECEIVED",
@@ -148,10 +169,20 @@ async function handlePATCH(
             });
           }
         }
+        const returnCode = await nextMonthlyDocNo("RET", transfer.toOfficeName || transfer.fromOfficeName, new Date(), async (stem) =>
+          (
+            await tx.fundTransfer.findFirst({
+              where: { returnCode: { startsWith: stem } },
+              orderBy: { returnCode: "desc" },
+              select: { returnCode: true },
+            })
+          )?.returnCode,
+        );
+
         return tx.fundTransfer.update({
           where: { id },
           data: {
-            returnCode: `RET-${transfer.transferNumber}`,
+            returnCode,
             status: "RETURNED",
           },
         });

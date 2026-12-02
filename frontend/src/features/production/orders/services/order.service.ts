@@ -8,7 +8,7 @@ import { requireOffice, scopedBusinessUnitIds } from "@/features/sales/lib/scope
 import { userNames } from "@/features/sales/lib/users";
 import { round2, round4 } from "../../bom/lib/bom-totals";
 import { productionNumber } from "../../lib/numbering";
-import { companyDocumentNumber } from "@/features/sales/lib/sequence";
+import { issueMonthlySequenceNumber } from "@/lib/doc-serial";
 import {
   ORDER_APPROVAL_FEATURE,
   customerSearchSchema,
@@ -65,13 +65,15 @@ async function ensureProductionStoreRequisition(
     .filter((m) => m.qty > 0);
   if (!lines.length) return;
 
-  const number = await companyDocumentNumber(
-    tx,
-    order.businessUnitId,
-    "INVENTORY_STORE_REQUISITION",
-    "SR-",
-    fromDbDate(order.orderDate),
-  );
+  const number = await issueMonthlySequenceNumber(tx, {
+    businessUnitId: order.businessUnitId,
+    docType: "INVENTORY_STORE_REQUISITION",
+    prefix: "SR-",
+    officeName: order.office.name,
+    date: fromDbDate(order.orderDate),
+    taken: async (n) =>
+      Boolean(await tx.inventoryDocument.findFirst({ where: { businessUnitId: order.businessUnitId, number: n }, select: { id: true } })),
+  });
   const actorLabel = (actor.name ?? actor.id).slice(0, 150);
   await tx.inventoryDocument.create({
     data: {

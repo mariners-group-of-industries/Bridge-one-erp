@@ -290,7 +290,19 @@ export async function createDocument(actor: Actor, type: InventoryDocType, raw: 
           : type === "GATE_PASS" && input.subtype === "Visitor"
             ? "PENDING"
             : "COMPLETED";
-    const officeName = await resolveOfficeNameById(tx, source?.officeId ?? target?.officeId ?? null);
+    const explicitOfficeId = source?.officeId ?? target?.officeId ?? input.officeId ?? null;
+    let officeName = await resolveOfficeNameById(tx, explicitOfficeId);
+    if (!officeName && typeof input.meta?.officeName === "string" && input.meta.officeName.trim()) {
+      officeName = input.meta.officeName.trim();
+    }
+    if (!officeName && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(actor.id)) {
+      const access = await tx.userOfficeAccess.findFirst({
+        where: { userId: actor.id },
+        select: { office: { select: { name: true } } },
+        orderBy: { createdAt: "asc" },
+      });
+      officeName = access?.office.name ?? null;
+    }
     const number = await issueMonthlySequenceNumber(tx, {
       businessUnitId,
       docType: `INVENTORY_${type}`,

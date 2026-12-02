@@ -752,12 +752,12 @@ function DocumentForm({
                   <thead className="bg-blue-50 text-xs text-ink dark:bg-blue-500/10">
                     <tr>
                       <th className={cn(headerCell, "w-10")}>SL</th>
+                      <th className={cn(headerCell, "w-14 text-center")}>Action</th>
                       <th className={headerCell}>Item Code</th>
                       <th className={headerCell}>Item Name</th>
                       <th className={headerCell}>UoM</th>
                       <th className={cn(headerCell, "text-right")}>Current Avg Rate</th>
                       <th className={cn(headerCell, "text-right")}>Qty</th>
-                      <th className={cn(headerCell, "w-14 text-center")}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -773,17 +773,17 @@ function DocumentForm({
                       return (
                         <tr key={line.itemId} className="border-t border-line">
                           <td className="px-2 py-1.5 text-ink-muted">{index + 1}</td>
+                          <td className="px-1 py-1.5 text-center">
+                            <Button variant="ghost" size="icon" aria-label={`Remove ${item?.name ?? "line"}`} onClick={() => setLines(lines.filter((_, i) => i !== index))}>
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </td>
                           <td className="px-2 py-1.5 font-mono text-xs whitespace-nowrap">{item?.code ?? "—"}</td>
                           <td className="min-w-40 px-2 py-1.5"><BatchItemMark itemId={line.itemId} />{item?.name ?? "—"}</td>
                           <td className="px-2 py-1.5 text-ink-muted">{item?.uom ?? "—"}</td>
                           <td className={numCell}>{money(item?.costPrice)}</td>
                           <td className="px-2 py-1.5 text-right">
                             <input aria-label={`Qty of ${item?.name ?? "item"}`} type="number" step="any" min={0} value={line.qty} onChange={(e) => setLine(index, { qty: e.target.value })} className={cn(CONTROL, "h-8 w-28 text-right")} />
-                          </td>
-                          <td className="px-1 py-1.5 text-center">
-                            <Button variant="ghost" size="icon" aria-label={`Remove ${item?.name ?? "line"}`} onClick={() => setLines(lines.filter((_, i) => i !== index))}>
-                              <Trash2 className="size-4" />
-                            </Button>
                           </td>
                         </tr>
                       );
@@ -828,12 +828,12 @@ function DocumentForm({
                   <thead className="bg-blue-50 text-xs text-ink dark:bg-blue-500/10">
                     <tr>
                       <th className={cn(headerCell, "w-10")}>SL</th>
+                      <th className={cn(headerCell, "w-14 text-center")}>Action</th>
                       {columns.map((c) => (
                         <th key={c} className={cn(headerCell, ["cost", "trade", "mrp", "stock", "altQty", "qty", "amount"].includes(c) && "text-right")}>
                           {columnLabel(c, config)}
                         </th>
                       ))}
-                      <th className={cn(headerCell, "w-14 text-center")}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -849,14 +849,14 @@ function DocumentForm({
                       return (
                         <tr key={`${line.itemId}-${index}`} className="border-t border-line">
                           <td className="px-2 py-1.5 text-ink-muted">{index + 1}</td>
-                          {columns.map((c) => (
-                            <GridCell key={c} column={c} item={item} line={line} stock={onHand.get(line.itemId) ?? 0} hasStock={!!stockWarehouseId} numCell={numCell} signed={config.signed} onChange={(patch) => setLine(index, patch)} />
-                          ))}
                           <td className="px-1 py-1.5 text-center">
                             <Button variant="ghost" size="icon" aria-label={`Remove ${item?.name ?? "line"}`} onClick={() => setLines(lines.filter((_, i) => i !== index))}>
                               <Trash2 className="size-4" />
                             </Button>
                           </td>
+                          {columns.map((c) => (
+                            <GridCell key={c} column={c} item={item} line={line} stock={onHand.get(line.itemId) ?? 0} hasStock={!!stockWarehouseId} numCell={numCell} signed={config.signed} onChange={(patch) => setLine(index, patch)} />
+                          ))}
                         </tr>
                       );
                     })}
@@ -864,11 +864,13 @@ function DocumentForm({
                   {lines.length > 0 && (
                     <tfoot>
                       <tr className="border-t border-line bg-canvas font-semibold">
-                        <td colSpan={columns.indexOf("qty") >= 0 ? columns.indexOf("qty") + 1 : columns.length + 1} className="px-2 py-2 text-right">
+                        <td colSpan={columns.indexOf("qty") >= 0 ? columns.indexOf("qty") + 2 : columns.length + 2} className="px-2 py-2 text-right">
                           Total
                         </td>
                         {columns.indexOf("qty") >= 0 && <td className="px-2 py-2 text-right tabular-nums">{qtyText(totalQty)}</td>}
-                        <td colSpan={columns.length - (columns.indexOf("qty") >= 0 ? columns.indexOf("qty") + 1 : columns.length) + 1} />
+                        {columns.indexOf("qty") >= 0 && columns.length - columns.indexOf("qty") - 1 > 0 && (
+                          <td colSpan={columns.length - columns.indexOf("qty") - 1} />
+                        )}
                       </tr>
                     </tfoot>
                   )}

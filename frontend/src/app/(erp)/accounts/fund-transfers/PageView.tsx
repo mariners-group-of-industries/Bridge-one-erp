@@ -238,12 +238,9 @@ export default function FundTransferPage() {
     if (form.requestedAmount <= 0) return;
     const resolved = resolveForm(true);
     if (!resolved.data) return setFormError(resolved.error);
-    const count = transfers.length + 1;
-    const outCode = `FTO-MG260500${(10 + count).toString()}`;
     const ok = await run("direct", () => createTransfer({
       ...resolved.data,
       status: "Completed",
-      outCode,
     }));
     if (!ok) return;
     toast.success("Fund transfer saved.");
@@ -1137,7 +1134,7 @@ export default function FundTransferPage() {
                         <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.receiveDate || "10/12/2026"}</td>
                         <td className="py-2 px-3 font-mono text-ink-faint">{t.reqCode || ""}</td>
                         <td className="py-2 px-3 font-mono text-ink-muted whitespace-nowrap">{t.outCode}</td>
-                        <td className="py-2 px-3 font-mono text-blue-600 dark:text-blue-400 whitespace-nowrap">{t.receiveCode || "FTR-MG261000001"}</td>
+                        <td className="py-2 px-3 font-mono text-blue-600 dark:text-blue-400 whitespace-nowrap">{t.receiveCode || "—"}</td>
                         <td className="py-2 px-3 whitespace-nowrap font-medium text-ink">{t.fromOfficeName}</td>
                         <td className="py-2 px-3 whitespace-nowrap font-medium text-ink">{t.toOfficeName}</td>
                         <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.responsiblePerson}</td>
@@ -1184,7 +1181,7 @@ export default function FundTransferPage() {
                       <tr key={t.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="py-2 px-3 text-center text-ink-faint">{sl}</td>
                         <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.date || t.requestDate}</td>
-                        <td className="py-2 px-3 font-mono text-rose-600 dark:text-rose-400 font-medium whitespace-nowrap">{t.returnCode || "RET-MG261000001"}</td>
+                        <td className="py-2 px-3 font-mono text-rose-600 dark:text-rose-400 font-medium whitespace-nowrap">{t.returnCode || "—"}</td>
                         <td className="py-2 px-3 font-mono text-ink-faint">{t.reqCode || ""}</td>
                         <td className="py-2 px-3 font-mono text-ink-muted whitespace-nowrap">{t.outCode}</td>
                         <td className="py-2 px-3 whitespace-nowrap font-medium text-ink">{t.fromOfficeName}</td>

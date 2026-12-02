@@ -258,13 +258,13 @@ export default function StoreIssuePage() {
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
                   <th className="px-2.5 py-2 border-b border-line w-12 text-center">SL</th>
+                  <th className="px-2.5 py-2 border-b border-line w-28 text-center">Action</th>
                   <th className="px-2.5 py-2 border-b border-line w-36">Requisition Code</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">User Type</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">User</th>
                   <th className="px-2.5 py-2 border-b border-line">Remarks</th>
                   <th className="px-2.5 py-2 border-b border-line w-24 text-center">Status</th>
-                  <th className="px-2.5 py-2 border-b border-line w-28 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -282,6 +282,25 @@ export default function StoreIssuePage() {
                     <tr key={row.sl} className="hover:bg-canvas/80 transition-colors">
                       <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                         {row.sl}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line text-center">
+                        <div className="row-actions flex items-center justify-center gap-1.5">
+                          <button title={!perms.create ? needsPermission("create") : undefined} disabled={!perms.create}
+                            type="button"
+                            onClick={() => setActiveRequisitionForIssue(row)}
+                            className="h-6 px-2.5 bg-[#2563eb] hover:bg-blue-700 text-white text-[12px] font-semibold rounded flex items-center gap-1 shadow-2xs transition disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Issue</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="p-1 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted"
+                            title="View"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                       <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
                         {row.reqCode}
@@ -302,25 +321,6 @@ export default function StoreIssuePage() {
                         <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[12px]">
                           {row.status}
                         </span>
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-center">
-                        <div className="row-actions flex items-center justify-center gap-1.5">
-                          <button title={!perms.create ? needsPermission("create") : undefined} disabled={!perms.create}
-                            type="button"
-                            onClick={() => setActiveRequisitionForIssue(row)}
-                            className="h-6 px-2.5 bg-[#2563eb] hover:bg-blue-700 text-white text-[12px] font-semibold rounded flex items-center gap-1 shadow-2xs transition disabled:opacity-40 disabled:cursor-not-allowed"
-                          >
-                            <Plus className="w-3 h-3" />
-                            <span>Issue</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="p-1 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted"
-                            title="View"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
                       </td>
                     </tr>
                   ))
@@ -400,6 +400,7 @@ export default function StoreIssuePage() {
             <table className="erp-table w-full text-left text-xs border-collapse">
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
+                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                   <th className="px-2.5 py-2 border-b border-line w-36">Issue Code</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Issue Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-36">Requisition Code</th>
@@ -407,7 +408,6 @@ export default function StoreIssuePage() {
                   <th className="px-2.5 py-2 border-b border-line w-24">User Type</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">User</th>
                   <th className="px-2.5 py-2 border-b border-line">Remarks</th>
-                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -423,27 +423,6 @@ export default function StoreIssuePage() {
                 ) : (
                   paginatedIssued.map((row) => (
                     <tr key={row.issueCode} className="hover:bg-canvas/80 transition-colors">
-                      <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
-                        {row.issueCode}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
-                        {row.issueDate}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line font-mono text-ink whitespace-nowrap">
-                        {row.requisitionCode}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line font-mono text-ink whitespace-nowrap">
-                        {row.productionEntryCode}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
-                        {row.userType}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
-                        {row.user}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
-                        {row.remarks}
-                      </td>
                       <td className="px-2.5 py-2 border-b border-line text-center">
                         <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
                           {row.attachment && (
@@ -471,6 +450,27 @@ export default function StoreIssuePage() {
                             <Eye className="w-3.5 h-3.5" />
                           </button>
                         </div>
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
+                        {row.issueCode}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
+                        {row.issueDate}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line font-mono text-ink whitespace-nowrap">
+                        {row.requisitionCode}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line font-mono text-ink whitespace-nowrap">
+                        {row.productionEntryCode}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
+                        {row.userType}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
+                        {row.user}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
+                        {row.remarks}
                       </td>
                     </tr>
                   ))
