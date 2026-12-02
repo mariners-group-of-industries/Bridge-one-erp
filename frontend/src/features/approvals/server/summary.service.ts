@@ -337,8 +337,8 @@ export const SOURCES: readonly Source[] = [
     rejected: ["REJECTED"],
     counts: async (units) => rows(await db().assetMaintenance.groupBy({ ...groupArgs, where: inUnits(units) })),
     oldest: async (units, take) =>
-      (await db().assetMaintenance.findMany({ ...pick(take), where: { ...inUnits(units), status: "PENDING_APPROVAL" }, select: { id: true, workOrderNo: true, assetName: true, createdAt: true } })).map((r) => ({
-        id: r.id,
+      (await db().assetMaintenance.findMany({ ...pick(take), where: { ...inUnits(units), status: "PENDING_APPROVAL" }, select: { id: true, businessUnitId: true, totalCost: true, workOrderNo: true, assetName: true, createdAt: true } })).map((r) => ({
+        id: r.id, unitId: r.businessUnitId, amount: Number(r.totalCost),
         reference: `${r.workOrderNo} — ${r.assetName}`,
         createdAt: r.createdAt,
       })),
