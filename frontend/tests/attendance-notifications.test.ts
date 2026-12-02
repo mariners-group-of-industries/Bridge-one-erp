@@ -165,6 +165,7 @@ describe("attendance whatsapp notifications", () => {
       whatsappGroupId: "120363012345678901@g.us",
       whatsappGroupName: "Attendance Alerts",
       departmentFilter: null,
+      maxNotificationAgeMinutes: 1440,
       messageTemplate: "Check-In: {employee_name} at {time}",
       checkInTemplate: "Check-In: {employee_name} ({office}) at {time}",
       lateTemplate: "LATE: {employee_name} ({employee_id}) at {time} — late by {late_duration} [{office}/{department}]",
@@ -230,6 +231,7 @@ describe("attendance whatsapp notifications", () => {
       whatsappGroupId: "120363012345678901@g.us",
       whatsappGroupName: "Attendance Alerts",
       departmentFilter: null,
+      maxNotificationAgeMinutes: 1440,
       messageTemplate: "In: {employee_name} at {time}",
       checkInTemplate: "In: {employee_name} at {time}",
       checkOutTemplate: "Out-Time: {employee_name} ({office}) departed at {time} ({status})",
@@ -270,6 +272,7 @@ describe("attendance whatsapp notifications", () => {
       whatsappGroupId: "120363012345678901@g.us",
       whatsappGroupName: "Attendance Alerts",
       departmentFilter: null,
+      maxNotificationAgeMinutes: 1440,
       messageTemplate: "In: {employee_name} ({status})",
     });
 

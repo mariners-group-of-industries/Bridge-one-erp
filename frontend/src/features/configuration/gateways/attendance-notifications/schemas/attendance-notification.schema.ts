@@ -1,39 +1,27 @@
 import { z } from "zod";
 
 export const DEFAULT_ATTENDANCE_MESSAGE_TEMPLATE = [
-  "Assalamualaikum Sir,",
   "Name: {employee_name} (ID: {employee_id})",
   "Desig: {designation}",
-  "Dept: {department} | Office: {office}",
-  "Shift: {shift}",
-  "In-Time: {date} at {time} ({status} as per software report)",
+  "In -Time: {date} at {time}",
 ].join("\n");
 
 export const DEFAULT_CHECK_IN_TEMPLATE = [
-  "Assalamualaikum Sir,",
   "Name: {employee_name} (ID: {employee_id})",
   "Desig: {designation}",
-  "Dept: {department} | Office: {office}",
-  "Shift: {shift}",
-  "In-Time: {date} at {time} ({status} as per software report)",
+  "In -Time: {date} at {time}",
 ].join("\n");
 
 export const DEFAULT_LATE_TEMPLATE = [
-  "Assalamualaikum Sir,",
   "Name: {employee_name} (ID: {employee_id})",
   "Desig: {designation}",
-  "Dept: {department} | Office: {office}",
-  "Shift: {shift}",
-  "In-Time: {date} at {time} (Late by {late_duration} as per software report)",
+  "In -Time: {date} at {time} (*Late Arrival*)",
 ].join("\n");
 
 export const DEFAULT_CHECK_OUT_TEMPLATE = [
-  "Assalamualaikum Sir,",
   "Name: {employee_name} (ID: {employee_id})",
   "Desig: {designation}",
-  "Dept: {department} | Office: {office}",
-  "Shift: {shift}",
-  "Out-Time: {date} at {time} (Checked Out)",
+  "Out-Time: {date} at {time} (*Checked Out*)",
 ].join("\n");
 
 export const notificationRouteSchema = z.object({
