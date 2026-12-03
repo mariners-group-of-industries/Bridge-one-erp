@@ -76,11 +76,11 @@ async function handleGET(
       return NextResponse.json({ success: true, data });
     }
     if (path === "master/suppliers") {
-      const data = await purchaseStore.getSuppliers();
+      const data = await purchaseStore.getSuppliers(pActor);
       return NextResponse.json({ success: true, data });
     }
     if (path === "master/items") {
-      const data = await purchaseStore.getItems();
+      const data = await purchaseStore.getItems(pActor);
       return NextResponse.json({ success: true, data });
     }
     if (path === "master/purchase-form-options") {
@@ -384,11 +384,11 @@ async function handlePOST(
 
     // Quick-create Master Data (Supplier & Item) from Purchase forms
     if (path === "master/suppliers") {
-      const created = await purchaseStore.quickCreateSupplier(body);
+      const created = await purchaseStore.quickCreateSupplier(body, pActor);
       return NextResponse.json({ success: true, data: created }, { status: 201 });
     }
     if (path === "master/items") {
-      const created = await purchaseStore.quickCreateItem(body);
+      const created = await purchaseStore.quickCreateItem(body, pActor);
       return NextResponse.json({ success: true, data: created }, { status: 201 });
     }
 

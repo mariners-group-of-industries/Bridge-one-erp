@@ -41,6 +41,8 @@ import { localDate, localDaysFromToday, localToday } from "@/features/purchase/l
 import { useSession } from "@/lib/auth/session";
 import { Spinner } from "@/components/ui/spinner";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
+import { useMultilayerFeature } from "@/features/approvals/hooks/use-active-approval-features";
+import { MultilayerApprovalLink } from "@/features/approvals/components/MultilayerApprovalLink";
 import { DateInput, NativeDateInput } from "@/components/ui/date-input";
 
 const blankLine = (): JournalLineItem => ({
@@ -189,6 +191,7 @@ type SortKey = "createDate" | "transactionDate" | "voucherNumber" | "officeName"
 
 export default function AccountingJournalPage() {
   const perms = useFeaturePermissions("/accounts/journal");
+  const isMultilayerJournal = useMultilayerFeature("Journal Voucher");
   const { pending, run } = usePending();
   const vouchers = useAccountingStore((s) => s.vouchers);
   const accounts = useAccountingStore((s) => s.accounts);
@@ -1869,15 +1872,19 @@ export default function AccountingJournalPage() {
                               >
                                 <Pencil className="size-3.5" />
                               </button>
-                              <button
-                                type="button"
-                                disabled={!perms.approve}
-                                onClick={() => setApproveConfirmTarget(v)}
-                                title={!perms.approve ? needsPermission("approve") : "Approve & Post Voucher"}
-                                className="text-amber-600 hover:text-emerald-700 disabled:opacity-40"
-                              >
-                                <ShieldCheck className="size-3.5" />
-                              </button>
+                              {isMultilayerJournal ? (
+                                <MultilayerApprovalLink />
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={!perms.approve}
+                                  onClick={() => setApproveConfirmTarget(v)}
+                                  title={!perms.approve ? needsPermission("approve") : "Approve & Post Voucher"}
+                                  className="text-amber-600 hover:text-emerald-700 disabled:opacity-40"
+                                >
+                                  <ShieldCheck className="size-3.5" />
+                                </button>
+                              )}
                             </>
                           ) : (
                             <>

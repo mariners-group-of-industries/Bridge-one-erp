@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
+import type { Actor } from "@/lib/auth/actor";
+import { scopedOfficeIds } from "@/lib/auth/business-unit-scope";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function handleGET() {
+async function handleGET(_request: Request, _context: unknown, actor: Actor) {
   try {
     const prisma = db();
+    const officeIds = await scopedOfficeIds(actor);
     const centers = await prisma.costCenter.findMany({
+      where: officeIds ? { officeId: { in: officeIds } } : undefined,
       orderBy: [{ code: "asc" }],
     });
     return NextResponse.json({ success: true, data: centers });

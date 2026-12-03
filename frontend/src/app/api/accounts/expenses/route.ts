@@ -4,14 +4,19 @@ import { apiHandler } from "@/lib/api/handler";
 import { AppError } from "@/lib/api/errors";
 import { createExpenseRecord } from "@/features/accounts/server/expense.service";
 import type { Actor } from "@/lib/auth/actor";
+import { scopedOfficeIds } from "@/lib/auth/business-unit-scope";
 
-async function handleGET(request: Request) {
+async function handleGET(request: Request, _context: unknown, actor: Actor) {
   try {
     const url = new URL(request.url);
     const kind = url.searchParams.get("kind");
     const prisma = db();
+    const officeIds = await scopedOfficeIds(actor);
     const rows = await prisma.expenseRecord.findMany({
-      where: kind ? { recordKind: kind } : undefined,
+      where: {
+        ...(kind ? { recordKind: kind } : {}),
+        ...(officeIds ? { officeId: { in: officeIds } } : {}),
+      },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     });
     return NextResponse.json({ success: true, data: rows });

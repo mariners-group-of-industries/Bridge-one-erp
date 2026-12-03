@@ -23,6 +23,9 @@ export async function requireWarehouse(actor: Actor, warehouseId: string, client
   });
   if (!warehouse) throw notFound("Warehouse");
   assertCompanyAccess(actor, warehouse.office.businessUnit.companyId, "Warehouse");
+  if (actor.businessUnitScope && warehouse.office.businessUnitId !== actor.businessUnitScope) {
+    throw notFound("Warehouse");
+  }
   return { id: warehouse.id, name: warehouse.name, officeId: warehouse.officeId, businessUnitId: warehouse.office.businessUnitId };
 }
 

@@ -18,6 +18,8 @@ import {
   Upload,
 } from "lucide-react";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
+import { useMultilayerFeature } from "@/features/approvals/hooks/use-active-approval-features";
+import { MultilayerApprovalLink } from "@/features/approvals/components/MultilayerApprovalLink";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { NativeDateInput } from "@/components/ui/date-input";
 
@@ -51,6 +53,7 @@ interface SummaryRow {
 
 export default function StoreRequisitionPage() {
   const perms = useFeaturePermissions("/inventory/store-requisition");
+  const isMultilayerRequisition = useMultilayerFeature("Store Requisition");
   const toast = useToast();
   const [activeTab, setActiveTab] = useState<StoreRequisitionTab>("REQUISITION_LIST");
   const docs = useResource("store-requisition-all", () => inventoryApi.list("store-requisition"));
@@ -371,26 +374,29 @@ export default function StoreRequisitionPage() {
                       </td>
                       <td className="px-2.5 py-2 border-b border-line text-center">
                         <div className="row-actions flex items-center justify-center gap-1 text-ink-muted">
-                          {row.status === "Pending" && (
-                            <>
-                              <button title={!perms.approve ? needsPermission("approve") : undefined}
-                                type="button"
-                                disabled={(busyId === row.id) || !perms.approve}
-                                onClick={() => review(row, "approve")}
-                                className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-50"
-                              >
-                                Approve
-                              </button>
-                              <button title={!perms.approve ? needsPermission("approve") : undefined}
-                                type="button"
-                                disabled={(busyId === row.id) || !perms.approve}
-                                onClick={() => review(row, "reject")}
-                                className="px-1.5 py-0.5 rounded border border-red-300 dark:border-red-500/30 text-red-600 dark:text-red-400 text-[11px] font-semibold disabled:opacity-50"
-                              >
-                                Reject
-                              </button>
-                            </>
-                          )}
+                          {row.status === "Pending" &&
+                            (isMultilayerRequisition ? (
+                              <MultilayerApprovalLink />
+                            ) : (
+                              <>
+                                <button title={!perms.approve ? needsPermission("approve") : undefined}
+                                  type="button"
+                                  disabled={(busyId === row.id) || !perms.approve}
+                                  onClick={() => review(row, "approve")}
+                                  className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-50"
+                                >
+                                  Approve
+                                </button>
+                                <button title={!perms.approve ? needsPermission("approve") : undefined}
+                                  type="button"
+                                  disabled={(busyId === row.id) || !perms.approve}
+                                  onClick={() => review(row, "reject")}
+                                  className="px-1.5 py-0.5 rounded border border-red-300 dark:border-red-500/30 text-red-600 dark:text-red-400 text-[11px] font-semibold disabled:opacity-50"
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            ))}
                           <button onClick={() => invPrint.print(findInvDoc(row.id))}
                             type="button"
                             className="p-1 hover:text-blue-600 dark:hover:text-blue-400"

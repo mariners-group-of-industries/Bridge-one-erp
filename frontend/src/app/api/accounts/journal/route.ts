@@ -3,11 +3,15 @@ import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
 import { AppError } from "@/lib/api/errors";
 import { createJournalVoucher } from "@/features/accounts/server/journal.service";
+import type { Actor } from "@/lib/auth/actor";
+import { scopedOfficeIds } from "@/lib/auth/business-unit-scope";
 
-async function handleGET() {
+async function handleGET(_request: Request, _context: unknown, actor: Actor) {
   try {
     const prisma = db();
+    const officeIds = await scopedOfficeIds(actor);
     const vouchers = await prisma.journalVoucher.findMany({
+      where: officeIds ? { officeId: { in: officeIds } } : undefined,
       include: {
         lines: true,
       },

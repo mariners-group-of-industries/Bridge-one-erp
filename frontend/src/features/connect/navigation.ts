@@ -33,7 +33,7 @@ export const tasksLink: NavLink = {
 export const kanbanFlowLink: NavLink = {
   label: "Kanban Flow",
   href: connectPaths.kanbanFlow,
-  description: "Visual Kanban flow board across To Do, In Progress, In Review, and Done.",
+  description: "Visual Kanban flow board across To Do, In Progress, Blocked, In Review, and Done.",
   keywords: ["kanban", "kanban flow", "board", "todo", "workflow", "stages", "tasks"],
 };
 

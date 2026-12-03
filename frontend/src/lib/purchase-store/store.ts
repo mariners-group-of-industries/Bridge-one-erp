@@ -367,9 +367,11 @@ class PurchaseDataStore {
       }));
   }
 
-  public async getSuppliers(): Promise<Supplier[]> {
+  public async getSuppliers(actor?: PurchaseActor): Promise<Supplier[]> {
+    const scope = await resolvePurchaseOrgScope(actor);
+    const buWhere = scope.businessUnitIds ? { businessUnitId: { in: scope.businessUnitIds } } : {};
     const rows = await db().supplier.findMany({
-      where: { isActive: true },
+      where: { isActive: true, ...buWhere },
       orderBy: { name: "asc" },
     });
     return rows.map((s) => ({
@@ -387,16 +389,19 @@ class PurchaseDataStore {
     }));
   }
 
-  public async getItems(): Promise<Item[]> {
+  public async getItems(actor?: PurchaseActor): Promise<Item[]> {
     const prisma = db();
+    const scope = await resolvePurchaseOrgScope(actor);
+    const buWhere = scope.businessUnitIds ? { businessUnitId: { in: scope.businessUnitIds } } : {};
     const [rows, stockAgg] = await Promise.all([
       prisma.item.findMany({
-        where: { isActive: true },
+        where: { isActive: true, ...buWhere },
         include: { category: { include: { parent: { include: { parent: true } } } } },
         orderBy: { name: "asc" },
       }),
       prisma.stockEntry.groupBy({
         by: ["itemId"],
+        where: buWhere,
         _sum: { qty: true },
       }),
     ]);
@@ -464,7 +469,18 @@ class PurchaseDataStore {
   public async getPurchaseFormOptions(actor?: PurchaseActor) {
     const prisma = db();
     const [ctx, scope] = await Promise.all([this.getContextData(), resolvePurchaseOrgScope(actor)]);
-    const buWhere = ctx.businessUnitId ? { businessUnitId: ctx.businessUnitId } : {};
+    const buWhere = scope.businessUnitIds
+      ? { businessUnitId: { in: scope.businessUnitIds } }
+      : ctx.businessUnitId
+        ? { businessUnitId: ctx.businessUnitId }
+        : {};
+    const scopedOfficeList = scope.businessUnitIds
+      ? await prisma.office.findMany({
+          where: { businessUnitId: { in: scope.businessUnitIds } },
+          select: { id: true },
+        })
+      : null;
+    const officeWhere = scopedOfficeList ? { officeId: { in: scopedOfficeList.map((o) => o.id) } } : {};
 
     const [categories, salesOrders, projects, accounts, bankAccounts, terms, employees, stockAgg] = await Promise.all([
       prisma.itemCategory.findMany({
@@ -484,7 +500,7 @@ class PurchaseDataStore {
         take: 60,
       }),
       prisma.costCenter.findMany({
-        where: { status: "ACTIVE" },
+        where: { status: "ACTIVE", ...officeWhere },
         orderBy: { code: "asc" },
       }),
       prisma.account.findMany({
@@ -500,7 +516,8 @@ class PurchaseDataStore {
         orderBy: [{ isDefault: "desc" }, { sortOrder: "asc" }],
       }),
       prisma.employee.findMany({
-        where: { isActive: true },
+        where: { isActive: true, ...officeWhere },
+        include: { office: { select: { businessUnitId: true } } },
         orderBy: { name: "asc" },
         take: 250,
       }),
@@ -571,7 +588,7 @@ class PurchaseDataStore {
         isDefault: t.isDefault,
       })),
       employees: employees
-        .filter((e) => isPlaceInOrgScope(scope, { officeId: e.officeId }))
+        .filter((e) => isPlaceInOrgScope(scope, { officeId: e.officeId, businessUnitId: e.office?.businessUnitId }))
         .map((e) => ({
           id: e.id,
           employeeCode: e.employeeCode,
@@ -590,26 +607,30 @@ class PurchaseDataStore {
     };
   }
 
-  public async quickCreateSupplier(input: {
-    name?: string;
-    phone?: string;
-    email?: string;
-    address?: string;
-    contactPerson?: string;
-    type?: string;
-    taxNumber?: string;
-    creditDays?: number;
-  }): Promise<Supplier> {
+  public async quickCreateSupplier(
+    input: {
+      name?: string;
+      phone?: string;
+      email?: string;
+      address?: string;
+      contactPerson?: string;
+      type?: string;
+      taxNumber?: string;
+      creditDays?: number;
+    },
+    actor?: PurchaseActor,
+  ): Promise<Supplier> {
     const prisma = db();
     const name = text(input.name, 150);
     if (!name) throw badRequest("Supplier name is required.");
     const ctx = await this.getContextData();
-    if (!ctx.businessUnitId) throw badRequest("Business unit is not configured.");
+    const businessUnitId = actor?.businessUnitScope || ctx.businessUnitId;
+    if (!businessUnitId) throw badRequest("Business unit is not configured.");
 
     const code = `SUP-${Date.now().toString(36).toUpperCase().slice(-6)}`;
     const created = await prisma.supplier.create({
       data: {
-        businessUnitId: ctx.businessUnitId,
+        businessUnitId,
         code,
         name,
         contactPerson: text(input.contactPerson, 150) ?? name,
@@ -639,26 +660,30 @@ class PurchaseDataStore {
     };
   }
 
-  public async quickCreateItem(input: {
-    name?: string;
-    code?: string;
-    uom?: string;
-    purchasePrice?: number;
-    vatPercent?: number;
-    categoryId?: string;
-    itemType?: string;
-    brand?: string;
-    barcode?: string;
-  }): Promise<Item> {
+  public async quickCreateItem(
+    input: {
+      name?: string;
+      code?: string;
+      uom?: string;
+      purchasePrice?: number;
+      vatPercent?: number;
+      categoryId?: string;
+      itemType?: string;
+      brand?: string;
+      barcode?: string;
+    },
+    actor?: PurchaseActor,
+  ): Promise<Item> {
     const prisma = db();
     const name = text(input.name, 200);
     if (!name) throw badRequest("Item name is required.");
     const ctx = await this.getContextData();
-    if (!ctx.businessUnitId) throw badRequest("Business unit is not configured.");
+    const businessUnitId = actor?.businessUnitScope || ctx.businessUnitId;
+    if (!businessUnitId) throw badRequest("Business unit is not configured.");
 
     const rawCode = text(input.code, 30);
     const code = rawCode || `ITM-${Date.now().toString(36).toUpperCase().slice(-6)}`;
-    const dup = await prisma.item.findFirst({ where: { businessUnitId: ctx.businessUnitId, code }, select: { id: true } });
+    const dup = await prisma.item.findFirst({ where: { businessUnitId, code }, select: { id: true } });
     if (dup) throw badRequest(`Item code "${code}" already exists.`);
 
     const categoryId = isUuid(input.categoryId) ? input.categoryId : null;
@@ -667,7 +692,7 @@ class PurchaseDataStore {
 
     const created = await prisma.item.create({
       data: {
-        businessUnitId: ctx.businessUnitId,
+        businessUnitId,
         code,
         name,
         uom: (text(input.uom, 20) || "Pcs").slice(0, 20),

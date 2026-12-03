@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
+import { AppError } from "@/lib/api/errors";
 import { createVoucherInTx } from "@/lib/accounting/accounts-service";
 import { nextMonthlyDocNo } from "@/lib/doc-serial";
 import type { Actor } from "@/lib/auth/actor";
 import { denyUnless } from "@/lib/permissions/require";
-import { approvalNote, recordApproval } from "@/lib/approval/engine";
+import { approvalNote, recordApproval, recordRejection } from "@/lib/approval/engine";
 
 async function handlePATCH(
   request: Request,
@@ -16,7 +17,7 @@ async function handlePATCH(
     const { id } = await params;
     const body = await request.json();
     const action = String(body?.action || "").toUpperCase();
-    if (action === "APPROVE") {
+    if (action === "APPROVE" || action === "REJECT") {
       const denied = denyUnless(actor, "/accounts/fund-transfers", "approve");
       if (denied) return denied;
     }
@@ -47,7 +48,24 @@ async function handlePATCH(
         });
       }
 
+      if (action === "REJECT") {
+        const office = transfer.fromOfficeId ? await tx.office.findUnique({ where: { id: transfer.fromOfficeId }, select: { businessUnitId: true } }) : null;
+        await recordRejection(tx, actor, {
+          feature: "Fund Transfer",
+          documentId: id,
+          businessUnitId: office?.businessUnitId ?? null,
+          comment: body.comments || body.comment || body.reason || null,
+        });
+        return tx.fundTransfer.update({
+          where: { id },
+          data: { status: "REJECTED" },
+        });
+      }
+
       if (action === "DISPATCH") {
+        if (transfer.status.toUpperCase() !== "APPROVED") {
+          throw new AppError(409, "CONFLICT", "Fund transfer must be approved in Multilayer Approval before dispatch.");
+        }
         const sent = Number(body.transferredAmount || transfer.approvedAmount || transfer.requestedAmount);
         const fromAcc =
           (transfer.fromAccountId && (await tx.account.findUnique({ where: { id: transfer.fromAccountId } }))) ||
@@ -96,6 +114,10 @@ async function handlePATCH(
       }
 
       if (action === "RECEIVE") {
+        const curStatus = transfer.status.toUpperCase();
+        if (curStatus !== "APPROVED" && curStatus !== "IN_TRANSIT") {
+          throw new AppError(409, "CONFLICT", "Fund transfer must be approved before receiving.");
+        }
         const received = Number(body.receivedAmount || transfer.transferredAmount || transfer.requestedAmount);
         const toAcc =
           (transfer.toAccountId && (await tx.account.findUnique({ where: { id: transfer.toAccountId } }))) ||
@@ -193,6 +215,9 @@ async function handlePATCH(
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
+    if (error instanceof AppError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error("Failed to update fund transfer:", error);
     return NextResponse.json({ success: false, error: "Failed to update fund transfer" }, { status: 500 });
   }
