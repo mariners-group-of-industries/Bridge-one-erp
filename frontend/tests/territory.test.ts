@@ -66,6 +66,41 @@ async function workbook(rows: (string | number)[][]) {
   return new Uint8Array(await book.xlsx.writeBuffer());
 }
 
+describe("sales setup per office", () => {
+  it("opens on the office with the setup, shows only the picked office's bases, and keeps layers shared", async () => {
+    await chain(); // no office given: the unit's only office
+    const branch = (await createOffice(adminActor, unitId, { ...officeInput, name: "Chattogram Branch" })).id;
+
+    const first = await getTree(adminActor, unitId);
+    expect(first.officeId).toBe(officeId); // the office with the bases opens first
+    expect(first.offices.map((o) => o.name).sort()).toEqual(["Chattogram Branch", officeInput.name].sort());
+    expect(first.nodes.map((n) => n.code)).toEqual(["BD", "R-DHK", "T-SAV"]);
+
+    const empty = await getTree(adminActor, unitId, branch);
+    expect(empty).toMatchObject({ officeId: branch, nodes: [] });
+    expect(empty.layers.map((l) => l.name)).toEqual(first.layers.map((l) => l.name)); // layers are the unit's
+    expect(empty.layers[0].nodeCount).toBe(0);
+
+    const ctg = await createNode(adminActor, { businessUnitId: unitId, officeId: branch, parentId: "", code: "BD-CTG", name: "Bangladesh" });
+    expect((await getTree(adminActor, unitId, branch)).nodes.map((n) => n.code)).toEqual(["BD-CTG"]);
+    expect((await getTree(adminActor, unitId, officeId)).nodes.map((n) => n.code)).toEqual(["BD", "R-DHK", "T-SAV"]);
+    // A child takes its parent's office, and cannot hang under another office's entry.
+    const child = await createNode(adminActor, { businessUnitId: unitId, parentId: ctg.id, code: "R-CTG", name: "Chattogram" });
+    expect((await testPrisma().salesTerritoryNode.findUniqueOrThrow({ where: { id: child.id } })).officeId).toBe(branch);
+    await expect(createNode(adminActor, { businessUnitId: unitId, officeId, parentId: ctg.id, code: "R-X", name: "X" })).rejects.toThrow(/this office/);
+    // An office of another business unit is refused.
+    const otherUnit = (await createBusinessUnit(adminActor, { ...businessUnitInput, name: "Other Unit" })).id;
+    const foreign = (await createOffice(adminActor, otherUnit, { ...officeInput, name: "Elsewhere" })).id;
+    await expect(createNode(adminActor, { businessUnitId: unitId, officeId: foreign, parentId: "", code: "F", name: "F" })).rejects.toThrow(/office of this business unit/);
+
+    // Excel upload of a names-only outline goes into the picked office.
+    const result = await importTree(adminActor, unitId, await workbook([["National", "Division"], ["Bangladesh", "Sylhet"]]), branch);
+    expect(result.errors).toEqual([]);
+    expect((await getTree(adminActor, unitId, branch)).nodes.map((n) => n.name).sort()).toEqual(["Bangladesh", "Chattogram", "Sylhet"]);
+    expect((await getTree(adminActor, unitId, officeId)).nodes).toHaveLength(3);
+  });
+});
+
 describe("sales territory", () => {
   it("seeds the default layers and builds a tree one level at a time", async () => {
     const empty = await getTree(adminActor);

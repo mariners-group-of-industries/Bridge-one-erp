@@ -75,24 +75,45 @@ export async function ensureLayers(businessUnitId: string) {
 
 // ─── Tree ─────────────────────────────────────────────────────────────────────
 
-export async function getTree(actor: Actor, businessUnitId?: string): Promise<TerritoryTree> {
+/**
+ * The office a business unit's Sales Setup opens on: the one asked for, else the
+ * office with the most of it set up (HO-Sales and Marketing today), else the first.
+ */
+async function pickOffice(unitId: string, offices: { id: string }[], officeId?: string) {
+  if (officeId && offices.some((o) => o.id === officeId)) return officeId;
+  const used = await db().salesTerritoryNode.groupBy({ by: ["officeId"], where: { businessUnitId: unitId, officeId: { not: null } }, _count: { _all: true } });
+  const busiest = used.filter((u) => offices.some((o) => o.id === u.officeId)).sort((a, b) => b._count._all - a._count._all)[0];
+  return busiest?.officeId ?? offices[0]?.id ?? "";
+}
+
+/** The office must be one of the business unit's offices. */
+async function loadOffice(businessUnitId: string, officeId: string) {
+  const office = await db().office.findFirst({ where: { id: officeId, businessUnitId }, select: { id: true } });
+  if (!office) throw badRequest("Select an office of this business unit.");
+  return office.id;
+}
+
+export async function getTree(actor: Actor, businessUnitId?: string, officeId?: string): Promise<TerritoryTree> {
   const businessUnits = await db().businessUnit.findMany({
     where: unitScope(actor),
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });
   const unitId = businessUnitId && businessUnits.some((u) => u.id === businessUnitId) ? businessUnitId : businessUnits[0]?.id;
-  if (!unitId) return { businessUnits, businessUnitId: "", layers: [], nodes: [] };
+  if (!unitId) return { businessUnits, businessUnitId: "", offices: [], officeId: "", layers: [], nodes: [] };
   await ensureLayers(unitId);
+  const offices = await db().office.findMany({ where: { businessUnitId: unitId }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+  const office = await pickOffice(unitId, offices, officeId);
 
   const [layers, nodes] = await Promise.all([
     db().salesTerritoryLayer.findMany({
       where: { businessUnitId: unitId },
       orderBy: { level: "asc" },
-      include: { _count: { select: { nodes: true } } },
+      include: { _count: { select: { nodes: { where: { officeId: office || null } } } } },
     }),
     db().salesTerritoryNode.findMany({
-      where: { businessUnitId: unitId },
+      // Layers are shared by the business unit; the nodes are the office's.
+      where: { businessUnitId: unitId, officeId: office || null },
       orderBy: [{ code: "asc" }],
       include: {
         layer: { select: { level: true } },
@@ -106,6 +127,8 @@ export async function getTree(actor: Actor, businessUnitId?: string): Promise<Te
   return {
     businessUnits,
     businessUnitId: unitId,
+    offices,
+    officeId: office,
     layers: layers.map(({ _count, businessUnitId: _bu, createdAt: _c, ...layer }) => ({
       ...layer,
       nodeCount: _count.nodes,
@@ -211,11 +234,17 @@ export async function createNode(actor: Actor, input: NodeInput) {
   const data = nodeInputSchema.parse(input);
   await loadUnit(actor, data.businessUnitId);
   await ensureLayers(data.businessUnitId);
+  const parentOffice = data.parentId ? (await loadNode(actor, data.parentId)).officeId : null;
+  const officeId = data.officeId
+    ? await loadOffice(data.businessUnitId, data.officeId)
+    : (parentOffice ?? (await pickOffice(data.businessUnitId, await db().office.findMany({ where: { businessUnitId: data.businessUnitId }, select: { id: true } }))));
+  // A unit without offices keeps its Sales Setup without one.
   return db().$transaction(async (tx) => {
     let level = 1;
     if (data.parentId) {
       const parent = await loadNode(actor, data.parentId, tx);
       if (parent.businessUnitId !== data.businessUnitId) throw badRequest("Select a parent of this business unit.");
+      if (parent.officeId && parent.officeId !== officeId) throw badRequest("Select a parent of this office's Sales Setup.");
       level = parent.layer.level + 1;
     }
     const layer = await tx.salesTerritoryLayer.findFirst({
@@ -236,6 +265,7 @@ export async function createNode(actor: Actor, input: NodeInput) {
     return tx.salesTerritoryNode.create({
       data: {
         businessUnitId: data.businessUnitId,
+        officeId: officeId || null,
         layerId: layer.id,
         parentId: data.parentId || null,
         code: data.code,

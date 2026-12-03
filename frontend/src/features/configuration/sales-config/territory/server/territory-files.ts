@@ -61,8 +61,8 @@ async function readRows(bytes: Uint8Array) {
 // ─── Territory tree ───────────────────────────────────────────────────────────
 
 /** One row per path (top layer down to each leaf); a code and name column per layer. */
-export async function exportTree(actor: Actor, businessUnitId: string): Promise<Uint8Array> {
-  const tree = await getTree(actor, businessUnitId);
+export async function exportTree(actor: Actor, businessUnitId: string, officeId?: string): Promise<Uint8Array> {
+  const tree = await getTree(actor, businessUnitId, officeId);
   const headers = tree.layers.flatMap((layer) => [`${layer.name} Code`, `${layer.name} Name`]);
   const byId = new Map(tree.nodes.map((node) => [node.id, node]));
   const hasChildren = new Set(tree.nodes.map((node) => node.parentId).filter(Boolean));
@@ -80,8 +80,8 @@ export async function exportTree(actor: Actor, businessUnitId: string): Promise<
   return book("Bases", headers, rows);
 }
 
-export async function treeTemplate(actor: Actor, businessUnitId: string): Promise<Uint8Array> {
-  const tree = await getTree(actor, businessUnitId);
+export async function treeTemplate(actor: Actor, businessUnitId: string, officeId?: string): Promise<Uint8Array> {
+  const tree = await getTree(actor, businessUnitId, officeId);
   return book(
     "Bases",
     tree.layers.flatMap((layer) => [`${layer.name} Code`, `${layer.name} Name`]),
@@ -90,13 +90,14 @@ export async function treeTemplate(actor: Actor, businessUnitId: string): Promis
 }
 
 /** Creates missing nodes along each row's path and renames existing ones (matched by code). */
-export async function importTree(actor: Actor, businessUnitId: string, bytes: Uint8Array): Promise<TerritoryImportResult> {
+export async function importTree(actor: Actor, businessUnitId: string, bytes: Uint8Array, officeId?: string): Promise<TerritoryImportResult> {
   await ensureLayers(businessUnitId);
-  const tree = await getTree(actor, businessUnitId);
+  const tree = await getTree(actor, businessUnitId, officeId);
   if (tree.businessUnitId !== businessUnitId) throw badRequest("Select a business unit you can access.");
+  if (officeId && tree.officeId !== officeId) throw badRequest("Select an office of this business unit.");
   const { headers, rows } = await readRows(bytes);
   // Without any "<Layer> Code" column the sheet is a names-only outline (see importOutline).
-  if (![...headers.keys()].some((header) => header.endsWith(" code"))) return importOutline(businessUnitId, tree.layers, headers, rows);
+  if (![...headers.keys()].some((header) => header.endsWith(" code"))) return importOutline(businessUnitId, tree.officeId || null, tree.layers, headers, rows);
   const result: TerritoryImportResult = { created: 0, updated: 0, errors: [] };
 
   for (const { row, get } of rows) {
@@ -117,6 +118,7 @@ export async function importTree(actor: Actor, businessUnitId: string, bytes: Ui
           include: { layer: { select: { level: true } } },
         });
         if (existing) {
+          if (existing.officeId && existing.officeId !== tree.officeId) throw new Error(`Code "${code}" belongs to another office's Sales Setup.`);
           if (existing.layer.level !== layer.level) throw new Error(`Code "${code}" is a ${tree.layers.find((l) => l.level === existing.layer.level)?.name ?? "different"} entry, not ${layer.name}.`);
           if ((existing.parentId ?? "") !== parentId) throw new Error(`"${code}" sits under a different parent in the tree.`);
           if (name && name !== existing.name) {
@@ -126,7 +128,7 @@ export async function importTree(actor: Actor, businessUnitId: string, bytes: Ui
           parentId = existing.id;
         } else {
           if (!name) throw new Error(`${layer.name} Name is required for new code "${code}".`);
-          parentId = (await createNode(actor, { businessUnitId, parentId, code, name })).id;
+          parentId = (await createNode(actor, { businessUnitId, officeId: tree.officeId, parentId, code, name })).id;
           result.created += 1;
         }
       }
@@ -145,7 +147,7 @@ type SheetRow = Awaited<ReturnType<typeof readRows>>["rows"][number];
  * Entries are matched by name under their parent; new ones get an automatic code ("MKT-0042").
  * Everything is written in one transaction with bulk inserts, so 10 000 rows take seconds.
  */
-async function importOutline(businessUnitId: string, layers: LayerDto[], headers: Map<string, number>, rows: SheetRow[]): Promise<TerritoryImportResult> {
+async function importOutline(businessUnitId: string, officeId: string | null, layers: LayerDto[], headers: Map<string, number>, rows: SheetRow[]): Promise<TerritoryImportResult> {
   const names = [...headers.keys()];
   if (names.length === 0) throw new AppError(400, "VALIDATION_ERROR", "The first row must hold the column headers.");
   if (names.length > layers.length) {
@@ -200,12 +202,13 @@ async function importOutline(businessUnitId: string, layers: LayerDto[], headers
   const failed = new Map<string, string>();
   await db().$transaction(
     async (tx) => {
+      // Codes are unique in the business unit; names are matched in the office's own tree.
       const existing = await tx.salesTerritoryNode.findMany({
         where: { businessUnitId },
-        select: { id: true, parentId: true, name: true, code: true, layerId: true },
+        select: { id: true, parentId: true, name: true, code: true, layerId: true, officeId: true },
       });
       const childKey = (parentId: string | null, name: string) => `${parentId ?? ""}\u0000${name.toLowerCase()}`;
-      const children = new Map(existing.map((node) => [childKey(node.parentId, node.name), node]));
+      const children = new Map(existing.filter((node) => node.officeId === officeId).map((node) => [childKey(node.parentId, node.name), node]));
       const codes = new Set(existing.map((node) => node.code.toLowerCase()));
       const resolved = new Map<string, string>(); // path key → node id
 
@@ -267,6 +270,7 @@ async function importOutline(businessUnitId: string, layers: LayerDto[], headers
         const made = await tx.salesTerritoryNode.createManyAndReturn({
           data: toCreate.map((item) => ({
             businessUnitId,
+            officeId,
             layerId: layer.id,
             parentId: item.parentId,
             code: nextCode(),
@@ -304,8 +308,8 @@ async function importOutline(businessUnitId: string, layers: LayerDto[], headers
 const CUSTOMER_HEADERS = ["Customer Code", "Customer Name", "Base Code", "Base Name", "Customer Address", "Customer Group", "Credit Limit"];
 
 /** Customers of the Territory-layer nodes in a business unit (optionally one node's subtree). */
-export async function exportCustomers(actor: Actor, businessUnitId: string, nodeId?: string): Promise<Uint8Array> {
-  const tree = await getTree(actor, businessUnitId);
+export async function exportCustomers(actor: Actor, businessUnitId: string, nodeId?: string, officeId?: string): Promise<Uint8Array> {
+  const tree = await getTree(actor, businessUnitId, officeId);
   let nodes = tree.nodes;
   if (nodeId) {
     const ids = new Set([nodeId]);
@@ -348,8 +352,8 @@ export async function exportCustomers(actor: Actor, businessUnitId: string, node
 }
 
 /** Moves customers into territories: needs "Customer Code" and "Territory Code" columns. */
-export async function importCustomers(actor: Actor, businessUnitId: string, bytes: Uint8Array): Promise<TerritoryImportResult> {
-  const tree = await getTree(actor, businessUnitId);
+export async function importCustomers(actor: Actor, businessUnitId: string, bytes: Uint8Array, officeId?: string): Promise<TerritoryImportResult> {
+  const tree = await getTree(actor, businessUnitId, officeId);
   if (tree.businessUnitId !== businessUnitId) throw badRequest("Select a business unit you can access.");
   const { headers, rows } = await readRows(bytes);
   // "Territory Code" is the column name in sheets saved before the rename.

@@ -48,6 +48,8 @@ export interface NodeDialogState {
   /** "Division", "Territory" … */
   layerName: string;
   businessUnitId: string;
+  /** The office whose Sales Setup is open. */
+  officeId: string;
   parentId: string;
   nodeId?: string;
   code: string;
@@ -74,6 +76,7 @@ export function NodeDialog({ state, onClose, onSaved }: { state: NodeDialogState
       if (state.mode === "add")
         await territoryApi.addNode({
           businessUnitId: state.businessUnitId,
+          officeId: state.officeId,
           parentId: state.parentId,
           ...values,
         });

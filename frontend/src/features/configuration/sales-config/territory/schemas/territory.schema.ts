@@ -31,6 +31,8 @@ const name = (max: number) => z.string().trim().min(1, "Name is required.").max(
 export const layerInputSchema = z.object({ code: code(20), name: name(50) });
 export const nodeInputSchema = z.object({
   businessUnitId: z.guid("Select a business unit."),
+  /** The office whose Sales Setup the node belongs to; left out, the parent's office (or the unit's default office). */
+  officeId: z.union([z.guid("Select an office."), z.literal("")]).optional().default(""),
   /** Empty for a top-layer node. */
   parentId: z
     .union([z.guid(), z.literal("")])
@@ -100,6 +102,9 @@ export interface NodeDto {
 export interface TerritoryTree {
   businessUnits: { id: string; name: string }[];
   businessUnitId: string;
+  /** Offices of the business unit; Sales Setup is kept per office. */
+  offices: { id: string; name: string }[];
+  officeId: string;
   layers: LayerDto[];
   nodes: NodeDto[];
 }

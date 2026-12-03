@@ -9,7 +9,7 @@ const json = (method: string, body: unknown): RequestInit => ({
 const qs = (params: Record<string, string | number | undefined>) => new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (v === undefined || v === "" ? [] : [[k, String(v)]]))).toString();
 
 export const territoryApi = {
-  tree: (businessUnitId?: string) => apiRequest<TerritoryTree>(`${BASE}?${qs({ businessUnitId })}`),
+  tree: (businessUnitId?: string, officeId?: string) => apiRequest<TerritoryTree>(`${BASE}?${qs({ businessUnitId, officeId })}`),
   addLayer: (businessUnitId: string, input: LayerInput) => apiRequest<unknown>(`${BASE}/layers`, json("POST", { businessUnitId, ...input })),
   updateLayer: (id: string, input: LayerInput) => apiRequest<unknown>(`${BASE}/layers/${id}`, json("PUT", input)),
   deleteLayer: (id: string) => apiRequest<void>(`${BASE}/layers/${id}`, { method: "DELETE" }),
@@ -29,12 +29,13 @@ export const territoryApi = {
     apiRequest<TerritoryCustomerList>(`${BASE}/customers?${qs(params)}`),
   customerGroups: (params: { businessUnitId: string; territoryId?: string; nodeId?: string; customerId?: string; search?: string }) =>
     apiRequest<TerritoryCustomerGroups>(`${BASE}/customer-groups?${qs(params)}`),
-  excelUrl: (businessUnitId: string, kind: "tree" | "customers", nodeId?: string) => `${BASE}/excel?${qs({ businessUnitId, kind, nodeId })}`,
-  templateUrl: (businessUnitId: string) => `${BASE}/template?${qs({ businessUnitId })}`,
-  upload: (businessUnitId: string, kind: "tree" | "customers", file: File) => {
+  excelUrl: (businessUnitId: string, kind: "tree" | "customers", nodeId?: string, officeId?: string) => `${BASE}/excel?${qs({ businessUnitId, kind, nodeId, officeId })}`,
+  templateUrl: (businessUnitId: string, officeId?: string) => `${BASE}/template?${qs({ businessUnitId, officeId })}`,
+  upload: (businessUnitId: string, kind: "tree" | "customers", file: File, officeId?: string) => {
     const form = new FormData();
     form.set("file", file);
     form.set("businessUnitId", businessUnitId);
+    if (officeId) form.set("officeId", officeId);
     form.set("kind", kind);
     return apiRequest<TerritoryImportResult>(`${BASE}/import`, {
       method: "POST",
