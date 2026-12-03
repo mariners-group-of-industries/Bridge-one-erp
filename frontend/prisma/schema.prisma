@@ -709,6 +709,7 @@ model Office {
   businessUnit BusinessUnit       @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   warehouses   Warehouse[]
   assets       OfficeAsset[]
+  salesTerritoryNodes SalesTerritoryNode[]
   employees    Employee[]
   overtimeEntries OvertimeEntry[]
   userAccess   UserOfficeAccess[]
@@ -2055,6 +2056,8 @@ model SalesTerritoryNode {
   businessUnitId String   @db.Uuid
   layerId        String   @db.Uuid
   parentId       String?  @db.Uuid
+  /// Office whose Sales Setup this node belongs to (Sales Setup is kept per office).
+  officeId       String?  @db.Uuid
   code           String   @db.VarChar(30)
   name           String   @db.VarChar(100)
   /// Set on Territory-layer nodes: the linked Sales territory.
@@ -2065,6 +2068,7 @@ model SalesTerritoryNode {
 
   businessUnit BusinessUnit             @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   layer        SalesTerritoryLayer      @relation(fields: [layerId], references: [id], onDelete: Restrict)
+  office       Office?                  @relation(fields: [officeId], references: [id], onDelete: Restrict)
   parent       SalesTerritoryNode?      @relation("TerritoryTree", fields: [parentId], references: [id], onDelete: Restrict)
   children     SalesTerritoryNode[]     @relation("TerritoryTree")
   salesArea    SalesArea?               @relation(fields: [salesAreaId], references: [id], onDelete: SetNull)
@@ -2080,6 +2084,7 @@ model SalesTerritoryNode {
 
   @@unique([businessUnitId, code])
   @@index([parentId])
+  @@index([officeId])
   @@map("sales_territory_nodes")
 }
 

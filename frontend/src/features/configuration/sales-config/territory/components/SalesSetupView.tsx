@@ -70,9 +70,12 @@ const isTab = (value: string | undefined): value is SalesSetupTab =>
 type View = "tree" | "table" | "layers";
 
 export function SalesSetupView({ initialTab }: { initialTab?: string }) {
+  // Business unit and office: Sales Setup is kept per office. Left empty, the
+  // server opens the first unit and its main sales office (HO-Sales and Marketing).
   const [unitId, setUnitId] = useState<string | undefined>();
-  const tree = useResource(`territory-tree:${unitId ?? ""}`, () =>
-    territoryApi.tree(unitId),
+  const [officePick, setOfficePick] = useState<string | undefined>();
+  const tree = useResource(`territory-tree:${unitId ?? ""}:${officePick ?? ""}`, () =>
+    territoryApi.tree(unitId, officePick),
   );
   const [tab, setTab] = useState<SalesSetupTab>(
     isTab(initialTab) ? initialTab : "territory",
@@ -84,6 +87,7 @@ export function SalesSetupView({ initialTab }: { initialTab?: string }) {
   const [uploadOpen, setUploadOpen] = useState(false);
   const data = tree.data;
   const businessUnitId = data?.businessUnitId ?? "";
+  const officeId = data?.officeId ?? "";
 
   return (
     <PageContainer full>
@@ -93,18 +97,40 @@ export function SalesSetupView({ initialTab }: { initialTab?: string }) {
         breadcrumbs={BREADCRUMBS}
         actions={
           <>
-            {data && data.businessUnits.length > 1 && (
-              <Select
-                aria-label="Business unit"
-                className="w-48"
-                value={businessUnitId}
-                placeholder={false}
-                options={data.businessUnits.map((u) => ({
-                  value: u.id,
-                  label: u.name,
-                }))}
-                onChange={(e) => setUnitId(e.target.value)}
-              />
+            {data && (
+              // Fixed widths: the control class is full width by default.
+              <div className="flex items-center gap-2">
+                <div className="w-44 shrink-0">
+                <Select
+                  aria-label="Business unit"
+                  title="Business unit"
+                  value={businessUnitId}
+                  placeholder={false}
+                  options={data.businessUnits.map((u) => ({
+                    value: u.id,
+                    label: u.name,
+                  }))}
+                  onChange={(e) => {
+                    setUnitId(e.target.value);
+                    // Another unit has other offices: open its main one.
+                    setOfficePick(undefined);
+                  }}
+                />
+                </div>
+                <div className="w-52 shrink-0">
+                <Select
+                  aria-label="Office"
+                  title="Office"
+                  value={officeId}
+                  placeholder={data.offices.length ? false : "No office"}
+                  options={data.offices.map((o) => ({
+                    value: o.id,
+                    label: o.name,
+                  }))}
+                  onChange={(e) => setOfficePick(e.target.value)}
+                />
+                </div>
+              </div>
             )}
             {!isReasons && (
               <>
@@ -148,6 +174,8 @@ export function SalesSetupView({ initialTab }: { initialTab?: string }) {
                       ? territoryApi.excelUrl(
                           businessUnitId,
                           tab === "territory" ? "tree" : "customers",
+                          undefined,
+                          officeId,
                         )
                       : undefined
                   }
@@ -211,8 +239,8 @@ export function SalesSetupView({ initialTab }: { initialTab?: string }) {
           }
           templateUrl={
             tab === "territory"
-              ? territoryApi.templateUrl(businessUnitId)
-              : territoryApi.excelUrl(businessUnitId, "customers")
+              ? territoryApi.templateUrl(businessUnitId, officeId)
+              : territoryApi.excelUrl(businessUnitId, "customers", undefined, officeId)
           }
           maxRows={10000}
           matchHint={
@@ -225,6 +253,7 @@ export function SalesSetupView({ initialTab }: { initialTab?: string }) {
               businessUnitId,
               tab === "territory" ? "tree" : "customers",
               file,
+              officeId,
             );
             return {
               created: result.created + result.updated,
@@ -304,6 +333,7 @@ function TerritoryTab({
         mode: "add",
         layerName: layer.name,
         businessUnitId: tree.businessUnitId,
+        officeId: tree.officeId,
         parentId: parent?.id ?? "",
         code: "",
         name: "",
@@ -314,6 +344,7 @@ function TerritoryTab({
         mode: "edit",
         layerName: layerOf(node.level)?.name ?? "Entry",
         businessUnitId: tree.businessUnitId,
+        officeId: tree.officeId,
         parentId: node.parentId ?? "",
         nodeId: node.id,
         code: node.code,

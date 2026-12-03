@@ -1,8 +1,8 @@
 import { getTree } from "@/features/configuration/sales-config/territory/server/territory.service";
 import { apiHandler, ok } from "@/lib/api/handler";
 
-/** Layers and nodes of a business unit (?businessUnitId, defaults to the first one). */
+/** Layers of a business unit and the nodes of one of its offices (?businessUnitId&officeId; defaults: first unit, its main sales office). */
 export const GET = apiHandler("configuration:read", async (request, _context, actor) => {
-  const businessUnitId = new URL(request.url).searchParams.get("businessUnitId") ?? undefined;
-  return ok(await getTree(actor, businessUnitId));
+  const params = new URL(request.url).searchParams;
+  return ok(await getTree(actor, params.get("businessUnitId") || undefined, params.get("officeId") || undefined));
 });
