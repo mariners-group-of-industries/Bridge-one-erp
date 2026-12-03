@@ -23,7 +23,9 @@ describe("Vehicles tab", () => {
     const clerk = grantsFromList(keys("/sales/deliveries", ["view", "create", "delete"]));
     expect(allowed(clerk, "GET", "/api/sales/vehicles/list")).toBe(true);
     expect(allowed(clerk, "DELETE", "/api/sales/vehicles/00000000-0000-4000-8000-000000000000")).toBe(true);
+    expect(allowed(grantsFromList(keys("/sales/deliveries", ["view", "edit"])), "PUT", "/api/sales/vehicles/00000000-0000-4000-8000-000000000000")).toBe(true);
     const noDelete = grantsFromList(keys("/sales/deliveries", ["view", "create"]));
+    expect(allowed(noDelete, "PUT", "/api/sales/vehicles/00000000-0000-4000-8000-000000000000")).toBe(false);
     expect(allowed(noDelete, "DELETE", "/api/sales/vehicles/00000000-0000-4000-8000-000000000000")).toBe(false);
   });
 });

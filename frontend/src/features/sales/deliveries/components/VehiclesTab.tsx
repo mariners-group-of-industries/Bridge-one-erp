@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Plus, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,13 +25,14 @@ const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice
 
 /**
  * Vehicles (Sales Delivery): every vehicle in use, who added it and when.
- * Adding needs Create and deleting needs Delete on Sales Delivery (or Sales Setup).
+ * Adding needs Create, editing Edit and deleting Delete on Sales Delivery (or Sales Setup).
  */
 export function VehiclesTab({ search }: { search: string }) {
   const toast = useToast();
   const delivery = useFeaturePermissions(paths.deliveries);
   const setup = useFeaturePermissions(SALES_SETUP);
   const canAdd = delivery.create || setup.create;
+  const canEdit = delivery.edit || setup.edit;
   const canDelete = delivery.delete || setup.delete;
   const lookups = useResource("sales-lookups", fetchSalesLookups);
   const units = lookups.data?.businessUnits ?? [];
@@ -39,6 +40,7 @@ export function VehiclesTab({ search }: { search: string }) {
   const list = useResource(`vehicles:list:${unitId}`, () => fetchVehicleRows(unitId || undefined));
   const [adding, setAdding] = useState(false);
   const [viewing, setViewing] = useState<VehicleRow | null>(null);
+  const [editing, setEditing] = useState<VehicleRow | null>(null);
   const [deleting, setDeleting] = useState<VehicleRow | null>(null);
   const [busy, setBusy] = useState(false);
   // A new vehicle goes into the picked unit, or the only one.
@@ -94,6 +96,11 @@ export function VehiclesTab({ search }: { search: string }) {
           <Button variant="ghost" size="icon" aria-label={`View ${v.vehicleNumber}`} title="View" onClick={() => setViewing(v)}>
             <Eye />
           </Button>
+          {canEdit && (
+            <Button variant="ghost" size="icon" aria-label={`Edit ${v.vehicleNumber}`} title="Edit" onClick={() => setEditing(v)}>
+              <Pencil />
+            </Button>
+          )}
           {canDelete && (
             <Button variant="ghost" size="icon" aria-label={`Delete ${v.vehicleNumber}`} title="Delete" className="hover:text-danger" onClick={() => setDeleting(v)}>
               <Trash2 />
@@ -101,7 +108,7 @@ export function VehiclesTab({ search }: { search: string }) {
           )}
         </span>
       ),
-      className: "w-24",
+      className: "w-28",
     },
   ];
 
@@ -143,9 +150,19 @@ export function VehiclesTab({ search }: { search: string }) {
         <VehicleDialog
           businessUnitId={addUnit}
           onClose={() => setAdding(false)}
-          onSaved={(vehicle) => {
-            toast.success(`Vehicle ${vehicle.vehicleNumber} added.`);
+          onSaved={() => {
             setAdding(false);
+            list.reload();
+          }}
+        />
+      )}
+      {editing && (
+        <VehicleDialog
+          businessUnitId={editing.businessUnitId}
+          vehicle={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
             list.reload();
           }}
         />

@@ -79,6 +79,7 @@ export const fetchVehicles = (businessUnitId?: string) => apiRequest<VehicleOpti
 export const createVehicle = (input: VehicleInput) => apiRequest<VehicleOption>("/api/sales/vehicles", json("POST", input));
 /** The Vehicles tab: active vehicles with who added them. */
 export const fetchVehicleRows = (businessUnitId?: string) => apiRequest<VehicleRow[]>(`/api/sales/vehicles/list${query({ businessUnitId })}`);
+export const updateVehicle = (id: string, input: VehicleInput) => apiRequest<VehicleOption>(`/api/sales/vehicles/${id}`, json("PUT", input));
 export const deleteVehicle = (id: string) => apiRequest<{ vehicleNumber: string }>(`/api/sales/vehicles/${id}`, { method: "DELETE" });
 export const searchDrivers = (businessUnitId: string, search: string) =>
   apiRequest<DriverOption[]>(`/api/sales/drivers${query({ businessUnitId, search })}`);

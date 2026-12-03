@@ -4,7 +4,7 @@ import type { DeliveryInput, OrderDeliveryInput } from "@/features/sales/deliver
 import { createCollection } from "@/features/sales/collections/services/collection.service";
 import { deliveryChallanPdf, deliveryTabExcel } from "@/features/sales/deliveries/services/delivery-export";
 import { deliveryInvoicePdf, deliveryMushakPdf, deliveryPrintContext } from "@/features/sales/deliveries/services/delivery-pdf";
-import { createVehicle, deleteVehicle, listVehicleRows, listVehicles, searchDrivers } from "@/features/sales/deliveries/services/vehicle.service";
+import { createVehicle, deleteVehicle, listVehicleRows, listVehicles, searchDrivers, updateVehicle } from "@/features/sales/deliveries/services/vehicle.service";
 import {
   addPendingNote,
   confirmDelivery,
@@ -429,6 +429,13 @@ describe("sales delivery", () => {
     const back = await createVehicle(adminActor, { businessUnitId, vehicleNumber: "Dhaka Metro-TA 11-2233", vehicleName: "Blue truck", isRent: false, isCargo: true, compartments: [] });
     expect(back).toMatchObject({ id: vehicle.id, vehicleName: "Blue truck", isCargo: true, compartments: [] });
     expect((await listVehicleRows(adminActor, businessUnitId)).map((v) => v.deliveryCount)).toEqual([1]);
+
+    // Vehicle Edit: new details and compartments; another vehicle's number is refused.
+    const edited = await updateVehicle(adminActor, vehicle.id, { vehicleNumber: "DHAKA METRO-TA 11-2233", vehicleName: "Red truck", vehicleSize: "5 Ton", isRent: true, isCargo: false, driverName: "Kalam", compartments: [{ compartmentType: "Tank", compartmentName: "Front", capacity: 1500, uom: "LTR" }] });
+    expect(edited).toMatchObject({ id: vehicle.id, vehicleName: "Red truck", vehicleSize: "5 Ton", isRent: true, driverName: "Kalam", compartments: [{ compartmentNo: 1, compartmentName: "Front", capacity: 1500 }] });
+    await createVehicle(adminActor, { businessUnitId, vehicleNumber: "Y-9", isRent: false, isCargo: false, compartments: [] });
+    await expect(updateVehicle(adminActor, vehicle.id, { vehicleNumber: "y-9", isRent: false, isCargo: false, compartments: [] })).rejects.toMatchObject({ status: 409 });
+    expect((await getDelivery(adminActor, direct.id)).vehicleNo).toBe("DHAKA METRO-TA 11-2233");
 
     const otherUnit = (await prisma.businessUnit.create({ data: { ...businessUnitInput, name: "Other BU", companyId: (await prisma.businessUnit.findUniqueOrThrow({ where: { id: businessUnitId } })).companyId } })).id;
     const foreignVehicle = await createVehicle(adminActor, { businessUnitId: otherUnit, vehicleNumber: "X-1", isRent: false, isCargo: false, compartments: [] });

@@ -13,7 +13,7 @@ import { formatQty } from "../../dashboard/lib/format";
 import { SearchPick } from "../../components/SearchPick";
 import { issuesToErrors, requiredNumber } from "../../lib/form";
 import { compartmentInputSchema, vehicleInputSchema, type DriverOption, type VehicleOption } from "../schemas/vehicle.schema";
-import { createVehicle, searchDrivers } from "../services/delivery.api";
+import { createVehicle, searchDrivers, updateVehicle } from "../services/delivery.api";
 import type { HeaderValues } from "./DeliveryFormParts";
 
 const UOMS = ["Litre", "KG", "Ton", "PCS", "CTN", "Bag", "Cubic Feet"];
@@ -226,25 +226,30 @@ interface CompartmentRow {
   uom: string;
 }
 
-/** Vehicle Create: vehicle, driver and compartment information. */
-export function VehicleDialog({ businessUnitId, onClose, onSaved }: { businessUnitId: string; onClose: () => void; onSaved: (vehicle: VehicleOption) => void }) {
+/** Vehicle Create (or Edit, given `vehicle`): vehicle, driver and compartment information. */
+export function VehicleDialog({ businessUnitId, vehicle, onClose, onSaved }: { businessUnitId: string; vehicle?: VehicleOption; onClose: () => void; onSaved: (vehicle: VehicleOption) => void }) {
   const toast = useToast();
   const listId = useId();
   const [values, setValues] = useState({
-    vehicleNumber: "",
-    vehicleSize: "",
-    chassisNumber: "",
-    vehicleName: "",
-    serviceProvider: "",
-    contactNumber: "",
-    isRent: false,
-    isCargo: false,
-    driverName: "",
-    driverContact: "",
-    securityCode: "",
+    vehicleNumber: vehicle?.vehicleNumber ?? "",
+    vehicleSize: vehicle?.vehicleSize ?? "",
+    chassisNumber: vehicle?.chassisNumber ?? "",
+    vehicleName: vehicle?.vehicleName ?? "",
+    serviceProvider: vehicle?.serviceProvider ?? "",
+    contactNumber: vehicle?.contactNumber ?? "",
+    isRent: vehicle?.isRent ?? false,
+    isCargo: vehicle?.isCargo ?? false,
+    driverName: vehicle?.driverName ?? "",
+    driverContact: vehicle?.driverContact ?? "",
+    securityCode: vehicle?.securityCode ?? "",
   });
-  const [driver, setDriver] = useState<{ id: string; name: string } | null>(null);
-  const [compartments, setCompartments] = useState<CompartmentRow[]>([]);
+  const [driver, setDriver] = useState<{ id: string; name: string } | null>(
+    vehicle?.driverEmployeeId ? { id: vehicle.driverEmployeeId, name: vehicle.driverEmployeeName ?? "" } : null,
+  );
+  const [compartments, setCompartments] = useState<CompartmentRow[]>(
+    () =>
+      vehicle?.compartments.map((c) => ({ key: crypto.randomUUID(), compartmentType: c.compartmentType, compartmentName: c.compartmentName, capacity: String(c.capacity), uom: c.uom })) ?? [],
+  );
   const [draft, setDraft] = useState({ compartmentType: "", compartmentName: "", capacity: "", uom: "" });
   const [draftError, setDraftError] = useState<string>();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -290,8 +295,8 @@ export function VehicleDialog({ businessUnitId, onClose, onSaved }: { businessUn
     setErrors({});
     setBusy(true);
     try {
-      const saved = await createVehicle(input);
-      toast.success(`Vehicle ${saved.vehicleNumber} added.`);
+      const saved = vehicle ? await updateVehicle(vehicle.id, input) : await createVehicle(input);
+      toast.success(`Vehicle ${saved.vehicleNumber} ${vehicle ? "updated" : "added"}.`);
       onSaved(saved);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -302,7 +307,7 @@ export function VehicleDialog({ businessUnitId, onClose, onSaved }: { businessUn
   return (
     <Dialog
       open
-      title="Vehicle Create"
+      title={vehicle ? `Vehicle Edit · ${vehicle.vehicleNumber}` : "Vehicle Create"}
       size="xl"
       onClose={busy ? () => undefined : onClose}
       footer={
