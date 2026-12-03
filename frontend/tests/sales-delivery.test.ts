@@ -4,7 +4,7 @@ import type { DeliveryInput, OrderDeliveryInput } from "@/features/sales/deliver
 import { createCollection } from "@/features/sales/collections/services/collection.service";
 import { deliveryChallanPdf, deliveryTabExcel } from "@/features/sales/deliveries/services/delivery-export";
 import { deliveryInvoicePdf, deliveryMushakPdf, deliveryPrintContext } from "@/features/sales/deliveries/services/delivery-pdf";
-import { createVehicle, listVehicles, searchDrivers } from "@/features/sales/deliveries/services/vehicle.service";
+import { createVehicle, deleteVehicle, listVehicleRows, listVehicles, searchDrivers } from "@/features/sales/deliveries/services/vehicle.service";
 import {
   addPendingNote,
   confirmDelivery,
@@ -418,6 +418,17 @@ describe("sales delivery", () => {
       salesType: "SAMPLE",
     });
     expect((await listDeliveries(adminActor, { search: "karim" })).rows.map((row) => row.id)).toEqual([direct.id]);
+
+    // Vehicles tab: who added it and how often it was used; delete keeps past deliveries; adding the number again restores it.
+    expect((await listVehicleRows(adminActor, businessUnitId)).map((v) => [v.vehicleNumber, v.deliveryCount, v.createdByName])).toEqual([["DHAKA METRO-TA 11-2233", 1, adminActor.id]]);
+    await deleteVehicle(adminActor, vehicle.id);
+    expect(await listVehicleRows(adminActor, businessUnitId)).toEqual([]);
+    expect(await listVehicles(adminActor, businessUnitId)).toEqual([]);
+    expect((await getDelivery(adminActor, direct.id)).vehicleNo).toBe("DHAKA METRO-TA 11-2233");
+    await expect(deleteVehicle(adminActor, vehicle.id)).rejects.toMatchObject({ status: 404 });
+    const back = await createVehicle(adminActor, { businessUnitId, vehicleNumber: "Dhaka Metro-TA 11-2233", vehicleName: "Blue truck", isRent: false, isCargo: true, compartments: [] });
+    expect(back).toMatchObject({ id: vehicle.id, vehicleName: "Blue truck", isCargo: true, compartments: [] });
+    expect((await listVehicleRows(adminActor, businessUnitId)).map((v) => v.deliveryCount)).toEqual([1]);
 
     const otherUnit = (await prisma.businessUnit.create({ data: { ...businessUnitInput, name: "Other BU", companyId: (await prisma.businessUnit.findUniqueOrThrow({ where: { id: businessUnitId } })).companyId } })).id;
     const foreignVehicle = await createVehicle(adminActor, { businessUnitId: otherUnit, vehicleNumber: "X-1", isRent: false, isCargo: false, compartments: [] });

@@ -1,9 +1,9 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { badRequest, conflict } from "@/lib/api/errors";
+import { badRequest, conflict, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { requireBusinessUnit, scopedBusinessUnitIds } from "../../lib/scope";
-import { driverQuerySchema, vehicleInputSchema, type DriverOption, type VehicleOption } from "../schemas/vehicle.schema";
+import { driverQuerySchema, vehicleInputSchema, type DriverOption, type VehicleOption, type VehicleRow } from "../schemas/vehicle.schema";
 
 const vehicleSelect = {
   id: true,
@@ -64,6 +64,32 @@ export async function listVehicles(actor: Actor, businessUnitId?: string): Promi
   return rows.map(toOption);
 }
 
+/** The Vehicles list (Sales Delivery): active vehicles with who added them and how often they were used. */
+export async function listVehicleRows(actor: Actor, businessUnitId?: string): Promise<VehicleRow[]> {
+  const unitIds = await scopedBusinessUnitIds(actor, businessUnitId);
+  const rows = await db().vehicle.findMany({
+    where: { businessUnitId: { in: unitIds }, isActive: true },
+    select: { ...vehicleSelect, createdBy: true, createdAt: true, _count: { select: { deliveries: true } } },
+    orderBy: [{ createdAt: "desc" }, { vehicleNumber: "asc" }],
+  });
+  // createdBy holds the user id (older rows may hold a name).
+  const users = await db().user.findMany({ where: { id: { in: rows.map((r) => r.createdBy).filter((id) => /^[0-9a-f-]{36}$/i.test(id)) } }, select: { id: true, name: true } });
+  const nameOf = new Map(users.map((u) => [u.id, u.name]));
+  return rows.map((r) => ({ ...toOption(r), createdByName: nameOf.get(r.createdBy) ?? (/^[0-9a-f-]{36}$/i.test(r.createdBy) ? null : r.createdBy), createdAt: r.createdAt.toISOString(), deliveryCount: r._count.deliveries }));
+}
+
+/**
+ * Deletes a vehicle from the lists and pickers. Deliveries made with it keep it
+ * (it is only made inactive); adding the same number again brings it back.
+ */
+export async function deleteVehicle(actor: Actor, id: string) {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const vehicle = await db().vehicle.findFirst({ where: { id, businessUnitId: { in: unitIds }, isActive: true }, select: { id: true, vehicleNumber: true } });
+  if (!vehicle) throw notFound("Vehicle");
+  await db().vehicle.update({ where: { id }, data: { isActive: false } });
+  return { vehicleNumber: vehicle.vehicleNumber };
+}
+
 /** A driver must be an active employee of an office of the business unit. */
 export async function requireDriver(businessUnitId: string, employeeId: string, client: Prisma.TransactionClient | ReturnType<typeof db> = db()) {
   const employee = await client.employee.findFirst({
@@ -80,10 +106,27 @@ export async function createVehicle(actor: Actor, raw: unknown): Promise<Vehicle
   if (input.driverEmployeeId) await requireDriver(input.businessUnitId, input.driverEmployeeId);
   const existing = await db().vehicle.findFirst({
     where: { businessUnitId: input.businessUnitId, vehicleNumber: { equals: input.vehicleNumber, mode: "insensitive" } },
-    select: { id: true },
+    select: { id: true, isActive: true },
   });
-  if (existing) throw conflict(`Vehicle ${input.vehicleNumber} already exists.`);
+  if (existing?.isActive) throw conflict(`Vehicle ${input.vehicleNumber} already exists.`);
   const { compartments, ...vehicle } = input;
+  if (existing) {
+    // A deleted vehicle added again: bring it back with the new details.
+    const restored = await db().$transaction(async (tx) => {
+      await tx.vehicleCompartment.deleteMany({ where: { vehicleId: existing.id } });
+      return tx.vehicle.update({
+        where: { id: existing.id },
+        data: {
+          ...vehicle,
+          isActive: true,
+          createdBy: actor.id,
+          compartments: { create: compartments.map((compartment, index) => ({ ...compartment, compartmentNo: index + 1 })) },
+        },
+        select: vehicleSelect,
+      });
+    });
+    return toOption(restored);
+  }
   const created = await db().vehicle.create({
     data: {
       ...vehicle,

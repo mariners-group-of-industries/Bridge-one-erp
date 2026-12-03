@@ -185,7 +185,8 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/sales/customers": { feature: PAGE.salesSetup, read: { anyViewIn: SALES_READERS } },
   "/api/sales/items": { feature: PAGE.salesSetup, read: { anyViewIn: SALES_READERS } },
   "/api/sales/sales-persons": { feature: PAGE.salesSetup, read: { anyViewIn: SALES_READERS } },
-  "/api/sales/vehicles": { feature: PAGE.salesSetup, read: { anyViewIn: SALES_READERS } },
+  // Vehicle Create is also offered on the delivery form: Sales Delivery's Create allows it too.
+  "/api/sales/vehicles": { feature: PAGE.salesSetup, alsoFeatures: ["/sales/deliveries"], read: { anyViewIn: SALES_READERS } },
   "/api/sales/stock": { feature: PAGE.salesSetup, read: { anyViewIn: SALES_READERS } },
   "/api/sales/setup": { feature: PAGE.salesSetup, read: { anyViewIn: SALES_READERS } },
   // Rates and offers for order / quotation / return forms: a calculation, not a change.

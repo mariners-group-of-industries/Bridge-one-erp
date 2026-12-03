@@ -43,14 +43,16 @@ import {
 } from "../schemas/delivery.schema";
 import { orderPdfUrl } from "../../orders/services/order.api";
 import { deliveryPrintMenu } from "./delivery-print-menu";
+import { VehiclesTab } from "./VehiclesTab";
 import { addPendingNote, downloadDeliveryExcel, fetchApprovedOrders, fetchDeliveries, fetchPendingNotes, fetchVehicles, setPendingReason } from "../services/delivery.api";
 
-type Tab = "approved" | "deliveries" | "exchanges" | "challans";
+type Tab = "approved" | "deliveries" | "exchanges" | "challans" | "vehicles";
 const TABS: { id: Tab; label: string }[] = [
   { id: "approved", label: "Approved SO" },
   { id: "deliveries", label: "Delivery List" },
   { id: "exchanges", label: "Exchange List" },
   { id: "challans", label: "Challan List" },
+  { id: "vehicles", label: "Vehicles" },
 ];
 const isTab = (value: string | null): value is Tab => TABS.some((tab) => tab.id === value);
 
@@ -103,7 +105,7 @@ export function DeliveryWorkspaceView() {
   const [exporting, setExporting] = useState(false);
 
   async function exportExcel() {
-    if (!exportQuery) return;
+    if (!exportQuery || tab === "vehicles") return;
     setExporting(true);
     try {
       await downloadDeliveryExcel(tab, exportQuery);
@@ -115,7 +117,8 @@ export function DeliveryWorkspaceView() {
   }
 
   const action =
-    tab === "exchanges" ? (
+    // The Vehicles tab has its own "+ Vehicle".
+    tab === "vehicles" ? null : tab === "exchanges" ? (
       <Link href={paths.newExchange} className={buttonClasses("primary")}>
         <Repeat aria-hidden="true" />
         Exchange
@@ -158,6 +161,8 @@ export function DeliveryWorkspaceView() {
             <LoadingState />
           ) : tab === "approved" ? (
             <ApprovedOrdersTab key="approved" today={today} search={searched} onQuery={setExportQuery} />
+          ) : tab === "vehicles" ? (
+            <VehiclesTab key="vehicles" search={searched} />
           ) : (
             <DeliveriesTab key={tab} tab={tab} today={today} search={searched} onQuery={setExportQuery} />
           )}

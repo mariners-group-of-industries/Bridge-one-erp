@@ -70,6 +70,13 @@ export interface VehicleOption {
   compartments: VehicleCompartment[];
 }
 
+/** A vehicle on the Vehicles list: who added it, when, and how many deliveries used it. */
+export interface VehicleRow extends VehicleOption {
+  createdByName: string | null;
+  createdAt: string;
+  deliveryCount: number;
+}
+
 /** An employee who can drive (Driver (Employee) search). */
 export interface DriverOption {
   id: string;

@@ -184,13 +184,20 @@ function OrderDeliveryEditor({
     { priceIncludesVat: order.priceIncludesVat, discountAmount, deliveryCharge: toNumber(header.deliveryCharge), unloadingCharge: toNumber(header.unloadingCharge) },
   );
 
-  const deliverAll = visibleLines.every((line) => line.remaining <= 0 || toNumber(qtys[line.orderLineId] ?? "") === line.remaining);
+  /** What "Deliver All" puts on a line: the rest of the order, but no more than the warehouse holds. */
+  const deliverable = (line: (typeof order.lines)[number]) => Math.max(0, Math.min(line.remaining, stockOf(line.itemId) ?? line.remaining));
+  const fillable = visibleLines.filter((line) => deliverable(line) > 0);
+  // Ticked when every line that can be delivered has its full deliverable quantity.
+  const deliverAll = fillable.length > 0 && fillable.every((line) => toNumber(qtys[line.orderLineId] ?? "") === deliverable(line));
   function toggleAll(checked: boolean) {
+    if (checked && fillable.length === 0) {
+      toast.error(!header.warehouseId ? "Select the warehouse first: Deliver All fills what it holds." : "Nothing can be delivered: the warehouse has no stock of these items.");
+      return;
+    }
     setQtys(
       Object.fromEntries(
         order.lines.map((line) => {
-          const available = stockOf(line.itemId);
-          const qty = checked && !removed.has(line.orderLineId) ? Math.min(line.remaining, available ?? line.remaining) : 0;
+          const qty = checked && !removed.has(line.orderLineId) ? deliverable(line) : 0;
           return [line.orderLineId, qty > 0 ? String(qty) : ""];
         }),
       ),
