@@ -90,6 +90,34 @@ export async function deleteVehicle(actor: Actor, id: string) {
   return { vehicleNumber: vehicle.vehicleNumber };
 }
 
+/**
+ * Vehicle Edit: new details and compartments. The vehicle stays in its business
+ * unit; its number must not be another vehicle's. Past deliveries keep the
+ * vehicle number they were saved with.
+ */
+export async function updateVehicle(actor: Actor, id: string, raw: unknown): Promise<VehicleOption> {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const current = await db().vehicle.findFirst({ where: { id, businessUnitId: { in: unitIds }, isActive: true }, select: { id: true, businessUnitId: true } });
+  if (!current) throw notFound("Vehicle");
+  const input = vehicleInputSchema.parse({ ...(raw as object), businessUnitId: current.businessUnitId });
+  if (input.driverEmployeeId) await requireDriver(current.businessUnitId, input.driverEmployeeId);
+  const clash = await db().vehicle.findFirst({
+    where: { businessUnitId: current.businessUnitId, vehicleNumber: { equals: input.vehicleNumber, mode: "insensitive" }, id: { not: id } },
+    select: { isActive: true },
+  });
+  if (clash) throw conflict(`Vehicle ${input.vehicleNumber} already exists${clash.isActive ? "" : " (deleted: add it again to bring it back)"}.`);
+  const { compartments, businessUnitId: _unit, ...vehicle } = input;
+  const saved = await db().$transaction(async (tx) => {
+    await tx.vehicleCompartment.deleteMany({ where: { vehicleId: id } });
+    return tx.vehicle.update({
+      where: { id },
+      data: { ...vehicle, compartments: { create: compartments.map((compartment, index) => ({ ...compartment, compartmentNo: index + 1 })) } },
+      select: vehicleSelect,
+    });
+  });
+  return toOption(saved);
+}
+
 /** A driver must be an active employee of an office of the business unit. */
 export async function requireDriver(businessUnitId: string, employeeId: string, client: Prisma.TransactionClient | ReturnType<typeof db> = db()) {
   const employee = await client.employee.findFirst({
