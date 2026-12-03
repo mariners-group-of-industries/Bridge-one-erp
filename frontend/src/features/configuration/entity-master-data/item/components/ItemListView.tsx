@@ -4,6 +4,7 @@ import { Eye, PackagePlus, Pencil, Plus, Search, Upload, Warehouse, X } from "lu
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
+import { BatchMark } from "@/components/ui/batch-mark";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
@@ -50,7 +51,16 @@ const COLUMNS: { header: string; className?: string; cell: (row: ItemListRow) =>
   },
   { header: "Barcode", className: "whitespace-nowrap tabular-nums", cell: (row) => text(row.barcode) },
   { header: "Printed Item Code", className: "whitespace-nowrap", cell: (row) => text(row.printedCode) },
-  { header: "Item Name", className: "whitespace-nowrap font-medium text-ink", cell: (row) => row.name },
+  {
+    header: "Item Name",
+    className: "whitespace-nowrap font-medium text-ink",
+    cell: (row) => (
+      <span className="inline-flex items-center">
+        {row.tracking === "BATCH" && <BatchMark />}
+        <span>{row.name}</span>
+      </span>
+    ),
+  },
   { header: "Item Type", className: "whitespace-nowrap", cell: (row) => text(row.itemType) },
   { header: "Item Division", className: "whitespace-nowrap", cell: (row) => text(row.divisionName) },
   { header: "Category", className: "whitespace-nowrap", cell: (row) => text(row.categoryName) },

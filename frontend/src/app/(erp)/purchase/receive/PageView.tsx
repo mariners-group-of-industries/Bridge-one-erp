@@ -26,7 +26,7 @@ import type { GoodsReceipt, Item, Office, PurchaseOrder, Supplier, SupplierInvoi
 import { NativeDateInput } from "@/components/ui/date-input";
 import { formatDate } from "@/lib/format";
 import { InfiniteScrollFooter, useGrowingList } from "@/components/ui/infinite-scroll";
-import { BatchItemMark } from "@/components/ui/batch-mark";
+import { BatchItemMark, generateBatchCode, useBatchItemIds } from "@/components/ui/batch-mark";
 
 const parsePoTag = (notes: string | undefined, prefix: string): string => {
   if (!notes) return "";
@@ -72,6 +72,7 @@ interface ReceiveLine {
   toleranceQty: number;
   freeQty: number;
   showFreeInput?: boolean;
+  batchCode: string;
 }
 
 interface ReceiveForm {
@@ -257,11 +258,13 @@ export default function PurchaseReceivePage() {
   // ---------------------------------------------------------------
   // Receive against PO
   // ---------------------------------------------------------------
+  const batchItems = useBatchItemIds();
   const openReceive = (po: PurchaseOrder) => {
     const docs = poDocFields(po);
+    const recDate = today();
     setReceiveForm({
       po,
-      receiptDate: today(),
+      receiptDate: recDate,
       challanNumber: "",
       shipmentDocumentNumber: docs.shipmentDocumentNumber,
       challanDate: "",
@@ -283,7 +286,7 @@ export default function PurchaseReceivePage() {
       attachmentNames: [],
       lines: po.items
         .filter((it) => it.outstandingQuantity > 0)
-        .map((it) => ({
+        .map((it, idx) => ({
           poItemId: it.id ?? "",
           itemId: it.itemId,
           itemCode: it.itemCode,
@@ -301,6 +304,7 @@ export default function PurchaseReceivePage() {
           toleranceQty: 0,
           freeQty: 0,
           showFreeInput: false,
+          batchCode: batchItems.has(it.itemId) ? generateBatchCode(it.itemCode, recDate, idx + 1) : "",
         })),
     });
   };
@@ -361,6 +365,7 @@ export default function PurchaseReceivePage() {
         rejectedDamagedQuantity: l.rejected,
         unitPrice: l.rate,
         lineTotal: (l.received - l.rejected) * l.rate,
+        remarks: l.batchCode.trim() ? `Batch: ${l.batchCode.trim()}` : undefined,
       })),
     });
   };
@@ -1107,7 +1112,21 @@ export default function PurchaseReceivePage() {
                             <td className="text-center font-mono text-ink-faint">{idx + 1}</td>
                             <td className="font-mono whitespace-nowrap">{l.itemCode}</td>
                             <td>
-                              <BatchItemMark itemId={l.itemId} />{l.itemName}
+                              <div>
+                                <BatchItemMark itemId={l.itemId} />
+                                {l.itemName}
+                              </div>
+                              {batchItems.has(l.itemId) && (
+                                <input
+                                  type="text"
+                                  maxLength={60}
+                                  aria-label={`Batch code for ${l.itemName}`}
+                                  placeholder="Batch Code"
+                                  value={l.batchCode}
+                                  onChange={(e) => patchReceiveLine(idx, { batchCode: e.target.value })}
+                                  className="mt-1 h-6 w-44 rounded border border-amber-300 bg-amber-50/50 px-1.5 font-mono text-[11px] text-ink focus:border-blue-500 focus:outline-none dark:border-amber-700/60 dark:bg-amber-950/30"
+                                />
+                              )}
                               {err && <div className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold">{err}</div>}
                             </td>
                             <td className="text-right font-mono">{fmtNum(l.orderedQuantity)}</td>

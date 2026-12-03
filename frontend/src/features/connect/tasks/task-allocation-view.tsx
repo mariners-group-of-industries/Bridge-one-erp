@@ -127,13 +127,14 @@ function formatDueDate(iso: string): string {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 
-export function TaskAllocationView() {
+export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation" | "kanban" } = {}) {
+  const isKanbanMode = mode === "kanban";
   const toast = useToast();
   const [tasks, setTasks] = useState<ConnectTaskRecord[]>([]);
   const [members, setMembers] = useState<DirectoryMember[]>([]);
   const [currentUser, setCurrentUser] = useState<CurrentUserInfo | null>(null);
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<ViewTab>("list");
+  const [view, setView] = useState<ViewTab>(isKanbanMode ? "board" : "list");
 
   // Filters
   const [scope, setScope] = useState<ScopeFilter>("all");
@@ -164,6 +165,7 @@ export function TaskAllocationView() {
   // Task Detail Sheet
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
+  const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -425,14 +427,236 @@ export function TaskAllocationView() {
       });
   }, [allMembers, activeTasks, search]);
 
+  const moveTaskTo = (task: ConnectTaskRecord, targetStatus: TaskStatus) => {
+    void patchTask(task.id, {
+      status: targetStatus,
+      progressPercent:
+        targetStatus === "VERIFIED_COMPLETED" || targetStatus === "SUBMITTED_FOR_APPROVAL"
+          ? 100
+          : targetStatus === "NOT_STARTED"
+            ? 0
+            : Math.max(task.progressPercent, 25),
+    });
+  };
+
+  const kanbanFlowBoard = (
+    <div className="space-y-3">
+      {/* Kanban Flow Pipeline Strip */}
+      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs">
+        {STATUS_COLUMNS.map((stage, idx) => {
+          const count = filteredTasks.filter((t) => t.status === stage.status).length;
+          return (
+            <React.Fragment key={stage.status}>
+              <div className="inline-flex items-center gap-1.5 rounded-md border border-line/70 bg-canvas px-2.5 py-1">
+                <span className={cn("size-2 rounded-full", stage.dot)} />
+                <span className="font-medium text-ink">{stage.label}</span>
+                <span className="rounded-full bg-control px-1.5 py-0 text-[11px] font-semibold tabular-nums text-ink-muted">
+                  {count}
+                </span>
+              </div>
+              {idx < STATUS_COLUMNS.length - 1 && (
+                <ChevronRight className="size-3.5 shrink-0 text-ink-faint" aria-hidden="true" />
+              )}
+            </React.Fragment>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        {STATUS_COLUMNS.map((col, colIdx) => {
+          const colTasks = filteredTasks.filter((t) => t.status === col.status);
+          const prevCol = colIdx > 0 ? STATUS_COLUMNS[colIdx - 1] : null;
+          const nextCol = colIdx < STATUS_COLUMNS.length - 1 ? STATUS_COLUMNS[colIdx + 1] : null;
+          const isDropTarget = dragOverStatus === col.status;
+
+          return (
+            <div
+              key={col.status}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dragOverStatus !== col.status) setDragOverStatus(col.status);
+              }}
+              onDragLeave={() => {
+                if (dragOverStatus === col.status) setDragOverStatus(null);
+              }}
+              onDrop={() => {
+                setDragOverStatus(null);
+                if (!dragTaskId) return;
+                const dragged = tasks.find((t) => t.id === dragTaskId);
+                if (dragged && dragged.status !== col.status) {
+                  moveTaskTo(dragged, col.status);
+                }
+                setDragTaskId(null);
+              }}
+              className={cn(
+                "flex min-h-[380px] flex-col gap-2.5 rounded-lg border p-3 transition-colors",
+                isDropTarget ? "border-accent-line bg-accent/5" : "border-line bg-canvas"
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className={cn("size-2 rounded-full", col.dot)} />
+                  <h3 className="text-xs font-semibold text-ink">{col.label}</h3>
+                  <span className="rounded-full bg-control px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-ink-muted">
+                    {colTasks.length}
+                  </span>
+                </div>
+                <Button variant="ghost" size="icon-sm" onClick={() => openAllocateFor([])} title="Allocate task">
+                  <Plus className="size-3.5" />
+                </Button>
+              </div>
+
+              {isKanbanMode && col.status === "NOT_STARTED" && (
+                <form onSubmit={handleQuickAdd} className="flex flex-col gap-1.5 rounded-md border border-line bg-surface p-2">
+                  <Input
+                    value={quickTitle}
+                    onChange={(e) => setQuickTitle(e.target.value)}
+                    placeholder="Add To Do & press Enter..."
+                    className="h-7 bg-canvas text-xs"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <Select
+                      value={quickAssigneeId || allMembers[0]?.id || ""}
+                      onValueChange={setQuickAssigneeId}
+                    >
+                      <SelectTrigger className="h-7 flex-1 text-[11px]">
+                        <SelectValue placeholder="Assign member" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {allMembers.slice(0, 80).map((m) => (
+                          <SelectItem key={m.id} value={m.id}>
+                            {m.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button type="submit" size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={quickSaving || !quickTitle.trim()}>
+                      <Plus className="size-3" />
+                      Add
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              <div className="flex flex-col gap-2">
+                {colTasks.map((task) => {
+                  const pri = PRIORITY_BADGE[task.priority] ?? PRIORITY_BADGE.MEDIUM;
+                  return (
+                    <Card
+                      key={task.id}
+                      draggable
+                      onDragStart={() => setDragTaskId(task.id)}
+                      onDragEnd={() => {
+                        setDragTaskId(null);
+                        setDragOverStatus(null);
+                      }}
+                      onClick={() => setActiveTaskId(task.id)}
+                      className={cn(
+                        "cursor-pointer transition-shadow hover:shadow-sm",
+                        dragTaskId === task.id && "opacity-60"
+                      )}
+                    >
+                      <CardContent className="flex flex-col gap-2.5 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant={pri.variant}>{pri.label}</Badge>
+                            <span className={cn("rounded-full border px-1.5 py-0 text-[11px] font-medium", projectPillClass(task.projectName))}>
+                              {task.projectName}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-medium text-ink-faint">{task.taskCode}</span>
+                        </div>
+                        <p className="text-xs font-medium leading-snug text-ink line-clamp-2">{task.title}</p>
+                        <div className="flex items-center gap-2">
+                          <Progress
+                            value={task.progressPercent}
+                            indicatorClassName={task.progressPercent === 100 ? "bg-success" : undefined}
+                          />
+                          <span className="text-[11px] font-medium tabular-nums text-ink-muted">{task.progressPercent}%</span>
+                        </div>
+                        <div className="flex items-center justify-between pt-0.5">
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 text-[12px]",
+                              task.isOverdue ? "font-medium text-danger" : "text-ink-faint"
+                            )}
+                          >
+                            <Calendar className="size-3" />
+                            {formatDueDate(task.deadline)}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="max-w-24 truncate text-[12px] text-ink-muted">
+                              {task.assignedToName}
+                            </span>
+                            <Avatar className="size-6">
+                              <AvatarFallback>{initials(task.assignedToName)}</AvatarFallback>
+                            </Avatar>
+                          </div>
+                        </div>
+                        <div
+                          className="flex items-center justify-between border-t border-line/60 pt-2"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {prevCol ? (
+                            <button
+                              type="button"
+                              onClick={() => moveTaskTo(task, prevCol.status)}
+                              title={`Move back to ${prevCol.label}`}
+                              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-muted hover:bg-control hover:text-ink"
+                            >
+                              <ChevronLeft className="size-3" />
+                              {prevCol.label}
+                            </button>
+                          ) : (
+                            <span />
+                          )}
+                          {nextCol ? (
+                            <button
+                              type="button"
+                              onClick={() => moveTaskTo(task, nextCol.status)}
+                              title={`Move forward to ${nextCol.label}`}
+                              className="inline-flex items-center gap-0.5 rounded bg-accent/10 px-1.5 py-0.5 text-[11px] font-medium text-accent hover:bg-accent/20"
+                            >
+                              {nextCol.label}
+                              <ChevronRight className="size-3" />
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                              <CheckCircle2 className="size-3" />
+                              Completed
+                            </span>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+                {colTasks.length === 0 && (
+                  <div className="rounded-md border border-dashed border-line py-8 text-center text-[12px] text-ink-faint">
+                    Drop tasks here
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 md:p-6">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-ink">Task Allocation</h1>
+          <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight text-ink">
+            {isKanbanMode && <Kanban className="size-4 text-accent" />}
+            {isKanbanMode ? "Kanban Flow" : "Task Allocation"}
+          </h1>
           <p className="text-xs text-ink-muted">
-            Select team members, allocate tasks, and track live completion progress.
+            {isKanbanMode
+              ? "Drag cards or move tasks across To Do, In Progress, In Review, and Done."
+              : "Select team members, allocate tasks, and track live completion progress."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -457,7 +681,8 @@ export function TaskAllocationView() {
         </div>
       </div>
 
-      {/* Minimal 4-KPI Strip */}
+      {/* Minimal 4-KPI Strip (Task Allocation only) */}
+      {!isKanbanMode && (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card>
           <CardContent className="flex items-center justify-between pt-4">
@@ -513,29 +738,28 @@ export function TaskAllocationView() {
           </CardContent>
         </Card>
       </div>
+      )}
 
       {/* View Switcher & Filters */}
-      <Tabs value={view} onValueChange={(v) => setView(v as ViewTab)}>
+      <Tabs value={isKanbanMode ? "board" : view} onValueChange={(v) => setView(v as ViewTab)}>
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <TabsList>
-              <TabsTrigger value="list">
-                <ListTodo />
-                List
-              </TabsTrigger>
-              <TabsTrigger value="board">
-                <Kanban />
-                Board
-              </TabsTrigger>
-              <TabsTrigger value="calendar">
-                <CalendarDays />
-                Calendar
-              </TabsTrigger>
-              <TabsTrigger value="team">
-                <Users />
-                Team Progress
-              </TabsTrigger>
-            </TabsList>
+            {!isKanbanMode && (
+              <TabsList>
+                <TabsTrigger value="list">
+                  <ListTodo />
+                  List
+                </TabsTrigger>
+                <TabsTrigger value="calendar">
+                  <CalendarDays />
+                  Calendar
+                </TabsTrigger>
+                <TabsTrigger value="team">
+                  <Users />
+                  Team Progress
+                </TabsTrigger>
+              </TabsList>
+            )}
 
             <div className="inline-flex h-8 items-center rounded-md border border-line bg-control p-0.5 text-[12px]">
               {(
@@ -832,106 +1056,12 @@ export function TaskAllocationView() {
           </Card>
         </TabsContent>
 
-        {/* VIEW 2: KANBAN BOARD VIEW (Trello + ClickUp-inspired) */}
-        <TabsContent value="board" className="mt-1">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {STATUS_COLUMNS.map((col) => {
-              const colTasks = filteredTasks.filter((t) => t.status === col.status);
-              return (
-                <div
-                  key={col.status}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => {
-                    if (!dragTaskId) return;
-                    void patchTask(dragTaskId, {
-                      status: col.status,
-                      progressPercent:
-                        col.status === "VERIFIED_COMPLETED" || col.status === "SUBMITTED_FOR_APPROVAL"
-                          ? 100
-                          : col.status === "NOT_STARTED"
-                            ? 0
-                            : undefined,
-                    });
-                    setDragTaskId(null);
-                  }}
-                  className="flex min-h-[380px] flex-col gap-2.5 rounded-lg border border-line bg-canvas p-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className={cn("size-2 rounded-full", col.dot)} />
-                      <h3 className="text-xs font-semibold text-ink">{col.label}</h3>
-                      <span className="rounded-full bg-control px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
-                        {colTasks.length}
-                      </span>
-                    </div>
-                    <Button variant="ghost" size="icon-sm" onClick={() => openAllocateFor([])} title="Allocate task">
-                      <Plus className="size-3.5" />
-                    </Button>
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    {colTasks.map((task) => {
-                      const pri = PRIORITY_BADGE[task.priority] ?? PRIORITY_BADGE.MEDIUM;
-                      return (
-                        <Card
-                          key={task.id}
-                          draggable
-                          onDragStart={() => setDragTaskId(task.id)}
-                          onClick={() => setActiveTaskId(task.id)}
-                          className="cursor-pointer transition-shadow hover:shadow-sm"
-                        >
-                          <CardContent className="flex flex-col gap-2.5 p-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5">
-                                <Badge variant={pri.variant}>{pri.label}</Badge>
-                                <span className={cn("rounded-full border px-1.5 py-0 text-[11px] font-medium", projectPillClass(task.projectName))}>
-                                  {task.projectName}
-                                </span>
-                              </div>
-                              <span className="text-[11px] font-medium text-ink-faint">{task.taskCode}</span>
-                            </div>
-                            <p className="text-xs font-medium leading-snug text-ink line-clamp-2">{task.title}</p>
-                            <div className="flex items-center gap-2">
-                              <Progress
-                                value={task.progressPercent}
-                                indicatorClassName={task.progressPercent === 100 ? "bg-success" : undefined}
-                              />
-                              <span className="text-[11px] font-medium text-ink-muted">{task.progressPercent}%</span>
-                            </div>
-                            <div className="flex items-center justify-between pt-0.5">
-                              <span
-                                className={cn(
-                                  "inline-flex items-center gap-1 text-[12px]",
-                                  task.isOverdue ? "font-medium text-danger" : "text-ink-faint"
-                                )}
-                              >
-                                <Calendar className="size-3" />
-                                {formatDueDate(task.deadline)}
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <span className="max-w-24 truncate text-[12px] text-ink-muted">
-                                  {task.assignedToName}
-                                </span>
-                                <Avatar className="size-6">
-                                  <AvatarFallback>{initials(task.assignedToName)}</AvatarFallback>
-                                </Avatar>
-                              </div>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      );
-                    })}
-                    {colTasks.length === 0 && (
-                      <div className="rounded-md border border-dashed border-line py-8 text-center text-[12px] text-ink-faint">
-                        Drop tasks here
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </TabsContent>
+        {/* VIEW 2: KANBAN FLOW (only on /connect/kanban-flow) */}
+        {isKanbanMode && (
+          <TabsContent value="board" className="mt-1">
+            {kanbanFlowBoard}
+          </TabsContent>
+        )}
 
         {/* VIEW 3: CALENDAR DEADLINE VIEW */}
         <TabsContent value="calendar" className="mt-1">

@@ -187,6 +187,7 @@ export const openingStockLineSchema = z.object({
     .string()
     .trim()
     .refine((value) => /^\d{1,12}(\.\d{1,2})?$/.test(value), { message: "Enter a rate (up to 2 decimals)." }),
+  batchNo: optionalText(60),
 });
 
 export const openingStockSchema = z.object({
@@ -213,6 +214,7 @@ export interface ItemListRow {
   barcode: string | null;
   printedCode: string | null;
   name: string;
+  tracking: "NONE" | "BATCH";
   itemType: string | null;
   divisionName: string | null;
   categoryName: string | null;
@@ -270,7 +272,7 @@ export interface GlAccountOption {
 export interface OpeningStockOptions {
   offices: { id: string; name: string; businessUnitId: string }[];
   warehouses: { id: string; name: string; officeId: string }[];
-  items: { id: string; code: string; name: string; uom: string; itemType: string | null; noDecimal: boolean; businessUnitId: string }[];
+  items: { id: string; code: string; name: string; uom: string; itemType: string | null; tracking: "NONE" | "BATCH"; noDecimal: boolean; businessUnitId: string }[];
   accounts: GlAccountOption[];
 }
 

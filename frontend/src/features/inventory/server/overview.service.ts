@@ -512,7 +512,7 @@ export async function inventoryReport(actor: Actor, filters: OverviewFilters): P
   const whIds = resolveWarehouseIds(filters);
   const whSet = whIds ? new Set(whIds) : null;
   const prisma = db();
-  const [entries, categories, receipts, openOrders, inTransit] = await Promise.all([
+  const [entries, categories, receipts, openOrders, inTransit, activeItems, selectedWarehouses] = await Promise.all([
     prisma.stockEntry.findMany({
       where: { businessUnitId: { in: unitIds }, postingDate: { lte: to }, ...(whIds ? { warehouseId: { in: whIds } } : {}) },
       select: {
@@ -553,6 +553,17 @@ export async function inventoryReport(actor: Actor, filters: OverviewFilters): P
       },
       select: { itemId: true, qty: true, document: { select: { toWarehouseId: true } } },
     }),
+    prisma.item.findMany({
+      where: { businessUnitId: { in: unitIds }, isActive: true },
+      select: ITEM_SELECT,
+    }),
+    whIds?.length
+      ? prisma.warehouse.findMany({
+          where: { id: { in: whIds }, office: { businessUnitId: { in: unitIds } } },
+          select: WAREHOUSE_SELECT,
+          take: 1,
+        })
+      : Promise.resolve([]),
   ]);
 
   const byId = new Map(categories.map((c) => [c.id, c]));
@@ -649,6 +660,13 @@ export async function inventoryReport(actor: Actor, filters: OverviewFilters): P
     for (const [w, i] of waiting) if (wMap.has(w) && iMap.has(i)) rowOf(wMap.get(w)!, iMap.get(i)!);
   }
 
+  // Include active items with 0 stock so all Item Profile items appear in Inventory Report.
+  const seenItemIds = new Set([...rows.values()].map((r) => r.itemId));
+  const fallbackWh: Wh = selectedWarehouses[0] ?? { id: "", name: "—", officeId: "", office: { name: "—" } };
+  for (const it of activeItems) {
+    if (!seenItemIds.has(it.id)) rowOf(fallbackWh, it);
+  }
+
   return [...rows.values()]
     .map(({ inflows, ...r }) => {
       const closing = r.openingQty + r.inQty - r.outQty;
@@ -674,7 +692,6 @@ export async function inventoryReport(actor: Actor, filters: OverviewFilters): P
       };
     })
     .filter((r) => !filters.category || r.category === filters.category)
-    .filter((r) => r.openingQty || r.inQty || r.outQty || r.closingQty || r.pendingPoQty || r.inTransitQty)
     .sort((a, b) => {
       const aOut = a.outQty > 0 ? 1 : 0;
       const bOut = b.outQty > 0 ? 1 : 0;

@@ -242,7 +242,7 @@ describe("attendance whatsapp notifications", () => {
       punches: [{ userId: "101", time: `${today}T09:00:00+06:00` }],
     });
     await uploadPunches(adminActor, deviceId, {
-      punches: [{ userId: "101", time: `${today}T17:30:00+06:00` }],
+      punches: [{ userId: "101", time: `${today}T17:50:00+06:00` }],
     });
 
     const outbox = await testPrisma().attendanceNotificationOutbox.findMany({
@@ -382,13 +382,13 @@ describe("attendance whatsapp notifications", () => {
     fetchSpy.mockRestore();
   });
 
-  it("holds pre-17:30 Check-Out until 20:00 Dhaka and sends immediately once a >= 17:30 punch arrives", async () => {
+  it("holds pre-17:50 Check-Out until 20:00 Dhaka and sends immediately once a >= 17:50 punch arrives", async () => {
     process.env.WHATSAPP_GATEWAY_URL = "http://127.0.0.1:3100";
     process.env.WHATSAPP_GATEWAY_TOKEN = "secret-token";
 
     const today = dayKey.format(new Date());
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(`${today}T15:05:00+06:00`));
+    vi.setSystemTime(new Date(`${today}T17:41:00+06:00`));
 
     const fetchSpy = mockGatewayFetch({ connected: true, sendMessageId: "wamid-co-release" });
     try {
@@ -410,9 +410,9 @@ describe("attendance whatsapp notifications", () => {
       await uploadPunches(adminActor, deviceId, {
         punches: [{ userId: "101", time: `${today}T09:00:00+06:00` }],
       });
-      // 15:00 Check-Out (before 17:30) -> held until 20:00 Dhaka
+      // 17:40 Check-Out (before 17:50) -> held until 20:00 Dhaka
       await uploadPunches(adminActor, deviceId, {
-        punches: [{ userId: "101", time: `${today}T15:00:00+06:00` }],
+        punches: [{ userId: "101", time: `${today}T17:40:00+06:00` }],
       });
 
       const held = await testPrisma().attendanceNotificationOutbox.findFirst({
@@ -424,10 +424,10 @@ describe("attendance whatsapp notifications", () => {
         new Date(`${today}T20:00:00+06:00`).toISOString(),
       );
 
-      // 17:40 Check-Out (>= 17:30) -> updates the held row and sends immediately
-      vi.setSystemTime(new Date(`${today}T17:41:00+06:00`));
+      // 17:55 Check-Out (>= 17:50) -> updates the held row and sends immediately
+      vi.setSystemTime(new Date(`${today}T17:56:00+06:00`));
       await uploadPunches(adminActor, deviceId, {
-        punches: [{ userId: "101", time: `${today}T17:40:00+06:00` }],
+        punches: [{ userId: "101", time: `${today}T17:55:00+06:00` }],
       });
 
       const released = await testPrisma().attendanceNotificationOutbox.findFirst({
@@ -435,7 +435,7 @@ describe("attendance whatsapp notifications", () => {
       });
       expect(released!.status).toBe("SENT");
       expect(released!.nextRetryAt).toBeNull();
-      expect(released!.messageText).toContain("05:40 PM");
+      expect(released!.messageText).toContain("05:55 PM");
     } finally {
       vi.useRealTimers();
       fetchSpy.mockRestore();
