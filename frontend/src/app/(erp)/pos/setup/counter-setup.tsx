@@ -4,7 +4,9 @@ import { useResource } from "@/hooks/use-resource";
 import { apiRequest, errorMessage } from "@/lib/api/client";
 import type { PosCounter } from "@/features/pos/schemas/pos.schema";
 import { posApi } from "@/features/pos/services/pos.api";
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo } from "react";
+import { PosBusinessUnitPicker, usePosSetupList } from "@/features/pos/components/pos-setup-store";
+import { ActivationKeysDialog } from "@/features/pos/components/activation-keys-dialog";
 import {
   ArrowLeft,
   Plus,
@@ -16,8 +18,6 @@ import {
 } from "lucide-react";
 import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
-/** A random counter token; called from the "Generate Token" button only. */
-const randomToken = () => "TKN-" + Math.random().toString(36).substring(2, 10).toUpperCase();
 
 type CounterTab = "COUNTER_SETUP" | "MESSAGE_SETUP" | "CURRENCY_NOTE_SETUP" | "SEQUENCE_SETUP";
 
@@ -49,9 +49,10 @@ interface PosCounterRecord {
   floorName: string;
   userName: string;
   baseUrl: string;
-  token: string | null;
   isEcommerce: boolean;
   exeVersion: string;
+  mode: "LEGACY" | "SECURE";
+  devices: number;
   status: "Active" | "Inactive";
 }
 
@@ -88,7 +89,7 @@ interface OrgOptions {
   warehouses: { id: string; name: string; officeId: string }[];
 }
 
-function toRecord(c: PosCounter, token: string | null): PosCounterRecord {
+function toRecord(c: PosCounter): PosCounterRecord {
   return {
     id: c.id,
     warehouseId: c.warehouseId,
@@ -100,74 +101,13 @@ function toRecord(c: PosCounter, token: string | null): PosCounterRecord {
     floorName: c.floorName ?? "",
     userName: c.userName ?? "",
     baseUrl: "N/A",
-    token,
     isEcommerce: c.isEcommerce,
     exeVersion: "",
+    mode: c.mode,
+    devices: c.devices,
     status: c.isActive ? "Active" : "Inactive",
   };
 }
-
-const INITIAL_MESSAGES: MessageSetupRecord[] = [
-  {
-    id: "msg-1",
-    body: "Thank You for Your Purchase",
-    user: "Md. Usuf Ali",
-    date: "2026-09-26",
-    isActive: true,
-  },
-];
-
-const INITIAL_CURRENCY_NOTES: CurrencyNoteRecord[] = [
-  { id: "note-1", currency: "BDT", noteName: "One Thousand Taka", noteValue: 1000, status: "Active" },
-  { id: "note-2", currency: "BDT", noteName: "Five Hundred Taka", noteValue: 500, status: "Active" },
-  { id: "note-3", currency: "BDT", noteName: "One Hundred Taka", noteValue: 100, status: "Active" },
-  { id: "note-4", currency: "BDT", noteName: "Fifty Taka", noteValue: 50, status: "Active" },
-  { id: "note-5", currency: "BDT", noteName: "Twenty Taka", noteValue: 20, status: "Active" },
-  { id: "note-6", currency: "BDT", noteName: "Ten Taka", noteValue: 10, status: "Active" },
-];
-
-const INITIAL_SEQUENCES: SequenceConfigItem[] = [
-  {
-    id: "seq-1",
-    officeName: "Marinozz",
-    subTab: "DEPARTMENT_SORT",
-    targetName: "Kitchen",
-    serialNo: 1,
-    fromDateTime: "2026-11-01 08:00",
-    toDateTime: "2026-11-30 23:59",
-    status: "Active",
-  },
-  {
-    id: "seq-2",
-    officeName: "Marinozz",
-    subTab: "DEPARTMENT_SORT",
-    targetName: "Beverages",
-    serialNo: 2,
-    fromDateTime: "2026-11-01 08:00",
-    toDateTime: "2026-11-30 23:59",
-    status: "Active",
-  },
-  {
-    id: "seq-3",
-    officeName: "Marinozz",
-    subTab: "CATEGORY_SORT",
-    targetName: "Appetizers & Fast Food",
-    serialNo: 1,
-    fromDateTime: "2026-11-01 08:00",
-    toDateTime: "2026-11-30 23:59",
-    status: "Active",
-  },
-  {
-    id: "seq-4",
-    officeName: "Marinozz",
-    subTab: "CATEGORY_SORT",
-    targetName: "Main Course Dishes",
-    serialNo: 2,
-    fromDateTime: "2026-11-01 08:00",
-    toDateTime: "2026-11-30 23:59",
-    status: "Active",
-  },
-];
 
 interface CounterSetupSectionProps {
   onBack: () => void;
@@ -192,12 +132,18 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
   // Counters are stored in the database; terminals sell from the counter's warehouse.
   const counterData = useResource("pos-setup-counters", posApi.counters);
   const org = useResource("pos-setup-org", () => apiRequest<OrgOptions>("/api/configuration/org-options"));
-  const [tokens, setTokens] = useState<Record<string, string>>({});
-  const counters = (counterData.data ?? []).map((c) => toRecord(c, tokens[c.id] ?? null));
+  const counters = (counterData.data ?? []).map(toRecord);
+  const floorList = usePosSetupList<{ id: string; floorName: string; status?: string }>("FLOOR");
+  const floorNames = floorList.items.filter((fl) => fl.status !== "Inactive").map((fl) => fl.floorName).filter(Boolean);
+  const [keysOpen, setKeysOpen] = useState(false);
   const [savingCounter, setSavingCounter] = useState(false);
-  const [messages, setMessages] = useState<MessageSetupRecord[]>(INITIAL_MESSAGES);
-  const [currencyNotes, setCurrencyNotes] = useState<CurrencyNoteRecord[]>(INITIAL_CURRENCY_NOTES);
-  const [sequences, setSequences] = useState<SequenceConfigItem[]>(INITIAL_SEQUENCES);
+  // Messages, currency notes and sequences are stored per business unit in the database.
+  const messageList = usePosSetupList<MessageSetupRecord>("COUNTER_MESSAGE");
+  const currencyNoteList = usePosSetupList<CurrencyNoteRecord>("CURRENCY_NOTE");
+  const sequenceList = usePosSetupList<SequenceConfigItem>("SEQUENCE");
+  const messages = messageList.items;
+  const currencyNotes = currencyNoteList.items;
+  const sequences = sequenceList.items;
 
   // Filters for Counter Setup
   const [filterOffice, setFilterOffice] = useState("All");
@@ -240,68 +186,14 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
   const [formMessage, setFormMessage] = useState("Thank You for Your Purchase");
   const [formFloor, setFormFloor] = useState("ROOF TOP,OUTDOOR,VIP,HALLROOM");
   const [formIsEcommerce, setFormIsEcommerce] = useState(false);
+  const [formMode, setFormMode] = useState<"LEGACY" | "SECURE">("LEGACY");
 
   // Message Form fields
   const [formMessageBody, setFormMessageBody] = useState("");
 
-  // LocalStorage Persistence
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const storedMessages = localStorage.getItem("erp_pos_messages_v1");
-      const storedNotes = localStorage.getItem("erp_pos_currency_notes_v1");
-      const storedSeqs = localStorage.getItem("erp_pos_sequences_v1");
-      queueMicrotask(() => {
-        if (storedMessages) {
-          const parsed = JSON.parse(storedMessages);
-          if (Array.isArray(parsed) && parsed.length > 0) setMessages(parsed);
-        }
-        if (storedNotes) {
-          const parsed = JSON.parse(storedNotes);
-          if (Array.isArray(parsed) && parsed.length > 0) setCurrencyNotes(parsed);
-        }
-        if (storedSeqs) {
-          const parsed = JSON.parse(storedSeqs);
-          if (Array.isArray(parsed) && parsed.length > 0) setSequences(parsed);
-        }
-      });
-    } catch (e) {
-      console.warn("Could not load from localStorage:", e);
-    }
-  }, []);
-
-  const saveMessages = (newMessages: MessageSetupRecord[]) => {
-    setMessages(newMessages);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_messages_v1", JSON.stringify(newMessages));
-      } catch (e) {
-        console.warn("Error saving messages:", e);
-      }
-    }
-  };
-
-  const saveCurrencyNotes = (newNotes: CurrencyNoteRecord[]) => {
-    setCurrencyNotes(newNotes);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_currency_notes_v1", JSON.stringify(newNotes));
-      } catch (e) {
-        console.warn("Error saving notes:", e);
-      }
-    }
-  };
-
-  const saveSequences = (newSeqs: SequenceConfigItem[]) => {
-    setSequences(newSeqs);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_sequences_v1", JSON.stringify(newSeqs));
-      } catch (e) {
-        console.warn("Error saving sequences:", e);
-      }
-    }
-  };
+  const saveMessages = (newMessages: MessageSetupRecord[]) => void messageList.save(newMessages);
+  const saveCurrencyNotes = (newNotes: CurrencyNoteRecord[]) => void currencyNoteList.save(newNotes);
+  const saveSequences = (newSeqs: SequenceConfigItem[]) => void sequenceList.save(newSeqs);
 
   // Open Create Pos Counter
   const handleOpenCreateCounter = () => {
@@ -313,6 +205,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
     setFormMessage("Thank You for Your Purchase");
     setFormFloor("");
     setFormIsEcommerce(false);
+    setFormMode("LEGACY");
     setIsCreatingCounter(true);
   };
 
@@ -326,6 +219,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
     setFormMessage(c.receiptMessage);
     setFormFloor(c.floorName);
     setFormIsEcommerce(c.isEcommerce);
+    setFormMode(c.mode);
     setIsCreatingCounter(true);
   };
 
@@ -348,6 +242,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
       floorName: formFloor || undefined,
       receiptMessage: formMessage || undefined,
       isEcommerce: formIsEcommerce,
+      mode: formMode,
     };
     setSavingCounter(true);
     try {
@@ -376,14 +271,6 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
         counterData.reload();
       })
       .catch((error: unknown) => showToast(errorMessage(error)));
-  };
-
-  // Generate Token
-  const handleGenerateToken = (id: string) => {
-    const generatedToken = randomToken();
-    // Shown for this session only; counter tokens are not stored yet.
-    setTokens({ ...tokens, [id]: generatedToken });
-    showToast(`Token generated: ${generatedToken}`);
   };
 
   // Open Create Message
@@ -711,11 +598,27 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
                 onChange={(e) => setFormFloor(e.target.value)}
                 className="w-full h-9 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
               >
-                <option value="ROOF TOP,OUTDOOR,VIP,HALLROOM">ROOF TOP,OUTDOOR,VIP,HALLROOM</option>
-                <option value="HALLROOM">HALLROOM</option>
-                <option value="VIP">VIP</option>
-                <option value="OUTDOOR">OUTDOOR</option>
-                <option value="ROOF TOP">ROOF TOP</option>
+                <option value="">All floors</option>
+                {floorNames.length > 1 && <option value={floorNames.join(",")}>{floorNames.join(",")}</option>}
+                {floorNames.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+                {formFloor && !floorNames.includes(formFloor) && formFloor !== floorNames.join(",") && <option value={formFloor}>{formFloor}</option>}
+              </select>
+            </div>
+
+            {/* Mode */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Mode</label>
+              <select
+                value={formMode}
+                onChange={(e) => setFormMode(e.target.value === "SECURE" ? "SECURE" : "LEGACY")}
+                className="w-full h-9 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              >
+                <option value="LEGACY">Legacy (any signed-in cashier)</option>
+                <option value="SECURE">Secure (activated PCs only)</option>
               </select>
             </div>
 
@@ -1015,6 +918,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             {headerTitle}
           </h1>
+          <PosBusinessUnitPicker className="ml-auto" />
         </div>
 
         {activeTab === "CURRENCY_NOTE_SETUP" && (
@@ -1098,12 +1002,20 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
 
             <button
               type="button"
+              onClick={() => setKeysOpen(true)}
+              className="h-9 px-4 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs rounded flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <span>Activation Keys</span>
+            </button>
+            <button
+              type="button"
               onClick={handleOpenCreateCounter}
               className="h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded flex items-center gap-1.5 shadow-xs transition cursor-pointer"
             >
               <Plus className="size-4" />
               <span>Create</span>
             </button>
+            <ActivationKeysDialog open={keysOpen} onClose={() => setKeysOpen(false)} />
           </div>
 
           {/* Filter Bar: Office *, Status, View */}
@@ -1163,6 +1075,8 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
                   <th className="p-3 font-semibold">Token</th>
                   <th className="p-3 font-semibold">isEcommerce</th>
                   <th className="p-3 font-semibold">Exe Version</th>
+                  <th className="p-3 font-semibold">Mode</th>
+                  <th className="p-3 font-semibold">Devices</th>
                   <th className="p-3 font-semibold text-center">Action</th>
                 </tr>
               </thead>
@@ -1196,20 +1110,8 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
                     <td className="p-3 text-slate-500 font-mono">
                       {row.baseUrl}
                     </td>
-                    <td className="p-3">
-                      {row.token ? (
-                        <span className="font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
-                          {row.token}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleGenerateToken(row.id)}
-                          className="text-[#0d9488] hover:text-[#0f766e] hover:underline font-semibold cursor-pointer"
-                        >
-                          Generate Token
-                        </button>
-                      )}
+                    <td className="p-3 text-slate-500" title="Secure counters use activation keys instead of a token">
+                      {row.mode === "SECURE" ? "Activation key" : "N/A"}
                     </td>
                     <td className="p-3">
                       <span className={row.isEcommerce ? "text-emerald-600 font-semibold" : "text-rose-500 font-semibold"}>
@@ -1217,8 +1119,10 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
                       </span>
                     </td>
                     <td className="p-3 font-mono text-slate-700 dark:text-slate-300">
-                      {row.exeVersion}
+                      {row.exeVersion || "-"}
                     </td>
+                    <td className="p-3 text-slate-700 dark:text-slate-300">{row.mode === "SECURE" ? "Secure" : "Legacy"}</td>
+                    <td className="p-3 font-mono text-slate-700 dark:text-slate-300">{row.devices}</td>
                     <td className="p-3">
                       <div className="flex items-center justify-center gap-2">
                         <button
@@ -1250,7 +1154,7 @@ export function CounterSetupSection({ onBack }: CounterSetupSectionProps) {
                 ))}
                 {filteredCounters.length === 0 && (
                   <tr>
-                    <td colSpan={12} className="p-8 text-center text-slate-400">
+                    <td colSpan={14} className="p-8 text-center text-slate-400">
                       No counters found matching criteria.
                     </td>
                   </tr>

@@ -16,6 +16,7 @@ import {
   Paperclip,
 } from "lucide-react";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { PosBusinessUnitPicker, usePosSetupList } from "@/features/pos/components/pos-setup-store";
 
 type SalesSetupTab =
   | "SELLING_PRICE_UPDATE"
@@ -99,102 +100,6 @@ interface ReturnPolicyRecord {
   status: "Active" | "Inactive";
 }
 
-const SAMPLE_PRICE_RECORDS: SellingPriceRecord[] = [
-  {
-    id: "sp-1",
-    sl: 1,
-    createDate: "2026-10-28",
-    code: "SPU-2026-0001",
-    userName: "Admin",
-    officeName: "Marinozz",
-    warehouseName: "Main Warehouse",
-    status: "Approved",
-  },
-  {
-    id: "sp-2",
-    sl: 2,
-    createDate: "2026-10-31",
-    code: "SPU-2026-0002",
-    userName: "Manager",
-    officeName: "Marinozz",
-    warehouseName: "Kitchen Outlet",
-    status: "Pending",
-  },
-];
-
-const SAMPLE_ITEM_SALES: ItemSalesRecord[] = [
-  {
-    id: "is-1",
-    sl: 1,
-    barcode: "89411002341",
-    itemName: "Beef Burger (Regular)",
-    category: "Fast Food",
-    subCategory: "Burgers",
-    supplier: "Prime Agro Ltd.",
-    salesPrice: 280,
-    status: "Active",
-  },
-  {
-    id: "is-2",
-    sl: 2,
-    barcode: "89411002342",
-    itemName: "Chicken Pizza (10 inch)",
-    category: "Italian",
-    subCategory: "Pizza",
-    supplier: "Bakers Choice",
-    salesPrice: 550,
-    status: "Active",
-  },
-  {
-    id: "is-3",
-    sl: 3,
-    barcode: "89411002343",
-    itemName: "Cold Coffee (250ml)",
-    category: "Beverages",
-    subCategory: "Coffee",
-    supplier: "Beverage Corp",
-    salesPrice: 160,
-    status: "Active",
-  },
-];
-
-const SAMPLE_VAT_RECORDS: VatRecord[] = [
-  {
-    id: "vat-1",
-    sl: 1,
-    officeName: "Marinozz",
-    vatPercent: 7.5,
-    effectiveDate: "2026-01-01",
-    status: "Active",
-  },
-];
-
-const SAMPLE_TARGET_RECORDS: TargetRecord[] = [
-  {
-    id: "trg-1",
-    sl: 1,
-    officeName: "Marinozz",
-    targetType: "Monthly Sales Target",
-    targetAmount: 500000,
-    fromDate: "2026-11-01",
-    toDate: "2026-11-30",
-    status: "Active",
-  },
-];
-
-const SAMPLE_POLICY_RECORDS: ReturnPolicyRecord[] = [
-  {
-    id: "pol-1",
-    sl: 1,
-    rulesId: "POL-2026-001",
-    createdDate: "2026-10-25",
-    itemPolicy: "Exchangeable",
-    rulesOn: "All Items",
-    rulesName: "Exchangeable Items",
-    status: "Active",
-  },
-];
-
 interface SalesSetupSectionProps {
   onBack: () => void;
 }
@@ -212,11 +117,22 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
   const [searchQuery, setSearchQuery] = useState("");
 
   // Records state
-  const [priceRecords, setPriceRecords] = useState<SellingPriceRecord[]>(SAMPLE_PRICE_RECORDS);
-  const [itemSalesRecords, setItemSalesRecords] = useState<ItemSalesRecord[]>(SAMPLE_ITEM_SALES);
-  const [vatRecords, setVatRecords] = useState<VatRecord[]>(SAMPLE_VAT_RECORDS);
-  const [targetRecords] = useState<TargetRecord[]>(SAMPLE_TARGET_RECORDS);
-  const [policyRecords, setPolicyRecords] = useState<ReturnPolicyRecord[]>(SAMPLE_POLICY_RECORDS);
+  // Stored per business unit in the database (the terminal takes its VAT % from the active VAT entry).
+  const priceList = usePosSetupList<SellingPriceRecord>("SELLING_PRICE_UPDATE");
+  const itemSalesList = usePosSetupList<ItemSalesRecord>("ITEM_SALES_SETUP");
+  const vatList = usePosSetupList<VatRecord>("VAT_SETUP");
+  const targetList = usePosSetupList<TargetRecord>("SALES_TARGET");
+  const policyList = usePosSetupList<ReturnPolicyRecord>("RETURN_POLICY");
+  const priceRecords = priceList.items;
+  const itemSalesRecords = itemSalesList.items;
+  const vatRecords = vatList.items;
+  const targetRecords = targetList.items;
+  const policyRecords = policyList.items;
+
+  // Target setup form
+  const [tgtStaff, setTgtStaff] = useState("");
+  const [tgtAmount, setTgtAmount] = useState("");
+  const [tgtMonth, setTgtMonth] = useState("");
 
   // 1. Selling Price Update Create Form
   const [createOffice, setCreateOffice] = useState("Marinozz");
@@ -236,20 +152,7 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
   const [formOldPrice, setFormOldPrice] = useState("250");
   const [formNewPrice, setFormNewPrice] = useState("280");
 
-  const [stagedPriceItems, setStagedPriceItems] = useState<PriceUpdateItem[]>([
-    {
-      id: "it-1",
-      office: "Marinozz",
-      barcode: "89411002341",
-      itemName: "Beef Burger (Regular)",
-      avgCost: 180,
-      oldSalesPrice: 250,
-      newSalesPrice: 280,
-      quantity: 10,
-      upDownAmount: 30,
-      totalUpDownAmount: 300,
-    },
-  ]);
+  const [stagedPriceItems, setStagedPriceItems] = useState<PriceUpdateItem[]>([]);
 
   // 2. Create Item Sales Setup Form
   const [cisType, setCisType] = useState("Select View By");
@@ -353,7 +256,7 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
       warehouseName: createWarehouse === "ALL" ? "Main Warehouse" : createWarehouse,
       status: "Approved",
     };
-    setPriceRecords((prev) => [newRecord, ...prev]);
+    void priceList.save([newRecord, ...priceRecords]);
     showToast(`Selling price update ${newRecord.code} saved successfully!`);
     setSubView("LIST");
   };
@@ -371,7 +274,7 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
       salesPrice: 420,
       status: "Active",
     };
-    setItemSalesRecords((prev) => [newItem, ...prev]);
+    void itemSalesList.save([newItem, ...itemSalesRecords]);
     showToast("Item sales setup saved successfully!");
     setSubView("LIST");
   };
@@ -386,7 +289,8 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
       effectiveDate: vatStartTime.split("T")[0] || new Date().toISOString().split("T")[0],
       status: "Active",
     };
-    setVatRecords((prev) => [...prev, newVat]);
+    // One VAT rate is in force at a time: the new entry replaces the active one.
+    void vatList.save([...vatRecords.map((v) => ({ ...v, status: "Inactive" as const })), newVat]);
     showToast("VAT configuration saved successfully!");
     setSubView("LIST");
   };
@@ -403,8 +307,39 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
       rulesName: crpRulesName || "Exchangeable Items",
       status: "Active",
     };
-    setPolicyRecords((prev) => [...prev, newPol]);
+    void policyList.save([...policyRecords, newPol]);
     showToast(`Policy ${newPol.rulesName} saved successfully!`);
+    setSubView("LIST");
+  };
+
+  // Save Target Setup
+  const handleSaveTarget = () => {
+    const amount = Number(tgtAmount);
+    if (!(amount > 0)) {
+      showToast("Enter the target amount");
+      return;
+    }
+    if (!/^\d{4}-\d{2}$/.test(tgtMonth)) {
+      showToast("Select the target month");
+      return;
+    }
+    const [y, m] = tgtMonth.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const newTarget: TargetRecord = {
+      id: `trg-${Date.now()}`,
+      sl: targetRecords.length + 1,
+      officeName: selectedOffice === "All" ? "All Outlets" : selectedOffice,
+      targetType: tgtStaff.trim() ? `Staff target: ${tgtStaff.trim()}` : "Monthly Sales Target",
+      targetAmount: amount,
+      fromDate: `${tgtMonth}-01`,
+      toDate: `${tgtMonth}-${String(lastDay).padStart(2, "0")}`,
+      status: "Active",
+    };
+    void targetList.save([...targetRecords, newTarget]);
+    setTgtStaff("");
+    setTgtAmount("");
+    setTgtMonth("");
+    showToast("Target saved");
     setSubView("LIST");
   };
 
@@ -445,6 +380,7 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             {headerTitle}
           </h1>
+          <PosBusinessUnitPicker className="ml-3" />
         </div>
 
         {/* Top Right Save button when in Create screens */}
@@ -1627,9 +1563,9 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
                     <td className="p-3 text-center">
                       <button
                         type="button"
-                        onClick={() => showToast(`Edit target for ${t.officeName}`)}
+                        onClick={() => void targetList.save(targetRecords.map((x) => (x.id === t.id ? { ...x, status: x.status === "Active" ? "Pending" : "Active" } : x)))}
                         className="text-slate-500 hover:text-blue-600 transition p-1 cursor-pointer"
-                        title="Edit Target"
+                        title="Switch the target on / off"
                       >
                         <Edit2 className="size-3.5" />
                       </button>
@@ -1670,11 +1606,14 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Staff / Waiter
                     </label>
-                    <select className="w-full h-9 rounded border border-slate-300 dark:border-slate-700 px-3 text-xs bg-white dark:bg-slate-800">
-                      <option>Select Staff</option>
-                      <option>Rahim Ahmed</option>
-                      <option>Karim Hossain</option>
-                    </select>
+                    <input
+                      type="text"
+                      value={tgtStaff}
+                      onChange={(e) => setTgtStaff(e.target.value)}
+                      placeholder="Leave empty for the whole outlet"
+                      maxLength={120}
+                      className="w-full h-9 rounded border border-slate-300 dark:border-slate-700 px-3 text-xs bg-white dark:bg-slate-800"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -1682,6 +1621,9 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
                     </label>
                     <input
                       type="number"
+                      min={0}
+                      value={tgtAmount}
+                      onChange={(e) => setTgtAmount(e.target.value)}
                       placeholder="e.g. 50000"
                       className="w-full h-9 rounded border border-slate-300 dark:border-slate-700 px-3 text-xs bg-white dark:bg-slate-800"
                     />
@@ -1692,9 +1634,21 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
                     </label>
                     <input
                       type="month"
+                      value={tgtMonth}
+                      onChange={(e) => setTgtMonth(e.target.value)}
                       className="w-full h-9 rounded border border-slate-300 dark:border-slate-700 px-3 text-xs bg-white dark:bg-slate-800"
                     />
                   </div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleSaveTarget}
+                    disabled={targetList.saving}
+                    className="h-9 px-6 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold text-xs rounded shadow-xs transition cursor-pointer"
+                  >
+                    Save Target
+                  </button>
                 </div>
               </div>
             )}
@@ -1747,10 +1701,7 @@ export function SalesSetupSection({ onBack }: SalesSetupSectionProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      showToast("Bulk target setup saved successfully!");
-                      setSubView("LIST");
-                    }}
+                    onClick={handleSaveTarget}
                     className="h-9 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded shadow-xs transition cursor-pointer"
                   >
                     Save

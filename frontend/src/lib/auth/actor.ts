@@ -6,6 +6,8 @@ import { FULL_ACCESS, grantsAllow, grantsAllowInModule, type AccessGrants, type 
 import { resolveGrants } from "@/lib/permissions/resolve";
 import { db } from "@/lib/prisma/client";
 import { resolveTokenActor } from "./api-token";
+import { businessUnitCookie, resolveBusinessUnitScope } from "./business-unit-scope";
+import { moduleLabel, moduleOfApiPath } from "@/lib/navigation/business-unit-modules";
 
 export type Permission =
   | "configuration:read"
@@ -38,6 +40,14 @@ export interface Actor {
   grants?: AccessGrants;
   /** ERP Login "Hide Stock In Sales": stock levels are withheld in the Sales module. */
   hideStockInSales?: boolean;
+  /**
+   * The business unit picked in the top bar (signed-in users only). When set,
+   * business-unit scoped data is limited to this unit (scopedBusinessUnitIds,
+   * HR office scope, purchase org scope). Undefined = all units the user may see.
+   */
+  businessUnitScope?: string;
+  /** Modules the picked business unit has switched off (Configuration › Business Unit › Modules). */
+  disabledModules?: readonly string[];
 }
 
 export const ALL_PERMISSIONS: readonly Permission[] = [
@@ -130,6 +140,17 @@ async function sessionActor(jti: string, userId: string): Promise<Actor | null> 
 }
 
 export async function resolveActor(request: Request): Promise<Actor | null> {
+  const actor = await resolveBaseActor(request);
+  if (!actor || actor.via !== "session") return actor;
+  try {
+    const scope = await resolveBusinessUnitScope(actor, businessUnitCookie(request));
+    return scope ? { ...actor, businessUnitScope: scope.id, disabledModules: scope.disabledModules } : actor;
+  } catch {
+    return actor;
+  }
+}
+
+async function resolveBaseActor(request: Request): Promise<Actor | null> {
   try {
     // Integrations call with `Authorization: Bearer b1_…` (Configuration › API Configuration).
     if (request.headers.get("authorization")) return await resolveTokenActor(request.headers.get("authorization"), request.method);
@@ -188,6 +209,13 @@ export async function requireActor(
   const actor = await resolveActor(request);
   if (!actor) {
     throw new AppError(401, "UNAUTHORIZED", "Authentication required.");
+  }
+  // A module the picked business unit does not use is closed for everyone, master included.
+  if (actor.disabledModules?.length) {
+    const closed = moduleOfApiPath(new URL(request.url).pathname);
+    if (closed && actor.disabledModules.includes(closed)) {
+      throw new AppError(403, "FORBIDDEN", `${moduleLabel(closed)} is not used in this business unit. Pick another business unit in the top bar.`);
+    }
   }
   // Master bypasses permission checks entirely.
   if (actor.isMaster) return actor;

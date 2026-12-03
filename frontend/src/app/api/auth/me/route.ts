@@ -24,6 +24,8 @@ export async function GET(request: Request) {
     isMaster: actor.isMaster,
     permissions: permissionsOf(actor),
     hideStockInSales: actor.hideStockInSales ?? false,
+    // Modules the business unit picked in the top bar does not use (the menus hide them).
+    disabledModules: actor.disabledModules ?? [],
     // Employee Self Service is offered to logins linked to an employee record.
     employee: user.employee ? { code: user.employee.employeeCode, name: user.employee.name } : null,
   });

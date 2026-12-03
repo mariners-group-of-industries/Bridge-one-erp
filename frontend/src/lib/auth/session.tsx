@@ -19,6 +19,8 @@ export interface SessionUser {
   hideStockInSales?: boolean;
   /** The employee record linked to this login (Employee Self Service), if any. */
   employee?: { code: string; name: string } | null;
+  /** Modules the business unit picked in the top bar does not use. */
+  disabledModules?: string[];
 }
 
 interface SessionCtx {
@@ -31,6 +33,8 @@ interface SessionCtx {
   can: (featureKey: string, action?: PermissionAction) => boolean;
   /** The menus filtered to what the user may open. */
   workspaces: Workspace[];
+  /** Modules (workspace ids) the business unit picked in the top bar does not use. */
+  disabledModules: readonly string[];
 }
 
 const Ctx = createContext<SessionCtx | null>(null);
@@ -94,9 +98,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const grants = useMemo(() => (user?.permissions ? grantsFromList(user.permissions) : NO_ACCESS), [user]);
   const can = useCallback((featureKey: string, action: PermissionAction = "view") => grantsAllow(grants, featureKey, action), [grants]);
-  const visible = useMemo(() => visibleWorkspaces(workspaces, grants), [grants]);
+  const disabledModules = useMemo(() => user?.disabledModules ?? [], [user]);
+  const visible = useMemo(() => visibleWorkspaces(workspaces, grants).filter((w) => !disabledModules.includes(w.id)), [grants, disabledModules]);
 
-  return <Ctx.Provider value={{ user, loading, login, logout, grants, can, workspaces: visible }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, loading, login, logout, grants, can, workspaces: visible, disabledModules }}>{children}</Ctx.Provider>;
 }
 
 export function useSession() {

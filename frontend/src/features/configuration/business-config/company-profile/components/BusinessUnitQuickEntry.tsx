@@ -7,7 +7,7 @@ import { FieldGrid } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useValidatedForm } from "@/hooks/use-validated-form";
 import { errorMessage } from "@/lib/api/client";
-import { businessUnitInputSchema } from "../schemas/business-unit.schema";
+import { businessUnitFormSchema } from "../schemas/business-unit.schema";
 import { businessUnitApi } from "../services/company-profile.api";
 import type { BusinessUnitDto } from "../types";
 import { BusinessUnitFields, businessUnitValues } from "./BusinessUnitFields";
@@ -22,7 +22,7 @@ export function BusinessUnitQuickEntry({ onClose, onCreated }: BusinessUnitQuick
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
-  const form = useValidatedForm(businessUnitInputSchema, businessUnitValues());
+  const form = useValidatedForm(businessUnitFormSchema, businessUnitValues());
 
   async function submit() {
     if (inFlight.current) return;

@@ -609,6 +609,8 @@ model BusinessUnit {
   contactNumber String     @db.VarChar(30)
   email         String     @db.VarChar(254)
   dateFormat    DateFormat @default(DD_MM_YYYY_SLASH)
+  /// Modules switched off for this unit (workspace ids: "sales", "rtm", …); see src/lib/navigation/business-unit-modules.ts.
+  disabledModules String[]  @default([])
   createdAt     DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
 
@@ -647,6 +649,9 @@ model BusinessUnit {
   inventoryDocuments   InventoryDocument[]
   posCounters          PosCounter[]
   posSales             PosSale[]
+  posSetupRecords      PosSetupRecord[]
+  posActivationKeys    PosActivationKey[]
+  posActivityLogs      PosActivityLog[]
   payrollBatches       PayrollBatch[]
   supplierGroups       SupplierGroup[]
   taxBrackets          TaxBracket[]
@@ -5179,6 +5184,8 @@ model PosCounter {
   userName       String?  @db.VarChar(150)
   receiptMessage String?  @db.VarChar(300)
   isEcommerce    Boolean  @default(false)
+  /// LEGACY: any signed-in cashier sells here. SECURE: only PCs activated with an activation key.
+  mode           String   @default("LEGACY") @db.VarChar(10)
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
@@ -5186,6 +5193,7 @@ model PosCounter {
   businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   warehouse    Warehouse    @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   sales        PosSale[]
+  devices      PosDevice[]
 
   @@unique([businessUnitId, code])
   @@map("pos_counters")
@@ -5212,6 +5220,9 @@ model PosSale {
   paidAmount     Decimal          @db.Decimal(14, 2)
   changeAmount   Decimal          @default(0) @db.Decimal(14, 2)
   paymentMethod  PosPaymentMethod @default(CASH)
+  /// Promotions the server applied (special / product / VAT discount, voucher), for receipts and reports.
+  promotions     Json?
+  voucherCode    String?          @db.VarChar(60)
   status         PosSaleStatus    @default(COMPLETED)
   voidReason     String?          @db.VarChar(300)
   createdBy      String           @db.VarChar(150)
@@ -5246,6 +5257,98 @@ model PosSaleLine {
   @@index([saleId])
   @@index([itemId])
   @@map("pos_sale_lines")
+}
+
+/// POS setup data (discounts & offers, vouchers, points, sales setup, counter messages,
+/// floors & tables, recipes …): one row per record, its fields in `data`.
+/// `kind` names the screen (SPECIAL_DISCOUNT, VOUCHER, FLOOR …); see pos-setup.service.ts.
+model PosSetupRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  kind           String   @db.VarChar(40)
+  /// The screen's own id for the row (kept so edits and deletes find it).
+  recordKey      String   @db.VarChar(80)
+  sortOrder      Int      @default(0)
+  data           Json
+  createdBy      String   @db.VarChar(150)
+  updatedBy      String   @db.VarChar(150)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
+
+  @@unique([businessUnitId, kind, recordKey])
+  @@index([businessUnitId, kind, sortOrder])
+  @@map("pos_setup_records")
+}
+
+/// Activates POS PCs on the SECURE counters of a business unit, until it expires or is used up.
+/// Only a hash of the key is kept; the key itself is shown once, when it is made.
+model PosActivationKey {
+  id             String    @id @default(uuid()) @db.Uuid
+  businessUnitId String    @db.Uuid
+  keyHash        String    @unique @db.VarChar(64)
+  /// Last characters of the key, so people can tell keys apart.
+  keyHint        String    @db.VarChar(8)
+  expiresAt      DateTime  @db.Timestamptz(3)
+  maxActivations Int
+  usedCount      Int       @default(0)
+  revokedAt      DateTime? @db.Timestamptz(3)
+  createdBy      String    @db.VarChar(150)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
+  devices      PosDevice[]
+
+  @@index([businessUnitId, createdAt])
+  @@map("pos_activation_keys")
+}
+
+/// A PC activated for a SECURE counter. The browser keeps the device token; only its hash is stored.
+model PosDevice {
+  id              String    @id @default(uuid()) @db.Uuid
+  counterId       String    @db.Uuid
+  activationKeyId String?   @db.Uuid
+  tokenHash       String    @unique @db.VarChar(64)
+  name            String    @db.VarChar(100)
+  activatedBy     String    @db.VarChar(150)
+  activatedAt     DateTime  @default(now()) @db.Timestamptz(3)
+  lastSeenAt      DateTime? @db.Timestamptz(3)
+  revokedAt       DateTime? @db.Timestamptz(3)
+
+  counter       PosCounter        @relation(fields: [counterId], references: [id], onDelete: Cascade)
+  activationKey PosActivationKey? @relation(fields: [activationKeyId], references: [id], onDelete: SetNull)
+
+  @@index([counterId])
+  @@map("pos_devices")
+}
+
+/// What happened at a POS terminal that leaves no sale behind (Data Log report,
+/// Transaction Delete History): items deleted from the cart, the sales page cleared,
+/// held orders deleted, sales voided.
+model PosActivityLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  counterId      String?  @db.Uuid
+  /// DELETE_ITEM, SALES_PAGE_CLEAR, HOLD_DELETE, EXCHANGE_ITEM, RETURN_ITEM, SALE_VOID
+  type           String   @db.VarChar(30)
+  itemId         String?  @db.Uuid
+  itemName       String?  @db.VarChar(200)
+  qty            Decimal? @db.Decimal(14, 3)
+  amount         Decimal? @db.Decimal(14, 2)
+  customer       String?  @db.VarChar(150)
+  /// Sale number or other document the entry is about.
+  reference      String?  @db.VarChar(60)
+  saleId         String?  @db.Uuid
+  reason         String?  @db.VarChar(300)
+  actor          String   @db.VarChar(150)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
+
+  @@index([businessUnitId, createdAt])
+  @@index([businessUnitId, type, createdAt])
+  @@map("pos_activity_logs")
 }
 
 /// Which GL account each automatic posting role uses (Accounts › Posting Setup).

@@ -35,12 +35,19 @@ const CODE_SEQUENCE = "CUSTOMER";
 
 // ─── Scoping ──────────────────────────────────────────────────────────────────
 
+/** Customers the actor may see; only the top bar business unit when one is picked. */
 function companyScope(actor: Actor): Prisma.CustomerWhereInput {
-  return actor.companyScope === "ALL" ? {} : { businessUnit: { companyId: { in: [...actor.companyScope] } } };
+  return {
+    ...(actor.companyScope === "ALL" ? {} : { businessUnit: { companyId: { in: [...actor.companyScope] } } }),
+    ...(actor.businessUnitScope ? { businessUnitId: actor.businessUnitScope } : {}),
+  };
 }
 
 function businessUnitScope(actor: Actor): Prisma.BusinessUnitWhereInput {
-  return actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } };
+  return {
+    ...(actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } }),
+    ...(actor.businessUnitScope ? { id: actor.businessUnitScope } : {}),
+  };
 }
 
 async function loadOffice(actor: Actor, officeId: string, client: Client = db()) {
@@ -50,6 +57,7 @@ async function loadOffice(actor: Actor, officeId: string, client: Client = db())
   });
   if (!office) throw notFound("Office");
   assertCompanyAccess(actor, office.businessUnit.companyId, "Office");
+  if (actor.businessUnitScope && office.businessUnitId !== actor.businessUnitScope) throw notFound("Office");
   return office;
 }
 

@@ -1,7 +1,7 @@
 import { conflict, inUse } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db, type Prisma } from "@/lib/prisma/client";
-import type { BusinessUnitInput } from "../schemas/business-unit.schema";
+import type { BusinessUnitSaveInput } from "../schemas/business-unit.schema";
 import type { BusinessUnitDto } from "../types";
 import { findActorCompany, loadBusinessUnit, requireActorCompany, sameName } from "./access";
 import { grantToAllAccessUsers } from "@/features/configuration/entity-master-data/employee/server/org-access-all";
@@ -19,6 +19,7 @@ function toDto(unit: BusinessUnitRow): BusinessUnitDto {
     contactNumber: unit.contactNumber,
     email: unit.email,
     dateFormat: unit.dateFormat,
+    disabledModules: unit.disabledModules,
     officeCount: unit._count.offices,
     updatedAt: unit.updatedAt.toISOString(),
   };
@@ -52,13 +53,13 @@ export async function listBusinessUnits(actor: Actor): Promise<BusinessUnitDto[]
 
 export async function createBusinessUnit(
   actor: Actor,
-  input: BusinessUnitInput,
+  input: BusinessUnitSaveInput,
 ): Promise<BusinessUnitDto> {
   const unit = await db().$transaction(async (tx) => {
     const company = await requireActorCompany(actor, tx);
     await assertUniqueName(tx, company.id, input.name);
     const created = await tx.businessUnit.create({
-      data: { ...input, companyId: company.id },
+      data: { ...input, disabledModules: [...new Set(input.disabledModules ?? [])], companyId: company.id },
       include: withCounts,
     });
     await grantToAllAccessUsers(tx, { businessUnitId: created.id });
@@ -70,12 +71,12 @@ export async function createBusinessUnit(
 export async function updateBusinessUnit(
   actor: Actor,
   id: string,
-  input: BusinessUnitInput,
+  input: BusinessUnitSaveInput,
 ): Promise<BusinessUnitDto> {
   const unit = await db().$transaction(async (tx) => {
     const existing = await loadBusinessUnit(actor, id, tx);
     await assertUniqueName(tx, existing.companyId, input.name, id);
-    return tx.businessUnit.update({ where: { id }, data: input, include: withCounts });
+    return tx.businessUnit.update({ where: { id }, data: { ...input, disabledModules: [...new Set(input.disabledModules ?? [])] }, include: withCounts });
   });
   return toDto(unit);
 }

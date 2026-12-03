@@ -12,7 +12,7 @@ import { featureForPath, grantsAllow, grantsAllowInModule, PERMISSION_ADMIN_FEAT
  */
 
 /** Modules (navigation ids) whose pages read shared lookups. */
-type ModuleId = "purchase" | "inventory" | "assets" | "production" | "sales" | "account" | "hrm" | "configuration" | "rtm";
+type ModuleId = "purchase" | "inventory" | "assets" | "production" | "sales" | "account" | "hrm" | "configuration" | "rtm" | "pos";
 
 export interface ApiRule {
   /** Page whose permission writes (and, unless `read` says otherwise, reads) need. */
@@ -165,6 +165,7 @@ export const API_RULES: Record<string, ApiRule> = {
   // The calendar list is read by Calendar Assign and the Attendance page's calendar info.
   "/api/hrm/calendar-assign/calendars": { feature: "/hrm/calendar-assign", read: { anyViewIn: ["hrm"] } },
   "/api/hrm/overtime": { feature: "/hrm/overtime" },
+  "/api/hrm/payroll-report": { feature: "/hrm/payroll-report" },
   // Releasing approved payslips to employees is an approver's decision.
   "/api/hrm/payroll/batches/*/publish": { feature: "/hrm/payroll", action: "approve" },
   "/api/hrm/bonus": { feature: "/hrm/compensation/bonus" },
@@ -196,6 +197,12 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/sales/warehouses": { read: { anyViewIn: ["sales"] } },
   "/api/sales/lookups": { read: { anyViewIn: ["sales"] } },
   "/api/sales/table-export": { read: { anyViewIn: ["sales"] }, postIsRead: true },
+
+  // ── POS ──
+  // The business-unit picker on POS setup and R&C pages.
+  "/api/pos/setup/business-units": { read: { anyViewIn: ["pos"] } },
+  // A price check on the terminal: nothing is saved.
+  "/api/pos/terminal/quote": { feature: "/pos/terminal", action: "view" },
 
   // ── Accounts (every accounts page loads the shared store; all-data filters by page itself) ──
   "/api/accounts/all-data": { read: { anyViewIn: ["account"] } },

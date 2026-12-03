@@ -62,7 +62,7 @@ async function handleGET(
   const { route } = await params;
   const path = route.join("/");
   const searchParams = new URL(request.url).searchParams;
-  const pActor = { id: actor.id, name: actor.name ?? actor.id, isMaster: actor.isMaster, via: actor.via };
+  const pActor = { id: actor.id, name: actor.name ?? actor.id, isMaster: actor.isMaster, via: actor.via, businessUnitScope: actor.businessUnitScope };
 
   try {
     // 1. MASTER DATA
@@ -380,7 +380,7 @@ async function handlePOST(
     const body = await request.json().catch(() => ({}));
     // Recorded as "prepared by" / "received by": the signed-in user.
     const actorName = actor.name ?? actor.id;
-    const pActor = { id: actor.id, name: actorName, isMaster: actor.isMaster, via: actor.via };
+    const pActor = { id: actor.id, name: actorName, isMaster: actor.isMaster, via: actor.via, businessUnitScope: actor.businessUnitScope };
 
     // Quick-create Master Data (Supplier & Item) from Purchase forms
     if (path === "master/suppliers") {
@@ -627,7 +627,7 @@ async function handlePUT(
     const body = await request.json().catch(() => ({}));
     // Recorded as "prepared by" / "received by": the signed-in user.
     const actorName = actor.name ?? actor.id;
-    const pActor = { id: actor.id, name: actorName, isMaster: actor.isMaster, via: actor.via };
+    const pActor = { id: actor.id, name: actorName, isMaster: actor.isMaster, via: actor.via, businessUnitScope: actor.businessUnitScope };
 
     // Update Requisition
     if (

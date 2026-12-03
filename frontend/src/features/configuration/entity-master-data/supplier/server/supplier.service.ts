@@ -32,15 +32,23 @@ const CODE_SEQUENCE = "SUPPLIER";
 
 // ─── Scoping ──────────────────────────────────────────────────────────────────
 
-/** Suppliers of the companies the actor may access. Only profiles with an office are listed here. */
+/**
+ * Suppliers of the companies the actor may access (only the top bar's business
+ * unit when one is picked). Only profiles with an office are listed here.
+ */
 function scopeWhere(actor: Actor): Prisma.SupplierWhereInput {
-  return actor.companyScope === "ALL"
-    ? { officeId: { not: null } }
-    : { officeId: { not: null }, businessUnit: { companyId: { in: [...actor.companyScope] } } };
+  return {
+    officeId: { not: null },
+    ...(actor.companyScope === "ALL" ? {} : { businessUnit: { companyId: { in: [...actor.companyScope] } } }),
+    ...(actor.businessUnitScope ? { businessUnitId: actor.businessUnitScope } : {}),
+  };
 }
 
 function businessUnitScope(actor: Actor): Prisma.BusinessUnitWhereInput {
-  return actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } };
+  return {
+    ...(actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } }),
+    ...(actor.businessUnitScope ? { id: actor.businessUnitScope } : {}),
+  };
 }
 
 async function loadOffice(actor: Actor, officeId: string, client: Tx | ReturnType<typeof db> = db()) {
@@ -50,6 +58,7 @@ async function loadOffice(actor: Actor, officeId: string, client: Tx | ReturnTyp
   });
   if (!office) throw notFound("Office");
   assertCompanyAccess(actor, office.businessUnit.companyId, "Office");
+  if (actor.businessUnitScope && office.businessUnitId !== actor.businessUnitScope) throw notFound("Office");
   return office;
 }
 

@@ -8,7 +8,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
-import { DATE_FORMAT_LABELS, DATE_FORMATS, type DateFormat } from "../schemas/business-unit.schema";
+import { DATE_FORMAT_LABELS, DATE_FORMATS, type BusinessUnitInput, type DateFormat } from "../schemas/business-unit.schema";
 import { businessUnitApi } from "../services/company-profile.api";
 import type { BusinessUnitDto, CompanyDto } from "../types";
 import { BusinessUnitQuickEntry } from "./BusinessUnitQuickEntry";
@@ -69,6 +69,7 @@ function DateFormatPicker({
         contactNumber: unit.contactNumber,
         email: unit.email,
         dateFormat: fmt,
+        disabledModules: unit.disabledModules as BusinessUnitInput["disabledModules"],
       });
       onUpdated(saved);
     } catch {

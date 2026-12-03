@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo } from "react";
+import { PosBusinessUnitPicker, usePosSetupList } from "@/features/pos/components/pos-setup-store";
 import {
   ArrowLeft,
   Plus,
@@ -18,42 +19,14 @@ interface OtpRecord {
   source: "Generated" | "Uploaded";
 }
 
-const INITIAL_OTP_RECORDS: OtpRecord[] = [
-  {
-    id: "otp-1",
-    mobileNo: "01712345678",
-    otp: "582914",
-    generatedDateTime: "01/11/2026 01:30 PM",
-    expiredDateTime: "01/11/2026 02:00 PM",
-    status: "Active",
-    source: "Generated",
-  },
-  {
-    id: "otp-2",
-    mobileNo: "01898765432",
-    otp: "194820",
-    generatedDateTime: "01/11/2026 12:45 PM",
-    expiredDateTime: "01/11/2026 01:15 PM",
-    status: "Expired",
-    source: "Generated",
-  },
-  {
-    id: "otp-3",
-    mobileNo: "01911223344",
-    otp: "739102",
-    generatedDateTime: "01/11/2026 11:20 AM",
-    expiredDateTime: "01/11/2026 11:50 AM",
-    status: "Used",
-    source: "Generated",
-  },
-];
-
 interface PointRedeemOtpSectionProps {
   onBack: () => void;
 }
 
 export function PointRedeemOtpSection({ onBack }: PointRedeemOtpSectionProps) {
-  const [records, setRecords] = useState<OtpRecord[]>(INITIAL_OTP_RECORDS);
+  // Stored per business unit in the database.
+  const otpList = usePosSetupList<OtpRecord>("REDEEM_OTP");
+  const records = otpList.items;
 
   // Filters
   const [filterStatus, setFilterStatus] = useState("All");
@@ -71,34 +44,7 @@ export function PointRedeemOtpSection({ onBack }: PointRedeemOtpSectionProps) {
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3500);
   };
 
-  // LocalStorage Persistence
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const stored = localStorage.getItem("erp_pos_redeem_otp_v1");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          queueMicrotask(() => {
-            setRecords(parsed);
-          });
-        }
-      }
-    } catch (e) {
-      console.warn("Could not load OTP records from localStorage:", e);
-    }
-  }, []);
-
-  const saveRecords = (newRecords: OtpRecord[]) => {
-    setRecords(newRecords);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_redeem_otp_v1", JSON.stringify(newRecords));
-      } catch (e) {
-        console.warn("Could not save OTP records to localStorage:", e);
-      }
-    }
-  };
+  const saveRecords = (newRecords: OtpRecord[]) => void otpList.save(newRecords);
 
   // Format Date String
   const formatDateTime = (d: Date) => {
@@ -171,6 +117,7 @@ export function PointRedeemOtpSection({ onBack }: PointRedeemOtpSectionProps) {
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             Point Redeem OTP
           </h1>
+          <PosBusinessUnitPicker className="ml-auto" />
         </div>
 
         <div className="flex items-center gap-3">

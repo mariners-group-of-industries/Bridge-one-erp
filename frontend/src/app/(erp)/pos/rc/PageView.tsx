@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo } from "react";
+import { PosBusinessUnitPicker, PosSetupProvider, usePosSetupList } from "@/features/pos/components/pos-setup-store";
 import {
   CheckCircle,
   FileSpreadsheet,
@@ -94,6 +95,7 @@ export interface RecipeSheetData {
 // INITIAL DATA FROM EXCEL WORKBOOK
 // ============================================================================
 
+/** Template sheets the "Load template" button copies in (never loaded on their own). */
 const INITIAL_INGREDIENTS: IngredientMasterItem[] = [
   {
     code: "ING001",
@@ -769,9 +771,20 @@ function computeRecipeMetrics(
 
 
 export default function PosRecipeAndCostingPage() {
+  return (
+    <PosSetupProvider>
+      <RecipeAndCostingContent />
+    </PosSetupProvider>
+  );
+}
+
+function RecipeAndCostingContent() {
   const [activeTab, setActiveTab] = useState<RcTabId>("MENU_SUMMARY");
-  const [ingredients, setIngredients] = useState<IngredientMasterItem[]>(INITIAL_INGREDIENTS);
-  const [recipes, setRecipes] = useState<RecipeSheetData[]>(INITIAL_RECIPES);
+  // Stored per business unit in the database (ingredients are keyed by their code).
+  const ingredientList = usePosSetupList<IngredientMasterItem & { id: string }>("RC_INGREDIENT");
+  const recipeList = usePosSetupList<RecipeSheetData>("RC_RECIPE");
+  const ingredients: IngredientMasterItem[] = ingredientList.items;
+  const recipes = recipeList.items;
 
   // Filters for Ingredient Master
   const [ingSearch, setIngSearch] = useState("");
@@ -798,54 +811,14 @@ export default function PosRecipeAndCostingPage() {
     }, 3200);
   };
 
-  // Safe load persisted data from localStorage
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const sIng = localStorage.getItem("erp_pos_rc_ingredients_v1");
-      const sRcp = localStorage.getItem("erp_pos_rc_recipes_v1");
-      queueMicrotask(() => {
-        if (sIng) {
-          const parsed = JSON.parse(sIng);
-          if (Array.isArray(parsed) && parsed.length > 0) setIngredients(parsed);
-        }
-        if (sRcp) {
-          const parsed = JSON.parse(sRcp);
-          if (Array.isArray(parsed) && parsed.length > 0) setRecipes(parsed);
-        }
-      });
-    } catch {
-      // LocalStorage access restricted or invalid
-    }
-  }, []);
-
-  const saveIngredients = (next: IngredientMasterItem[]) => {
-    setIngredients(next);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_rc_ingredients_v1", JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-    }
-  };
-
-  const saveRecipes = (next: RecipeSheetData[]) => {
-    setRecipes(next);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_rc_recipes_v1", JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-    }
-  };
+  const saveIngredients = (next: IngredientMasterItem[]) => void ingredientList.save(next.map((i) => ({ ...i, id: i.code })));
+  const saveRecipes = (next: RecipeSheetData[]) => void recipeList.save(next);
 
   const handleResetDefaults = () => {
-    if (confirm("Restore all ingredients and recipes to default template values?")) {
+    if (confirm("Replace this business unit's ingredients and recipes with the template sheets?")) {
       saveIngredients(INITIAL_INGREDIENTS);
       saveRecipes(INITIAL_RECIPES);
-      showToast("Reset to default Marinozz & Pantoa standards");
+      showToast("Template sheets loaded");
     }
   };
 
@@ -1359,8 +1332,9 @@ export default function PosRecipeAndCostingPage() {
               Recipe & Cost Control (R&C)
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              BridgeOne POS &bull; Marinozz & Pantoa Standard Costing & Production Sheets
+              Standard costing & production sheets
             </p>
+            <PosBusinessUnitPicker className="mt-1.5" />
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -1384,10 +1358,10 @@ export default function PosRecipeAndCostingPage() {
               type="button"
               onClick={handleResetDefaults}
               className="flex items-center gap-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-rose-50 hover:text-rose-600 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 transition cursor-pointer"
-              title="Reset defaults"
+              title="Load the template sheets"
             >
               <RotateCcw className="size-3.5" />
-              <span>Reset</span>
+              <span>Load template</span>
             </button>
           </div>
         </div>

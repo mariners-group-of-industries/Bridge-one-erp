@@ -32,8 +32,12 @@ type Client = Tx | ReturnType<typeof db>;
 
 // ─── Scoping ──────────────────────────────────────────────────────────────────
 
+/** Units the actor may see; only the top bar business unit when one is picked. */
 function unitScope(actor: Actor): Prisma.BusinessUnitWhereInput {
-  return actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } };
+  return {
+    ...(actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } }),
+    ...(actor.businessUnitScope ? { id: actor.businessUnitScope } : {}),
+  };
 }
 
 function itemScope(actor: Actor): Prisma.ItemWhereInput {
@@ -44,6 +48,7 @@ async function loadUnit(actor: Actor, businessUnitId: string, client: Client = d
   const unit = await client.businessUnit.findUnique({ where: { id: businessUnitId }, select: { id: true, companyId: true } });
   if (!unit) throw notFound("Business unit");
   assertCompanyAccess(actor, unit.companyId, "Business unit");
+  if (actor.businessUnitScope && unit.id !== actor.businessUnitScope) throw notFound("Business unit");
   return unit;
 }
 
