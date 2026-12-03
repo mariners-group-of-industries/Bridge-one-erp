@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Pencil, Plus, Search, Upload, UserRound, Users, X } from "lucide-react";
+import { Eye, FileSpreadsheet, Pencil, Plus, Search, Upload, UserRound, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
@@ -13,6 +13,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
+import { downloadFile } from "@/lib/download";
 import { entityMasterDataBreadcrumbs } from "../../breadcrumbs";
 import { BulkUploadDialog } from "../../components/BulkUploadDialog";
 import { CONTROL_CLASS, EmptyBlock, Field, Input, Notice, Select, StatusBadge } from "../../employee/components/kit";
@@ -98,6 +99,18 @@ export function CustomerListView() {
       return next;
     });
   };
+  const [exporting, setExporting] = useState(false);
+  /** The customers of the applied search and filters (all of them, not just the rows loaded). */
+  const downloadExcel = async () => {
+    setExporting(true);
+    try {
+      await downloadFile(customerApi.exportUrl(query), `customers-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  };
   const view = () => !dateError && setFilters(draft);
   const clearAll = () => {
     setSearch("");
@@ -126,6 +139,9 @@ export function CustomerListView() {
                 className={cn(CONTROL_CLASS, "pl-8")}
               />
             </label>
+            <Button onClick={downloadExcel} loading={exporting} title="Download every customer of the search and filters as Excel">
+              {!exporting && <FileSpreadsheet />} Download Excel
+            </Button>
             <Button onClick={() => setUploadOpen(true)}>
               <Upload /> Bulk Upload
             </Button>
