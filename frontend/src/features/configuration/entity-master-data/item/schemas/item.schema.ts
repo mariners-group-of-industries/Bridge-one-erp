@@ -120,7 +120,7 @@ export const itemListQuerySchema = z.object({
   pageSize: z.coerce
     .number()
     .int()
-    .refine((value) => [10, 25, 50, 100].includes(value), "Invalid page size.")
+    .refine((value) => [10, 25, 50, 100, 150, 200, 500].includes(value), "Invalid page size.")
     .default(10),
   // Item Profile filters ("View" applies them). Empty values mean "all".
   /** Items bought from this supplier (on its purchase orders). */
@@ -272,7 +272,7 @@ export interface GlAccountOption {
 export interface OpeningStockOptions {
   offices: { id: string; name: string; businessUnitId: string }[];
   warehouses: { id: string; name: string; officeId: string }[];
-  items: { id: string; code: string; name: string; uom: string; itemType: string | null; tracking: "NONE" | "BATCH"; noDecimal: boolean; businessUnitId: string }[];
+  items: { id: string; code: string; name: string; uom: string; itemType: string | null; tracking: "NONE" | "BATCH"; allowedWarehouseIds?: string[]; noDecimal: boolean; businessUnitId: string }[];
   accounts: GlAccountOption[];
 }
 

@@ -258,7 +258,23 @@ export async function createDocument(actor: Actor, type: InventoryDocType, raw: 
     if (source && target && source.businessUnitId !== target.businessUnitId) throw badRequest("Both warehouses must belong to the same business unit.");
     const businessUnitId = source?.businessUnitId ?? target?.businessUnitId ?? unitIds[0];
     if (!businessUnitId) throw badRequest("You do not have access to any business unit.");
-    await itemsOf(tx, businessUnitId, input.lines.flatMap((l) => (l.toItemId ? [l.itemId, l.toItemId] : [l.itemId])));
+    const itemIds = input.lines.flatMap((l) => (l.toItemId ? [l.itemId, l.toItemId] : [l.itemId]));
+    await itemsOf(tx, businessUnitId, itemIds);
+    // Enforce warehouse-level item access when an item is restricted to specific warehouses.
+    const checkedWarehouses = [source, target].filter((w): w is NonNullable<typeof w> => Boolean(w));
+    if (checkedWarehouses.length > 0 && itemIds.length > 0) {
+      const restrictedItems = await tx.item.findMany({
+        where: { id: { in: [...new Set(itemIds)] }, NOT: { allowedWarehouseIds: { isEmpty: true } } },
+        select: { code: true, name: true, allowedWarehouseIds: true },
+      });
+      for (const it of restrictedItems) {
+        for (const wh of checkedWarehouses) {
+          if (!it.allowedWarehouseIds.includes(wh.id)) {
+            throw badRequest(`Item ${it.code} (${it.name}) is not allowed in warehouse "${wh.name}".`);
+          }
+        }
+      }
+    }
 
     // A transfer or issue may fulfil an approved request for the same warehouses.
     let request: DocumentRow | null = null;

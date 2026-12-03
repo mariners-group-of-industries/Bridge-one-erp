@@ -96,7 +96,8 @@ function OpeningStockEditor({ options, onSaved }: { options: OpeningStockOptions
   const items = options.items.filter(
     (item) =>
       item.businessUnitId === office?.businessUnitId &&
-      (head.itemType === "ASSET" ? item.itemType === "Asset" : item.itemType !== "Asset" && item.itemType !== "Service"),
+      (head.itemType === "ASSET" ? item.itemType === "Asset" : item.itemType !== "Asset" && item.itemType !== "Service") &&
+      (!head.warehouseId || !item.allowedWarehouseIds?.length || item.allowedWarehouseIds.includes(head.warehouseId)),
   );
   const itemById = new Map(options.items.map((item) => [item.id, item]));
   const accountTypes = [...new Set(options.accounts.map((account) => account.type))];

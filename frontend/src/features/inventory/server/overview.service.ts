@@ -490,6 +490,7 @@ const ITEM_SELECT = {
   uom: true,
   itemType: true,
   tracking: true,
+  allowedWarehouseIds: true,
   categoryId: true,
   altUom: true,
   altUomFactor: true,
@@ -661,10 +662,18 @@ export async function inventoryReport(actor: Actor, filters: OverviewFilters): P
   }
 
   // Include active items with 0 stock so all Item Profile items appear in Inventory Report.
+  // When filtered to specific warehouse(s), only include 0-stock items explicitly assigned to that warehouse.
   const seenItemIds = new Set([...rows.values()].map((r) => r.itemId));
   const fallbackWh: Wh = selectedWarehouses[0] ?? { id: "", name: "—", officeId: "", office: { name: "—" } };
   for (const it of activeItems) {
-    if (!seenItemIds.has(it.id)) rowOf(fallbackWh, it);
+    if (seenItemIds.has(it.id)) continue;
+    if (whIds?.length) {
+      if (fallbackWh.id && it.allowedWarehouseIds.includes(fallbackWh.id)) {
+        rowOf(fallbackWh, it);
+      }
+    } else {
+      rowOf(fallbackWh, it);
+    }
   }
 
   return [...rows.values()]

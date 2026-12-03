@@ -462,6 +462,7 @@ class PurchaseDataStore {
         description: i.name,
         canBePurchased: i.canBePurchased,
         tracking: i.tracking,
+        allowedWarehouseIds: i.allowedWarehouseIds ?? [],
       };
     });
   }

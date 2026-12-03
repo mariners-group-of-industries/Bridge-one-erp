@@ -510,7 +510,7 @@ export async function getOpeningStockOptions(actor: Actor): Promise<OpeningStock
     db().item.findMany({
       where: { ...unit, isActive: true },
       orderBy: { name: "asc" },
-      select: { id: true, code: true, name: true, uom: true, itemType: true, tracking: true, noDecimal: true, businessUnitId: true },
+      select: { id: true, code: true, name: true, uom: true, itemType: true, tracking: true, allowedWarehouseIds: true, noDecimal: true, businessUnitId: true },
     }),
     listGlAccounts(),
   ]);
@@ -539,6 +539,9 @@ export async function createOpeningStock(actor: Actor, input: OpeningStockInput)
     const item = byId.get(line.itemId);
     const where = `Row ${index + 1}`;
     if (!item || item.businessUnitId !== office.businessUnitId) throw badRequest(`${where}: select an item of this business unit.`);
+    if (item.allowedWarehouseIds.length > 0 && !item.allowedWarehouseIds.includes(warehouse.id)) {
+      throw badRequest(`${where}: ${item.code} (${item.name}) is not allowed in warehouse "${warehouse.name}".`);
+    }
     if (data.itemType === "ASSET" ? !isAsset(item.itemType) : !isInventory(item.itemType)) {
       throw badRequest(`${where}: ${item.name} is not ${data.itemType === "ASSET" ? "an asset" : "an inventory"} item.`);
     }

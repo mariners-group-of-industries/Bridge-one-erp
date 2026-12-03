@@ -330,7 +330,7 @@ function BusinessUnitSwitcher() {
     }
   }, [list.data]);
 
-  /** Switches the whole app: every page reloads its data for the chosen unit. */
+  /** Switches the whole app and lands on the Dashboard for the chosen unit. */
   const choose = (id: string | null) => {
     setOpen(false);
     if (id === (selected?.id ?? null)) return;
@@ -338,7 +338,9 @@ function BusinessUnitSwitcher() {
     document.cookie = id
       ? `${BUSINESS_UNIT_COOKIE}=${encodeURIComponent(id)}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`
       : `${BUSINESS_UNIT_COOKIE}=; path=/; max-age=0; samesite=lax`;
-    window.location.reload();
+    // Full reload to Dashboard drops all in-memory stores/caches from the previous Business Unit.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = "/";
   };
 
   if (units.length === 0) return null;

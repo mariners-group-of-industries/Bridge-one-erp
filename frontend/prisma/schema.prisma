@@ -1023,8 +1023,10 @@ model Item {
   netWeightUnit  String?  @db.VarChar(20)
   restrictedAge  String?  @db.VarChar(10)
   /// NONE or BATCH (batch tracking).
-  tracking       String   @default("NONE") @db.VarChar(10)
-  autoBarcode    Boolean  @default(false)
+  tracking            String   @default("NONE") @db.VarChar(10)
+  /// Empty = accessible in all warehouses; non-empty = restricted to these warehouse IDs only.
+  allowedWarehouseIds String[] @default([])
+  autoBarcode         Boolean  @default(false)
   canBeSold      Boolean  @default(true)
   canBePurchased Boolean  @default(true)
   canBeProduced  Boolean  @default(false)

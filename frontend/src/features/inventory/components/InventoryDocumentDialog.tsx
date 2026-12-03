@@ -319,8 +319,20 @@ function DocumentForm({
   const supplierFilter = visibleFields.find((f) => f.kind === "supplier" && values[f.key])?.key;
   const supplierId = (supplierFilter ? values[supplierFilter] : "") || pickSupplier;
 
-  // Items of the chosen warehouse's business unit (any unit until one is chosen).
-  const unitItems = useMemo(() => (data?.items ?? []).filter((i) => !unitId || i.businessUnitId === unitId), [data, unitId]);
+  // Items of the chosen warehouse's business unit, restricted to items allowed in the selected warehouse(s).
+  const unitItems = useMemo(
+    () =>
+      (data?.items ?? []).filter((i) => {
+        if (unitId && i.businessUnitId !== unitId) return false;
+        const allowed = i.allowedWarehouseIds;
+        if (allowed && allowed.length > 0) {
+          if (warehouseId && !allowed.includes(warehouseId)) return false;
+          if (toWarehouseId && !allowed.includes(toWarehouseId)) return false;
+        }
+        return true;
+      }),
+    [data, unitId, warehouseId, toWarehouseId],
+  );
   const items = useMemo(() => unitItems.filter((i) => !supplierId || i.supplierIds.includes(supplierId)), [unitItems, supplierId]);
   const itemById = useMemo(() => new Map(unitItems.map((i) => [i.id, i])), [unitItems]);
 
