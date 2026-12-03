@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getConnectPool } from "@/lib/connect/db";
-import { getPusherServer } from "@/lib/connect/pusher-server";
+import { broadcastToConversation } from "@/lib/connect/realtime";
 import { getConnectAuthUser } from "@/lib/connect/auth";
 import { connectRoute } from "@/lib/connect/route";
 
@@ -73,19 +73,14 @@ async function handlePATCH(
 
     const updated = updateRes.rows[0];
 
-    // Broadcast edit via Pusher
-    const pusher = getPusherServer();
-    if (pusher && updated) {
-      try {
-        await pusher.trigger(`chat-${updated.conversation_id}`, "message-edited", {
-          messageId: updated.id,
-          conversationId: updated.conversation_id,
-          newBody: updated.body,
-          editedAt: updated.edited_at,
-        });
-      } catch (err) {
-        console.error("[Pusher error] Failed to trigger message-edited:", err);
-      }
+    // Broadcast the edit to the open chat (members only)
+    if (updated) {
+      await broadcastToConversation(updated.conversation_id, "message-edited", {
+        messageId: updated.id,
+        conversationId: updated.conversation_id,
+        newBody: updated.body,
+        editedAt: updated.edited_at,
+      }, { includeUsers: false });
     }
 
     return NextResponse.json({ success: true, message: updated });
@@ -177,17 +172,12 @@ async function handleDELETE(
 
     const deleted = deleteRes.rows[0];
 
-    // Broadcast delete via Pusher
-    const pusher = getPusherServer();
-    if (pusher && deleted) {
-      try {
-        await pusher.trigger(`chat-${deleted.conversation_id}`, "message-deleted", {
-          messageId: deleted.id,
-          conversationId: deleted.conversation_id,
-        });
-      } catch (err) {
-        console.error("[Pusher error] Failed to trigger message-deleted:", err);
-      }
+    // Broadcast the delete to the open chat (members only)
+    if (deleted) {
+      await broadcastToConversation(deleted.conversation_id, "message-deleted", {
+        messageId: deleted.id,
+        conversationId: deleted.conversation_id,
+      }, { includeUsers: false });
     }
 
     return NextResponse.json({ success: true, message: deleted });

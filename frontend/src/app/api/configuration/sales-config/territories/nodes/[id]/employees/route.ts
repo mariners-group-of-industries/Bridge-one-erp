@@ -1,5 +1,5 @@
-import { assignEmployeeSchema } from "@/features/configuration/sales-config/territory/schemas/territory.schema";
-import { assignEmployee, listAssignments } from "@/features/configuration/sales-config/territory/server/territory.service";
+import { assignEmployeesSchema } from "@/features/configuration/sales-config/territory/schemas/territory.schema";
+import { assignEmployees, listAssignments } from "@/features/configuration/sales-config/territory/server/territory.service";
 import { apiHandler, ok, parseId, parseJson } from "@/lib/api/handler";
 
 type Context = { params: Promise<{ id: string }> };
@@ -10,5 +10,5 @@ export const GET = apiHandler("configuration:read", async (_request, context: Co
 
 export const POST = apiHandler("configuration:write", async (request, context: Context, actor) => {
   const id = parseId((await context.params).id, "Base");
-  return ok(await assignEmployee(actor, id, await parseJson(request, assignEmployeeSchema)), 201);
+  return ok(await assignEmployees(actor, id, await parseJson(request, assignEmployeesSchema)), 201);
 });

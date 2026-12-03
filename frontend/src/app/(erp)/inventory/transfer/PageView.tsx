@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useInventoryPrint } from "@/features/inventory/components/InventoryPrint";
 import { useResource } from "@/hooks/use-resource";
 import { InventoryTabBar, tabBarButton } from "@/features/inventory/components/InventoryTabBar";
 import { InventoryDocumentDialog } from "@/features/inventory/components/InventoryDocumentDialog";
@@ -148,6 +149,9 @@ export default function TransferPage() {
   };
 
   const docs = useMemo(() => transfers.data ?? [], [transfers.data]);
+  // Print: each document in the Purchase Order format (company letterhead, A4).
+  const invPrint = useInventoryPrint();
+  const findInvDoc = (id: string) => ([...docs, ...(approved.data ?? [])]).find((d) => d.id === id);
   const transferOutRows = useMemo(() => docs.map(toTransferOutRow), [docs]);
   const inTransitRows = useMemo(() => docs.filter((d) => d.status === "IN_TRANSIT").map(toTransferOutRow), [docs]);
   // What was not received went back to the sending warehouse.
@@ -371,6 +375,7 @@ export default function TransferPage() {
 
   return (
     <div className="bg-surface space-y-2 p-3 flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
+      {invPrint.dialog}
       <InventoryTabBar
         title="Transfer"
         tabs={tabs}
@@ -525,6 +530,7 @@ export default function TransferPage() {
                 <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs">
                   <tr>
                     <th className="px-2.5 py-2 border-b border-line w-10 text-center">SL</th>
+                    <th className="px-2.5 py-2 border-b border-line w-28 text-center">Action</th>
                     <th className="px-2.5 py-2 border-b border-line">Request Date</th>
                     <th className="px-2.5 py-2 border-b border-line">Request Code</th>
                     <th className="px-2.5 py-2 border-b border-line">From Warehouse</th>
@@ -532,13 +538,23 @@ export default function TransferPage() {
                     <th className="px-2.5 py-2 border-b border-line text-right">Requested</th>
                     <th className="px-2.5 py-2 border-b border-line text-right">Sent</th>
                     <th className="px-2.5 py-2 border-b border-line text-right">Open</th>
-                    <th className="px-2.5 py-2 border-b border-line w-28 text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line text-[12px] text-ink">
                   {approvedRequests.map((r, i) => (
                     <tr key={r.id} className="hover:bg-canvas/80">
                       <td className="px-2.5 py-2 border-b border-line text-center font-mono">{i + 1}</td>
+                      <td className="px-2.5 py-2 border-b border-line text-center">
+                        <div className="row-actions flex items-center justify-center">
+                          <button title={!perms.create ? needsPermission("create") : undefined} disabled={!perms.create}
+                            type="button"
+                            onClick={() => openTransfer(r.id)}
+                            className="px-2 py-0.5 rounded bg-[#1976d2] text-white text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            Transfer Out
+                          </button>
+                        </div>
+                      </td>
                       <td className="px-2.5 py-2 border-b border-line whitespace-nowrap">{dmy(r.docDate)}</td>
                       <td className="px-2.5 py-2 border-b border-line font-mono font-medium">{r.number}</td>
                       <td className="px-2.5 py-2 border-b border-line">{r.warehouse?.name}</td>
@@ -546,15 +562,6 @@ export default function TransferPage() {
                       <td className="px-2.5 py-2 border-b border-line text-right font-mono">{r.totalQty}</td>
                       <td className="px-2.5 py-2 border-b border-line text-right font-mono">{r.processedQty}</td>
                       <td className="px-2.5 py-2 border-b border-line text-right font-mono font-bold">{round3(r.totalQty - r.processedQty)}</td>
-                      <td className="px-2.5 py-2 border-b border-line text-center">
-                        <button title={!perms.create ? needsPermission("create") : undefined} disabled={!perms.create}
-                          type="button"
-                          onClick={() => openTransfer(r.id)}
-                          className="px-2 py-0.5 rounded bg-[#1976d2] text-white text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          Transfer Out
-                        </button>
-                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -686,6 +693,7 @@ export default function TransferPage() {
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
                   <th className="px-2.5 py-2 border-b border-line w-10 text-center">SL</th>
+                  <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Transfer Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-28">Request Code</th>
                   <th className="px-2.5 py-2 border-b border-line w-32">Transfer Code</th>
@@ -699,7 +707,6 @@ export default function TransferPage() {
                   <th className="px-2.5 py-2 border-b border-line w-24 text-right">Received Qty</th>
                   <th className="px-2.5 py-2 border-b border-line w-20 text-right">Return Qty</th>
                   <th className="px-2.5 py-2 border-b border-line w-20 text-right">In Transit Qty</th>
-                  <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -707,6 +714,13 @@ export default function TransferPage() {
                   <tr key={row.id} className="hover:bg-canvas/80 transition-colors">
                     <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                       {row.sl}
+                    </td>
+                    <td className="px-2.5 py-2 border-b border-line text-center">
+                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                     <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
                       {row.transferDate}
@@ -746,13 +760,6 @@ export default function TransferPage() {
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-right font-mono">
                       {row.inTransitQty.toFixed(2)}
-                    </td>
-                    <td className="px-2.5 py-2 border-b border-line text-center">
-                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
-                        <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
                     </td>
                   </tr>
                 ))}
@@ -884,6 +891,7 @@ export default function TransferPage() {
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
                   <th className="px-2.5 py-2 border-b border-line w-10 text-center">SL</th>
+                  <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Transfer Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-28">Request Code</th>
                   <th className="px-2.5 py-2 border-b border-line w-32">Transfer Code</th>
@@ -897,7 +905,6 @@ export default function TransferPage() {
                   <th className="px-2.5 py-2 border-b border-line w-24 text-right">Received Qty</th>
                   <th className="px-2.5 py-2 border-b border-line w-20 text-right">Return Qty</th>
                   <th className="px-2.5 py-2 border-b border-line w-20 text-right">In Transit Qty</th>
-                  <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -905,6 +912,20 @@ export default function TransferPage() {
                   <tr key={row.id} className="hover:bg-canvas/80 transition-colors">
                     <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                       {row.sl}
+                    </td>
+                    <td className="px-2.5 py-2 border-b border-line text-center">
+                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
+                        <button title={!perms.edit ? needsPermission("edit") : undefined} disabled={!perms.edit}
+                          type="button"
+                          onClick={() => setReceiveTarget(docs.find((d) => d.id === row.id) ?? null)}
+                          className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          Receive
+                        </button>
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                     <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
                       {row.transferDate}
@@ -944,20 +965,6 @@ export default function TransferPage() {
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-right font-mono text-blue-600 dark:text-blue-400 font-bold">
                       {row.inTransitQty.toFixed(2)}
-                    </td>
-                    <td className="px-2.5 py-2 border-b border-line text-center">
-                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
-                        <button title={!perms.edit ? needsPermission("edit") : undefined} disabled={!perms.edit}
-                          type="button"
-                          onClick={() => setReceiveTarget(docs.find((d) => d.id === row.id) ?? null)}
-                          className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          Receive
-                        </button>
-                        <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1011,6 +1018,7 @@ export default function TransferPage() {
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
                   <th className="px-2.5 py-2 border-b border-line w-10 text-center">SL</th>
+                  <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Return Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-36">Transfer Code</th>
                   <th className="px-2.5 py-2 border-b border-line w-36">Return Code</th>
@@ -1020,7 +1028,6 @@ export default function TransferPage() {
                   <th className="px-2.5 py-2 border-b border-line">Requesting/Receive Warehouse</th>
                   <th className="px-2.5 py-2 border-b border-line w-24 text-right">Return Qty</th>
                   <th className="px-2.5 py-2 border-b border-line w-24 text-center">Status</th>
-                  <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -1028,6 +1035,13 @@ export default function TransferPage() {
                   <tr key={row.id} className="hover:bg-canvas/80 transition-colors">
                     <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                       {row.sl}
+                    </td>
+                    <td className="px-2.5 py-2 border-b border-line text-center">
+                      <div className="row-actions flex items-center justify-center">
+                        <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted" title="View">
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                     <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
                       {row.returnDate}
@@ -1057,11 +1071,6 @@ export default function TransferPage() {
                       <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[12px]">
                         {row.status}
                       </span>
-                    </td>
-                    <td className="px-2.5 py-2 border-b border-line text-center">
-                      <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted" title="View">
-                        <Eye className="w-3.5 h-3.5" />
-                      </button>
                     </td>
                   </tr>
                 ))}
@@ -1192,6 +1201,7 @@ export default function TransferPage() {
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
                   <th className="px-2.5 py-2 border-b border-line w-10 text-center">SL</th>
+                  <th className="px-2.5 py-2 border-b border-line w-16 text-center">Actions</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Transfer Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Receive Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-32">Transfer Request Number</th>
@@ -1203,7 +1213,6 @@ export default function TransferPage() {
                   <th className="px-2.5 py-2 border-b border-line w-24">Loading Time</th>
                   <th className="px-2.5 py-2 border-b border-line w-28">Loading Temperature (°C)</th>
                   <th className="px-2.5 py-2 border-b border-line w-28">Chilling Temperature (°C)</th>
-                  <th className="px-2.5 py-2 border-b border-line w-16 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -1211,6 +1220,16 @@ export default function TransferPage() {
                   <tr key={row.id} className="hover:bg-canvas/80 transition-colors">
                     <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                       {row.sl}
+                    </td>
+                    <td className="px-2.5 py-2 border-b border-line text-center">
+                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                        <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="View">
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                     <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
                       {row.transferDate}
@@ -1244,16 +1263,6 @@ export default function TransferPage() {
                     </td>
                     <td className="px-2.5 py-2 border-b border-line text-ink-muted">
                       {row.chillingTemp}
-                    </td>
-                    <td className="px-2.5 py-2 border-b border-line text-center">
-                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
-                        <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                        <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="View">
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
                     </td>
                   </tr>
                 ))}

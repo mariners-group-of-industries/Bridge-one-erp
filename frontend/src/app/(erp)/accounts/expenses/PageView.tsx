@@ -361,14 +361,11 @@ export default function ExpenseAdvancePage() {
     if (e) e.preventDefault();
     const office = officeByName(advanceForm.officeName);
     if (advanceForm.requestedAmount <= 0 || !advanceForm.employeeName || !office) return;
-    const count = advances.length + 1;
-    const code = `ADV-MG261000${(40 + count).toString()}`;
     const ok = await run("advance", () => createAdvance({
       ...advanceForm,
       officeId: office.id,
       officeName: office.name,
       date: localToday(),
-      code,
       partnerPayee: advanceForm.partnerPayee || advanceForm.employeeName,
       amount: advanceForm.requestedAmount,
       approvedAmount: advanceForm.requestedAmount,
@@ -383,13 +380,10 @@ export default function ExpenseAdvancePage() {
     e.preventDefault();
     const office = officeByName(provisionForm.officeName);
     if (provisionForm.amount <= 0 || !provisionForm.partnerPayee || !office) return;
-    const count = provisions.length + 1;
-    const code = `PRV-MG261000${(10 + count).toString()}`;
     const ok = await run("provision", () => createProvision({
       ...provisionForm,
       officeId: office.id,
       officeName: office.name,
-      code,
       chartOfAccount: "303 - Payables, Provision And Accruals",
       status: "POSTED",
     }));
@@ -637,12 +631,12 @@ export default function ExpenseAdvancePage() {
               <thead>
                 <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[12px]">
                   <th className="py-2.5 px-3 w-12 text-center">SL</th>
+                  <th className="py-2.5 px-3 w-16 text-center">Action</th>
                   <th className="py-2.5 px-3 w-32">Date</th>
                   <th className="py-2.5 px-3 min-w-[240px]">Accounts Name (GL)</th>
                   <th className="py-2.5 px-3 w-36">Sub GL</th>
                   <th className="py-2.5 px-3 min-w-[160px]">Remarks</th>
                   <th className="py-2.5 px-3 w-32 text-right">Amount</th>
-                  <th className="py-2.5 px-3 w-16 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -654,6 +648,28 @@ export default function ExpenseAdvancePage() {
                         <span className="text-[11px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
                           {idx === 0 ? "New" : idx + 1}
                         </span>
+                      </td>
+                      <td className="py-2 px-3">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setExpLines([...expLines.slice(0, idx + 1), blankExpLine(l.date), ...expLines.slice(idx + 1)])}
+                            className="text-emerald-600 hover:text-emerald-800 text-base font-bold"
+                            title="Add line"
+                          >
+                            +
+                          </button>
+                          {expLines.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setExpLines(expLines.filter((x) => x.key !== l.key))}
+                              className="text-slate-400 hover:text-rose-600"
+                              title="Delete line"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2 px-3">
                         <NativeDateInput
@@ -701,28 +717,6 @@ export default function ExpenseAdvancePage() {
                           placeholder="Amount"
                           className="h-8 w-full border border-slate-300 rounded px-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 text-right font-mono"
                         />
-                      </td>
-                      <td className="py-2 px-3">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setExpLines([...expLines.slice(0, idx + 1), blankExpLine(l.date), ...expLines.slice(idx + 1)])}
-                            className="text-emerald-600 hover:text-emerald-800 text-base font-bold"
-                            title="Add line"
-                          >
-                            +
-                          </button>
-                          {expLines.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => setExpLines(expLines.filter((x) => x.key !== l.key))}
-                              className="text-slate-400 hover:text-rose-600"
-                              title="Delete line"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
                       </td>
                     </tr>
                   );

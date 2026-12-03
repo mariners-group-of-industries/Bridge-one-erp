@@ -462,6 +462,11 @@ export interface DeliveryDetail {
   driverEmployeeId: string | null;
   driverEmployeeName: string | null;
   vehicleSize: string | null;
+  /** The registered vehicle's name, chassis, service provider and its contact number. */
+  vehicleName: string | null;
+  chassisNumber: string | null;
+  serviceProvider: string | null;
+  vehicleContact: string | null;
   securityCode: string | null;
   referredBy: string | null;
   buyerName: string | null;

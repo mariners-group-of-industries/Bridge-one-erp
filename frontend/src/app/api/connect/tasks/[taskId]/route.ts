@@ -4,7 +4,7 @@ import { getConnectPool } from "@/lib/connect/db";
 import { apiHandler } from "@/lib/api/handler";
 import { can, type Actor } from "@/lib/auth/actor";
 import { connectPaths } from "@/features/connect/paths";
-import { getPusherServer } from "@/lib/connect/pusher-server";
+import { broadcastToUsers, taskPartyUserIds } from "@/lib/connect/realtime";
 import { canViewConnectTask, ensureTasksSchema, mapTaskRow, type TaskStatus, type TaskPriority } from "@/lib/connect/tasks-db";
 
 type TaskContext = { params: Promise<{ taskId: string }> };
@@ -34,7 +34,8 @@ async function handleGET(_req: Request, context: TaskContext, actor: Actor) {
 
     const task = mapTaskRow(taskRes.rows[0]);
     const currentEmployeeId = actor.isMaster ? null : await resolveEmployeeId(pool, actor.id);
-    if (!canViewConnectTask(task, actor, currentEmployeeId)) {
+    // Executive Monitoring viewers see the whole board (same rule as the task list).
+    if (!can(actor, connectPaths.monitoring, "view") && !canViewConnectTask(task, actor, currentEmployeeId)) {
       return NextResponse.json({ success: false, error: "You can only view your own tasks." }, { status: 403 });
     }
     const [logsRes, auditRes] = await Promise.all([
@@ -214,9 +215,8 @@ async function handlePATCH(req: Request, context: TaskContext, actor: Actor) {
 
       // Broadcast live notification if submitted for approval or blocked
       try {
-        const pusher = getPusherServer();
-        if (pusher && (nextStatus === "SUBMITTED_FOR_APPROVAL" || nextStatus === "BLOCKED")) {
-          await pusher.trigger("connect-global", "new-message", {
+        if (nextStatus === "SUBMITTED_FOR_APPROVAL" || nextStatus === "BLOCKED") {
+          await broadcastToUsers(await taskPartyUserIds(current), "new-message", {
             id: randomUUID(),
             conversationId: "task-alerts",
             senderId: actorId,
@@ -357,9 +357,8 @@ async function handlePATCH(req: Request, context: TaskContext, actor: Actor) {
       );
 
       try {
-        const pusher = getPusherServer();
-        if (pusher) {
-          await pusher.trigger("connect-global", "new-message", {
+        {
+          await broadcastToUsers(await taskPartyUserIds(current), "new-message", {
             id: randomUUID(),
             conversationId: "task-alerts",
             senderId: actorId,
@@ -432,9 +431,8 @@ async function handlePATCH(req: Request, context: TaskContext, actor: Actor) {
       }
 
       try {
-        const pusher = getPusherServer();
-        if (pusher) {
-          await pusher.trigger("connect-global", "new-message", {
+        {
+          await broadcastToUsers(await taskPartyUserIds(current), "new-message", {
             id: randomUUID(),
             conversationId: "task-alerts",
             senderId: actorId,

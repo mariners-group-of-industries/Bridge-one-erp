@@ -7,28 +7,26 @@ import { orderTotals } from "../lib/order-totals";
 
 export const ORDER_STATUSES = ["DRAFT", "PENDING_APPROVAL", "APPROVED", "COMPLETED", "CANCELLED"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
-/** As in Managerium: "Pending" waits for approval, "Approved" waits for delivery. */
+/** As in Managerium: "Pending" waits in Multilayer Approval, "Approved" waits for delivery. */
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  // A saved order not yet submitted shows as "Pending", as on Managerium.
   DRAFT: "Pending",
-  PENDING_APPROVAL: "Waiting Approval",
+  PENDING_APPROVAL: "Pending",
   APPROVED: "Approved",
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",
 };
 
 /**
- * The status the order list shows and filters by, as on Managerium. Worked out from
+ * The status the order list shows and filters by. Worked out from
  * the stored status, the approval progress and what is delivered:
- * - PENDING: saved, not yet submitted (DRAFT)
- * - WAITING_APPROVAL / IN_REVIEW / IN_PROGRESS: waiting for approval; IN_REVIEW has a
- *   review note this round, IN_PROGRESS has at least one approval stage done
+ * - PENDING: pending in Multilayer Approval (or rejected back for editing)
+ * - IN_REVIEW / IN_PROGRESS: pending in approval with a review note or stage(s) approved
  * - APPROVED_OPEN / APPROVED_PARTIAL: approved, nothing / part delivered (the stored APPROVED, still
  *   accepted by the filter, means both)
  * - DELIVERED: completed by delivery ("Completed")
  * - CLOSED / CLOSED_PARTIAL: closed by hand with nothing / part delivered
  * - CANCELLED
- * (Managerium's "Partially Scheduled" / "Schedule Completed" need delivery schedules, which BridgeOne does not have.)
+ * (WAITING_APPROVAL is kept as an alias for backwards compatibility and renders as "Pending".)
  */
 export const ORDER_VIEW_STATUSES = [
   "PENDING",
@@ -45,7 +43,7 @@ export const ORDER_VIEW_STATUSES = [
 export type OrderViewStatus = (typeof ORDER_VIEW_STATUSES)[number];
 export const ORDER_VIEW_STATUS_LABELS: Record<OrderViewStatus, string> = {
   PENDING: "Pending",
-  WAITING_APPROVAL: "Waiting Approval",
+  WAITING_APPROVAL: "Pending",
   IN_REVIEW: "In Review",
   IN_PROGRESS: "In Progress",
   APPROVED_OPEN: "Approved",
@@ -55,7 +53,7 @@ export const ORDER_VIEW_STATUS_LABELS: Record<OrderViewStatus, string> = {
   CLOSED_PARTIAL: "Closed & Partially Delivered",
   CANCELLED: "Cancelled",
 };
-/** Statuses an order may still be edited in: pending, or waiting for approval (its approval then starts over). */
+/** Statuses an order may still be edited in: pending (including rejected orders, whose approval starts over on save). */
 export const EDITABLE_ORDER_STATUSES: readonly OrderStatus[] = ["DRAFT", "PENDING_APPROVAL"];
 
 /** Rows per page of the order list, as in Managerium. */

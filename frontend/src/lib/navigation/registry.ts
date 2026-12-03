@@ -58,7 +58,7 @@ export interface SearchEntry extends NavLink {
 /** Everything the awesomebar can jump to: workspaces and their pages (deduplicated). */
 export function searchEntries(list: readonly Workspace[] = workspaces): SearchEntry[] {
   const entries = new Map<string, SearchEntry>();
-  entries.set("/", { label: "Home", href: "/", group: "Workspaces", description: "All modules" });
+  entries.set("/", { label: "Dashboard", href: "/", group: "Workspaces", description: "All modules", keywords: ["home"] });
   for (const workspace of list) {
     if (workspace.status !== "active") continue;
     entries.set(workspace.href, {

@@ -4,6 +4,8 @@ import React, { useState, useEffect, useEffectEvent, useRef, useMemo, useCallbac
 import Link from "next/link";
 import {
   Bell,
+  ChevronUp,
+  Loader2,
   BellOff,
   Check,
   CheckCheck,
@@ -40,7 +42,8 @@ import {
 } from "lucide-react";
 import { useSession } from "@/lib/auth/session";
 import { useToast } from "@/components/ui/toast";
-import { getPusherClient } from "@/lib/connect/pusher-client";
+import { chatChannel, getPusherClient, PRESENCE_CHANNEL, userChannel } from "@/lib/connect/pusher-client";
+import { GroupMembersPanel } from "@/features/connect/components/group-members-panel";
 import {
   RTC_CONFIG,
   startIncomingRingtone,
@@ -186,6 +189,11 @@ export default function BrgConnectChatPage() {
   } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesScrollRef = useRef<HTMLDivElement | null>(null);
+  // Set while older messages are prepended, so the list does not jump to the bottom.
+  const skipAutoScrollRef = useRef(false);
+  const [hasOlderMap, setHasOlderMap] = useState<Record<string, boolean>>({});
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -223,6 +231,7 @@ export default function BrgConnectChatPage() {
             description: c.description,
             peerId: (c as { peerId?: string }).peerId,
             members: [authUser?.id || "user-current"],
+            isMuted: Boolean((c as { isMuted?: boolean }).isMuted),
             unreadCount: typeof (c as { unreadCount?: number }).unreadCount === "number" ? Number((c as { unreadCount?: number }).unreadCount) : 0,
             lastMessage: c.lastMessage
               ? {
@@ -251,9 +260,12 @@ export default function BrgConnectChatPage() {
   };
 
   // Load real messages for conversation from Neon DB
-  const loadMessages = async (convId: string) => {
+  /** Latest page of a chat; with `before`, the page just older than that message (prepended). */
+  const loadMessages = async (convId: string, before?: string) => {
     try {
-      const res = await fetch(`/api/connect/conversations/${convId}/messages`);
+      const res = await fetch(
+        `/api/connect/conversations/${convId}/messages${before ? `?before=${encodeURIComponent(before)}` : ""}`
+      );
       const data = await res.json();
       if (data.success && Array.isArray(data.messages)) {
         const mapped: ConnectMessage[] = data.messages.map(
@@ -299,6 +311,16 @@ export default function BrgConnectChatPage() {
             createdAt: formatMessageTime(m.createdAt),
           })
         );
+        setHasOlderMap((prev) => ({ ...prev, [convId]: Boolean(data.hasMore) }));
+        if (before) {
+          skipAutoScrollRef.current = true;
+          setMessagesMap((prev) => {
+            const existing = prev[convId] || [];
+            const known = new Set(existing.map((m) => m.id));
+            return { ...prev, [convId]: [...mapped.filter((m) => !known.has(m.id)), ...existing] };
+          });
+          return;
+        }
         setMessagesMap((prev) => ({ ...prev, [convId]: mapped }));
         // Automatically mark messages as read for active conversation
         fetch(`/api/connect/conversations/${convId}/read`, { method: "POST" }).catch(() => {});
@@ -476,10 +498,33 @@ export default function BrgConnectChatPage() {
     return messagesMap[activeConvId] ?? [];
   }, [messagesMap, activeConvId]);
 
-  // Auto-scroll on new message
+  // Auto-scroll on new message (not when older messages were loaded above)
   useEffect(() => {
+    if (skipAutoScrollRef.current) {
+      skipAutoScrollRef.current = false;
+      return;
+    }
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [activeMessages.length, activeConvId]);
+
+  const loadOlderMessages = async () => {
+    if (!activeConvId || isLoadingOlder) return;
+    // The oldest message that came from the server (optimistic ones have temporary ids).
+    const oldest = activeMessages.find((m) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(m.id));
+    if (!oldest) return;
+    const el = messagesScrollRef.current;
+    const fromBottom = el ? el.scrollHeight - el.scrollTop : 0;
+    setIsLoadingOlder(true);
+    try {
+      await loadMessages(activeConvId, oldest.id);
+      // Keep the message the user was reading in place.
+      requestAnimationFrame(() => {
+        if (el) el.scrollTop = el.scrollHeight - fromBottom;
+      });
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  };
 
   // Call duration timer
   const activeCallStatus = activeCall?.status;
@@ -606,15 +651,34 @@ export default function BrgConnectChatPage() {
 
   // Realtime Pusher subscription for global updates
   useEffect(() => {
+    const myId = authUser?.id;
+    if (!myId) return;
     const pusher = getPusherClient();
     if (!pusher) return;
 
-    const globalChannel = pusher.subscribe("connect-global");
+    // Presence (who is online) comes on the signed-in-only presence channel; everything
+    // about conversations arrives on this user's private channel, which only carries
+    // events from chats they are a member of.
+    const globalChannel = pusher.subscribe(PRESENCE_CHANNEL);
+    const myChannel = pusher.subscribe(userChannel(myId));
 
     const handleNewConversation = () => {
       onLoadConversations();
     };
-    globalChannel.bind("new-conversation", handleNewConversation);
+    myChannel.bind("new-conversation", handleNewConversation);
+
+    const handleConversationUpdated = (data: { conversationId: string; removed?: boolean }) => {
+      if (data.removed) {
+        setConversations((prev) => prev.filter((c) => c.id !== data.conversationId));
+        if (activeConvIdRef.current === data.conversationId) {
+          setActiveConvId(null);
+          setIsDetailsOpen(false);
+          toast.info("You were removed from this group.");
+        }
+      }
+      onLoadConversations();
+    };
+    myChannel.bind("conversation-updated", handleConversationUpdated);
 
     const handleUserPresence = (data: { userId?: string; employeeId?: string; status: "online" | "offline" }) => {
       setOnlineUserIds((prev) => {
@@ -655,7 +719,7 @@ export default function BrgConnectChatPage() {
       );
     };
 
-    globalChannel.bind("messages-seen", handleGlobalMessagesSeen);
+    myChannel.bind("messages-seen", handleGlobalMessagesSeen);
 
     const handleGlobalNewMessage = (msg: ConnectMessage) => {
       // If currently open and sent by someone else, auto mark read immediately
@@ -708,7 +772,7 @@ export default function BrgConnectChatPage() {
         return [updatedTarget, ...others];
       });
     };
-    globalChannel.bind("new-message", handleGlobalNewMessage);
+    myChannel.bind("new-message", handleGlobalNewMessage);
 
     // Realtime WebRTC call signaling via Pusher
     const handleGlobalCallSignal = async (signal: {
@@ -861,18 +925,19 @@ export default function BrgConnectChatPage() {
           }
         }
       };
-    globalChannel.bind("call-signal", handleGlobalCallSignal);
+    myChannel.bind("call-signal", handleGlobalCallSignal);
 
     return () => {
-      // "connect-global" is shared with the app-wide ConnectGlobalNotifier: unbind only this page's
-      // handlers and keep the subscription, or the floating messenger goes deaf after leaving /connect.
-      globalChannel.unbind("new-conversation", handleNewConversation);
+      // Both channels are shared with the app-wide ConnectGlobalNotifier: unbind only this page's
+      // handlers and keep the subscriptions, or the floating messenger goes deaf after leaving /connect.
+      myChannel.unbind("new-conversation", handleNewConversation);
+      myChannel.unbind("conversation-updated", handleConversationUpdated);
       globalChannel.unbind("user-presence", handleUserPresence);
-      globalChannel.unbind("messages-seen", handleGlobalMessagesSeen);
-      globalChannel.unbind("new-message", handleGlobalNewMessage);
-      globalChannel.unbind("call-signal", handleGlobalCallSignal);
+      myChannel.unbind("messages-seen", handleGlobalMessagesSeen);
+      myChannel.unbind("new-message", handleGlobalNewMessage);
+      myChannel.unbind("call-signal", handleGlobalCallSignal);
     };
-  }, [authUser?.id]);
+  }, [authUser?.id, toast]);
 
   // Realtime Pusher subscription for active conversation messages, edits, and deletions
   useEffect(() => {
@@ -881,7 +946,7 @@ export default function BrgConnectChatPage() {
     const pusher = getPusherClient();
     if (!pusher) return;
 
-    const channelName = `chat-${activeConvId}`;
+    const channelName = chatChannel(activeConvId);
     const channel = pusher.subscribe(channelName);
 
     channel.bind("messages-seen", (data: { conversationId: string; readerId: string }) => {
@@ -2129,6 +2194,7 @@ export default function BrgConnectChatPage() {
 
               {/* Messages Scroll Area */}
               <div
+                ref={messagesScrollRef}
                 className="flex-1 overflow-y-auto p-4 space-y-3 bg-control/20"
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
@@ -2137,6 +2203,19 @@ export default function BrgConnectChatPage() {
                   if (dropped.length > 0) handleFileSelect(dropped);
                 }}
               >
+                {activeConvId && hasOlderMap[activeConvId] && activeMessages.length > 0 && (
+                  <div className="flex justify-center">
+                    <button
+                      type="button"
+                      onClick={loadOlderMessages}
+                      disabled={isLoadingOlder}
+                      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-ink-muted shadow-2xs hover:text-ink hover:bg-control disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 cursor-pointer"
+                    >
+                      {isLoadingOlder ? <Loader2 className="size-3.5 animate-spin" /> : <ChevronUp className="size-3.5" />}
+                      Load older messages
+                    </button>
+                  </div>
+                )}
                 {activeMessages.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-12 text-center space-y-2 text-ink-muted">
                     <p className="text-xs font-semibold text-ink">No messages yet in this conversation</p>
@@ -2144,6 +2223,17 @@ export default function BrgConnectChatPage() {
                   </div>
                 ) : (
                   activeMessages.map((msg) => {
+                    // Membership notes ("X added Y", "Z left the group"): a quiet centered line.
+                    if (msg.type === "system") {
+                      return (
+                        <div key={msg.id} className="flex justify-center py-0.5" role="note">
+                          <span className="max-w-[85%] rounded-full bg-control/70 px-3 py-1 text-center text-[11px] font-medium text-ink-muted">
+                            {msg.body}
+                            {msg.createdAt && <span className="ml-1.5 text-ink-faint">{msg.createdAt}</span>}
+                          </span>
+                        </div>
+                      );
+                    }
                     const isMe = msg.senderId === (authUser?.id || "user-current");
                     return (
                       <div
@@ -2770,12 +2860,23 @@ export default function BrgConnectChatPage() {
             <div className="space-y-2 pt-2 border-t border-line text-xs">
               <button
                 type="button"
-                onClick={() => {
-                  setConversations((prev) =>
-                    prev.map((c) =>
-                      c.id === activeConvId ? { ...c, isMuted: !c.isMuted } : c
-                    )
-                  );
+                onClick={async () => {
+                  const convId = activeConv.id;
+                  const nextMuted = !activeConv.isMuted;
+                  // Optimistic; rolled back if the server refuses.
+                  setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, isMuted: nextMuted } : c)));
+                  try {
+                    const res = await fetch(`/api/connect/conversations/${convId}/mute`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ muted: nextMuted }),
+                    });
+                    if (!res.ok) throw new Error();
+                    toast.success(nextMuted ? "Notifications muted for this chat." : "Notifications turned on.");
+                  } catch {
+                    setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, isMuted: !nextMuted } : c)));
+                    toast.error("Could not change notifications. Please try again.");
+                  }
                 }}
                 className="w-full flex items-center justify-between p-2 rounded border border-line bg-control/30 text-ink hover:bg-control transition cursor-pointer"
               >
@@ -2783,6 +2884,26 @@ export default function BrgConnectChatPage() {
                 {activeConv.isMuted ? <BellOff className="size-3.5 text-amber-500" /> : <Bell className="size-3.5" />}
               </button>
             </div>
+
+            {activeConv.type === "group" && (
+              <GroupMembersPanel
+                key={activeConv.id}
+                conversationId={activeConv.id}
+                directory={directoryEmployees}
+                name={activeConv.name}
+                description={activeConv.description}
+                onInfoUpdated={(name, description) => {
+                  const convId = activeConv.id;
+                  setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, name, description } : c)));
+                }}
+                onLeft={() => {
+                  const leftId = activeConv.id;
+                  setConversations((prev) => prev.filter((c) => c.id !== leftId));
+                  setActiveConvId(null);
+                  setIsDetailsOpen(false);
+                }}
+              />
+            )}
           </aside>
         )}
       </div>

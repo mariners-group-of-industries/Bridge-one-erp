@@ -172,6 +172,7 @@ function OfficeRow({
       {open && (
         <div className="border-t border-accent-line bg-surface px-4 py-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <InfoRow label="Office Code" value={office.code ?? "N/A"} />
             <InfoRow label="Office Address" value={office.address} />
             <InfoRow label="Office Email" value={office.email ?? "N/A"} />
             <InfoRow label="Office Phone" value={office.phone ?? "N/A"} />

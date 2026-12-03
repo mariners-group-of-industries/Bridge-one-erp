@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useInventoryPrint } from "@/features/inventory/components/InventoryPrint";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
@@ -163,6 +164,8 @@ export default function ItemStockConversionPage() {
 
   // Dataset State
   const docs = useResource("item-stock-conversion-all", () => inventoryApi.list("item-stock-conversion"));
+  // Print: the conversion in the Purchase Order format (company letterhead, A4).
+  const invPrint = useInventoryPrint();
   const records = useMemo(() => toRecords(docs.data ?? []), [docs.data]);
   // Offices come from Configuration (offices with warehouses), not only those with conversions.
   const OFFICE_OPTIONS = optionsOf("All", "All", reportOffices);
@@ -381,6 +384,7 @@ export default function ItemStockConversionPage() {
 
   return (
     <div className="bg-surface space-y-2 p-3 font-sans text-ink flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
+      {invPrint.dialog}
       <InventoryTabBar
         title="Item Stock Conversion"
         tabs={[
@@ -576,6 +580,7 @@ export default function ItemStockConversionPage() {
                 <thead>
                   <tr className="bg-canvas border-b border-line text-ink-muted font-semibold uppercase text-[12px] tracking-wider">
                     <th className="py-2.5 px-3 w-12 text-center">SL</th>
+                    <th className="py-2.5 px-3 text-center w-24">Action</th>
                     <th className="py-2.5 px-3">Date</th>
                     <th className="py-2.5 px-3">Conversion Code</th>
                     <th className="py-2.5 px-3">Office</th>
@@ -587,7 +592,6 @@ export default function ItemStockConversionPage() {
                     <th className="py-2.5 px-3 text-right">Converted Qty</th>
                     <th className="py-2.5 px-3 text-center">Loss / Waste</th>
                     <th className="py-2.5 px-3 text-center">Status</th>
-                    <th className="py-2.5 px-3 text-center w-24">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -605,6 +609,26 @@ export default function ItemStockConversionPage() {
                       >
                         <td className="py-2 px-3 text-center text-ink-faint font-medium">
                           {idx + 1}
+                        </td>
+                        <td className="py-2 px-3 text-center whitespace-nowrap">
+                          <div className="row-actions flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setViewRecord(row)}
+                              title="View Details"
+                              className="p-1 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => invPrint.print(docs.data?.find((d) => d.id === row.id))}
+                              title="Print Voucher"
+                              className="p-1 text-ink-muted hover:text-ink hover:bg-control rounded"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                          </div>
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap text-ink-muted">
                           {formatReportDate(row.conversionDate)}
@@ -667,29 +691,6 @@ export default function ItemStockConversionPage() {
                               <XCircle className="w-3 h-3" /> Rejected
                             </span>
                           )}
-                        </td>
-                        <td className="py-2 px-3 text-center whitespace-nowrap">
-                          <div className="row-actions flex items-center justify-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setViewRecord(row)}
-                              title="View Details"
-                              className="p-1 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded"
-                            >
-                              <Eye className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setViewRecord(row);
-                                setTimeout(() => window.print(), 200);
-                              }}
-                              title="Print Voucher"
-                              className="p-1 text-ink-muted hover:text-ink hover:bg-control rounded"
-                            >
-                              <Printer className="w-4 h-4" />
-                            </button>
-                          </div>
                         </td>
                       </tr>
                     ))
@@ -1177,7 +1178,11 @@ export default function ItemStockConversionPage() {
               <div className="flex justify-between items-center pt-3 border-t border-line">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    const doc = docs.data?.find((d) => d.id === viewRecord.id);
+                    setViewRecord(null);
+                    invPrint.print(doc);
+                  }}
                   className="h-8 px-3 bg-surface border border-line-strong hover:bg-canvas text-ink-muted text-xs font-medium rounded flex items-center gap-1.5 transition"
                 >
                   <Printer className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />

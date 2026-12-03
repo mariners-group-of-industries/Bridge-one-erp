@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useInventoryPrint } from "@/features/inventory/components/InventoryPrint";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
@@ -195,6 +196,9 @@ export default function TransferRequestPage() {
   const [listPage, setListPage] = useState(1);
   const [listPeriod, setListPeriod] = useState({ from: listFromDate, to: listToDate });
   const listDocs = useResource(`transfer-request-${listPeriod.from}-${listPeriod.to}`, () => inventoryApi.list("transfer-request", listPeriod));
+  // Print: each document in the Purchase Order format (company letterhead, A4).
+  const invPrint = useInventoryPrint();
+  const findInvDoc = (id: string) => (listDocs.data ?? []).find((d) => d.id === id);
   const requestList = useMemo(() => toRequestRows(listDocs.data ?? []), [listDocs.data]);
   const PERSON_OPTIONS = useMemo(
     () => [{ value: "", label: "All Persons" }, ...[...new Set(requestList.map((r) => r.actionBy))].sort().map((p) => ({ value: p, label: p }))],
@@ -344,6 +348,7 @@ export default function TransferRequestPage() {
 
   return (
     <div className="bg-surface space-y-2 p-3 flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
+      {invPrint.dialog}
       <InventoryTabBar
         title="Transfer Request"
         tabs={tabs}
@@ -536,7 +541,7 @@ export default function TransferRequestPage() {
                             <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="View">
                               <Eye className="w-3.5 h-3.5" />
                             </button>
-                            <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                            <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
                               <Printer className="w-3.5 h-3.5" />
                             </button>
                           </div>
@@ -651,6 +656,7 @@ export default function TransferRequestPage() {
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
                   <th className="px-2.5 py-2 border-b border-line w-10 text-center">SL</th>
+                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                   <th className="px-2.5 py-2 border-b border-line w-28">Item Code</th>
                   <th className="px-2.5 py-2 border-b border-line w-28">Item Type</th>
                   <th className="px-2.5 py-2 border-b border-line">Item Category</th>
@@ -658,7 +664,6 @@ export default function TransferRequestPage() {
                   <th className="px-2.5 py-2 border-b border-line w-20 text-center">UOM</th>
                   <th className="px-2.5 py-2 border-b border-line w-28 text-right">Request Qty</th>
                   <th className="px-2.5 py-2 border-b border-line w-28 text-right">Transferred Qty</th>
-                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -678,6 +683,13 @@ export default function TransferRequestPage() {
                       <tr key={row.sl || idx} className="hover:bg-canvas/80 transition-colors">
                         <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                           {serialNo}
+                        </td>
+                        <td className="px-2.5 py-2 border-b border-line text-center">
+                          <div className="row-actions flex items-center justify-center">
+                            <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted" title="View">
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                         <td className="px-2.5 py-2 border-b border-line font-mono text-ink font-medium">
                           {row.itemCode}
@@ -699,11 +711,6 @@ export default function TransferRequestPage() {
                         </td>
                         <td className="px-2.5 py-2 border-b border-line text-right font-mono">
                           {row.productionQty}
-                        </td>
-                        <td className="px-2.5 py-2 border-b border-line text-center">
-                          <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted" title="View">
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
                         </td>
                       </tr>
                     );

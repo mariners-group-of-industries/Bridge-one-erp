@@ -44,7 +44,8 @@ async function stagesOf(source: Source, docs: Doc[]): Promise<Map<string, Waitin
 }
 
 async function waitingIn(source: Source, actor: Actor, units: string[]): Promise<ApprovalInboxItem[]> {
-  const docs = await source.oldest(units, PER_SOURCE);
+  // actor: Sales documents only from the user's sales area (features/sales/lib/scope.ts).
+  const docs = await source.oldest(units, PER_SOURCE, actor);
   if (docs.length === 0) return [];
   const stages = await stagesOf(source, docs);
   // A stage open to every holder of Approve: the master account only when nobody else holds it.

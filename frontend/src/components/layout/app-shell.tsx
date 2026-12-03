@@ -4,6 +4,7 @@ import { Menu, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { ModuleLetterhead } from "@/components/ui/print-letterhead";
 import { PageLoader } from "@/components/ui/spinner";
 import { ToastProvider } from "@/components/ui/toast";
 import { SessionProvider, useSession } from "@/lib/auth/session";
@@ -78,7 +79,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       <div className="flex">
         <aside
           className={cn(
-            "sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-64 shrink-0 overflow-y-auto border-r border-accent-line bg-surface print:hidden",
+            "sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-54 shrink-0 overflow-y-auto border-r border-accent-line bg-surface print:hidden",
             !sidebarHidden && "lg:block",
           )}
         >
@@ -107,6 +108,8 @@ function ShellInner({ children }: { children: ReactNode }) {
         <main id="main" className="min-w-0 flex-1">
           {/* Pages the user may not view show Access Denied (usePathname needs Suspense). */}
           <Suspense fallback={null}>
+            {/* Company letterhead on printed Accounts / Inventory / Purchase pages (paper only). */}
+            <ModuleLetterhead />
             <PageGuard>{children}</PageGuard>
           </Suspense>
         </main>

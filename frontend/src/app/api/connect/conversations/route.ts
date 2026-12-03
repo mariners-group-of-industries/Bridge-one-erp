@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getConnectPool } from "@/lib/connect/db";
-import { getConnectAuthUser, ensureValidUuid } from "@/lib/connect/auth";
-import { getPusherServer } from "@/lib/connect/pusher-server";
+import { getConnectAuthUser } from "@/lib/connect/auth";
+import { broadcastToConversation, isUuid } from "@/lib/connect/realtime";
 import { connectRoute } from "@/lib/connect/route";
 
 async function handleGET(req: Request) {
@@ -54,6 +54,7 @@ async function handleGET(req: Request) {
         c.description,
         c.avatar_url AS "avatarUrl",
         c.is_archived AS "isArchived",
+        COALESCE(cm.is_muted, false) AS "isMuted",
         c.created_at AS "createdAt",
         (
           SELECT json_build_object(
@@ -97,15 +98,9 @@ async function handleGET(req: Request) {
         AND (cm.user_id = $1::uuid OR cm.employee_id = $1::uuid OR cm.user_id = $2::uuid OR cm.employee_id = $2::uuid)
         AND cm.left_at IS NULL
       WHERE c.is_archived = false
-        AND (
-          -- User is an active member
-          cm.id IS NOT NULL
-          -- OR user created it
-          OR c.created_by_id = $1::uuid
-          OR c.created_by_id = $2::uuid
-          -- OR public general group channels
-          OR (c.type = 'GROUP' AND c.name ILIKE '%general%')
-        )
+        -- Only conversations the user is an active member of (groups included: a
+        -- group cannot be read or joined by people who were not added to it).
+        AND cm.id IS NOT NULL
       ORDER BY c.created_at DESC;
     `;
     const result = await pool.query(query, [user.id, userEmpId]);
@@ -132,6 +127,14 @@ async function handlePOST(req: Request) {
       return NextResponse.json({ success: false, error: "Group name is required" }, { status: 400 });
     }
 
+    // Member ids must be real ids — never silently replaced by a placeholder account.
+    if (memberUserIds != null && (!Array.isArray(memberUserIds) || !memberUserIds.every(isUuid))) {
+      return NextResponse.json({ success: false, error: "Invalid member id." }, { status: 400 });
+    }
+    if (Array.isArray(memberUserIds) && memberUserIds.length > 200) {
+      return NextResponse.json({ success: false, error: "A group can have at most 200 members." }, { status: 400 });
+    }
+
     const pool = getConnectPool();
     const client = await pool.connect();
 
@@ -148,7 +151,7 @@ async function handlePOST(req: Request) {
       // For 1-to-1 DIRECT conversations, check if an existing chat between these 2 users already exists
       if (convType === "DIRECT" && Array.isArray(memberUserIds) && memberUserIds.length > 0) {
         const targetRawId = memberUserIds.find((uid: string) => uid !== user.id) || memberUserIds[0];
-        const safeTargetId = ensureValidUuid(targetRawId);
+        const safeTargetId: string = targetRawId;
 
         // Resolve other party's employee and user IDs
         const otherInfoRes = await client.query(
@@ -163,6 +166,10 @@ async function handlePOST(req: Request) {
           [safeTargetId]
         );
 
+        if (!otherInfoRes.rowCount) {
+          await client.query("ROLLBACK");
+          return NextResponse.json({ success: false, error: "That colleague was not found." }, { status: 404 });
+        }
         const otherUserId = otherInfoRes.rows[0]?.user_id || safeTargetId;
         const otherEmpId = otherInfoRes.rows[0]?.emp_id || null;
         const otherName = otherInfoRes.rows[0]?.name || name;
@@ -227,14 +234,8 @@ async function handlePOST(req: Request) {
 
         await client.query("COMMIT");
 
-        // Notify Pusher about new conversation
-        const pusher = getPusherServer();
-        if (pusher) {
-          pusher.trigger("connect-global", "new-conversation", {
-            conversation: newConv,
-            createdById: user.id,
-          }).catch(console.error);
-        }
+        // Tell the two members (only) about the new chat
+        await broadcastToConversation(newConv.id, "new-conversation", { conversation: newConv, createdById: user.id });
 
         return NextResponse.json({ success: true, conversation: newConv });
       }
@@ -265,12 +266,19 @@ async function handlePOST(req: Request) {
       // Add other invited members
       if (Array.isArray(memberUserIds) && memberUserIds.length > 0) {
         for (const uid of memberUserIds) {
-          const safeUid = ensureValidUuid(uid);
+          const safeUid: string = uid;
           if (safeUid !== user.id) {
             const memberInfo = await client.query(
               `SELECT e.id as emp_id, e."userId" as user_id FROM employees e WHERE e.id = $1::uuid OR e."userId" = $1::uuid LIMIT 1`,
               [safeUid]
             );
+            if (!memberInfo.rowCount) {
+              const isUser = await client.query(`SELECT 1 FROM users WHERE id = $1::uuid`, [safeUid]);
+              if (!isUser.rowCount) {
+                await client.query("ROLLBACK");
+                return NextResponse.json({ success: false, error: "A selected member was not found." }, { status: 404 });
+              }
+            }
             const mUserId = memberInfo.rows[0]?.user_id || safeUid;
             const mEmpId = memberInfo.rows[0]?.emp_id || null;
 
@@ -286,13 +294,8 @@ async function handlePOST(req: Request) {
 
       await client.query("COMMIT");
 
-      const pusher = getPusherServer();
-      if (pusher) {
-        pusher.trigger("connect-global", "new-conversation", {
-          conversation: newConv,
-          createdById: user.id,
-        }).catch(console.error);
-      }
+      // Tell the group members (only) about the new group
+      await broadcastToConversation(newConv.id, "new-conversation", { conversation: newConv, createdById: user.id });
 
       return NextResponse.json({ success: true, conversation: newConv });
     } catch (e) {

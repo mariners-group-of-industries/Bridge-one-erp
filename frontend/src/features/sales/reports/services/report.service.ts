@@ -7,7 +7,7 @@ import { listDueInvoices } from "../../collections/services/collection.service";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { customerBalances } from "../../lib/receivables";
-import { scopedBusinessUnitIds } from "../../lib/scope";
+import { assertCustomerInArea, salesAreaScope, scopedBusinessUnitIds } from "../../lib/scope";
 import { RETURN_KIND_LABELS, RETURN_MODE_LABELS, RETURN_STATUS_LABELS } from "../../returns/schemas/return.schema";
 import { ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from "../../orders/schemas/order.schema";
 import { CONFIRMATION_LABELS, DELIVERY_TYPE_LABELS } from "../../deliveries/schemas/delivery.schema";
@@ -252,7 +252,7 @@ type Builder = (actor: Actor, unitIds: string[], query: Query) => Promise<Omit<R
 const SALES_BUILDERS: Record<(typeof REPORTS)[number]["key"], Builder> = {
   "available-balance": async (_actor, unitIds, query) => {
     const customers = await db().customer.findMany({
-      where: { businessUnitId: { in: unitIds }, ...(query.customerId ? { id: query.customerId } : {}), ...(query.customerGroupId ? { customerGroupId: query.customerGroupId } : {}) },
+      where: { businessUnitId: { in: unitIds }, ...(query.customerId ? { id: query.customerId } : {}), ...(query.customerGroupId ? { customerGroupId: query.customerGroupId } : {}), AND: [query.territory ?? {}] },
       select: { id: true, code: true, name: true, creditLimit: true, customerGroup: { select: { name: true } } },
       orderBy: { code: "asc" },
     });
@@ -1142,6 +1142,9 @@ export async function getReport(actor: Actor, raw: unknown): Promise<ReportResul
   );
   if (missing.length) throw badRequest(`Select ${missing.map((filter) => (filter === "months" ? "the months" : filter === "from" ? "From Date" : filter === "to" ? "To Date" : filter)).join(", ")} for this report.`);
   const unitIds = await scopedBusinessUnitIds(actor);
-  const result = await BUILDERS[query.report](actor, unitIds, { ...query, territory: await territoryCustomerWhere(query.territoryId) });
+  if (query.customerId) await assertCustomerInArea(actor, query.customerId);
+  // A sales user's own area narrows every report, on top of the Territory filter.
+  const [territory, limited] = await Promise.all([territoryCustomerWhere(query.territoryId), salesAreaScope(actor)]);
+  const result = await BUILDERS[query.report](actor, unitIds, { ...query, territory: limited ? { AND: [territory, limited] } : territory });
   return { title: definition.label, ...result };
 }

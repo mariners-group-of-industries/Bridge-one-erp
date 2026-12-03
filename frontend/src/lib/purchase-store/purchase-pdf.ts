@@ -66,12 +66,13 @@ let cachedLogoBytes: Buffer | null | undefined;
 function getLogoBytes(): Buffer | null {
   if (cachedLogoBytes !== undefined) return cachedLogoBytes;
   try {
-    const p1 = path.join(process.cwd(), "public", "logo.png");
+    // The company logo (as on the Sales PDFs), not the BridgeOne one.
+    const p1 = path.join(process.cwd(), "public", "company-logo.png");
     if (existsSync(/*turbopackIgnore: true*/ p1)) {
       cachedLogoBytes = readFileSync(/*turbopackIgnore: true*/ p1);
       return cachedLogoBytes;
     }
-    const p2 = path.join(process.cwd(), "frontend", "public", "logo.png");
+    const p2 = path.join(process.cwd(), "frontend", "public", "company-logo.png");
     if (existsSync(/*turbopackIgnore: true*/ p2)) {
       cachedLogoBytes = readFileSync(/*turbopackIgnore: true*/ p2);
       return cachedLogoBytes;
@@ -157,9 +158,14 @@ export async function renderCorporatePurchasePdf(spec: CorporatePdfSpec): Promis
   let page = createPage();
   let y = pageHeight - marginTop;
 
-  // 1. CORPORATE LETTERHEAD (Centered, Elegant, No Misplaced Logos)
+  // 1. CORPORATE LETTERHEAD: company logo on the left, details centred (as on the Sales PDFs).
+  const logoBytes = getLogoBytes();
+  const logo = logoBytes ? await doc.embedPng(logoBytes).catch(() => null) : null;
+  const letterTop = y;
+  const logoSize = 54;
+  if (logo) page.drawImage(logo, { x: marginX, y: letterTop - logoSize, width: logoSize, height: logoSize });
   const centerBlock = (text: string, size: number, f: PDFFont, color = ink, gapAfter = 2.5) => {
-    const lines = wrapLines(text, f, size, contentWidth - 40);
+    const lines = wrapLines(text, f, size, contentWidth - (logo ? (logoSize + 10) * 2 : 40));
     for (const line of lines) {
       drawAlignedText(page, line, marginX, y - size, contentWidth, f, size, "center", color);
       y -= size + 2.2;
@@ -190,6 +196,8 @@ export async function renderCorporatePurchasePdf(spec: CorporatePdfSpec): Promis
   if (spec.header.website) {
     centerBlock(`Website : ${spec.header.website}`, 7.5, font, muted, 0);
   }
+  // The title starts below the logo even when the details are short.
+  if (logo) y = Math.min(y, letterTop - logoSize - 2);
 
   y -= 5;
 
@@ -400,17 +408,19 @@ export async function renderCorporatePurchasePdf(spec: CorporatePdfSpec): Promis
 
   // 5. 3-COLUMN SIGNATURE FOOTER BLOCK
   if (spec.signatures) {
-    const sigBlockHeight = 68;
-    if (y - sigBlockHeight < marginBottom + 10) {
+    // Signatures sit at the foot of the last page, just above the footer line; when the
+    // table already reaches that zone they go on a new page.
+    const sigY = marginBottom + 58;
+    if (y - 38 < sigY) {
       page = createPage();
       y = pageHeight - marginTop;
     }
-    // Anchor at fixed readable zone or neatly below the table (max gap, matching reference PDF)
-    const sigY = Math.min(y - 38, Math.max(marginBottom + sigBlockHeight + 8, Math.min(y - 44, 150)));
     const sigCols = 3;
     const slotW = contentWidth / sigCols;
     spec.signatures.forEach((slot, idx) => {
-      const sx = marginX + idx * slotW + (idx === 0 ? 0 : idx === 1 ? 26 : 52);
+      // Three even columns; long names wrap inside their column instead of running off the page.
+      const sx = marginX + idx * slotW;
+      const textW = slotW - 12;
       const lineW = 86;
       page.drawLine({
         start: { x: sx, y: sigY },
@@ -420,12 +430,12 @@ export async function renderCorporatePurchasePdf(spec: CorporatePdfSpec): Promis
       });
       let ly = sigY - 10;
       page.drawText(latin(slot.roleLabel), { x: sx, y: ly, size: 7.5, font: bold, color: black });
-      ly -= 10;
-      page.drawText(latin(`Name: ${slot.name?.trim() || ""}`), { x: sx, y: ly, size: 7, font, color: ink });
-      ly -= 10;
-      page.drawText(latin(`Designation: ${slot.designation?.trim() || ""}`), { x: sx, y: ly, size: 7, font, color: ink });
-      ly -= 10;
-      page.drawText(latin(`Mobile: ${slot.mobile?.trim() || ""}`), { x: sx, y: ly, size: 7, font, color: ink });
+      for (const text of [`Name: ${slot.name?.trim() || ""}`, `Designation: ${slot.designation?.trim() || ""}`, `Mobile: ${slot.mobile?.trim() || ""}`]) {
+        for (const part of wrapLines(text, font, 7, textW)) {
+          ly -= 10;
+          page.drawText(latin(part), { x: sx, y: ly, size: 7, font, color: ink });
+        }
+      }
     });
   }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { toast } from "@/components/purchase/Toast";
+import { LETTERHEAD_PRINT_CSS, letterheadHtml, printWhenReady } from "@/components/ui/print-letterhead";
 import { usePending } from "@/hooks/use-pending";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -115,8 +116,8 @@ function printSingleVoucher(v: JournalVoucher) {
     .join("");
   win.document.write(`<!doctype html><html><head><title>Voucher ${escHtml(v.voucherNumber)}</title>
     <style>
-      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; padding: 28px; font-size: 12px; }
-      h1 { font-size: 16px; margin: 0 0 12px; }
+      ${LETTERHEAD_PRINT_CSS}
+      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 12px; }
       .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 16px; margin-bottom: 16px; font-size: 12px; }
       .meta strong { color: #0f172a; }
       table { width: 100%; border-collapse: collapse; }
@@ -127,7 +128,7 @@ function printSingleVoucher(v: JournalVoucher) {
       .sig { border-top: 1px solid #94a3b8; padding-top: 6px; font-size: 11px; color: #475569; }
     </style>
   </head><body>
-    <h1>Account Journal Details — ${escHtml(v.voucherNumber)}</h1>
+    ${letterheadHtml("Account Journal Details", v.voucherNumber, { officeName: v.officeName || undefined })}
     <div class="meta">
       <div><strong>Transaction No:</strong> ${escHtml(v.voucherNumber)}</div>
       <div><strong>Transaction Date:</strong> ${escHtml(fmtTransDateTime(v))}</div>
@@ -164,8 +165,7 @@ function printSingleVoucher(v: JournalVoucher) {
     </div>
   </body></html>`);
   win.document.close();
-  win.focus();
-  win.print();
+  printWhenReady(win);
 }
 
 const filterFieldCls =
@@ -1248,6 +1248,7 @@ export default function AccountingJournalPage() {
                       <th className="px-3 py-2.5 w-24 text-center border-r border-line/60">
                         {isSingleSided ? "A/C Code" : "SL"}
                       </th>
+                      <th className="px-3 py-2.5 w-20 text-center border-r border-line/60">Action</th>
                       <th className="px-3 py-2.5 min-w-[260px] border-r border-line/60">
                         {isSingleSided ? "Accounts Head" : "Chart Of Account"}
                       </th>
@@ -1262,8 +1263,7 @@ export default function AccountingJournalPage() {
                           <th className="px-3 py-2.5 w-36 text-right border-r border-line/60">Credit</th>
                         </>
                       )}
-                      <th className="px-3 py-2.5 min-w-[180px] border-r border-line/60">Remarks</th>
-                      <th className="px-3 py-2.5 w-20 text-center">Action</th>
+                      <th className="px-3 py-2.5 min-w-[180px]">Remarks</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line/60">
@@ -1271,6 +1271,27 @@ export default function AccountingJournalPage() {
                       <tr key={l.id} className="hover:bg-[#f8fbff] dark:hover:bg-blue-950/20">
                         <td className="px-3 py-2 text-center text-ink-muted border-r border-line/40 font-mono">
                           {isSingleSided ? l.accountCode || "—" : idx + 1}
+                        </td>
+                        <td className="px-2 py-2 text-center border-r border-line/40">
+                          <div className="inline-flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleAddLineAfter(l.id)}
+                              title="Add row below"
+                              className="inline-flex size-6 items-center justify-center rounded text-ink-muted hover:bg-blue-50 hover:text-blue-600 transition"
+                            >
+                              <Plus className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={lines.length <= (isSingleSided ? 1 : 2)}
+                              onClick={() => handleRemoveLine(l.id)}
+                              title="Remove row"
+                              className="inline-flex size-6 items-center justify-center rounded text-ink-faint hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 transition"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </div>
                         </td>
                         <td className="px-2.5 py-2 border-r border-line/40">
                           <AccountHeadSearchSelect
@@ -1369,7 +1390,7 @@ export default function AccountingJournalPage() {
                             </td>
                           </>
                         )}
-                        <td className="px-2.5 py-2 border-r border-line/40">
+                        <td className="px-2.5 py-2">
                           <input
                             type="text"
                             value={l.narration || ""}
@@ -1378,33 +1399,12 @@ export default function AccountingJournalPage() {
                             className="h-8 w-full rounded border border-line bg-surface px-2.5 text-xs text-ink placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-blue-500"
                           />
                         </td>
-                        <td className="px-2 py-2 text-center">
-                          <div className="inline-flex items-center justify-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleAddLineAfter(l.id)}
-                              title="Add row below"
-                              className="inline-flex size-6 items-center justify-center rounded text-ink-muted hover:bg-blue-50 hover:text-blue-600 transition"
-                            >
-                              <Plus className="size-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={lines.length <= (isSingleSided ? 1 : 2)}
-                              onClick={() => handleRemoveLine(l.id)}
-                              title="Remove row"
-                              className="inline-flex size-6 items-center justify-center rounded text-ink-faint hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 transition"
-                            >
-                              <Trash2 className="size-3.5" />
-                            </button>
-                          </div>
-                        </td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr className="border-t border-line bg-[#f8fafc] dark:bg-canvas font-semibold text-xs">
-                      <td colSpan={3} className="px-3 py-2.5 text-right text-ink-muted border-r border-line/40">
+                      <td colSpan={4} className="px-3 py-2.5 text-right text-ink-muted border-r border-line/40">
                         Total:
                       </td>
                       {isSingleSided ? (
@@ -1421,7 +1421,7 @@ export default function AccountingJournalPage() {
                           </td>
                         </>
                       )}
-                      <td colSpan={2} className="px-3 py-2.5">
+                      <td className="px-3 py-2.5">
                         {isSingleSided ? (
                           selectedCashBankAccount && singleSidedTotal > 0 ? (
                             <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">

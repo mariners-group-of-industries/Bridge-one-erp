@@ -1103,6 +1103,7 @@ export default function SupplierPaymentsPage() {
                   <thead>
                     <tr className="bg-control text-ink font-bold border-b border-line-strong">
                       <th className="p-2 border border-line-strong text-center w-10">SL</th>
+                      <th className="p-2 border border-line-strong text-center w-44">Actions</th>
                       <th className="p-2 border border-line-strong">Bill No</th>
                       <th className="p-2 border border-line-strong">Date</th>
                       <th className="p-2 border border-line-strong">Supplier Name</th>
@@ -1114,43 +1115,12 @@ export default function SupplierPaymentsPage() {
                       <th className="p-2 border border-line-strong text-right">Net Payable</th>
                       <th className="p-2 border border-line-strong">Due Date</th>
                       <th className="p-2 border border-line-strong text-center">Status</th>
-                      <th className="p-2 border border-line-strong text-center w-44">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredPendingBills.map((bill, idx) => (
                       <tr key={bill.billNo} className="hover:bg-sky-50/40 dark:hover:bg-sky-500/10 transition-colors border-b border-line">
                         <td className="p-2 border border-line text-center font-mono text-ink-faint">{idx + 1}</td>
-                        <td className="p-2 border border-line font-mono font-bold text-sky-700 dark:text-sky-300">{bill.billNo}</td>
-                        <td className="p-2 border border-line font-mono text-ink-muted whitespace-nowrap">{tableDate(bill.billDate)}</td>
-                        <td className="p-2 border border-line font-medium text-ink">
-                          <div>{bill.supplierName}</div>
-                          <div className="text-[11px] text-ink-faint font-mono">{bill.supplierCode}</div>
-                        </td>
-                        <td className="p-2 border border-line font-mono text-ink-muted">{bill.poNumber}</td>
-                        <td className="p-2 border border-line font-mono text-ink-muted">{bill.grnNumber}</td>
-                        <td className="p-2 border border-line text-center">
-                          <span className="px-1.5 py-0.5 rounded text-[11px] bg-control font-semibold text-ink-muted">{bill.billType}</span>
-                        </td>
-                        <td className="p-2 border border-line text-right font-mono">{formatCurrency(bill.grossAmount)}</td>
-                        <td className="p-2 border border-line text-right font-mono text-ink-faint">{formatCurrency(bill.taxVat)}</td>
-                        <td className="p-2 border border-line text-right font-mono font-bold text-ink">{formatCurrency(bill.netPayable)}</td>
-                        <td className="p-2 border border-line font-mono text-ink-muted whitespace-nowrap">{tableDate(bill.dueDate)}</td>
-                        <td className="p-2 border border-line text-center">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                              bill.status === "Approved"
-                                ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
-                                : bill.status === "Pending"
-                                ? "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
-                                : bill.status === "In_Review"
-                                ? "bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30"
-                                : "bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30"
-                            }`}
-                          >
-                            {bill.status}
-                          </span>
-                        </td>
                         <td className="p-2 border border-line text-center">
                           <div className="row-actions flex items-center justify-center gap-1.5">
                             {bill.status !== "Approved" && (
@@ -1198,12 +1168,42 @@ export default function SupplierPaymentsPage() {
                             </button>
                           </div>
                         </td>
+                        <td className="p-2 border border-line font-mono font-bold text-sky-700 dark:text-sky-300">{bill.billNo}</td>
+                        <td className="p-2 border border-line font-mono text-ink-muted whitespace-nowrap">{tableDate(bill.billDate)}</td>
+                        <td className="p-2 border border-line font-medium text-ink">
+                          <div>{bill.supplierName}</div>
+                          <div className="text-[11px] text-ink-faint font-mono">{bill.supplierCode}</div>
+                        </td>
+                        <td className="p-2 border border-line font-mono text-ink-muted">{bill.poNumber}</td>
+                        <td className="p-2 border border-line font-mono text-ink-muted">{bill.grnNumber}</td>
+                        <td className="p-2 border border-line text-center">
+                          <span className="px-1.5 py-0.5 rounded text-[11px] bg-control font-semibold text-ink-muted">{bill.billType}</span>
+                        </td>
+                        <td className="p-2 border border-line text-right font-mono">{formatCurrency(bill.grossAmount)}</td>
+                        <td className="p-2 border border-line text-right font-mono text-ink-faint">{formatCurrency(bill.taxVat)}</td>
+                        <td className="p-2 border border-line text-right font-mono font-bold text-ink">{formatCurrency(bill.netPayable)}</td>
+                        <td className="p-2 border border-line font-mono text-ink-muted whitespace-nowrap">{tableDate(bill.dueDate)}</td>
+                        <td className="p-2 border border-line text-center">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                              bill.status === "Approved"
+                                ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
+                                : bill.status === "Pending"
+                                ? "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
+                                : bill.status === "In_Review"
+                                ? "bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30"
+                                : "bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30"
+                            }`}
+                          >
+                            {bill.status}
+                          </span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr className="bg-control font-bold border-t-2 border-line-strong text-ink">
-                      <td colSpan={7} className="p-2 border border-line-strong text-center uppercase">
+                      <td colSpan={8} className="p-2 border border-line-strong text-center uppercase">
                         Total
                       </td>
                       <td className="p-2 border border-line-strong text-right font-mono text-xs">
@@ -1215,7 +1215,7 @@ export default function SupplierPaymentsPage() {
                       <td className="p-2 border border-line-strong text-right font-mono text-xs font-bold text-sky-900 dark:text-sky-300">
                         {formatCurrency(filteredPendingBills.reduce((acc, b) => acc + b.netPayable, 0))}
                       </td>
-                      <td colSpan={3} className="p-2 border border-line-strong text-center text-ink-faint">
+                      <td colSpan={2} className="p-2 border border-line-strong text-center text-ink-faint">
                         -
                       </td>
                     </tr>

@@ -117,7 +117,7 @@ describe("sales modules work together", () => {
       lines: [{ itemId, qty: 50, unitPrice: 100, discountPercent: 0, vatPercent: 0, aitPercent: 0 }],
     });
     expect((await getQuotation(adminActor, quotation.id)).status).toBe("ORDERED");
-    const submitted = await changeOrderStatus(adminActor, order.id, { action: "submit", version: order.updatedAt, today: "2026-10-03" });
+    const submitted = await changeOrderStatus(adminActor, order.id, { action: "approve", version: order.updatedAt, today: "2026-10-03" });
     expect(submitted.status).toBe("APPROVED");
     // Approved orders appear on Sales Delivery › Approved SO.
     expect((await listApprovedOrders(adminActor, {})).map((row) => row.number)).toEqual([order.number]);

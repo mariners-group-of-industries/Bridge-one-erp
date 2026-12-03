@@ -111,7 +111,7 @@ describe("sales reports", () => {
       unloadingCharge: 0,
       lines: [{ itemId: noodles, qty: 30, unitPrice: 10, discountPercent: 0, vatPercent: 0, aitPercent: 0 }],
     });
-    await changeOrderStatus(adminActor, order.id, { action: "submit", version: order.updatedAt, today: TODAY });
+    await changeOrderStatus(adminActor, order.id, { action: "approve", version: order.updatedAt, today: TODAY });
   });
 
   afterAll(stopTestDb);

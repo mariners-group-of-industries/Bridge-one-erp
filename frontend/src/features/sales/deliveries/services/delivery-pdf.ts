@@ -61,6 +61,28 @@ const receiver: Pair[] = [
   ["Mobile:", ""],
 ];
 
+/**
+ * "Transportation Details:" and its numbered lines, as on Managerium: vehicle, driver and
+ * driver's number always (even when blank), then whatever else the delivery's Vehicle card holds.
+ */
+const transport = (delivery: DeliveryDetail): Pair[] => {
+  const vehicle = [delivery.vehicleName, delivery.vehicleSize].filter(Boolean).join(", ");
+  const lines: [string, string | null][] = [
+    // The first three always print; the rest only when filled in.
+    ["Vehicle No", `${delivery.vehicleNo ?? ""}${vehicle ? ` (${vehicle})` : ""}`],
+    ["Driver Name", [delivery.driverEmployeeName, delivery.driverName].filter(Boolean).join(" / ")],
+    ["Driver No", delivery.driverPhone ?? ""],
+    ["Chassis No", delivery.chassisNumber],
+    ["Service Provider", [delivery.serviceProvider?.replace(/[\s,]+$/, ""), delivery.vehicleContact].filter(Boolean).join(", ") || null],
+    ["Transporter", delivery.transporterName],
+    ["Security Code", delivery.securityCode],
+  ];
+  return [
+    ["Transportation Details:", ""],
+    ...lines.filter(([, value], at) => at < 3 || value).map(([label, value], index): Pair => ["", `${index + 1}.${label}:${value}`]),
+  ];
+};
+
 function billing(delivery: DeliveryDetail, phoneLabel: string): { heading: string; rows: Pair[] } {
   return {
     heading: "BILLING ADDRESS:",
@@ -123,6 +145,7 @@ export async function deliveryInvoicePdf(actor: Actor, id: string, withHeader: b
   pdf.wordsAndTotals(
     [
       ["Amount In Word:", amountInWords(delivery.totalAmount)],
+      ...transport(delivery),
       ["Terms & Condition:", delivery.terms?.replace(/\s+/g, " ") ?? ""],
       ...(delivery.remarks ? ([["Remarks:", delivery.remarks]] as Pair[]) : []),
     ],
@@ -175,7 +198,7 @@ export async function deliveryChallanPdf(actor: Actor, id: string, withHeader = 
     [
       ["Terms & Condition:", delivery.terms?.replace(/\s+/g, " ") ?? ""],
       ["Remarks:", delivery.remarks ?? ""],
-      ...(delivery.vehicleNo ? ([["Vehicle No:", [delivery.vehicleNo, delivery.driverName ?? delivery.driverEmployeeName].filter(Boolean).join(", ")]] as Pair[]) : []),
+      ...transport(delivery),
     ],
     [],
   );

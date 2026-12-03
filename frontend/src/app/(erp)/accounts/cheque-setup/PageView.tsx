@@ -676,13 +676,13 @@ export default function ChequeSetupPage() {
               <thead>
                 <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[12px]">
                   <th className="py-2.5 px-3 w-12 text-center">SL</th>
+                  <th className="py-2.5 px-3 w-16 text-center">Action</th>
                   <th className="py-2.5 px-3 w-32">Date</th>
                   <th className="py-2.5 px-3 min-w-[220px]">Customer Name</th>
                   <th className="py-2.5 px-3 min-w-[200px]">Bank Name</th>
                   <th className="py-2.5 px-3 w-36">Instrument No</th>
                   <th className="py-2.5 px-3 w-32">Instrument Date</th>
                   <th className="py-2.5 px-3 w-32 text-right">Amount</th>
-                  <th className="py-2.5 px-3 w-16 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -695,6 +695,34 @@ export default function ChequeSetupPage() {
                         <span className="text-[11px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
                           {idx === 0 ? "New" : idx + 1}
                         </span>
+                      </td>
+                      <td className="py-2 px-3">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReceiveRows([
+                                ...receiveRows.slice(0, idx + 1),
+                                blankReceiveRow(),
+                                ...receiveRows.slice(idx + 1),
+                              ])
+                            }
+                            className="text-emerald-600 hover:text-emerald-800 text-base font-bold"
+                            title="Add row"
+                          >
+                            +
+                          </button>
+                          {receiveRows.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setReceiveRows(receiveRows.filter((x) => x.key !== r.key))}
+                              className="text-slate-400 hover:text-rose-600"
+                              title="Delete row"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2 px-3">
                         <NativeDateInput
@@ -749,34 +777,6 @@ export default function ChequeSetupPage() {
                           placeholder="Amount"
                           className="h-8 w-full border border-slate-300 rounded px-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 text-right font-mono"
                         />
-                      </td>
-                      <td className="py-2 px-3">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setReceiveRows([
-                                ...receiveRows.slice(0, idx + 1),
-                                blankReceiveRow(),
-                                ...receiveRows.slice(idx + 1),
-                              ])
-                            }
-                            className="text-emerald-600 hover:text-emerald-800 text-base font-bold"
-                            title="Add row"
-                          >
-                            +
-                          </button>
-                          {receiveRows.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => setReceiveRows(receiveRows.filter((x) => x.key !== r.key))}
-                              className="text-slate-400 hover:text-rose-600"
-                              title="Delete row"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
                       </td>
                     </tr>
                   );

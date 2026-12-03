@@ -3,7 +3,7 @@ import { badRequest, conflict, inUse, notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import {
-  assignEmployeeSchema,
+  assignEmployeesSchema,
   assignmentUpdateSchema,
   customerGroupQuerySchema,
   DEFAULT_LAYERS,
@@ -11,10 +11,10 @@ import {
   linkSalesRepSchema,
   nodeInputSchema,
   nodeUpdateSchema,
-  type AssignEmployeeInput,
+  type AssignEmployeesInput,
   type AssignmentUpdateInput,
   type AssignmentDto,
-  type EmployeeOption,
+  type EmployeeOptions,
   type LayerInput,
   type LinkSalesRepInput,
   type NodeSalesReps,
@@ -299,6 +299,12 @@ export async function deleteNode(actor: Actor, id: string) {
 
 // ─── Employees ────────────────────────────────────────────────────────────────
 
+const contactSelect = { mobile: true, officialContact: true, email: true, user: { select: { phone: true } } } satisfies Prisma.EmployeeSelect;
+
+/** The employee's own number, else the one they log in with (many profiles only have that). */
+const phoneOf = (employee: Prisma.EmployeeGetPayload<{ select: typeof contactSelect }>) =>
+  employee.mobile || employee.officialContact || employee.user?.phone || null;
+
 export async function listAssignments(actor: Actor, nodeId: string): Promise<AssignmentDto[]> {
   await loadNode(actor, nodeId);
   const rows = await db().salesTerritoryEmployee.findMany({
@@ -306,7 +312,7 @@ export async function listAssignments(actor: Actor, nodeId: string): Promise<Ass
     orderBy: { createdAt: "asc" },
     include: {
       employee: {
-        select: { name: true, designation: true, mobile: true, email: true },
+        select: { name: true, designation: true, ...contactSelect },
       },
     },
   });
@@ -315,49 +321,54 @@ export async function listAssignments(actor: Actor, nodeId: string): Promise<Ass
     employeeId: row.employeeId,
     name: row.employee.name,
     designation: row.employee.designation,
-    phone: row.employee.mobile,
+    phone: phoneOf(row.employee),
     email: row.employee.email,
     distributionChannel: row.distributionChannel,
   }));
 }
 
-export async function employeeOptions(actor: Actor, nodeId: string): Promise<EmployeeOption[]> {
-  const node = await loadNode(actor, nodeId);
-  return db()
-    .employee.findMany({
+/** Employees to add to a node: those of its business unit, or (`otherUnits`) of the actor's other units. */
+export async function employeeOptions(actor: Actor, nodeId: string, otherUnits = false): Promise<EmployeeOptions> {
+  const { businessUnitId } = await loadNode(actor, nodeId);
+  const [rows, channels, used] = await Promise.all([
+    db().employee.findMany({
       where: {
         isActive: true,
-        office: { businessUnitId: node.businessUnitId },
+        office: otherUnits ? { businessUnitId: { not: businessUnitId }, businessUnit: unitScope(actor) } : { businessUnitId },
       },
       orderBy: { name: "asc" },
-      select: { id: true, employeeCode: true, name: true, designation: true },
-    })
-    .then((rows) => rows.map(({ employeeCode, ...row }) => ({ ...row, code: employeeCode })));
+      select: { id: true, employeeCode: true, name: true, designation: true, ...contactSelect },
+    }),
+    db().rtmChannel.findMany({ where: { businessUnitId, isActive: true }, select: { name: true } }),
+    db().salesTerritoryEmployee.findMany({
+      where: { node: { businessUnitId }, distributionChannel: { not: null } },
+      distinct: ["distributionChannel"],
+      select: { distributionChannel: true },
+    }),
+  ]);
+  return {
+    employees: rows.map((row) => ({ id: row.id, code: row.employeeCode, name: row.name, designation: row.designation, phone: phoneOf(row), email: row.email })),
+    channels: [...new Set([...channels.map((c) => c.name), ...used.map((u) => u.distributionChannel!)])].sort((x, y) => x.localeCompare(y)),
+  };
 }
 
-export async function assignEmployee(actor: Actor, nodeId: string, input: AssignEmployeeInput) {
-  const data = assignEmployeeSchema.parse(input);
-  const node = await loadNode(actor, nodeId);
-  const employee = await db().employee.findFirst({
-    where: {
-      id: data.employeeId,
-      office: { businessUnitId: node.businessUnitId },
-    },
+/** Assigns employees (of any business unit the actor can access) to a node, all or none. */
+export async function assignEmployees(actor: Actor, nodeId: string, input: AssignEmployeesInput) {
+  const { employees } = assignEmployeesSchema.parse(input);
+  await loadNode(actor, nodeId);
+  const ids = employees.map((row) => row.employeeId);
+  if (new Set(ids).size !== ids.length) throw badRequest("The same employee is listed twice.");
+  const found = await db().employee.count({
+    where: { id: { in: ids }, isActive: true, office: { businessUnit: unitScope(actor) } },
   });
-  if (!employee) throw badRequest("Select an employee of this business unit.");
-  if (
-    await db().salesTerritoryEmployee.findUnique({
-      where: { nodeId_employeeId: { nodeId, employeeId: data.employeeId } },
-    })
-  ) {
-    throw conflict(`${employee.name} is already assigned here.`);
-  }
-  await db().salesTerritoryEmployee.create({
-    data: {
-      nodeId,
-      employeeId: data.employeeId,
-      distributionChannel: data.distributionChannel || null,
-    },
+  if (found !== ids.length) throw badRequest("Select active employees of your business units.");
+  const existing = await db().salesTerritoryEmployee.findFirst({
+    where: { nodeId, employeeId: { in: ids } },
+    select: { employee: { select: { name: true } } },
+  });
+  if (existing) throw conflict(`${existing.employee.name} is already assigned here.`);
+  await db().salesTerritoryEmployee.createMany({
+    data: employees.map((row) => ({ nodeId, employeeId: row.employeeId, distributionChannel: row.distributionChannel || null })),
   });
   return listAssignments(actor, nodeId);
 }

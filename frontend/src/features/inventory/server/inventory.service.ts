@@ -290,7 +290,19 @@ export async function createDocument(actor: Actor, type: InventoryDocType, raw: 
           : type === "GATE_PASS" && input.subtype === "Visitor"
             ? "PENDING"
             : "COMPLETED";
-    const officeName = await resolveOfficeNameById(tx, source?.officeId ?? target?.officeId ?? null);
+    const explicitOfficeId = source?.officeId ?? target?.officeId ?? input.officeId ?? null;
+    let officeName = await resolveOfficeNameById(tx, explicitOfficeId);
+    if (!officeName && typeof input.meta?.officeName === "string" && input.meta.officeName.trim()) {
+      officeName = input.meta.officeName.trim();
+    }
+    if (!officeName && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(actor.id)) {
+      const access = await tx.userOfficeAccess.findFirst({
+        where: { userId: actor.id },
+        select: { office: { select: { name: true } } },
+        orderBy: { createdAt: "asc" },
+      });
+      officeName = access?.office.name ?? null;
+    }
     const number = await issueMonthlySequenceNumber(tx, {
       businessUnitId,
       docType: `INVENTORY_${type}`,
@@ -336,9 +348,9 @@ export async function createDocument(actor: Actor, type: InventoryDocType, raw: 
       const movements: Movement[] =
         type === "TRANSFER"
           ? input.lines.flatMap((l): Movement[] => [
-              { warehouseId: source.id, itemId: l.itemId, qty: -l.qty, source: "TRANSFER_OUT" },
-              ...(directIn && target ? [{ warehouseId: target.id, itemId: l.itemId, qty: l.qty, source: "TRANSFER_IN" as const }] : []),
-            ])
+            { warehouseId: source.id, itemId: l.itemId, qty: -l.qty, source: "TRANSFER_OUT" },
+            ...(directIn && target ? [{ warehouseId: target.id, itemId: l.itemId, qty: l.qty, source: "TRANSFER_IN" as const }] : []),
+          ])
           : type === "STORE_ISSUE"
             ? input.lines.map((l) => ({ warehouseId: source.id, itemId: l.itemId, qty: -l.qty, source: "STORE_ISSUE" }))
             : [];
@@ -406,9 +418,9 @@ export async function approveDocument(actor: Actor, type: InventoryDocType, id: 
         doc,
         type === "CONVERSION"
           ? doc.lines.flatMap((l) => [
-              { warehouseId: doc.warehouseId!, itemId: l.itemId, qty: -num(l.qty), source: "CONVERSION_OUT" as const },
-              { warehouseId: doc.warehouseId!, itemId: l.toItemId!, qty: num(l.toQty), source: "CONVERSION_IN" as const },
-            ])
+            { warehouseId: doc.warehouseId!, itemId: l.itemId, qty: -num(l.qty), source: "CONVERSION_OUT" as const },
+            { warehouseId: doc.warehouseId!, itemId: l.toItemId!, qty: num(l.toQty), source: "CONVERSION_IN" as const },
+          ])
           : doc.lines.map((l) => ({ warehouseId: doc.warehouseId!, itemId: l.itemId, qty: num(l.qty), source: "ADJUSTMENT" as const })),
         actorName(actor),
       );

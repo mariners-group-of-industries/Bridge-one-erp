@@ -502,25 +502,18 @@ export function PaymentByGrnView() {
                     <thead>
                       <tr className="border-b border-blue-200 dark:border-blue-500/30 bg-grid-head text-[12px] font-semibold text-ink">
                         <th className="px-3 py-2">SL</th>
+                        <th className="px-3 py-2 text-center">Action</th>
                         <th className="px-3 py-2">Supplier Name</th>
                         <th className="px-3 py-2">GRN Number</th>
                         <th className="px-3 py-2">GRN Date</th>
                         <th className="px-3 py-2 text-right">Due Amount (BDT)</th>
                         <th className="px-3 py-2 text-right">Payment Amount (BDT)</th>
-                        <th className="px-3 py-2 text-center">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line">
                       {queuedLines.map((row, idx) => (
                         <tr key={row.key} className="hover:bg-canvas">
                           <td className="px-3 py-2 text-ink-faint">{idx + 1}</td>
-                          <td className="px-3 py-2 font-medium text-ink">{row.supplierName}</td>
-                          <td className="px-3 py-2 font-mono text-sky-700 dark:text-sky-300">{row.grnNumber}</td>
-                          <td className="px-3 py-2 text-ink-muted">{row.grnDate}</td>
-                          <td className="px-3 py-2 text-right font-mono">{formatCurrency(row.outstandingDue)}</td>
-                          <td className="px-3 py-2 text-right font-mono font-semibold text-blue-700 dark:text-blue-300">
-                            {formatCurrency(row.amount)}
-                          </td>
                           <td className="px-3 py-2 text-center">
                             <button
                               type="button"
@@ -530,6 +523,13 @@ export function PaymentByGrnView() {
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
+                          </td>
+                          <td className="px-3 py-2 font-medium text-ink">{row.supplierName}</td>
+                          <td className="px-3 py-2 font-mono text-sky-700 dark:text-sky-300">{row.grnNumber}</td>
+                          <td className="px-3 py-2 text-ink-muted">{row.grnDate}</td>
+                          <td className="px-3 py-2 text-right font-mono">{formatCurrency(row.outstandingDue)}</td>
+                          <td className="px-3 py-2 text-right font-mono font-semibold text-blue-700 dark:text-blue-300">
+                            {formatCurrency(row.amount)}
                           </td>
                         </tr>
                       ))}

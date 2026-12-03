@@ -20,6 +20,7 @@ import {
   createOrder,
   deleteOrder,
   getOrder,
+  listApprovalQueue,
   listOrders,
   updateOrder,
 } from "@/features/sales/orders/services/order.service";
@@ -236,11 +237,12 @@ describe("sales orders", () => {
     });
   });
 
-  it("creates a draft with server-computed totals, snapshots and history", async () => {
+  it("creates an order directly in Pending for Multilayer Approval with server-computed totals, snapshots and history", async () => {
     const order = await createOrder(adminActor, { ...input(), shippingAddress: "ignored when an address is chosen" });
     expect(order).toMatchObject({
-      number: "SO-MG260000001",
-      status: "DRAFT",
+      number: "SO-1101261000001",
+      status: "PENDING_APPROVAL",
+      holdReason: "APPROVAL_PIPELINE",
       customerName: "M/S Sadia Enterprise-Sherpur",
       territory: "Nabinagar",
       customerGroup: "Tangail Region",
@@ -254,6 +256,7 @@ describe("sales orders", () => {
     });
     expect(order.lines[0]).toMatchObject({ itemName: "Marine Noodles 120 gm (1x24)", uom: "PCS", altUom: "CTN", altUomFactor: 24, lineTotal: 7008 });
     expect(order.events.map((event) => event.action)).toEqual(["CREATED"]);
+    expect((await listApprovalQueue(adminActor, { today: TODAY })).rows.map((row) => row.id)).toContain(order.id);
   });
 
   it("stores attachments on the order, checks their content and removes them", async () => {
@@ -270,12 +273,13 @@ describe("sales orders", () => {
     expect((await getOrder(adminActor, order.id)).attachments).toEqual([]);
   });
 
-  it("approves cash and within-limit orders automatically", async () => {
+  it("creates cash orders as Pending for Multilayer Approval and approves them via approve", async () => {
     const cash = await createOrder(adminActor, input({ paymentMethod: "CASH" }));
-    const approved = await act(adminActor, cash.id, cash.updatedAt, "submit");
+    expect(cash).toMatchObject({ status: "PENDING_APPROVAL", holdReason: "APPROVAL_PIPELINE" });
+    const approved = await act(adminActor, cash.id, cash.updatedAt, "approve");
     expect(approved).toMatchObject({ status: "APPROVED", holdReason: null });
     expect(approved.approvedAt).not.toBeNull();
-    expect(approved.events.at(-1)).toMatchObject({ action: "SUBMITTED", fromStatus: "DRAFT", toStatus: "APPROVED" });
+    expect(approved.events.at(-1)).toMatchObject({ action: "APPROVED", fromStatus: "PENDING_APPROVAL", toStatus: "APPROVED" });
     expect(await getItemPendingQty(adminActor, noodlesId)).toBe(480);
   });
 
@@ -283,11 +287,11 @@ describe("sales orders", () => {
     await prisma.customer.update({ where: { id: customerId }, data: { creditLimit: 20000 } });
     // An earlier approved order (16,348) already uses most of the limit.
     const first = await createOrder(adminActor, input());
-    await act(adminActor, first.id, first.updatedAt, "submit");
+    await act(adminActor, first.id, first.updatedAt, "approve");
     expect((await getCustomerCredit(adminActor, customerId, TODAY)).available).toBe(20000 - 16348);
 
-    let order = await createOrder(adminActor, input());
-    order = await act(adminActor, order.id, order.updatedAt, "submit");
+    const order0 = await createOrder(adminActor, input());
+    let order = order0;
     expect(order).toMatchObject({ status: "PENDING_APPROVAL", holdReason: "CREDIT_LIMIT_EXCEEDED" });
     expect(order.events.at(-1)?.remarks).toContain("exceeds the credit limit");
 
@@ -297,30 +301,28 @@ describe("sales orders", () => {
 
     order = await act(adminActor, order.id, order.updatedAt, "reject", "Collect dues first");
     expect(order).toMatchObject({ status: "DRAFT", holdReason: null });
-    order = await act(adminActor, order.id, order.updatedAt, "submit");
+    order = await updateOrder(adminActor, order.id, { version: order.updatedAt, data: input() });
+    expect(order).toMatchObject({ status: "PENDING_APPROVAL", holdReason: "CREDIT_LIMIT_EXCEEDED" });
     order = await act(adminActor, order.id, order.updatedAt, "approve", "Approved by RSM");
     expect(order).toMatchObject({ status: "APPROVED", holdReason: null });
     expect(order.events.map((event) => event.action)).toEqual([
       "CREATED",
-      "SUBMITTED_FOR_APPROVAL",
       "REJECTED",
-      "SUBMITTED_FOR_APPROVAL",
+      "UPDATED",
       "APPROVED",
     ]);
   });
 
-  it("edits an order waiting for approval (approval starts over) and lists it by Managerium status", async () => {
+  it("edits a pending order (approval starts over) and lists it as Pending without Waiting Approval", async () => {
     await prisma.customer.update({ where: { id: customerId }, data: { creditLimit: 1000 } });
-    let order = await createOrder(adminActor, input());
-    order = await act(adminActor, order.id, order.updatedAt, "submit");
+    const order = await createOrder(adminActor, input());
     expect(order).toMatchObject({ status: "PENDING_APPROVAL", holdReason: "CREDIT_LIMIT_EXCEEDED" });
-    const draft = await createOrder(adminActor, input());
+    const second = await createOrder(adminActor, input());
 
     const statusOf = async (id: string) => (await listOrders(adminActor, {})).rows.find((row) => row.id === id)?.viewStatus;
-    expect([await statusOf(order.id), await statusOf(draft.id)]).toEqual(["WAITING_APPROVAL", "PENDING"]);
+    expect([await statusOf(order.id), await statusOf(second.id)]).toEqual(["PENDING", "PENDING"]);
     const byStatus = async (status: string) => (await listOrders(adminActor, orderListQuerySchema.parse({ status }))).rows.map((row) => row.id);
-    expect(await byStatus("WAITING_APPROVAL")).toEqual([order.id]);
-    expect(await byStatus("PENDING")).toEqual([draft.id]);
+    expect(await byStatus("PENDING")).toEqual([second.id, order.id]);
     expect(await byStatus("IN_PROGRESS,APPROVED_OPEN")).toEqual([]);
 
     // Waiting for approval: still editable; it stays waiting and is logged.
@@ -342,7 +344,7 @@ describe("sales orders", () => {
 
   it("reverses an approved, undelivered order back to pending (approvers only), then approves it again", async () => {
     let order = await createOrder(adminActor, input({ paymentMethod: "CASH" }));
-    order = await act(adminActor, order.id, order.updatedAt, "submit");
+    order = await act(adminActor, order.id, order.updatedAt, "approve");
     expect(order.status).toBe("APPROVED");
 
     const noApprover: Actor = { ...adminActor, permissions: new Set(["sales:read", "sales:write"]) };
@@ -376,13 +378,13 @@ describe("sales orders", () => {
     });
     expect(await getCustomerCredit(adminActor, customerId, TODAY)).toMatchObject({ overdue: 5000, outstanding: 5000, available: null });
     const order = await createOrder(adminActor, input());
-    expect(await act(adminActor, order.id, order.updatedAt, "submit")).toMatchObject({
+    expect(order).toMatchObject({
       status: "PENDING_APPROVAL",
       holdReason: "OVERDUE_BALANCE",
     });
   });
 
-  it("edits drafts only, with optimistic locking, and requires remarks to cancel or close", async () => {
+  it("edits pending orders only, with optimistic locking, and requires remarks to cancel or close", async () => {
     const draft = await createOrder(adminActor, input());
     const edited = await updateOrder(adminActor, draft.id, {
       version: draft.updatedAt,
@@ -394,7 +396,7 @@ describe("sales orders", () => {
       message: expect.stringContaining("Someone else"),
     });
 
-    const approved = await act(adminActor, draft.id, edited.updatedAt, "submit");
+    const approved = await act(adminActor, draft.id, edited.updatedAt, "approve");
     await expect(updateOrder(adminActor, draft.id, { version: approved.updatedAt, data: input() })).rejects.toMatchObject({ status: 409 });
     await expect(deleteOrder(adminActor, draft.id)).rejects.toMatchObject({ status: 409 });
     await expect(act(adminActor, draft.id, approved.updatedAt, "complete")).rejects.toMatchObject({ status: 400 });
@@ -419,7 +421,7 @@ describe("sales orders", () => {
     expect((await getQuotation(adminActor, quotation.id)).status).toBe("ORDERED");
     await expect(createOrder(adminActor, input({ quotationId: quotation.id }))).rejects.toMatchObject({ status: 409 });
 
-    const approved = await act(adminActor, order.id, order.updatedAt, "submit");
+    const approved = await act(adminActor, order.id, order.updatedAt, "approve");
     await act(adminActor, order.id, approved.updatedAt, "cancel", "Customer withdrew");
     expect((await getQuotation(adminActor, quotation.id)).status).toBe("SUBMITTED");
   });
@@ -427,21 +429,21 @@ describe("sales orders", () => {
   it("filters the list and totals every match", async () => {
     const a = await createOrder(adminActor, input());
     await createOrder(adminActor, input({ paymentMethod: "CASH", orderDate: "2026-10-05", expectedDeliveryDate: "2026-10-06" }));
-    await act(adminActor, a.id, a.updatedAt, "submit");
+    await act(adminActor, a.id, a.updatedAt, "approve");
 
     const all = await listOrders(adminActor, {});
     expect(all.totalCount).toBe(2);
     expect(all.totalAmount).toBe(32696);
-    expect(all.rows[0]).toMatchObject({ number: "SO-MG260000001", territory: "Nabinagar", salesPersonName: "TSM Azharul Islam" });
-    expect((await listOrders(adminActor, { status: "APPROVED" })).rows.map((row) => row.number)).toEqual(["SO-MG260000001"]);
+    expect(all.rows[0]).toMatchObject({ number: "SO-1101261000001", territory: "Nabinagar", salesPersonName: "TSM Azharul Islam" });
+    expect((await listOrders(adminActor, { status: "APPROVED" })).rows.map((row) => row.number)).toEqual(["SO-1101261000001"]);
     // Several statuses at once (the Status multi-select): comma-separated.
-    expect((await listOrders(adminActor, orderListQuerySchema.parse({ status: "APPROVED,DRAFT" }))).totalCount).toBe(2);
-    expect((await listOrders(adminActor, orderListQuerySchema.parse({ status: "PENDING_APPROVAL,DRAFT" }))).rows.map((row) => row.number)).toEqual(["SO-MG260000002"]);
+    expect((await listOrders(adminActor, orderListQuerySchema.parse({ status: "APPROVED,PENDING" }))).totalCount).toBe(2);
+    expect((await listOrders(adminActor, orderListQuerySchema.parse({ status: "PENDING" }))).rows.map((row) => row.number)).toEqual(["SO-1101261000002"]);
     expect(orderListQuerySchema.safeParse({ status: "APPROVED,NOPE" }).success).toBe(false);
     expect((await listOrders(adminActor, { paymentMethod: "CASH" })).totalCount).toBe(1);
     expect((await listOrders(adminActor, { from: "2026-10-10" })).totalCount).toBe(1);
     expect((await listOrders(adminActor, { territoryId })).totalCount).toBe(2);
-    expect((await listOrders(adminActor, { search: "mg260000002" })).rows.map((row) => row.number)).toEqual(["SO-MG260000002"]);
+    expect((await listOrders(adminActor, { search: "1101261000002" })).rows.map((row) => row.number)).toEqual(["SO-1101261000002"]);
     expect((await listOrders(adminActor, { search: all.rows[0].customerName.slice(0, 4) })).totalCount).toBe(2);
     expect((await listOrders(adminActor, { search: "no such order" })).totalCount).toBe(0);
 
@@ -449,7 +451,7 @@ describe("sales orders", () => {
     expect(pk(await ordersExcel(adminActor, { status: "APPROVED" }))).toBe("PK");
     expect(pk((await orderExcel(adminActor, a.id)).bytes)).toBe("PK");
     const pdf = await orderPdf(adminActor, a.id);
-    expect(pdf.number).toBe("SO-MG260000001");
+    expect(pdf.number).toBe("SO-1101261000001");
     expect(Buffer.from(pdf.bytes.slice(0, 5)).toString()).toBe("%PDF-");
     expect((await listOrders(scopedActor([OTHER_COMPANY]), {})).totalCount).toBe(0);
     await expect(getOrder(scopedActor([OTHER_COMPANY]), a.id)).rejects.toMatchObject({ status: 404 });
@@ -459,7 +461,7 @@ describe("sales orders", () => {
     const user = await prisma.user.create({ data: { name: "Md. Manik Miah", phone: "01700000001", passwordHash: "x" } });
     const clerk: Actor = { ...adminActor, id: user.id };
     const draft = await createOrder(clerk, input());
-    const approved = await act(clerk, draft.id, draft.updatedAt, "submit");
+    const approved = await act(clerk, draft.id, draft.updatedAt, "approve");
     expect(approved).toMatchObject({ status: "APPROVED", createdByName: "Md. Manik Miah", updatedByName: "Md. Manik Miah" });
     expect(approved.events.at(-1)).toMatchObject({ actorId: user.id, actorName: "Md. Manik Miah" });
     // Ids that are not users (system actors) are shown as they are.
@@ -495,5 +497,42 @@ describe("sales orders", () => {
         }),
       ),
     ).rejects.toThrow("selected once");
+  });
+
+  it("resets the SO-1101YYMM00001 sequence at 00001 when the month changes", async () => {
+    const nov1 = await createOrder(adminActor, input({ orderDate: "2026-11-10", expectedDeliveryDate: "2026-11-10" }));
+    const nov2 = await createOrder(adminActor, input({ orderDate: "2026-11-30", expectedDeliveryDate: "2026-11-30" }));
+    const dec1 = await createOrder(adminActor, input({ orderDate: "2026-12-01", expectedDeliveryDate: "2026-12-01" }));
+    expect([nov1.number, nov2.number, dec1.number]).toEqual([
+      "SO-1101261100001",
+      "SO-1101261100002",
+      "SO-1101261200001",
+    ]);
+  });
+
+  it("uses each office code in SO-<OFFICE_CODE><YY><MM><00001> with independent monthly sequences", async () => {
+    const saydabad = await prisma.office.create({
+      data: { businessUnitId, name: "BSCIC Factory-Saydabad", code: "1103", address: "Saydabad" },
+    });
+    const hoSales = await prisma.office.create({
+      data: { businessUnitId, name: "HO-Sales and Marketing", code: "1104", address: "Dhaka" },
+    });
+    const nalka = await prisma.office.create({
+      data: { businessUnitId, name: "SIP_Factory-Nalka", code: "1102", address: "Nalka" },
+    });
+
+    const o1 = await createOrder(adminActor, input({ officeId: saydabad.id, orderDate: "2026-12-01", expectedDeliveryDate: "2026-12-01" }));
+    const o2 = await createOrder(adminActor, input({ officeId: hoSales.id, orderDate: "2026-12-01", expectedDeliveryDate: "2026-12-01" }));
+    const o3 = await createOrder(adminActor, input({ officeId: saydabad.id, orderDate: "2026-12-05", expectedDeliveryDate: "2026-12-05" }));
+    const o4 = await createOrder(adminActor, input({ officeId: nalka.id, orderDate: "2026-12-06", expectedDeliveryDate: "2026-12-06" }));
+    const o5 = await createOrder(adminActor, input({ officeId: saydabad.id, orderDate: "2027-01-02", expectedDeliveryDate: "2027-01-02" }));
+
+    expect([o1.number, o2.number, o3.number, o4.number, o5.number]).toEqual([
+      "SO-1103261200001",
+      "SO-1104261200001",
+      "SO-1103261200002",
+      "SO-1102261200001",
+      "SO-1103270100001",
+    ]);
   });
 });

@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { getConnectAuthUser } from "@/lib/connect/auth";
-import { R2Storage, r2ConfigFromEnv } from "@/lib/storage/r2";
-import fs from "fs/promises";
-import path from "path";
+import { checkConnectFile, connectFileUrl, connectStorage, newConnectFileKey } from "@/lib/connect/files";
 import { connectRoute } from "@/lib/connect/route";
 
-// 25 MB max file size limit for enterprise security & performance
-const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;
-
+/**
+ * Uploads chat / task files. Only allow-listed types are accepted, the bytes go to
+ * object storage (never /public, never a data: URI), and the returned URL is the
+ * signed-in /api/storage route, which checks who may read the file.
+ */
 async function handlePOST(req: Request) {
   try {
     const user = await getConnectAuthUser(req);
@@ -17,100 +17,57 @@ async function handlePOST(req: Request) {
 
     const formData = await req.formData();
     // Support bulk files ("files") and single file ("file")
-    const rawFiles = [
-      ...formData.getAll("files"),
-      ...formData.getAll("file"),
-    ].filter((f): f is File => f instanceof File && f.size > 0);
-
+    const rawFiles = [...formData.getAll("files"), ...formData.getAll("file")].filter(
+      (f): f is File => f instanceof File && f.size > 0,
+    );
     if (rawFiles.length === 0) {
       return NextResponse.json({ success: false, error: "No file provided" }, { status: 400 });
     }
+    if (rawFiles.length > 10) {
+      return NextResponse.json({ success: false, error: "Upload at most 10 files at a time." }, { status: 400 });
+    }
 
-    const r2Config = r2ConfigFromEnv();
-    const uploadedAttachments = [];
-
+    // Validate every file before storing any.
+    const checked = [];
     for (const file of rawFiles) {
-      if (file.size > MAX_FILE_SIZE_BYTES) {
-        return NextResponse.json(
-          { success: false, error: `File "${file.name}" exceeds 25 MB maximum limit` },
-          { status: 400 }
-        );
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const result = checkConnectFile(file.name, file.type, bytes);
+      if ("error" in result) {
+        return NextResponse.json({ success: false, error: result.error }, { status: 415 });
       }
+      checked.push({ file, bytes, ...result });
+    }
 
-      const bytes = await file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
-      const safeKey = `connect/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
-      const contentType = file.type || "application/octet-stream";
-
-      let fileUrl: string | null = null;
-
-      // 1. Primary: Cloudflare R2 Object Storage
-      if (r2Config) {
-        try {
-          const r2 = new R2Storage(r2Config);
-          fileUrl = await r2.put(safeKey, buffer, contentType);
-        } catch (r2Err) {
-          console.error("[Upload] Cloudflare R2 upload error:", r2Err);
-        }
-      }
-
-      // 2. Fallback: Local disk storage (wrapped in try/catch for read-only environments)
-      if (!fileUrl) {
-        try {
-          const uploadDir = path.join(process.cwd(), "public", "uploads", "connect");
-          await fs.mkdir(uploadDir, { recursive: true });
-          const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
-          const filePath = path.join(uploadDir, safeName);
-          await fs.writeFile(filePath, buffer);
-          fileUrl = `/uploads/connect/${safeName}`;
-        } catch (diskErr) {
-          console.warn("[Upload] Local disk storage unavailable:", diskErr);
-        }
-      }
-
-      // 3. Fallback for files if cloud and local disk are unavailable: Data URI
-      if (!fileUrl) {
-        if (buffer.length <= 4 * 1024 * 1024) {
-          fileUrl = `data:${contentType};base64,${buffer.toString("base64")}`;
-        } else {
-          return NextResponse.json(
-            { success: false, error: `Could not store file "${file.name}". Storage driver unavailable.` },
-            { status: 500 }
-          );
-        }
-      }
-
-      const attachmentType = contentType.startsWith("image/")
-        ? "image"
-        : contentType.startsWith("audio/")
-        ? "audio"
-        : contentType.includes("pdf") ||
-          contentType.includes("document") ||
-          contentType.includes("sheet") ||
-          contentType.includes("excel")
-        ? "doc"
-        : "file";
-
+    const storage = connectStorage();
+    const uploadedAttachments = [];
+    for (const { file, bytes, contentType, ext } of checked) {
+      const key = newConnectFileKey(user.id, ext);
+      await storage.put(key, bytes, contentType);
       uploadedAttachments.push({
         id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        name: file.name,
-        fileKey: safeKey,
+        name: file.name.replace(/[\u0000-\u001f\u007f"\/]/g, "_").slice(0, 255),
+        fileKey: key,
         sizeBytes: file.size,
         mimeType: contentType,
-        url: fileUrl,
-        type: attachmentType,
+        url: connectFileUrl(key),
+        type: contentType.startsWith("image/")
+          ? "image"
+          : contentType.startsWith("audio/")
+            ? "audio"
+            : ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv"].includes(ext)
+              ? "doc"
+              : "file",
       });
     }
 
     return NextResponse.json({
       success: true,
       attachment: uploadedAttachments[0], // backward compatibility
-      attachments: uploadedAttachments,   // bulk attachments
+      attachments: uploadedAttachments, // bulk attachments
     });
   } catch (error) {
     console.error("Error uploading file:", error);
-    const msg = error instanceof Error ? error.message : "Upload failed";
-    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Upload failed" }, { status: 500 });
   }
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useInventoryPrint } from "@/features/inventory/components/InventoryPrint";
 import { useResource } from "@/hooks/use-resource";
 import { InventoryTabBar, tabBarButton } from "@/features/inventory/components/InventoryTabBar";
 import { InventoryDocumentDialog, type DocumentFormConfig } from "@/features/inventory/components/InventoryDocumentDialog";
@@ -108,6 +109,9 @@ export default function StoreIssuePage() {
 
   const approvedDocs = useResource("store-requisition-approved", () => inventoryApi.list("store-requisition", { status: "APPROVED" }));
   const issueDocs = useResource("store-issue-all", () => inventoryApi.list("store-issue"));
+  // Print: each document in the Purchase Order format (company letterhead, A4).
+  const invPrint = useInventoryPrint();
+  const findInvDoc = (id: string) => ([...(issueDocs.data ?? []), ...(approvedDocs.data ?? [])]).find((d) => d.id === id);
   const reload = () => {
     approvedDocs.reload();
     issueDocs.reload();
@@ -189,6 +193,7 @@ export default function StoreIssuePage() {
 
   return (
     <div className="bg-surface space-y-2 p-3 flex flex-col md:h-[calc(100dvh-3.5rem)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
+      {invPrint.dialog}
       <InventoryTabBar
         title="Store Issue"
         tabs={[
@@ -258,13 +263,13 @@ export default function StoreIssuePage() {
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
                   <th className="px-2.5 py-2 border-b border-line w-12 text-center">SL</th>
+                  <th className="px-2.5 py-2 border-b border-line w-28 text-center">Action</th>
                   <th className="px-2.5 py-2 border-b border-line w-36">Requisition Code</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">User Type</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">User</th>
                   <th className="px-2.5 py-2 border-b border-line">Remarks</th>
                   <th className="px-2.5 py-2 border-b border-line w-24 text-center">Status</th>
-                  <th className="px-2.5 py-2 border-b border-line w-28 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -282,6 +287,25 @@ export default function StoreIssuePage() {
                     <tr key={row.sl} className="hover:bg-canvas/80 transition-colors">
                       <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                         {row.sl}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line text-center">
+                        <div className="row-actions flex items-center justify-center gap-1.5">
+                          <button title={!perms.create ? needsPermission("create") : undefined} disabled={!perms.create}
+                            type="button"
+                            onClick={() => setActiveRequisitionForIssue(row)}
+                            className="h-6 px-2.5 bg-[#2563eb] hover:bg-blue-700 text-white text-[12px] font-semibold rounded flex items-center gap-1 shadow-2xs transition disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Issue</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="p-1 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted"
+                            title="View"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                       <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
                         {row.reqCode}
@@ -302,25 +326,6 @@ export default function StoreIssuePage() {
                         <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[12px]">
                           {row.status}
                         </span>
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-center">
-                        <div className="row-actions flex items-center justify-center gap-1.5">
-                          <button title={!perms.create ? needsPermission("create") : undefined} disabled={!perms.create}
-                            type="button"
-                            onClick={() => setActiveRequisitionForIssue(row)}
-                            className="h-6 px-2.5 bg-[#2563eb] hover:bg-blue-700 text-white text-[12px] font-semibold rounded flex items-center gap-1 shadow-2xs transition disabled:opacity-40 disabled:cursor-not-allowed"
-                          >
-                            <Plus className="w-3 h-3" />
-                            <span>Issue</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="p-1 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted"
-                            title="View"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
                       </td>
                     </tr>
                   ))
@@ -400,6 +405,7 @@ export default function StoreIssuePage() {
             <table className="erp-table w-full text-left text-xs border-collapse">
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
+                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                   <th className="px-2.5 py-2 border-b border-line w-36">Issue Code</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Issue Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-36">Requisition Code</th>
@@ -407,7 +413,6 @@ export default function StoreIssuePage() {
                   <th className="px-2.5 py-2 border-b border-line w-24">User Type</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">User</th>
                   <th className="px-2.5 py-2 border-b border-line">Remarks</th>
-                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -423,6 +428,34 @@ export default function StoreIssuePage() {
                 ) : (
                   paginatedIssued.map((row) => (
                     <tr key={row.issueCode} className="hover:bg-canvas/80 transition-colors">
+                      <td className="px-2.5 py-2 border-b border-line text-center">
+                        <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
+                          {row.attachment && (
+                            <a
+                              href={`/api/inventory/store-issue/attachments/${row.attachment.id}`}
+                              className="inline-flex size-6 items-center justify-center rounded hover:text-blue-600 dark:hover:text-blue-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                              title={row.attachment.name}
+                              aria-label={`Download ${row.attachment.name}`}
+                            >
+                              <Paperclip className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          <button onClick={() => invPrint.print(findInvDoc(row.id))}
+                            type="button"
+                            className="p-1 hover:text-blue-600 dark:hover:text-blue-400"
+                            title="Print"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            className="p-1 hover:text-blue-600 dark:hover:text-blue-400"
+                            title="View"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
                       <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
                         {row.issueCode}
                       </td>
@@ -443,34 +476,6 @@ export default function StoreIssuePage() {
                       </td>
                       <td className="px-2.5 py-2 border-b border-line text-ink-muted">
                         {row.remarks}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-center">
-                        <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
-                          {row.attachment && (
-                            <a
-                              href={`/api/inventory/store-issue/attachments/${row.attachment.id}`}
-                              className="inline-flex size-6 items-center justify-center rounded hover:text-blue-600 dark:hover:text-blue-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
-                              title={row.attachment.name}
-                              aria-label={`Download ${row.attachment.name}`}
-                            >
-                              <Paperclip className="w-3.5 h-3.5" />
-                            </a>
-                          )}
-                          <button
-                            type="button"
-                            className="p-1 hover:text-blue-600 dark:hover:text-blue-400"
-                            title="Print"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            className="p-1 hover:text-blue-600 dark:hover:text-blue-400"
-                            title="View"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
                       </td>
                     </tr>
                   ))

@@ -22,9 +22,10 @@ async function handleGET(req: Request) {
         COALESCE(e.designation, 'Staff Member') AS designation,
         COALESCE(e.department, 'General') AS department,
         e."employeeCode" AS "employeeCode",
-        COALESCE(e.mobile, e."officialContact", '+880 1700-000000') AS phone,
-        COALESCE(e.email, 'employee@marinozz.com') AS email,
-        COALESCE(o.name, 'Head Office') AS "officeName",
+        -- Real contact details only: null when the employee record has none.
+        NULLIF(COALESCE(e.mobile, e."officialContact"), '') AS phone,
+        NULLIF(e.email, '') AS email,
+        o.name AS "officeName",
         e."isActive" AS "isActive"
       FROM employees e
       LEFT JOIN offices o ON o.id = e."officeId"
@@ -44,7 +45,8 @@ async function handleGET(req: Request) {
     }
 
     const limitParam = searchParams.get("limit");
-    const limit = limitParam ? parseInt(limitParam, 10) : 500;
+    const requested = limitParam ? parseInt(limitParam, 10) : 500;
+    const limit = Number.isFinite(requested) && requested > 0 ? Math.min(requested, 1000) : 500;
 
     query += ` ORDER BY e.name ASC`;
     if (limit > 0) {

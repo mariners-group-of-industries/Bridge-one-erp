@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getConnectPool } from "@/lib/connect/db";
 import { getConnectAuthUser } from "@/lib/connect/auth";
-import { getPusherServer } from "@/lib/connect/pusher-server";
+import { broadcastToConversation, conversationAccess, MEMBER_MATCH } from "@/lib/connect/realtime";
 import { connectRoute } from "@/lib/connect/route";
 
 async function handlePOST(
@@ -15,46 +15,43 @@ async function handlePOST(
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
 
+    // Only members can mark a conversation read (and announce a seen receipt in it).
+    const access = await conversationAccess(id, user.id);
+    if (!access.exists) {
+      return NextResponse.json({ success: false, error: "Conversation not found" }, { status: 404 });
+    }
+    if (!access.isMember) {
+      return NextResponse.json({ success: false, error: "You are not a member of this conversation." }, { status: 403 });
+    }
+
     const pool = getConnectPool();
 
     // 1. Find the latest message in this conversation
     const latestMsgRes = await pool.query(
-      `SELECT id FROM connect_messages 
-       WHERE conversation_id = $1::uuid 
-       ORDER BY created_at DESC 
+      `SELECT id FROM connect_messages
+       WHERE conversation_id = $1::uuid
+       ORDER BY created_at DESC
        LIMIT 1;`,
       [id]
     );
 
     if (latestMsgRes.rowCount && latestMsgRes.rowCount > 0) {
-      const lastMsgId = latestMsgRes.rows[0].id;
-
       // 2. Update last_read_message_id for this member
       await pool.query(
-        `UPDATE connect_conversation_members
-         SET last_read_message_id = $1::uuid,
-             left_at = NULL
-         WHERE conversation_id = $2::uuid
-           AND (
-             user_id = $3::uuid 
-             OR employee_id = $3::uuid
-             OR employee_id IN (SELECT id FROM employees WHERE "userId" = $3::uuid)
-             OR user_id IN (SELECT "userId" FROM employees WHERE id = $3::uuid)
-           );`,
-        [lastMsgId, id, user.id]
+        `UPDATE connect_conversation_members cm
+         SET last_read_message_id = $1::uuid
+         WHERE cm.conversation_id = $2::uuid AND cm.left_at IS NULL AND ${MEMBER_MATCH("$3")};`,
+        [latestMsgRes.rows[0].id, id, user.id]
       );
     }
 
-    // 3. Broadcast real-time seen event over Pusher
-    const pusher = getPusherServer();
-    if (pusher) {
-      await pusher.trigger([`chat-${id}`, "connect-global"], "messages-seen", {
-        conversationId: id,
-        readerId: user.id,
-        readerName: user.name,
-        timestamp: Date.now(),
-      });
-    }
+    // 3. Seen receipt, to the conversation's members only
+    await broadcastToConversation(id, "messages-seen", {
+      conversationId: id,
+      readerId: user.id,
+      readerName: user.name,
+      timestamp: Date.now(),
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {

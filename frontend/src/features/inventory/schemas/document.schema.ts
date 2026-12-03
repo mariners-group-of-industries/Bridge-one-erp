@@ -29,6 +29,7 @@ export const inventoryLineSchema = z.object({
 export const inventoryDocumentSchema = z.object({
   docDate: date,
   expectedDate: date.optional(),
+  officeId: z.guid().optional(),
   warehouseId: z.guid().optional(),
   toWarehouseId: z.guid().optional(),
   requestId: z.guid().optional(),

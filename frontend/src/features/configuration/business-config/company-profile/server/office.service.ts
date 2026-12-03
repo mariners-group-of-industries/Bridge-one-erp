@@ -32,6 +32,7 @@ function toDto(office: OfficeRow): OfficeDto {
     id: office.id,
     businessUnitId: office.businessUnitId,
     name: office.name,
+    code: office.code,
     address: office.address,
     email: office.email,
     phone: office.phone,

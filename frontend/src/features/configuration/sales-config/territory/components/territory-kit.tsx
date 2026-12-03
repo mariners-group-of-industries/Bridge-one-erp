@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, Pencil, Trash2, UserPlus, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, Pencil, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { ErrorState, LoadingState } from "@/components/ui/section";
@@ -9,7 +9,8 @@ import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { Field, FormGrid, Input, Notice, Select, TABLE } from "@/features/configuration/entity-master-data/employee/components/kit";
-import type { AssignmentDto, NodeSalesReps } from "../schemas/territory.schema";
+import { Combobox } from "@/features/production/components/Combobox";
+import type { AssignmentDto, EmployeeOption, NodeSalesReps } from "../schemas/territory.schema";
 import { territoryApi } from "../services/territory.api";
 
 /**
@@ -133,9 +134,6 @@ export function NodeDialog({ state, onClose, onSaved }: { state: NodeDialogState
 export function AssignEmployeesDialog({ node, onClose, onChanged }: { node: { id: string; name: string } | null; onClose: () => void; onChanged: () => void }) {
   const toast = useToast();
   const assigned = useResource(node ? `assignments:${node.id}` : null, () => territoryApi.assignments(node!.id));
-  const employees = useResource(node ? `employee-options:${node.id}` : null, () => territoryApi.employeeOptions(node!.id));
-  const [employeeId, setEmployeeId] = useState("");
-  const [channel, setChannel] = useState("");
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   /** Row whose distribution channel is being edited, with the draft value. */
@@ -162,161 +160,291 @@ export function AssignEmployeesDialog({ node, onClose, onChanged }: { node: { id
     }
   };
 
-  const taken = new Set((assigned.data ?? []).map((row) => row.employeeId));
   return (
-    <Dialog
-      open={node !== null}
-      size="xl"
-      title="Employee List"
-      description={node?.name}
-      onClose={onClose}
-      footer={<Button onClick={onClose}>Close</Button>}
-    >
-      <div className="flex flex-col gap-4">
-        {!adding && (
+    <>
+      <Dialog
+        open={node !== null && !adding}
+        size="xl"
+        title="Employee List"
+        description={node?.name}
+        onClose={onClose}
+        footer={<Button onClick={onClose}>Close</Button>}
+      >
+        <div className="flex flex-col gap-4">
           <div className="flex justify-end">
-            <Button variant="accent" onClick={() => setAdding(true)}>
+            <Button variant="accent" disabled={!assigned.data} onClick={() => setAdding(true)}>
               <UserPlus /> Add Employee
             </Button>
           </div>
-        )}
-        {adding && (
-        <div className="flex flex-wrap items-end gap-2 rounded-md border border-line p-3">
-          <Field label="Employee" className="min-w-64 flex-1">
+
+          {assigned.error ? (
+            <ErrorState message={assigned.error.message} onRetry={assigned.reload} />
+          ) : !assigned.data ? (
+            <LoadingState />
+          ) : assigned.data.length === 0 ? (
+            <p className="py-4 text-center text-sm text-ink-faint">No employees assigned yet.</p>
+          ) : (
+            <div className={TABLE.wrap}>
+              <table className={TABLE.table}>
+                <thead className={TABLE.head}>
+                  <tr>
+                    {["Name", "Designation", "Phone No", "Email", "Distribution Channel", "Action"].map((h) => (
+                      <th key={h} scope="col" className={TABLE.th}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {assigned.data.map((row) => (
+                    <tr key={row.id} className={TABLE.row}>
+                      <td className={`${TABLE.td} font-medium`}>{row.name}</td>
+                      <td className={TABLE.td}>{row.designation ?? "—"}</td>
+                      <td className={`${TABLE.td} tabular-nums`}>{row.phone ?? "—"}</td>
+                      <td className={TABLE.td}>{row.email ?? "—"}</td>
+                      <td className={TABLE.td}>
+                        {editing?.id === row.id ? (
+                          <Input
+                            aria-label={`Distribution channel of ${row.name}`}
+                            autoFocus
+                            value={editing.channel}
+                            maxLength={100}
+                            onChange={(e) => setEditing({ id: row.id, channel: e.target.value })}
+                            onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
+                          />
+                        ) : (
+                          (row.distributionChannel ?? "—")
+                        )}
+                      </td>
+                      <td className={`${TABLE.td} text-center whitespace-nowrap`}>
+                        {editing?.id === row.id ? (
+                          <>
+                            <Button
+                              variant="accent"
+                              size="icon"
+                              aria-label={`Save ${row.name}`}
+                              loading={busy}
+                              onClick={() =>
+                                run(async () => {
+                                  const result = await territoryApi.updateAssignment(node!.id, row.id, { distributionChannel: editing.channel });
+                                  setEditing(null);
+                                  return result;
+                                }, `${row.name} updated.`)
+                              }
+                            >
+                              {!busy && <Check />}
+                            </Button>
+                            <Button variant="ghost" size="icon" aria-label="Cancel" onClick={() => setEditing(null)}>
+                              <X />
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="hover:text-accent-strong"
+                            aria-label={`Edit ${row.name}`}
+                            disabled={busy}
+                            onClick={() => setEditing({ id: row.id, channel: row.distributionChannel ?? "" })}
+                          >
+                            <Pencil />
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="hover:text-danger"
+                          aria-label={`Remove ${row.name}`}
+                          disabled={busy}
+                          onClick={() => run(() => territoryApi.unassign(node!.id, row.id), `${row.name} removed.`)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {node && <SalesRepsSection nodeId={node.id} onChanged={onChanged} />}
+        </div>
+      </Dialog>
+      {node && adding && (
+        <AddEmployeesDialog
+          node={node}
+          assignedIds={(assigned.data ?? []).map((row) => row.employeeId)}
+          onClose={() => setAdding(false)}
+          onSaved={(rows) => {
+            assigned.mutate(() => rows);
+            setAdding(false);
+            onChanged();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** Picks employees (type to search) into a list, then saves the whole list to the node. */
+function AddEmployeesDialog({
+  node,
+  assignedIds,
+  onClose,
+  onSaved,
+}: {
+  node: { id: string; name: string };
+  assignedIds: string[];
+  onClose: () => void;
+  onSaved: (rows: AssignmentDto[]) => void;
+}) {
+  const toast = useToast();
+  const channelListId = useId();
+  const [otherUnits, setOtherUnits] = useState(false);
+  const options = useResource(`employee-options:${node.id}:${otherUnits}`, () => territoryApi.employeeOptions(node.id, otherUnits));
+  const [employeeId, setEmployeeId] = useState("");
+  const [channel, setChannel] = useState("");
+  const [rows, setRows] = useState<(EmployeeOption & { channel: string })[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  const taken = new Set([...assignedIds, ...rows.map((row) => row.id)]);
+  const available = (options.data?.employees ?? []).filter((e) => !taken.has(e.id));
+  const picked = available.find((e) => e.id === employeeId);
+
+  const add = () => {
+    if (!picked) return;
+    setRows([...rows, { ...picked, channel: channel.trim() }]);
+    setEmployeeId("");
+    setChannel("");
+  };
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const saved = await territoryApi.assign(node.id, { employees: rows.map((row) => ({ employeeId: row.id, distributionChannel: row.channel })) });
+      toast.success(rows.length === 1 ? "Employee assigned." : `${rows.length} employees assigned.`);
+      onSaved(saved);
+    } catch (err) {
+      toast.error(errorMessage(err));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      size="xl"
+      title={`Add Employee to ${node.name}`}
+      onClose={saving ? () => undefined : onClose}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={saving}>
+            Close
+          </Button>
+          <Button variant="accent" disabled={rows.length === 0} loading={saving} onClick={save}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      {/* Tall enough for the employee list to open inside the dialog. */}
+      <div className="flex min-h-96 flex-col gap-3">
+        <label className="inline-flex min-h-6 cursor-pointer items-center gap-2 self-start text-sm text-ink">
+          <input
+            type="checkbox"
+            className="size-4 accent-(--accent-strong)"
+            checked={otherUnits}
+            disabled={saving}
+            onChange={(e) => {
+              setOtherUnits(e.target.checked);
+              setEmployeeId("");
+            }}
+          />
+          Add from Other Business Unit
+        </label>
+        <div className="flex flex-wrap items-end gap-2">
+          <Combobox
+            className="min-w-64 flex-1"
+            label="Employee Name"
+            required
+            placeholder="Select Employee Name"
+            value={picked ? employeeId : ""}
+            loading={!options.data && !options.error}
+            emptyText={otherUnits && available.length === 0 ? "No employees in other business units." : "No match."}
+            disabled={saving}
+            options={available.map((e) => ({ value: e.id, label: `${e.code} · ${e.name}${e.designation ? ` (${e.designation})` : ""}` }))}
+            onChange={setEmployeeId}
+          />
+          <Field label="Distribution Channel" className="min-w-56 flex-1">
             {(id) => (
-              <Select
-                id={id}
-                value={employeeId}
-                disabled={!employees.data}
-                placeholder="Select employee…"
-                options={(employees.data ?? [])
-                  .filter((e) => !taken.has(e.id))
-                  .map((e) => ({
-                    value: e.id,
-                    label: `${e.code} · ${e.name}${e.designation ? ` (${e.designation})` : ""}`,
-                  }))}
-                onChange={(e) => setEmployeeId(e.target.value)}
-              />
+              <>
+                <Input
+                  id={id}
+                  list={channelListId}
+                  value={channel}
+                  maxLength={100}
+                  disabled={saving}
+                  placeholder="Select or type Distribution Channel"
+                  onChange={(e) => setChannel(e.target.value)}
+                />
+                <datalist id={channelListId}>
+                  {(options.data?.channels ?? []).map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+              </>
             )}
           </Field>
-          <Field label="Distribution Channel" className="w-56">
-            {(id) => <Input id={id} value={channel} maxLength={100} placeholder="e.g. General Trade" onChange={(e) => setChannel(e.target.value)} />}
-          </Field>
-          <Button
-            variant="accent"
-            disabled={!employeeId || busy}
-            onClick={() =>
-              run(async () => {
-                const result = await territoryApi.assign(node!.id, {
-                  employeeId,
-                  distributionChannel: channel,
-                });
-                setEmployeeId("");
-                setChannel("");
-                setAdding(false);
-                return result;
-              }, "Employee assigned.")
-            }
-          >
-            <UserPlus /> Add
-          </Button>
-          <Button variant="ghost" onClick={() => setAdding(false)}>
-            Cancel
+          <Button variant="accent" disabled={!picked || saving} onClick={add}>
+            <Plus /> Add
           </Button>
         </div>
-        )}
-
-        {assigned.error ? (
-          <ErrorState message={assigned.error.message} onRetry={assigned.reload} />
-        ) : !assigned.data ? (
-          <LoadingState />
-        ) : assigned.data.length === 0 ? (
-          <p className="py-4 text-center text-sm text-ink-faint">No employees assigned yet.</p>
-        ) : (
-          <div className={TABLE.wrap}>
-            <table className={TABLE.table}>
-              <thead className={TABLE.head}>
+        {options.error && <ErrorState message={options.error.message} onRetry={options.reload} />}
+        <div className={TABLE.wrap}>
+          <table className={TABLE.table}>
+            <thead className={TABLE.head}>
+              <tr>
+                {["SL", "Name", "Designation", "Phone No", "Email", "Distribution Channel", "Action"].map((h) => (
+                  <th key={h} scope="col" className={TABLE.th}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
                 <tr>
-                  {["Name", "Designation", "Phone No", "Email", "Distribution Channel", "Action"].map((h) => (
-                    <th key={h} scope="col" className={TABLE.th}>
-                      {h}
-                    </th>
-                  ))}
+                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-ink-faint">
+                    No Data Found
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {assigned.data.map((row) => (
+              ) : (
+                rows.map((row, index) => (
                   <tr key={row.id} className={TABLE.row}>
+                    <td className={`${TABLE.td} tabular-nums`}>{index + 1}</td>
                     <td className={`${TABLE.td} font-medium`}>{row.name}</td>
                     <td className={TABLE.td}>{row.designation ?? "—"}</td>
                     <td className={`${TABLE.td} tabular-nums`}>{row.phone ?? "—"}</td>
                     <td className={TABLE.td}>{row.email ?? "—"}</td>
-                    <td className={TABLE.td}>
-                      {editing?.id === row.id ? (
-                        <Input
-                          aria-label={`Distribution channel of ${row.name}`}
-                          autoFocus
-                          value={editing.channel}
-                          maxLength={100}
-                          onChange={(e) => setEditing({ id: row.id, channel: e.target.value })}
-                          onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
-                        />
-                      ) : (
-                        (row.distributionChannel ?? "—")
-                      )}
-                    </td>
-                    <td className={`${TABLE.td} text-center whitespace-nowrap`}>
-                      {editing?.id === row.id ? (
-                        <>
-                          <Button
-                            variant="accent"
-                            size="icon"
-                            aria-label={`Save ${row.name}`}
-                            loading={busy}
-                            onClick={() =>
-                              run(async () => {
-                                const result = await territoryApi.updateAssignment(node!.id, row.id, { distributionChannel: editing.channel });
-                                setEditing(null);
-                                return result;
-                              }, `${row.name} updated.`)
-                            }
-                          >
-                            {!busy && <Check />}
-                          </Button>
-                          <Button variant="ghost" size="icon" aria-label="Cancel" onClick={() => setEditing(null)}>
-                            <X />
-                          </Button>
-                        </>
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="hover:text-accent-strong"
-                          aria-label={`Edit ${row.name}`}
-                          disabled={busy}
-                          onClick={() => setEditing({ id: row.id, channel: row.distributionChannel ?? "" })}
-                        >
-                          <Pencil />
-                        </Button>
-                      )}
+                    <td className={TABLE.td}>{row.channel || "—"}</td>
+                    <td className={`${TABLE.td} text-center`}>
                       <Button
                         variant="ghost"
                         size="icon"
                         className="hover:text-danger"
                         aria-label={`Remove ${row.name}`}
-                        disabled={busy}
-                        onClick={() => run(() => territoryApi.unassign(node!.id, row.id), `${row.name} removed.`)}
+                        disabled={saving}
+                        onClick={() => setRows(rows.filter((other) => other.id !== row.id))}
                       >
                         <Trash2 />
                       </Button>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {node && <SalesRepsSection nodeId={node.id} onChanged={onChanged} />}
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </Dialog>
   );

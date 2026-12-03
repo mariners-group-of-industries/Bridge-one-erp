@@ -4,7 +4,6 @@ import { toast } from "@/components/purchase/Toast";
 import { Spinner } from "@/components/ui/spinner";
 import { usePending } from "@/hooks/use-pending";
 import React, { useMemo, useState } from "react";
-import Image from "next/image";
 import {
   ArrowLeft,
   ChevronDown,
@@ -21,6 +20,7 @@ import {
   Upload,
 } from "lucide-react";
 import { ModalDialog } from "@/components/purchase/ModalDialog";
+import { PrintablePurchaseDoc, PurchasePrintToolbar } from "@/components/purchase/PrintablePurchaseDoc";
 import { useAccountingStore } from "@/features/accounts/store/accounting-store";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { uploadAccountImport } from "@/features/accounts/lib/bulk-import-client";
@@ -515,6 +515,7 @@ export default function BudgetManagementPage() {
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[12px]">
+                      <th className="py-2.5 px-3 w-16 text-center">Action</th>
                       <th className="py-2.5 px-3 whitespace-nowrap">Account Head</th>
                       <th className="py-2.5 px-3 whitespace-nowrap">Expense Name</th>
                       {periodMonths.map((k) => (
@@ -523,7 +524,6 @@ export default function BudgetManagementPage() {
                         </th>
                       ))}
                       <th className="py-2.5 px-3 text-right">Total</th>
-                      <th className="py-2.5 px-3 w-16 text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -537,16 +537,6 @@ export default function BudgetManagementPage() {
                     ) : (
                       createForm.items.map((it) => (
                         <tr key={it.id} className="hover:bg-slate-50/50">
-                          <td className="py-2 px-3 text-slate-700 whitespace-nowrap">{it.headName}</td>
-                          <td className="py-2 px-3 font-medium text-slate-900 whitespace-nowrap">
-                            {it.accountCode} - {it.accountName}
-                          </td>
-                          {periodMonths.map((k) => (
-                            <td key={k} className="py-2 px-3 text-right font-mono text-slate-700">
-                              {it.monthlyAmounts?.[k] ? formatAmount(it.monthlyAmounts[k]) : "—"}
-                            </td>
-                          ))}
-                          <td className="py-2 px-3 text-right font-semibold text-slate-900">{formatAmount(it.allocatedAmount)}</td>
                           <td className="py-2 px-3 text-center">
                             <button
                               type="button"
@@ -557,6 +547,16 @@ export default function BudgetManagementPage() {
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </td>
+                          <td className="py-2 px-3 text-slate-700 whitespace-nowrap">{it.headName}</td>
+                          <td className="py-2 px-3 font-medium text-slate-900 whitespace-nowrap">
+                            {it.accountCode} - {it.accountName}
+                          </td>
+                          {periodMonths.map((k) => (
+                            <td key={k} className="py-2 px-3 text-right font-mono text-slate-700">
+                              {it.monthlyAmounts?.[k] ? formatAmount(it.monthlyAmounts[k]) : "—"}
+                            </td>
+                          ))}
+                          <td className="py-2 px-3 text-right font-semibold text-slate-900">{formatAmount(it.allocatedAmount)}</td>
                         </tr>
                       ))
                     )}
@@ -564,11 +564,11 @@ export default function BudgetManagementPage() {
                   {createForm.items.length > 0 && (
                     <tfoot>
                       <tr className="bg-slate-50 font-semibold text-slate-900 border-t border-slate-200">
+                        <td />
                         <td colSpan={periodMonths.length + 2} className="py-2.5 px-3 text-right">
                           Total Budget:
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono">৳{formatAmount(createTotal)}</td>
-                        <td />
                       </tr>
                     </tfoot>
                   )}
@@ -1045,173 +1045,64 @@ export default function BudgetManagementPage() {
         maxWidth="4xl"
       >
         {viewTarget && (
-          <div className="space-y-4 text-xs font-sans">
-            {/* Header with Bridge One Official Logo */}
-            <div className="flex items-center justify-between border-b border-line pb-3">
-              <div className="flex items-center gap-3">
-                <div className="relative w-28 h-8">
-                  <Image
-                    src="/logo.png"
-                    alt="Bridge One ERP"
-                    fill
-                    className="object-contain"
-                    priority
-                  />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-ink uppercase tracking-tight">
-                    Bridge One ERP — Financial Budget Allocation
-                  </h4>
-                  <p className="text-[12px] text-ink-faint">Corporate Finance & Accounts Division</p>
-                </div>
-              </div>
-              <div className="text-right">
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
-                  {viewTarget.status || "Approved"}
-                </span>
-                <p className="text-[11px] text-ink-faint mt-1 font-mono">{viewTarget.budgetCode}</p>
-              </div>
-            </div>
-
-            {/* Metadata Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-canvas/70 p-3 rounded border border-line">
-              <div>
-                <span className="text-[11px] text-ink-faint font-bold uppercase">Budget Name</span>
-                <p className="font-semibold text-ink">{viewTarget.budgetName}</p>
-              </div>
-              <div>
-                <span className="text-[11px] text-ink-faint font-bold uppercase">Budget Type</span>
-                <p className="font-semibold text-ink">{viewTarget.budgetType}</p>
-              </div>
-              <div>
-                <span className="text-[11px] text-ink-faint font-bold uppercase">Fiscal Period</span>
-                <p className="font-semibold text-ink">{viewTarget.budgetYear}</p>
-              </div>
-              <div>
-                <span className="text-[11px] text-ink-faint font-bold uppercase">Create Date</span>
-                <p className="font-semibold text-ink">{viewTarget.createDate || "19-09-2026"}</p>
-              </div>
-              <div>
-                <span className="text-[11px] text-ink-faint font-bold uppercase">Cost Center</span>
-                <p className="font-semibold text-ink">{viewTarget.costCenterName || "—"}</p>
-              </div>
-              <div>
-                <span className="text-[11px] text-ink-faint font-bold uppercase">Primary Head</span>
-                <p className="font-semibold text-ink">{viewTarget.accountName || "Operating Expenses"}</p>
-              </div>
-              <div>
-                <span className="text-[11px] text-ink-faint font-bold uppercase">Version</span>
-                <p className="font-semibold text-blue-600 dark:text-blue-400 font-mono">v{viewTarget.version || 1}</p>
-              </div>
-              <div>
-                <span className="text-[11px] text-ink-faint font-bold uppercase">Created By</span>
-                <p className="font-semibold text-ink">{viewTarget.createdBy || "Finance Controller"}</p>
-              </div>
-            </div>
-
-            {/* Breakdown Table */}
-            <div className="border border-line rounded overflow-hidden">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-control/70 border-b border-line text-[12px] font-semibold text-ink-muted">
-                  <tr>
-                    <th className="p-2 text-center w-8">#</th>
-                    <th className="p-2 w-20">Code</th>
-                    <th className="p-2">Account Description</th>
-                    <th className="p-2">Cost Center</th>
-                    <th className="p-2 text-right">Allocated (৳)</th>
-                    <th className="p-2 text-right">Utilized (৳)</th>
-                    <th className="p-2 text-right">Remaining (৳)</th>
-                    <th className="p-2">Remarks</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {(viewTarget.items && viewTarget.items.length > 0) ? (
-                    viewTarget.items.map((it, idx) => (
-                      <tr key={it.id || idx}>
-                        <td className="p-2 text-center text-ink-faint">{idx + 1}</td>
-                        <td className="p-2 font-mono text-ink-muted">{it.accountCode}</td>
-                        <td className="p-2 font-medium text-ink">{it.accountName}</td>
-                        <td className="p-2 text-ink-muted">{it.costCenterName || viewTarget.costCenterName}</td>
-                        <td className="p-2 text-right font-semibold text-ink">
-                          {formatAmount(it.allocatedAmount)}
-                        </td>
-                        <td className="p-2 text-right text-amber-700 dark:text-amber-300">{formatAmount(it.utilizedAmount || 0)}</td>
-                        <td className="p-2 text-right font-bold text-emerald-700 dark:text-emerald-300">
-                          {formatAmount(it.remainingAmount ?? it.allocatedAmount)}
-                        </td>
-                        <td className="p-2 text-ink-faint text-[12px]">{it.remarks || "—"}</td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={8} className="p-4 text-center text-ink-faint">
-                        General pool allocation without sub-line split.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-canvas font-bold border-t border-line">
-                    <td colSpan={4} className="p-2.5 text-right uppercase text-[12px] text-ink-muted">
-                      Total Allocation:
-                    </td>
-                    <td className="p-2.5 text-right text-ink text-sm">
-                      ৳{formatAmount(viewTarget.totalBudgetAmount ?? viewTarget.allocatedAmount)}
-                    </td>
-                    <td className="p-2.5 text-right text-amber-700 dark:text-amber-300">
-                      ৳{formatAmount(viewTarget.utilizedAmount || 0)}
-                    </td>
-                    <td className="p-2.5 text-right text-emerald-700 dark:text-emerald-300 text-sm">
-                      ৳{formatAmount(viewTarget.remainingAmount ?? (viewTarget.totalBudgetAmount ?? viewTarget.allocatedAmount))}
-                    </td>
-                    <td></td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-
-            {/* In Words */}
-            <div className="bg-blue-50/60 dark:bg-blue-500/10 p-2.5 rounded border border-blue-200/60 dark:border-blue-500/30 text-xs">
-              <span className="font-semibold text-ink-muted">Amount in Words: </span>
-              <span className="italic font-medium text-blue-900 dark:text-blue-300">
-                {numberToWords(viewTarget.totalBudgetAmount ?? viewTarget.allocatedAmount)}
-              </span>
-            </div>
-
-            {/* Signature Block */}
-            <div className="pt-8 pb-3 grid grid-cols-3 gap-6 text-center text-[12px] text-ink-faint">
-              <div>
-                <div className="border-t border-line-strong pt-1 font-semibold text-ink-muted">Prepared By</div>
-                <div className="text-[11px] text-ink-faint">Budget Analyst</div>
-              </div>
-              <div>
-                <div className="border-t border-line-strong pt-1 font-semibold text-ink-muted">Verified By</div>
-                <div className="text-[11px] text-ink-faint">Chief Accountant</div>
-              </div>
-              <div>
-                <div className="border-t border-line-strong pt-1 font-semibold text-ink-muted">Approved By</div>
-                <div className="text-[11px] text-ink-faint">Chief Financial Officer (CFO)</div>
-              </div>
-            </div>
-
-            {/* Actions */}
-            <div className="flex justify-end gap-2 pt-3 border-t border-line">
-              <button
-                type="button"
-                onClick={() => setViewTarget(null)}
-                className="px-3.5 py-1.5 text-xs text-ink-muted hover:text-ink"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-4 py-1.5 bg-[#2563eb] hover:bg-blue-700 text-white font-semibold text-xs rounded flex items-center gap-1.5 transition"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print Specification</span>
-              </button>
-            </div>
+          <div className="space-y-3">
+            {/* Same printed format as the Purchase Order: letterhead, info box, table, signatures at the foot. */}
+            <PrintablePurchaseDoc
+              title="Budget Specification Voucher"
+              metaLeft={[
+                ["Budget Code", viewTarget.budgetCode || ""],
+                ["Budget Name", viewTarget.budgetName || ""],
+                ["Budget Type", viewTarget.budgetType || ""],
+                ["Fiscal Period", viewTarget.budgetYear || ""],
+                ["Cost Center", viewTarget.costCenterName || ""],
+              ]}
+              metaRight={[
+                ["Create Date", viewTarget.createDate || ""],
+                ["Primary Head", viewTarget.accountName || ""],
+                ["Version", `v${viewTarget.version || 1}`],
+                ["Created By", viewTarget.createdBy || ""],
+                ["Status", (viewTarget.status || "Approved").toUpperCase()],
+              ]}
+              columns={[
+                { header: "SL", align: "center", widthClass: "w-8" },
+                { header: "Code" },
+                { header: "Account Description" },
+                { header: "Cost Center" },
+                { header: "Allocated (BDT)", align: "right" },
+                { header: "Utilized (BDT)", align: "right" },
+                { header: "Remaining (BDT)", align: "right" },
+                { header: "Remarks" },
+              ]}
+              rows={(viewTarget.items ?? []).map((it, idx) => [
+                idx + 1,
+                it.accountCode || "",
+                it.accountName || "",
+                it.costCenterName || viewTarget.costCenterName || "",
+                formatAmount(it.allocatedAmount),
+                formatAmount(it.utilizedAmount || 0),
+                formatAmount(it.remainingAmount ?? it.allocatedAmount),
+                it.remarks || "",
+              ])}
+              totalRows={[
+                [
+                  "",
+                  "",
+                  "Total Allocation",
+                  "",
+                  formatAmount(viewTarget.totalBudgetAmount ?? viewTarget.allocatedAmount),
+                  formatAmount(viewTarget.utilizedAmount || 0),
+                  formatAmount(viewTarget.remainingAmount ?? (viewTarget.totalBudgetAmount ?? viewTarget.allocatedAmount)),
+                  "",
+                ],
+              ]}
+              notes={[["Amount in Words", numberToWords(viewTarget.totalBudgetAmount ?? viewTarget.allocatedAmount)]]}
+              signatures={[
+                { roleLabel: "Prepared By", name: viewTarget.createdBy || "", designation: "Budget Analyst" },
+                { roleLabel: "Verified By", designation: "Chief Accountant" },
+                { roleLabel: "Approved By", designation: "Chief Financial Officer (CFO)" },
+              ]}
+            />
+            <PurchasePrintToolbar pdfUrl="" canExportPdf={false} onClose={() => setViewTarget(null)} />
           </div>
         )}
       </ModalDialog>
