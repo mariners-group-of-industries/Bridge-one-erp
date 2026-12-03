@@ -39,15 +39,15 @@ const PROCESSING_STALE_MS = 2 * 60_000;
 
 /** Employee codes permanently excluded from attendance WhatsApp In/Out alerts. */
 export const EXCLUDED_NOTIFICATION_EMPLOYEE_CODES = new Set(["10000", "10025", "10041", "10023"]);
-/** Check-out punches at or after 17:50 (5:50 PM Asia/Dhaka) send immediately; earlier check-outs wait until 20:00 (8:00 PM). */
+/** Check-out punches at or after 17:50 (5:50 PM Asia/Dhaka) send immediately; earlier check-outs wait until 22:00 (10:00 PM). */
 export const CHECK_OUT_IMMEDIATE_MINUTES = 17 * 60 + 50;
-export const CHECK_OUT_DELAYED_TIME_DHAKA = "20:00:00+06:00";
+export const CHECK_OUT_DELAYED_TIME_DHAKA = "22:00:00+06:00";
 
 export function isExcludedNotificationEmployee(employeeCode: string | null | undefined): boolean {
   return Boolean(employeeCode && EXCLUDED_NOTIFICATION_EMPLOYEE_CODES.has(employeeCode.trim()));
 }
 
-/** Returns null for immediate check-out (>= 17:50 Dhaka) or 20:00 Dhaka (8:00 PM) for earlier check-out punches. */
+/** Returns null for immediate check-out (>= 17:50 Dhaka) or 22:00 Dhaka (10:00 PM) for earlier check-out punches. */
 export function resolveCheckOutReleaseAt(punchTime: Date, attendanceDate: string): Date | null {
   const mins = minutesOf(hhmmClock.format(punchTime));
   if (mins >= CHECK_OUT_IMMEDIATE_MINUTES) return null;

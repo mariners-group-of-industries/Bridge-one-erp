@@ -382,7 +382,7 @@ describe("attendance whatsapp notifications", () => {
     fetchSpy.mockRestore();
   });
 
-  it("holds pre-17:50 Check-Out until 20:00 Dhaka and sends immediately once a >= 17:50 punch arrives", async () => {
+  it("holds pre-17:50 Check-Out until 22:00 Dhaka and sends immediately once a >= 17:50 punch arrives", async () => {
     process.env.WHATSAPP_GATEWAY_URL = "http://127.0.0.1:3100";
     process.env.WHATSAPP_GATEWAY_TOKEN = "secret-token";
 
@@ -410,7 +410,7 @@ describe("attendance whatsapp notifications", () => {
       await uploadPunches(adminActor, deviceId, {
         punches: [{ userId: "101", time: `${today}T09:00:00+06:00` }],
       });
-      // 17:40 Check-Out (before 17:50) -> held until 20:00 Dhaka
+      // 17:40 Check-Out (before 17:50) -> held until 22:00 Dhaka
       await uploadPunches(adminActor, deviceId, {
         punches: [{ userId: "101", time: `${today}T17:40:00+06:00` }],
       });
@@ -421,7 +421,7 @@ describe("attendance whatsapp notifications", () => {
       expect(held).not.toBeNull();
       expect(held!.status).toBe("PENDING");
       expect(held!.nextRetryAt?.toISOString()).toBe(
-        new Date(`${today}T20:00:00+06:00`).toISOString(),
+        new Date(`${today}T22:00:00+06:00`).toISOString(),
       );
 
       // 17:55 Check-Out (>= 17:50) -> updates the held row and sends immediately
