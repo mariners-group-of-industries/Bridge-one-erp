@@ -79,6 +79,7 @@ interface OverheadDraft {
 
 interface Values {
   businessUnitId: string;
+  officeId: string;
   bomType: BomType;
   name: string;
   departmentId: string;
@@ -99,8 +100,12 @@ const n = (value: string) => {
 const strict = (value: string) => (value.trim() === "" ? Number.NaN : Number(value));
 
 function initialValues(lookups: BomLookups, record?: BomDetail, copy?: boolean): Values {
+  const businessUnitId = record?.businessUnitId ?? (lookups.businessUnits.length === 1 ? lookups.businessUnits[0].id : "");
+  const unitOffices = lookups.offices.filter((office) => !businessUnitId || office.businessUnitId === businessUnitId);
   return {
-    businessUnitId: record?.businessUnitId ?? (lookups.businessUnits.length === 1 ? lookups.businessUnits[0].id : ""),
+    businessUnitId,
+    // The BOM's office; a unit with only one office starts on it.
+    officeId: record?.officeId ?? (unitOffices.length === 1 ? unitOffices[0].id : ""),
     bomType: record?.bomType ?? "SINGLE_OUTPUT",
     name: record ? (copy ? `${record.name} (Copy)` : record.name) : "",
     departmentId: record?.departmentId ?? "",
@@ -142,6 +147,7 @@ function initialValues(lookups: BomLookups, record?: BomDetail, copy?: boolean):
 function toInput(values: Values): BomInput {
   return {
     ...(values.businessUnitId ? { businessUnitId: values.businessUnitId } : {}),
+    officeId: values.officeId,
     name: values.name,
     bomType: values.bomType,
     departmentId: values.departmentId || null,
@@ -615,9 +621,38 @@ function BomForm({ lookups: loaded, source, copy }: { lookups: BomLookups; sourc
                 value={values.businessUnitId}
                 error={errors.businessUnitId}
                 options={[{ value: "", label: "Business Unit" }, ...lookups.businessUnits.map((bu) => ({ value: bu.id, label: bu.name }))]}
-                onChange={(event) => set({ businessUnitId: event.target.value, departmentId: "", departmentSectionId: "", outputs: [], materials: [], wastages: [] })}
+                onChange={(event) => {
+                  const businessUnitId = event.target.value;
+                  const keepOffice = lookups.offices.some((office) => office.id === values.officeId && office.businessUnitId === businessUnitId);
+                  set({ businessUnitId, officeId: keepOffice ? values.officeId : "", departmentId: "", departmentSectionId: "", outputs: [], materials: [], wastages: [] });
+                }}
               />
             )}
+            <SelectField
+              label="Office"
+              required
+              value={values.officeId}
+              error={errors.officeId}
+              title="The BOM is listed under this office"
+              options={[
+                { value: "", label: "Select office" },
+                ...lookups.offices
+                  .filter((office) => !(record || lookups.businessUnits.length === 1) || !unit || office.businessUnitId === unit)
+                  .filter((office) => !record || office.businessUnitId === record.businessUnitId)
+                  .map((office) => ({
+                    value: office.id,
+                    label: lookups.businessUnits.length > 1 && !record ? `${office.name} · ${lookups.businessUnits.find((bu) => bu.id === office.businessUnitId)?.name ?? ""}` : office.name,
+                  })),
+              ]}
+              onChange={(event) => {
+                const officeId = event.target.value;
+                const officeUnit = lookups.offices.find((office) => office.id === officeId)?.businessUnitId;
+                // Creating: an office of another unit moves the BOM to that unit (its items and departments).
+                if (!record && officeUnit && officeUnit !== values.businessUnitId) set({ officeId, businessUnitId: officeUnit, departmentId: "", departmentSectionId: "", outputs: [], materials: [], wastages: [] });
+                else set({ officeId });
+                if (errors.officeId && officeId) setErrors(({ officeId: _drop, ...rest }) => rest);
+              }}
+            />
             <TextField
               label="BOM Name"
               required

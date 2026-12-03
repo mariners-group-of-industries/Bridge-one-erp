@@ -235,6 +235,7 @@ describe("Bon Ruti: buy → return → bill → produce → sell → return → 
     const section = await createMaster(adminActor, "sections", { name: "Bakery", departmentId: department.id });
     // 100 pcs per lot: 10 KG flour, 2 KG sugar, 0.5 KG yeast.
     const bom = await createBom(adminActor, {
+      officeId: ids.officeId,
       name: "Bon Ruti",
       bomType: "SINGLE_OUTPUT",
       departmentId: department.id,

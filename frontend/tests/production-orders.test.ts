@@ -65,6 +65,7 @@ describe("production orders", () => {
     const section = await createMaster(adminActor, "sections", { name: "Snacks", departmentId: department.id });
     const bom = await createBom(adminActor, {
       name: "SFGSNCHIPS",
+      officeId,
       bomType: "SINGLE_OUTPUT",
       departmentId: department.id,
       departmentSectionId: section.id,
@@ -134,6 +135,11 @@ describe("production orders", () => {
     expect(await listOrders(planner, { from: "2026-10-19", to: "2026-10-25", search: "chips", officeId: ids.officeId })).toHaveLength(2);
     expect(await listOrders(planner, { from: "2026-10-19", to: "2026-10-25", officeId: OTHER_COMPANY })).toHaveLength(0);
     expect(await listOrders(planner, { status: "CLOSED" })).toHaveLength(0);
+    // Business Unit and Office filters.
+    expect(await listOrders(planner, { from: "2026-10-19", to: "2026-10-25", officeId: ids.officeId })).toHaveLength(2);
+    expect(await listOrders(planner, { from: "2026-10-19", to: "2026-10-25", businessUnitId: ids.businessUnitId })).toHaveLength(2);
+    expect(await listOrders(planner, { officeId: OTHER_COMPANY })).toHaveLength(0);
+    expect(listed[0].officeName).toBe("MG Sirajganj Factory");
     expect(await listOrders(scopedActor([OTHER_COMPANY]), {})).toHaveLength(0);
     await expect(getOrder(scopedActor([OTHER_COMPANY]), first.id)).rejects.toThrow("not found");
 

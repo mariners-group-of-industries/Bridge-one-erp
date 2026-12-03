@@ -62,6 +62,7 @@ describe("production entries", () => {
     // 100 KG chips per lot: 100 KG potato (80 + 25%) at 20, 10 LTR oil at 150 → 3,500 per lot.
     const bom = await createBom(adminActor, {
       name: "SFGSNCHIPS",
+      officeId,
       bomType: "SINGLE_OUTPUT",
       departmentId: department.id,
       departmentSectionId: section.id,
@@ -109,6 +110,7 @@ describe("production entries", () => {
     // 1 LTR of oil per 48,000 units: the per-unit quantity must not round away.
     const big = await createBom(adminActor, {
       name: "Big lot",
+      officeId: ids.officeId,
       bomType: "SINGLE_OUTPUT",
       outputs: [{ itemId: ids.chips, outputType: "FINISHED_GOODS", netWeight: 0, lotSizeQty: 48_000, costPercent: 100 }],
       materials: [{ itemId: ids.oil, qty: 1, wastagePercent: 0, rate: 150, excludeFromScrap: false }],

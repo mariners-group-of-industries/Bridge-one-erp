@@ -27,6 +27,7 @@ const num = (value: Prisma.Decimal | null | undefined) => (value ? value.toNumbe
 const optNum = (value: Prisma.Decimal | null | undefined) => (value ? value.toNumber() : null);
 
 const ROW_INCLUDE = {
+  office: { select: { name: true } },
   type: { select: { name: true } },
   department: { select: { name: true } },
   departmentSection: { select: { name: true } },
@@ -60,6 +61,8 @@ function toRow(record: RowRecord): WorkCenterRow {
     sectionName: record.departmentSection?.name ?? null,
     warehouseIds: warehouses.map((warehouse) => warehouse.id),
     warehouseName: warehouses.map((warehouse) => warehouse.name).join(", ") || null,
+    officeId: record.officeId,
+    officeName: record.office?.name ?? null,
     standardRunHour: num(record.standardRunHour),
     capacityPerHour: num(record.capacityPerHour),
     ratedCapacityPerHour: num(record.ratedCapacityPerHour),
@@ -76,7 +79,8 @@ export async function listWorkCenters(actor: Actor, raw: unknown): Promise<WorkC
   const unitIds = await scopedBusinessUnitIds(actor);
   const records = await db().productionWorkCenter.findMany({
     where: {
-      businessUnitId: { in: unitIds },
+      businessUnitId: { in: query.businessUnitId ? unitIds.filter((id) => id === query.businessUnitId) : unitIds },
+      ...(query.officeId ? { officeId: query.officeId } : {}),
       ...(query.typeId ? { typeId: query.typeId } : {}),
       ...(query.departmentId ? { departmentId: query.departmentId } : {}),
       ...(query.departmentSectionId ? { departmentSectionId: query.departmentSectionId } : {}),
@@ -120,7 +124,7 @@ async function checkReferences(tx: Tx, businessUnitId: string, input: ParsedInpu
       ? tx.productionDepartmentSection.findFirst({ where: { id: input.departmentSectionId }, select: { departmentId: true } })
       : null,
     input.warehouseIds.length
-      ? tx.warehouse.findMany({ where: { id: { in: input.warehouseIds }, office: { businessUnitId } }, select: { officeId: true } })
+      ? tx.warehouse.findMany({ where: { id: { in: input.warehouseIds }, office: { businessUnitId }, ...(input.officeId ? { officeId: input.officeId } : {}) }, select: { officeId: true } })
       : [],
     input.operatorIds.length
       ? tx.employee.findMany({ where: { id: { in: input.operatorIds }, office: { businessUnitId } }, select: { id: true, isActive: true, name: true } })
@@ -131,10 +135,12 @@ async function checkReferences(tx: Tx, businessUnitId: string, input: ParsedInpu
   if (input.departmentSectionId && section?.departmentId !== input.departmentId) {
     throw badRequest("The department section does not belong to the chosen department.");
   }
-  if (warehouses.length !== input.warehouseIds.length) throw badRequest("Choose warehouses of this business unit.");
+  if (input.officeId && !(await tx.office.findFirst({ where: { id: input.officeId, businessUnitId }, select: { id: true } }))) throw badRequest("Choose an office of this business unit.");
+  if (warehouses.length !== input.warehouseIds.length) throw badRequest(input.officeId ? "Choose warehouses of the work center's office." : "Choose warehouses of this business unit.");
   if (employees.length !== input.operatorIds.length) throw badRequest("An operator is not an employee of this business unit.");
+  // The office picked, else the office of the warehouses when they all sit in one.
   const offices = new Set(warehouses.map((warehouse) => warehouse.officeId));
-  return { officeId: offices.size === 1 ? [...offices][0] : null };
+  return { officeId: input.officeId ?? (offices.size === 1 ? [...offices][0] : null) };
 }
 
 async function assertCodeFree(tx: Tx, businessUnitId: string, code: string, exceptId?: string) {
@@ -227,8 +233,9 @@ export async function setWorkCenterActive(actor: Actor, id: string, raw: unknown
 export async function workCenterLookups(actor: Actor): Promise<WorkCenterLookups> {
   const unitIds = await scopedBusinessUnitIds(actor);
   const inUnits = { businessUnitId: { in: unitIds } };
-  const [businessUnits, types, departments, sections, warehouses] = await Promise.all([
+  const [businessUnits, offices, types, departments, sections, warehouses] = await Promise.all([
     db().businessUnit.findMany({ where: { id: { in: unitIds } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db().office.findMany({ where: inUnits, select: { id: true, name: true, businessUnitId: true }, orderBy: { name: "asc" } }),
     db().productionWorkCenterType.findMany({ where: inUnits, select: { id: true, name: true, businessUnitId: true }, orderBy: { name: "asc" } }),
     db().productionDepartment.findMany({ where: inUnits, select: { id: true, name: true, businessUnitId: true }, orderBy: { name: "asc" } }),
     db().productionDepartmentSection.findMany({
@@ -238,16 +245,17 @@ export async function workCenterLookups(actor: Actor): Promise<WorkCenterLookups
     }),
     db().warehouse.findMany({
       where: { office: inUnits },
-      select: { id: true, name: true, office: { select: { name: true, businessUnitId: true } } },
+      select: { id: true, name: true, officeId: true, office: { select: { name: true, businessUnitId: true } } },
       orderBy: { name: "asc" },
     }),
   ]);
   return {
     businessUnits,
+    offices,
     types,
     departments,
     sections,
-    warehouses: warehouses.map((row) => ({ id: row.id, name: row.name, officeName: row.office.name, businessUnitId: row.office.businessUnitId })),
+    warehouses: warehouses.map((row) => ({ id: row.id, name: row.name, officeId: row.officeId, officeName: row.office.name, businessUnitId: row.office.businessUnitId })),
   };
 }
 

@@ -42,6 +42,7 @@ describe("production bill of material", () => {
       (await prisma.item.create({ data: { businessUnitId, code, name, uom: "KG", ...extra } })).id;
     ids = {
       businessUnitId,
+      officeId,
       biscuit: await item("FG-001", "Peawal Lexus Biscuits", { uom: "PCS", netWeight: 0.05, altUom: "CTN", altUomFactor: 24 }),
       crumbs: await item("SFG-001", "Biscuit Crumbs"),
       flour: await item("RM-001", "Wheat Flour", { purchasePrice: 60, itemType: "Raw Material", altUom: "BAG", altUomFactor: 50 }),
@@ -66,6 +67,7 @@ describe("production bill of material", () => {
 
   const input = (overrides: Record<string, unknown> = {}) => ({
     name: "Lexus Biscuit BOM",
+    officeId: ids.officeId,
     bomType: "SINGLE_OUTPUT",
     departmentId: ids.department,
     departmentSectionId: ids.section,
@@ -122,6 +124,24 @@ describe("production bill of material", () => {
     expect(await listBoms(adminActor, { status: "INACTIVE" })).toHaveLength(0);
     expect(await listBoms(scopedActor([OTHER_COMPANY]), {})).toHaveLength(0);
     await expect(getBom(scopedActor([OTHER_COMPANY]), bom.id)).rejects.toThrow("not found");
+  });
+
+  it("keeps the office a BOM is made for and lists BOMs by office", async () => {
+    const other = (await prisma.office.create({ data: { ...officeInput, name: "MG Sirajganj Factory", businessUnitId: ids.businessUnitId } })).id;
+    const bom = await createBom(adminActor, input());
+    expect(bom).toMatchObject({ officeId: ids.officeId, officeName: officeInput.name });
+    expect((await listBoms(adminActor, { officeId: ids.officeId })).map((row) => row.id)).toEqual([bom.id]);
+    expect(await listBoms(adminActor, { officeId: other })).toEqual([]);
+    // Moved to the factory on edit: it lists there now.
+    const moved = await updateBom(adminActor, bom.id, { version: bom.updatedAt, data: input({ officeId: other }) });
+    expect(moved.officeId).toBe(other);
+    expect((await listBoms(adminActor, { officeId: other })).map((row) => row.id)).toEqual([bom.id]);
+    // An office is required, and it must belong to the user's business unit.
+    await expect(createBom(adminActor, input({ name: "No office", officeId: undefined }))).rejects.toThrow("Office is required");
+    const companyId = (await prisma.businessUnit.findUniqueOrThrow({ where: { id: ids.businessUnitId } })).companyId;
+    const otherUnit = (await prisma.businessUnit.create({ data: { ...businessUnitInput, name: "Other Unit", companyId } })).id;
+    const foreign = (await prisma.office.create({ data: { ...officeInput, name: "Elsewhere", businessUnitId: otherUnit } })).id;
+    await expect(updateBom(adminActor, bom.id, { version: moved.updatedAt, data: input({ officeId: foreign }) })).rejects.toThrow("office of this BOM's business unit");
   });
 
   it("rejects bad payloads and duplicate names", async () => {

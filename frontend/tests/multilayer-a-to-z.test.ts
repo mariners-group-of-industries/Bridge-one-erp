@@ -228,7 +228,7 @@ describe("Multilayer approval A to Z", () => {
     const department = await createMaster(adminActor, "departments", { businessUnitId: ids.businessUnitId, name: "Production" });
     const section = await createMaster(adminActor, "sections", { name: "Bakery", departmentId: department.id });
     const bom = await createBom(adminActor, {
-      businessUnitId: ids.businessUnitId, name: "Bon Ruti", bomType: "SINGLE_OUTPUT", departmentId: department.id, departmentSectionId: section.id,
+      businessUnitId: ids.businessUnitId, officeId: ids.officeId, name: "Bon Ruti", bomType: "SINGLE_OUTPUT", departmentId: department.id, departmentSectionId: section.id,
       outputs: [{ itemId: ids.bonRuti, outputType: "FINISHED_GOODS", netWeight: 0, lotSizeQty: 100, costPercent: 100 }],
       materials: [{ itemId: ids.flour, qty: 10, wastagePercent: 0, rate: 50, excludeFromScrap: false }],
     });

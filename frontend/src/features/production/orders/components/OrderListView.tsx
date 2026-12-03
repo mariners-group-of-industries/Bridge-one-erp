@@ -18,6 +18,7 @@ import { paths } from "../../paths";
 import { ORDER_STATUS_LABELS, ORDER_VIEW_STATUSES, orderListQuerySchema, type OrderListQuery, type OrderRow } from "../schemas/order.schema";
 import { fetchOrderLookups, fetchOrders } from "../services/order.api";
 import { OrderStatusBadge, day, money, qty2 } from "./OrderParts";
+import { UnitOfficeFilter } from "../../components/UnitOfficeFilter";
 
 /** /production/orders: Managerium's Production Order list. Waits for the browser's date. */
 export function OrderListView() {
@@ -40,7 +41,7 @@ export function OrderListView() {
 
 function OrderList({ today }: { today: string }) {
   const lookups = useResource("production-order-lookups", fetchOrderLookups);
-  const [filters, setFilters] = useState({ officeId: "", from: addDays(today, -6), to: today, status: "", bomId: "" });
+  const [filters, setFilters] = useState({ businessUnitId: "", officeId: "", from: addDays(today, -6), to: today, status: "", bomId: "" });
   const toQuery = (values: typeof filters): OrderListQuery =>
     Object.fromEntries(Object.entries(values).filter(([, value]) => value)) as OrderListQuery;
   const [query, setQuery] = useState<OrderListQuery>(toQuery(filters));
@@ -97,7 +98,7 @@ function OrderList({ today }: { today: string }) {
       ),
       sortValue: (row) => row.number,
     },
-    { id: "office", header: "Office Name", cell: (row) => row.officeName, sortValue: (row) => row.officeName },
+    { id: "office", header: "Office", cell: (row) => row.officeName, sortValue: (row) => row.officeName ?? "", hideBelow: "md" },
     { id: "item", header: "Produced Item", cell: (row) => `${row.itemName} - ${row.uom}`, sortValue: (row) => row.itemName },
     { id: "bom", header: "BOM Name", cell: (row) => row.bomName, sortValue: (row) => row.bomName, hideBelow: "md" },
     { id: "orderQty", header: "Order QTY", cell: (row) => qty2(row.orderQty), sortValue: (row) => row.orderQty, className: "text-right tabular-nums" },
@@ -110,13 +111,8 @@ function OrderList({ today }: { today: string }) {
   const rows = list.data;
   return (
     <Card>
-      <form onSubmit={view} className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto]">
-        <SelectField
-          label="Office"
-          value={filters.officeId}
-          options={[{ value: "", label: "All Offices" }, ...(lookups.data?.offices ?? []).map((office) => ({ value: office.id, label: office.name }))]}
-          onChange={(event) => setFilters({ ...filters, officeId: event.target.value })}
-        />
+      <form onSubmit={view} className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+        <UnitOfficeFilter value={filters} onChange={(next) => setFilters({ ...filters, ...next })} />
         <TextField label="Start Date" type="date" value={filters.from} max={filters.to || undefined} onChange={(event) => setFilters({ ...filters, from: event.target.value })} />
         <TextField label="End Date" type="date" value={filters.to} min={filters.from || undefined} error={filterError} onChange={(event) => setFilters({ ...filters, to: event.target.value })} />
         <SelectField
