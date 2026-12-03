@@ -30,8 +30,8 @@ const settingRules: Record<RtmSettingKey, (v: string) => boolean> = {
   workStartTime: (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v),
 };
 
-export async function getSettings(businessUnitId: string): Promise<Record<RtmSettingKey, string>> {
-  const rows = await db().rtmSetting.findMany({ where: { businessUnitId } });
+export async function getSettings(businessUnitId: string, client: Pick<ReturnType<typeof db>, "rtmSetting"> = db()): Promise<Record<RtmSettingKey, string>> {
+  const rows = await client.rtmSetting.findMany({ where: { businessUnitId } });
   const stored = new Map(rows.map((r) => [r.key, r.value]));
   return Object.fromEntries((Object.keys(RTM_SETTINGS) as RtmSettingKey[]).map((k) => [k, stored.get(k) ?? RTM_SETTINGS[k].default])) as Record<RtmSettingKey, string>;
 }

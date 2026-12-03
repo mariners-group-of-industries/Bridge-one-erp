@@ -1,12 +1,14 @@
 "use client";
 
-import { Eye, FileSpreadsheet, Plus, Truck, Wallet, X } from "lucide-react";
+import { Eye, Plus, Truck, Undo2, Wallet, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
-import type { MenuItem } from "@/components/ui/dropdown-menu";
 import { Dialog } from "@/components/ui/dialog";
-import { CONTROL, SelectField, TextField } from "@/components/ui/form-field";
+import { CONTROL, Checkbox, SelectField, TextField } from "@/components/ui/form-field";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
@@ -16,7 +18,7 @@ import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 import { collection, delivery, directDelivery, outletLedger, retailOrder, salesReturn } from "../navigation";
 import { money, monthStart, qty, rtmApi, today, type Lookups } from "../services/rtm.api";
 import { DateRange, FilterBar, FormDialog, Kpi, RtmPage, SimpleTable, StatusBadge, options, useAction, useLookups, type FieldDef } from "../components/kit";
-import { EMPTY_TERRITORY, ListCard, RowAction, TerritoryFields, ViewButton, nodeOf, searchOutlets, useListExport, useTerritory, useViewFilters, type ExportFile } from "../components/sales-filters";
+import { EMPTY_TERRITORY, ListCard, RowAction, TerritoryFields, ViewButton, searchOutlets, useTerritory, useViewFilters, type TerritoryValue } from "../components/sales-filters";
 import { rtmPaths } from "../paths";
 
 interface DocLine {
@@ -84,80 +86,162 @@ const mobileColumn = <T extends OutletRef>(): Column<T> => ({
 });
 const srText = (r: { sr: string | null; srCode: string | null }) => (r.sr ? `${r.srCode ? `${r.srCode} · ` : ""}${r.sr}` : "");
 
+/** One outlet on the Retail Order list: that day's order, "No Order", or Pending. */
+interface SheetRow extends OutletRef {
+  outletId: string;
+  srId: string | null;
+  sr: string | null;
+  srCode: string | null;
+  date: string;
+  status: "PENDING" | "ORDERED" | "NO_ORDER";
+  orderId: string | null;
+  orderNumber: string | null;
+  orderStatus: string | null;
+  itemQty: number;
+  total: number;
+  noOrderId: string | null;
+  noOrderReason: string | null;
+}
+
+const SHEET_STATUS: Record<SheetRow["status"], { label: string; variant: "warning" | "success" | "neutral" }> = {
+  PENDING: { label: "Pending", variant: "warning" },
+  ORDERED: { label: "Ordered", variant: "success" },
+  NO_ORDER: { label: "No Order", variant: "neutral" },
+};
+
+/** Filters kept in the address, so coming back from Create Retail Order shows the same list. */
+const SHEET_KEYS = ["basePointId", "routeId", "marketId", "srId", "date"] as const;
+const sheetQuery = (v: Record<(typeof SHEET_KEYS)[number], string>) => new URLSearchParams(SHEET_KEYS.filter((k) => v[k]).map((k) => [k, v[k]])).toString();
+
+/**
+ * Retail Order: Base Point › Route › Market (from Sales Setup) and a date list the
+ * market's outlets with that day's order. "+" opens Create Retail Order.
+ */
 export function RetailOrderView() {
-  const lookups = useLookups();
+  const params = useSearchParams();
+  const router = useRouter();
   const territory = useTerritory();
   const can = useFeaturePermissions(rtmPaths.retailOrder);
   const canDeliver = useFeaturePermissions(rtmPaths.delivery).create;
-  const f = useViewFilters({ ...EMPTY_TERRITORY, date: today() });
+  const initial = { ...EMPTY_TERRITORY, date: today(), ...Object.fromEntries(SHEET_KEYS.map((k) => [k, params.get(k) ?? ""]).filter(([, v]) => v)) };
+  const f = useViewFilters(initial);
   const a = f.applied;
-  const list = useResource(`rtm-orders-${f.key}`, () => rtmApi.get<Order[]>("retail-order", { from: a.date, to: a.date, nodeId: nodeOf(a), srId: a.srId }));
+  const ready = Boolean(a.marketId);
+  const list = useResource(`rtm-order-sheet-${f.key}`, () => (ready ? rtmApi.get<SheetRow[]>("retail-order/sheet", a) : Promise.resolve([] as SheetRow[])));
   const [query, setQuery] = useState("");
-  const [creating, setCreating] = useState(false);
   const [viewing, setViewing] = useState<Order | null>(null);
   const [delivering, setDelivering] = useState<Order | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
   const { busy, run } = useAction(list.reload);
+  const toast = useToast();
   const rows = searchOutlets(list.data, query);
-  const fields: FieldDef[] = [
-    { name: "orderDate", label: "Order date", type: "date", required: true },
-    { name: "outletId", label: "Outlet", type: "select", required: true, options: outletOptions(lookups.data) },
-    { name: "srId", label: "Sales representative", type: "select", options: srOptions(lookups.data) },
-    { name: "remarks", label: "Remarks", type: "textarea" },
-  ];
-  const columns: Column<Order>[] = [
+
+  const view = () => {
+    if (!f.draft.marketId) return toast.error("Pick a base point, route and market.");
+    router.replace(`${rtmPaths.retailOrder}?${sheetQuery(f.draft)}`, { scroll: false });
+    f.view(list.reload);
+  };
+  /** Loads the full order behind a row (lines, deliveries) for View / Deliver. */
+  const openOrder = async (r: SheetRow, then: (o: Order) => void) => {
+    setOpening(r.outletId);
+    try {
+      const orders = await rtmApi.get<Order[]>("retail-order", { outletId: r.outletId, from: r.date, to: r.date });
+      const o = orders.find((x) => x.id === r.orderId);
+      if (o) then(o);
+      else toast.error("The order was not found. Reload the list.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setOpening(null);
+    }
+  };
+  const createHref = (r: SheetRow) =>
+    `${rtmPaths.retailOrder}/new?${new URLSearchParams({ outletId: r.outletId, date: r.date, ...(a.srId || r.srId ? { srId: a.srId || r.srId! } : {}), back: sheetQuery(a) })}`;
+
+  const columns: Column<SheetRow>[] = [
     slColumn(),
-    actionColumn((o) => (
+    outletColumn("Outlet Name"),
+    { id: "sr", header: "Sales Force", cell: (r) => srText(r) || "—", sortValue: (r) => r.sr ?? "" },
+    mobileColumn(),
+    { id: "date", header: "Date", cell: (r) => r.date, className: "whitespace-nowrap" },
+    { id: "order", header: "Order", cell: (r) => (r.orderNumber ? <span className="font-mono text-xs font-semibold">{r.orderNumber}</span> : "—") },
+    { id: "qty", header: "Item Qty", cell: (r) => qty(r.itemQty), sortValue: (r) => r.itemQty, className: "text-right tabular-nums" },
+    { id: "total", header: "Total", cell: (r) => money(r.total), sortValue: (r) => r.total, className: "text-right tabular-nums" },
+    {
+      id: "status",
+      header: "Status",
+      cell: (r) => (
+        <span className="flex flex-col items-start gap-0.5">
+          <Badge variant={SHEET_STATUS[r.status].variant}>{SHEET_STATUS[r.status].label}</Badge>
+          {r.orderStatus && <span className="text-[11px] text-ink-faint">{ORDER_LABELS[r.orderStatus as keyof typeof ORDER_LABELS] ?? r.orderStatus}</span>}
+          {r.noOrderReason && <span className="text-[11px] text-ink-faint">{r.noOrderReason}</span>}
+        </span>
+      ),
+      sortValue: (r) => r.status,
+    },
+    actionColumn((r) => (
       <>
-        <RowAction label={`View ${o.number}`} icon={<Eye />} onClick={() => setViewing(o)} />
-        {canDeliver && (o.status === "PENDING" || o.status === "APPROVED") && <RowAction label={`Deliver ${o.number}`} icon={<Truck />} onClick={() => setDelivering(o)} />}
-        {can.edit && o.status === "PENDING" && o.deliveredQty === 0 && (
-          <RowAction label={`Cancel ${o.number}`} tone="danger" icon={<X />} loading={busy === o.id} onClick={() => run(o.id, () => rtmApi.post(`retail-order/${o.id}/cancel`), `${o.number} cancelled.`)} />
+        {r.status === "PENDING" && can.create && (
+          <Link href={createHref(r)} aria-label={`Create order for ${r.outletName}`} title="Create Retail Order" className={buttonClasses("ghost", "icon")}>
+            <Plus />
+          </Link>
+        )}
+        {r.status === "ORDERED" && (
+          <>
+            <RowAction label={`View ${r.orderNumber}`} icon={<Eye />} loading={opening === r.outletId} onClick={() => openOrder(r, setViewing)} />
+            {canDeliver && (r.orderStatus === "PENDING" || r.orderStatus === "APPROVED") && <RowAction label={`Deliver ${r.orderNumber}`} icon={<Truck />} onClick={() => openOrder(r, setDelivering)} />}
+            {can.edit && r.orderStatus === "PENDING" && (
+              <RowAction label={`Cancel ${r.orderNumber}`} tone="danger" icon={<X />} loading={busy === r.orderId} onClick={() => run(r.orderId!, () => rtmApi.post(`retail-order/${r.orderId}/cancel`), `${r.orderNumber} cancelled.`)} />
+            )}
+          </>
+        )}
+        {r.status === "NO_ORDER" && can.create && (
+          <RowAction label={`Undo No Order for ${r.outletName}`} icon={<Undo2 />} loading={busy === r.noOrderId} onClick={() => run(r.noOrderId!, () => rtmApi.del(`retail-order/no-order/${r.noOrderId}`), `${r.outletName} is pending again.`)} />
         )}
       </>
     )),
-    outletColumn("Outlet Name"),
-    { id: "sr", header: "Sales Force", cell: (o) => srText(o) || "—", sortValue: (o) => o.sr ?? "" },
-    mobileColumn(),
-    { id: "date", header: "Date", cell: (o) => o.orderDate, sortValue: (o) => o.orderDate, className: "whitespace-nowrap" },
-    { id: "qty", header: "Item Qty", cell: (o) => qty(o.orderedQty), sortValue: (o) => o.orderedQty, className: "text-right tabular-nums" },
-    { id: "status", header: "Status", cell: (o) => <StatusBadge status={o.status} labels={ORDER_LABELS} /> },
   ];
+  const counts = (list.data ?? []).reduce((c, r) => ({ ...c, [r.status]: (c[r.status] ?? 0) + 1 }), {} as Partial<Record<SheetRow["status"], number>>);
+
   return (
-    <RtmPage page={retailOrder} actions={can.create && <Button variant="primary" onClick={() => setCreating(true)}><Plus /> New Order</Button>}>
+    <RtmPage page={retailOrder}>
       <FilterBar>
-        <TerritoryFields value={f.draft} onChange={f.set} territory={territory.data} />
-        <TextField label="Date" type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
-        <ViewButton loading={list.loading} onClick={() => f.view(list.reload)} />
+        <TerritoryFields required value={f.draft} onChange={f.set} territory={territory.data} />
+        <TextField label="Date" required type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
+        <ViewButton loading={list.loading} onClick={view} />
       </FilterBar>
-      {list.error ? <ErrorState message={list.error.message} onRetry={list.reload} /> : !list.data ? <LoadingState /> : (
+      {!ready ? (
+        <EmptyState title="Pick a market">Choose Base Point, Route and Market, then View to list the market&apos;s outlets and take their orders.</EmptyState>
+      ) : list.error ? (
+        <ErrorState message={list.error.message} onRetry={list.reload} />
+      ) : !list.data ? (
+        <LoadingState />
+      ) : (
         <ListCard
-          title="Retail Orders"
+          title={`Outlets · ${counts.ORDERED ?? 0} ordered · ${counts.NO_ORDER ?? 0} no order · ${counts.PENDING ?? 0} pending`}
           rows={rows}
           query={query}
           onQuery={setQuery}
+          placeholder="Search by outlet name…"
           exportPage="retail-order"
           canExport={can.export}
           exportFile={{
             title: `Retail Orders ${a.date}`,
-            headers: ["SL", "Order", "Outlet Code", "Outlet Name", "Sales Force", "Mobile", "Date", "Item Qty", "Total", "Status"],
-            row: (o, i) => [i + 1, o.number, o.outletCode, o.outletName, srText(o) || null, o.outletPhone, o.orderDate, o.orderedQty, o.total, ORDER_LABELS[o.status as keyof typeof ORDER_LABELS] ?? o.status],
+            headers: ["SL", "Outlet Code", "Outlet Name", "Sales Force", "Mobile", "Date", "Order", "Item Qty", "Total", "Status"],
+            row: (r, i) => [i + 1, r.outletCode, r.outletName, srText(r) || null, r.outletPhone, r.date, r.orderNumber, r.itemQty, r.total, SHEET_STATUS[r.status].label],
           }}
         >
-          <DataTable sheet rows={rows} columns={columns} getRowId={(o) => o.id} getRowLabel={(o) => o.number} emptyState={<EmptyState title="No retail orders">Nothing was ordered for these filters.</EmptyState>} footer={(r) => ({ qty: qty(r.reduce((t, o) => t + o.orderedQty, 0)) })} />
+          <DataTable
+            sheet
+            rows={rows}
+            columns={columns}
+            getRowId={(r) => r.outletId}
+            getRowLabel={(r) => r.outletName}
+            emptyState={<EmptyState title="No outlets">No approved outlet has this market as its area in Outlet Setup.</EmptyState>}
+            footer={(r) => ({ qty: qty(r.reduce((t, x) => t + x.itemQty, 0)), total: money(r.reduce((t, x) => t + x.total, 0)) })}
+          />
         </ListCard>
       )}
-      <FormDialog
-        open={creating}
-        title="New Retail Order"
-        fields={fields}
-        initial={{ orderDate: a.date, srId: a.srId }}
-        lines={{ items: lookups.data?.items ?? [], rate: true }}
-        onClose={() => setCreating(false)}
-        onSubmit={async (body) => {
-          await rtmApi.post("retail-order", body);
-          list.reload();
-        }}
-      />
       {viewing && <OrderDetail order={viewing} onClose={() => setViewing(null)} />}
       {delivering && <DeliverDialog order={delivering} onClose={() => setDelivering(null)} onDone={list.reload} />}
     </RtmPage>
@@ -273,55 +357,294 @@ const DELIVERY_TYPES = [
   { value: "DIRECT", label: "Direct delivery" },
 ];
 
+const DELIVERY_STATUS = [
+  { value: "ALL", label: "All" },
+  { value: "PENDING", label: "Pending" },
+  { value: "APPROVED", label: "Partly delivered" },
+  { value: "COMPLETED", label: "Delivered" },
+];
+const DELIVERY_ORDER_LABELS = { PENDING: "Pending", APPROVED: "Partly delivered", COMPLETED: "Delivered" };
+const deliverable = (o: Order) => o.status === "PENDING" || o.status === "APPROVED";
+
+interface DeliverySheet {
+  deliveryType: "ORDER" | "DIRECT";
+  orders: Order[];
+  deliveries: Delivery[];
+}
+
+/**
+ * Delivery as on Managerium: Delivery Type, Base Point › Route › Market (Sales
+ * Setup), Sales Force, Delivered By (distributor), Status and dates. Order Wise
+ * lists the market's retail orders; tick them and "Clear Order" delivers what is
+ * open on each, or Deliver one order item by item.
+ */
 export function DeliveryView() {
-  const lookups = useLookups();
   const territory = useTerritory();
+  const toast = useToast();
   const can = useFeaturePermissions(rtmPaths.delivery);
-  const f = useViewFilters({ deliveryType: "", ...EMPTY_TERRITORY, distributorId: "", from: today(), to: today() });
+  const f = useViewFilters({ deliveryType: "ORDER", ...EMPTY_TERRITORY, distributorId: "", status: "ALL", from: today(), to: today() });
   const a = f.applied;
-  const list = useResource(`rtm-deliveries-${f.key}`, () =>
-    rtmApi.get<Delivery[]>("delivery", { deliveryType: a.deliveryType, nodeId: nodeOf(a), srId: a.srId, distributorId: a.distributorId, from: a.from, to: a.to }),
+  const ready = Boolean(a.marketId && a.distributorId);
+  const list = useResource(`rtm-delivery-sheet-${f.key}`, () => (ready ? rtmApi.get<DeliverySheet>("delivery/sheet", a) : Promise.resolve(null)));
+  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId };
+  const distributors = useResource(`rtm-delivery-distributors-${JSON.stringify(area)}`, () =>
+    area.basePointId ? rtmApi.get<{ id: string; code: string; name: string }[]>("delivery/distributors", area) : Promise.resolve([]),
   );
+  const distributorList = distributors.data ?? [];
+  // Delivered By follows the area: keep the pick only while it serves that area.
+  const distributorId = distributorList.some((d) => d.id === f.draft.distributorId) ? f.draft.distributorId : distributorList.length === 1 ? distributorList[0].id : "";
+  if (distributorId !== f.draft.distributorId && !distributors.loading) f.set({ distributorId });
+
   const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [clearing, setClearing] = useState(false);
+  const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
+  const [delivering, setDelivering] = useState<Order | null>(null);
   const [viewing, setViewing] = useState<Delivery | null>(null);
-  const rows = searchOutlets(list.data, query);
-  const columns: Column<Delivery>[] = [
+  const isOrder = list.data?.deliveryType !== "DIRECT";
+  const orders = searchOutlets(list.data?.orders, query);
+  const deliveries = searchOutlets(list.data?.deliveries, query);
+  const open = orders.filter(deliverable);
+  const pickedOrders = open.filter((o) => picked.has(o.id));
+
+  const view = () => {
+    if (!f.draft.marketId) return toast.error("Pick a base point, route and market.");
+    if (!f.draft.distributorId) return toast.error(distributorList.length ? "Pick Delivered By." : "No distributor serves outlets in this market.");
+    if (f.draft.from > f.draft.to) return toast.error("From date is after To date.");
+    setPicked(new Set());
+    f.view(list.reload);
+  };
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const allPicked = open.length > 0 && open.every((o) => picked.has(o.id));
+
+  const orderColumns: Column<Order>[] = [
+    {
+      id: "pick",
+      header: "",
+      cell: (o) => (
+        <label className="-m-1 inline-flex size-7 cursor-pointer items-center justify-center">
+          <span className="sr-only">Tick {o.number}</span>
+          <Checkbox checked={picked.has(o.id)} disabled={!deliverable(o) || !can.create} onChange={() => toggle(o.id)} />
+        </label>
+      ),
+      className: "w-10",
+    },
     slColumn(),
-    actionColumn((d) => <RowAction label={`View ${d.number}`} icon={<Eye />} onClick={() => setViewing(d)} />),
+    outletColumn("Outlet"),
+    { id: "sr", header: "Sales Force", cell: (o) => srText(o) || "—", sortValue: (o) => o.sr ?? "" },
+    mobileColumn(),
+    { id: "date", header: "Date", cell: (o) => o.orderDate, sortValue: (o) => o.orderDate, className: "whitespace-nowrap" },
+    { id: "order", header: "Order", cell: (o) => <span className="font-mono text-xs font-semibold">{o.number}</span>, sortValue: (o) => o.number },
+    { id: "ordered", header: "Ordered", cell: (o) => qty(o.orderedQty), sortValue: (o) => o.orderedQty, className: "text-right tabular-nums" },
+    { id: "delivered", header: "Delivered", cell: (o) => qty(o.deliveredQty), sortValue: (o) => o.deliveredQty, className: "text-right tabular-nums" },
+    { id: "total", header: "Amount", cell: (o) => money(o.total), sortValue: (o) => o.total, className: "text-right tabular-nums" },
+    { id: "status", header: "Status", cell: (o) => <StatusBadge status={o.status} labels={DELIVERY_ORDER_LABELS} />, sortValue: (o) => o.status },
+    actionColumn((o) => (
+      <>
+        <RowAction label={`View ${o.number}`} icon={<Eye />} onClick={() => setViewingOrder(o)} />
+        {can.create && deliverable(o) && <RowAction label={`Deliver ${o.number}`} icon={<Truck />} onClick={() => setDelivering(o)} />}
+      </>
+    )),
+  ];
+  const directColumns: Column<Delivery>[] = [
+    slColumn(),
     outletColumn("Outlet"),
     { id: "sr", header: "Sales Force", cell: (d) => srText(d) || "—", sortValue: (d) => d.sr ?? "" },
     mobileColumn(),
     { id: "date", header: "Date", cell: (d) => d.deliveryDate, sortValue: (d) => d.deliveryDate, className: "whitespace-nowrap" },
+    { id: "number", header: "Delivery", cell: (d) => <span className="font-mono text-xs font-semibold">{d.number}</span>, sortValue: (d) => d.number },
+    { id: "total", header: "Amount", cell: (d) => money(d.total), sortValue: (d) => d.total, className: "text-right tabular-nums" },
     { id: "status", header: "Status", cell: (d) => <StatusBadge status={d.status} labels={DELIVERY_LABELS} /> },
+    actionColumn((d) => <RowAction label={`View ${d.number}`} icon={<Eye />} onClick={() => setViewing(d)} />),
   ];
+
   return (
     <RtmPage page={delivery}>
       <FilterBar>
-        <SelectField label="Delivery Type" className="w-40" value={f.draft.deliveryType} onChange={(e) => f.set({ deliveryType: e.target.value })} options={DELIVERY_TYPES} />
-        <TerritoryFields value={f.draft} onChange={f.set} territory={territory.data} />
-        <SelectField label="Delivery By" className="w-56" value={f.draft.distributorId} onChange={(e) => f.set({ distributorId: e.target.value })} options={options(lookups.data?.distributors, (d) => d.name, (d) => d.id, "All distributors")} />
+        <SelectField label="Delivery Type" required className="w-40" value={f.draft.deliveryType} onChange={(e) => f.set({ deliveryType: e.target.value })} options={DELIVERY_TYPES.filter((t) => t.value)} />
+        <TerritoryFields required value={f.draft} onChange={f.set} territory={territory.data} />
+        <SelectField
+          label="Delivered By"
+          required
+          className="w-56"
+          value={f.draft.distributorId}
+          disabled={!f.draft.basePointId || distributors.loading}
+          onChange={(e) => f.set({ distributorId: e.target.value })}
+          options={options(distributorList, (d) => `${d.code} · ${d.name}`, (d) => d.id, !f.draft.basePointId ? "Pick a base point first" : distributors.loading ? "Loading…" : distributorList.length ? "Select distributor" : "No distributor here")}
+        />
+        {f.draft.deliveryType === "ORDER" && <SelectField label="Status" required className="w-40" value={f.draft.status} onChange={(e) => f.set({ status: e.target.value })} options={DELIVERY_STATUS} />}
         <DateRange from={f.draft.from} to={f.draft.to} onChange={(from, to) => f.set({ from, to })} />
-        <ViewButton loading={list.loading} onClick={() => f.view(list.reload)} />
+        <ViewButton loading={list.loading} onClick={view} />
+        {isOrder && can.create && list.data && (
+          <Button className="mb-px ml-auto" disabled={open.length === 0} onClick={() => setPicked(allPicked ? new Set() : new Set(open.map((o) => o.id)))}>
+            {allPicked ? "Untick all" : `Tick all (${open.length})`}
+          </Button>
+        )}
+        {isOrder && can.create && (
+          <Button className={cn("mb-px", !list.data && "ml-auto")} variant="primary" disabled={pickedOrders.length === 0} onClick={() => setClearing(true)} title={pickedOrders.length ? undefined : "Tick the orders to deliver"}>
+            <Truck /> Clear Order{pickedOrders.length ? ` (${pickedOrders.length})` : ""}
+          </Button>
+        )}
       </FilterBar>
-      {list.error ? <ErrorState message={list.error.message} onRetry={list.reload} /> : !list.data ? <LoadingState /> : (
+      {!ready ? (
+        <EmptyState title="Pick a market">Choose Delivery Type, Base Point, Route, Market and Delivered By, then View.</EmptyState>
+      ) : list.error ? (
+        <ErrorState message={list.error.message} onRetry={list.reload} />
+      ) : !list.data ? (
+        <LoadingState />
+      ) : isOrder ? (
         <ListCard
-          title="Deliveries"
-          rows={rows}
+          title={`Orders · ${open.length} to deliver`}
+          rows={orders}
           query={query}
           onQuery={setQuery}
           exportPage="delivery"
           canExport={can.export}
           exportFile={{
-            title: `Deliveries ${a.from} to ${a.to}`,
-            headers: ["SL", "Delivery", "Type", "Order", "Outlet Code", "Outlet", "Sales Force", "Mobile", "Date", "Delivery By", "Total", "Status"],
-            row: (d, i) => [i + 1, d.number, d.isDirect ? "Direct" : "Against order", d.order, d.outletCode, d.outletName, srText(d) || null, d.outletPhone, d.deliveryDate, d.distributor, d.total, d.status === "COMPLETED" ? "Delivered" : d.status],
+            title: `Delivery ${a.from} to ${a.to}`,
+            headers: ["SL", "Order", "Outlet Code", "Outlet", "Sales Force", "Mobile", "Date", "Ordered", "Delivered", "Amount", "Status", "Deliveries"],
+            row: (o, i) => [i + 1, o.number, o.outletCode, o.outletName, srText(o) || null, o.outletPhone, o.orderDate, o.orderedQty, o.deliveredQty, o.total, DELIVERY_ORDER_LABELS[o.status as keyof typeof DELIVERY_ORDER_LABELS] ?? o.status, o.deliveries.join(", ")],
           }}
         >
-          <DataTable sheet rows={rows} columns={columns} getRowId={(d) => d.id} getRowLabel={(d) => d.number} emptyState={<EmptyState title="No deliveries">Nothing was delivered for these filters.</EmptyState>} />
+          <DataTable
+            sheet
+            rows={orders}
+            columns={orderColumns}
+            getRowId={(o) => o.id}
+            getRowLabel={(o) => o.number}
+            emptyState={<EmptyState title="No orders">No retail order of this market and distributor in these dates.</EmptyState>}
+            footer={(r) => ({ ordered: qty(r.reduce((t, o) => t + o.orderedQty, 0)), delivered: qty(r.reduce((t, o) => t + o.deliveredQty, 0)), total: money(r.reduce((t, o) => t + o.total, 0)) })}
+          />
+        </ListCard>
+      ) : (
+        <ListCard
+          title="Direct deliveries"
+          rows={deliveries}
+          query={query}
+          onQuery={setQuery}
+          exportPage="delivery"
+          canExport={can.export}
+          exportFile={{
+            title: `Direct Delivery ${a.from} to ${a.to}`,
+            headers: ["SL", "Delivery", "Outlet Code", "Outlet", "Sales Force", "Mobile", "Date", "Delivered By", "Amount", "Status"],
+            row: (d, i) => [i + 1, d.number, d.outletCode, d.outletName, srText(d) || null, d.outletPhone, d.deliveryDate, d.distributor, d.total, "Delivered"],
+          }}
+        >
+          <DataTable
+            sheet
+            rows={deliveries}
+            columns={directColumns}
+            getRowId={(d) => d.id}
+            getRowLabel={(d) => d.number}
+            emptyState={<EmptyState title="No direct deliveries">Nothing was delivered without an order here in these dates.</EmptyState>}
+            footer={(r) => ({ total: money(r.reduce((t, d) => t + d.total, 0)) })}
+          />
         </ListCard>
       )}
+      {clearing && (
+        <ClearOrdersDialog
+          orders={pickedOrders}
+          onClose={() => setClearing(false)}
+          onDone={(deliveredIds) => {
+            setPicked((p) => new Set([...p].filter((id) => !deliveredIds.includes(id))));
+            list.reload();
+          }}
+        />
+      )}
+      {viewingOrder && <OrderDetail order={viewingOrder} onClose={() => setViewingOrder(null)} />}
+      {delivering && <DeliverDialog order={delivering} onClose={() => setDelivering(null)} onDone={list.reload} />}
       {viewing && <DeliveryDetail delivery={viewing} onClose={() => setViewing(null)} />}
     </RtmPage>
+  );
+}
+
+/** "Clear Order": delivers what is open on each ticked order; reports any that could not be delivered. */
+function ClearOrdersDialog({ orders, onClose, onDone }: { orders: Order[]; onClose: () => void; onDone: (deliveredIds: string[]) => void }) {
+  const toast = useToast();
+  const latest = orders.reduce((d, o) => (o.orderDate > d ? o.orderDate : d), "");
+  const [date, setDate] = useState(today() < latest ? latest : today());
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<{ number: string; message: string }[]>([]);
+  const amount = orders.reduce((t, o) => t + (o.orderedQty ? (o.total * (o.orderedQty - o.deliveredQty)) / o.orderedQty : 0), 0);
+  const submit = async () => {
+    setSaving(true);
+    try {
+      const r = await rtmApi.post<{ delivered: { orderId: string; number: string }[]; failed: { orderId: string; number: string; message: string }[] }>("delivery/clear", { orderIds: orders.map((o) => o.id), deliveryDate: date });
+      if (r.delivered.length) toast.success(`${r.delivered.length} order${r.delivered.length === 1 ? "" : "s"} delivered. Stock left the distributor.`);
+      onDone(r.delivered.map((d) => d.orderId));
+      if (r.failed.length) setFailed(r.failed);
+      else onClose();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Dialog
+      open
+      size="lg"
+      title="Clear Order"
+      description={`Deliver everything still open on ${orders.length} order${orders.length === 1 ? "" : "s"}.`}
+      onClose={onClose}
+      onSubmit={failed.length ? undefined : submit}
+      footer={
+        failed.length ? (
+          <Button onClick={onClose}>Close</Button>
+        ) : (
+          <>
+            <Button onClick={onClose} disabled={saving}>Cancel</Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              {!saving && <Truck />} Deliver {orders.length}
+            </Button>
+          </>
+        )
+      }
+    >
+      {failed.length ? (
+        <div className="flex flex-col gap-2 text-[13px]">
+          <p className="font-semibold text-danger">{failed.length} order{failed.length === 1 ? " was" : "s were"} not delivered:</p>
+          <ul className="flex flex-col gap-1.5">
+            {failed.map((x) => (
+              <li key={x.number} className="rounded border border-line px-3 py-2">
+                <span className="font-mono text-xs font-semibold">{x.number}</span> <span className="text-ink-muted">{x.message}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <TextField label="Delivery date" type="date" required value={date} min={latest} onChange={(e) => setDate(e.target.value)} className="max-w-48" />
+          <div className="max-h-64 overflow-y-auto rounded border border-line">
+            <table className="w-full text-[13px]">
+              <thead className="sticky top-0 bg-canvas text-xs text-ink-muted">
+                <tr>
+                  <th className="px-2.5 py-2 text-left font-semibold">Order</th>
+                  <th className="px-2.5 py-2 text-left font-semibold">Outlet</th>
+                  <th className="px-2.5 py-2 text-right font-semibold">Open qty</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((o) => (
+                  <tr key={o.id} className="border-t border-line">
+                    <td className="px-2.5 py-1.5 font-mono text-xs font-semibold">{o.number}</td>
+                    <td className="px-2.5 py-1.5">{o.outletName}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{qty(o.orderedQty - o.deliveredQty)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-ink-muted">About {money(amount)} goes on the outlets&apos; dues. Stock leaves the distributor; an order short of stock is skipped and shown here.</p>
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -411,85 +734,140 @@ function DeliverDialog({ order, onClose, onDone }: { order: Order; onClose: () =
 
 // ── Direct delivery ──────────────────────────────────────────────────────────
 
-/** Excel of the rows ticked in a list (the list's bulk action). */
-function selectedExcel<T>(download: (rows: readonly T[]) => Promise<void>) {
-  return (selected: T[], clear: () => void): MenuItem[] => [
-    {
-      label: `Excel (${selected.length} selected)`,
-      icon: <FileSpreadsheet className="size-4" />,
-      onSelect: () => void download(selected).then(clear),
-    },
-  ];
-}
-
 export function DirectDeliveryView() {
-  const lookups = useLookups();
+  const params = useSearchParams();
+  const router = useRouter();
   const territory = useTerritory();
+  const toast = useToast();
   const can = useFeaturePermissions(rtmPaths.directDelivery);
-  const f = useViewFilters({ ...EMPTY_TERRITORY, distributorId: "", date: today() });
+  const KEYS = ["basePointId", "routeId", "marketId", "srId", "distributorId", "date"] as const;
+  const f = useViewFilters({ ...EMPTY_TERRITORY, distributorId: "", date: today(), ...Object.fromEntries(KEYS.map((k) => [k, params.get(k) ?? ""]).filter(([, v]) => v)) });
   const a = f.applied;
-  const list = useResource(`rtm-direct-${f.key}`, () => rtmApi.get<Delivery[]>("direct-delivery", { nodeId: nodeOf(a), srId: a.srId, distributorId: a.distributorId, from: a.date, to: a.date }));
+  const ready = Boolean(a.marketId && a.distributorId);
+  const list = useResource(`rtm-direct-sheet-${f.key}`, () => (ready ? rtmApi.get<DirectRow[]>("direct-delivery/sheet", a) : Promise.resolve([] as DirectRow[])));
+  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId };
+  const distributors = useResource(`rtm-direct-distributors-${JSON.stringify(area)}`, () =>
+    area.basePointId ? rtmApi.get<{ id: string; code: string; name: string }[]>("direct-delivery/distributors", area) : Promise.resolve([]),
+  );
+  const distributorList = distributors.data ?? [];
+  const distributorId = distributorList.some((d) => d.id === f.draft.distributorId) ? f.draft.distributorId : distributorList.length === 1 ? distributorList[0].id : "";
+  if (distributorId !== f.draft.distributorId && !distributors.loading && distributors.data) f.set({ distributorId });
+
   const [query, setQuery] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [viewing, setViewing] = useState<Delivery | null>(null);
+  const [viewing, setViewing] = useState<DirectRow | null>(null);
   const rows = searchOutlets(list.data, query);
-  const file: ExportFile<Delivery> = {
-    title: `Direct Deliveries ${a.date}`,
-    headers: ["SL", "Delivery", "Outlet Code", "Outlet", "Sales Force", "Mobile", "Date", "Delivered By", "Total", "Status"],
-    row: (d, i) => [i + 1, d.number, d.outletCode, d.outletName, srText(d) || null, d.outletPhone, d.deliveryDate, d.distributor, d.total, d.status === "COMPLETED" ? "Delivered" : d.status],
+  const query$ = (v: Record<(typeof KEYS)[number], string>) => new URLSearchParams(KEYS.filter((k) => v[k]).map((k) => [k, v[k]])).toString();
+  const view = () => {
+    if (!f.draft.marketId) return toast.error("Pick a base point, route and market.");
+    if (!f.draft.distributorId) return toast.error(distributorList.length ? "Pick Delivered By." : "No distributor serves outlets in this market.");
+    router.replace(`${rtmPaths.directDelivery}?${query$(f.draft)}`, { scroll: false });
+    f.view(list.reload);
   };
-  const selected = useListExport("direct-delivery", file);
-  const fields: FieldDef[] = [
-    { name: "deliveryDate", label: "Delivery date", type: "date", required: true },
-    { name: "outletId", label: "Outlet", type: "select", required: true, options: outletOptions(lookups.data) },
-    { name: "srId", label: "Sales representative", type: "select", options: srOptions(lookups.data) },
-    { name: "discount", label: "Discount", type: "number" },
-    { name: "remarks", label: "Remarks", type: "textarea", wide: true },
-  ];
-  const columns: Column<Delivery>[] = [
+  const createHref = (r: DirectRow) =>
+    `${rtmPaths.directDelivery}/new?${new URLSearchParams({ outletId: r.outletId, date: r.date, ...(a.srId || r.srId ? { srId: a.srId || r.srId! } : {}), back: query$(a) })}`;
+  const columns: Column<DirectRow>[] = [
     slColumn(),
     outletColumn("Outlet"),
-    { id: "sr", header: "Sales Force", cell: (d) => srText(d) || "—" },
+    { id: "sr", header: "Sales Force", cell: (r) => srText(r) || "—", sortValue: (r) => r.sr ?? "" },
     mobileColumn(),
-    { id: "date", header: "Date", cell: (d) => d.deliveryDate, className: "whitespace-nowrap" },
-    { id: "status", header: "Status", cell: (d) => <StatusBadge status={d.status} labels={DELIVERY_LABELS} /> },
-    actionColumn((d) => <RowAction label={`View ${d.number}`} icon={<Eye />} onClick={() => setViewing(d)} />, "Actions"),
+    { id: "date", header: "Date", cell: (r) => r.date, className: "whitespace-nowrap" },
+    { id: "delivery", header: "Delivery", cell: (r) => (r.deliveries.length ? <span className="font-mono text-xs font-semibold">{r.deliveries.map((d) => d.number).join(", ")}</span> : "—") },
+    { id: "qty", header: "Item Qty", cell: (r) => qty(r.qty), sortValue: (r) => r.qty, className: "text-right tabular-nums" },
+    { id: "total", header: "Amount", cell: (r) => money(r.total), sortValue: (r) => r.total, className: "text-right tabular-nums" },
+    { id: "status", header: "Status", cell: (r) => <Badge variant={r.status === "DELIVERED" ? "success" : "warning"}>{r.status === "DELIVERED" ? "Delivered" : "Pending"}</Badge>, sortValue: (r) => r.status },
+    actionColumn(
+      (r) => (
+        <>
+          {can.create && (
+            <Link href={createHref(r)} aria-label={`Deliver to ${r.outletName}`} title="Create Direct Delivery" className={buttonClasses("ghost", "icon")}>
+              <Plus />
+            </Link>
+          )}
+          {r.deliveries.length > 0 && <RowAction label={`Deliveries to ${r.outletName}`} icon={<Eye />} onClick={() => setViewing(r)} />}
+        </>
+      ),
+      "Actions",
+    ),
   ];
   return (
-    <RtmPage page={directDelivery} actions={can.create && <Button variant="primary" onClick={() => setCreating(true)}><Plus /> New Direct Delivery</Button>}>
+    <RtmPage page={directDelivery}>
       <FilterBar>
-        <TerritoryFields value={f.draft} onChange={f.set} territory={territory.data} />
-        <SelectField label="Delivered By" className="w-56" value={f.draft.distributorId} onChange={(e) => f.set({ distributorId: e.target.value })} options={options(lookups.data?.distributors, (d) => d.name, (d) => d.id, "All distributors")} />
-        <TextField label="Date" type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
-        <ViewButton loading={list.loading} onClick={() => f.view(list.reload)} />
+        <TerritoryFields required value={f.draft} onChange={f.set} territory={territory.data} />
+        <SelectField
+          label="Delivered By"
+          required
+          className="w-56"
+          value={f.draft.distributorId}
+          disabled={!f.draft.basePointId || distributors.loading}
+          onChange={(e) => f.set({ distributorId: e.target.value })}
+          options={options(distributorList, (d) => `${d.code} · ${d.name}`, (d) => d.id, !f.draft.basePointId ? "Pick a base point first" : distributors.loading ? "Loading…" : distributorList.length ? "Select distributor" : "No distributor here")}
+        />
+        <TextField label="Date" required type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
+        <ViewButton loading={list.loading} onClick={view} />
       </FilterBar>
-      {list.error ? <ErrorState message={list.error.message} onRetry={list.reload} /> : !list.data ? <LoadingState /> : (
-        <ListCard title="Direct Deliveries" rows={rows} query={query} onQuery={setQuery} exportPage="direct-delivery" canExport={can.export} exportFile={file}>
+      {!ready ? (
+        <EmptyState title="Pick a market">Choose Base Point, Route, Market and Delivered By, then View the outlets to deliver to without an order.</EmptyState>
+      ) : list.error ? (
+        <ErrorState message={list.error.message} onRetry={list.reload} />
+      ) : !list.data ? (
+        <LoadingState />
+      ) : (
+        <ListCard
+          title={`Outlets · ${(list.data ?? []).filter((r) => r.status === "DELIVERED").length} delivered`}
+          rows={rows}
+          query={query}
+          onQuery={setQuery}
+          exportPage="direct-delivery"
+          canExport={can.export}
+          exportFile={{
+            title: `Direct Delivery ${a.date}`,
+            headers: ["SL", "Outlet Code", "Outlet", "Sales Force", "Mobile", "Date", "Delivery", "Item Qty", "Amount", "Status"],
+            row: (r, i) => [i + 1, r.outletCode, r.outletName, srText(r) || null, r.outletPhone, r.date, r.deliveries.map((d) => d.number).join(", ") || null, r.qty, r.total, r.status === "DELIVERED" ? "Delivered" : "Pending"],
+          }}
+        >
           <DataTable
+            sheet
             rows={rows}
             columns={columns}
-            getRowId={(d) => d.id}
-            getRowLabel={(d) => `${d.number} ${d.outletName}`}
-            bulkActions={can.export ? selectedExcel(selected.download) : undefined}
-            emptyState={<EmptyState title="No direct deliveries">Nothing was delivered for these filters.</EmptyState>}
+            getRowId={(r) => r.outletId}
+            getRowLabel={(r) => r.outletName}
+            emptyState={<EmptyState title="No outlets">No approved outlet of this distributor has this market as its area in Outlet Setup.</EmptyState>}
+            footer={(r) => ({ qty: qty(r.reduce((t, x) => t + x.qty, 0)), total: money(r.reduce((t, x) => t + x.total, 0)) })}
           />
         </ListCard>
       )}
-      <FormDialog
-        open={creating}
-        title="New Direct Delivery"
-        fields={fields}
-        initial={{ deliveryDate: a.date, srId: a.srId }}
-        lines={{ items: lookups.data?.items ?? [], rate: true }}
-        onClose={() => setCreating(false)}
-        onSubmit={async (body) => {
-          await rtmApi.post("direct-delivery", body);
-          list.reload();
-        }}
-      />
-      {viewing && <DeliveryDetail delivery={viewing} onClose={() => setViewing(null)} />}
+      {viewing && (
+        <Dialog open size="xl" title={`Direct deliveries · ${viewing.outletName}`} description={`${viewing.outletCode} · ${viewing.date}`} onClose={() => setViewing(null)} footer={<Button onClick={() => setViewing(null)}>Close</Button>}>
+          <div className="flex flex-col gap-4">
+            {viewing.deliveries.map((d) => (
+              <div key={d.id} className="flex flex-col gap-2 rounded border border-line p-3">
+                <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                  <span className="font-mono text-xs font-semibold">{d.number}</span>
+                  <span className="text-ink-muted">{srText(d) || "No sales force"}</span>
+                  {d.remarks && <span className="text-ink-muted">· {d.remarks}</span>}
+                </div>
+                <LinesTable lines={d.lines} />
+                <Totals subtotal={d.subtotal} discount={d.discount} total={d.total} />
+              </div>
+            ))}
+          </div>
+        </Dialog>
+      )}
     </RtmPage>
   );
+}
+
+/** An outlet on the Direct Delivery list with that day's direct deliveries. */
+interface DirectRow extends OutletRef {
+  outletId: string;
+  date: string;
+  srId: string | null;
+  sr: string | null;
+  srCode: string | null;
+  status: "PENDING" | "DELIVERED";
+  deliveries: Delivery[];
+  qty: number;
+  total: number;
 }
 
 // ── Collection ───────────────────────────────────────────────────────────────
@@ -501,11 +879,26 @@ interface CollectionDay extends OutletRef {
   date: string;
   srId: string | null;
   sr: string | null;
+  srCode: string | null;
   delivered: number;
   collected: number;
   rest: number;
   /** Everything the outlet owes now (the most that can be collected). */
   due: number;
+  /** Collections taken that day. */
+  collections: number;
+}
+
+interface CollectionRow {
+  id: string;
+  number: string;
+  collectionDate: string;
+  sr: string | null;
+  amount: number;
+  method: string;
+  reference: string | null;
+  remarks: string | null;
+  status: string;
 }
 
 const METHODS = [
@@ -514,64 +907,106 @@ const METHODS = [
   { value: "MFS", label: "Mobile money (bKash / Nagad)" },
   { value: "CHEQUE", label: "Cheque" },
 ];
+const methodLabel = (m: string) => METHODS.find((x) => x.value === m)?.label ?? m;
 
+/**
+ * Retail Collection as on Managerium: Base Point › Route › Market, Sales Force,
+ * Outlet and a date list the market's outlets that had a delivery or collection
+ * that day or still owe money; Collect takes money against what they owe.
+ */
 export function CollectionView() {
   const lookups = useLookups();
   const territory = useTerritory();
+  const toast = useToast();
   const can = useFeaturePermissions(rtmPaths.collection);
   const f = useViewFilters({ ...EMPTY_TERRITORY, outletId: "", date: today() });
   const a = f.applied;
-  const list = useResource(`rtm-collection-day-${f.key}`, () => rtmApi.get<CollectionDay[]>("collection/summary", { date: a.date, nodeId: nodeOf(a), srId: a.srId, outletId: a.outletId }));
+  const ready = Boolean(a.marketId);
+  const list = useResource(`rtm-collection-day-${f.key}`, () => (ready ? rtmApi.get<CollectionDay[]>("collection/summary", a) : Promise.resolve([] as CollectionDay[])));
+  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId };
+  const outlets = useResource(`rtm-collection-outlets-${JSON.stringify(area)}`, () =>
+    area.basePointId ? rtmApi.get<{ id: string; code: string; name: string }[]>("collection/outlets", area) : Promise.resolve([]),
+  );
   const [query, setQuery] = useState("");
   const [collecting, setCollecting] = useState<CollectionDay | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [viewing, setViewing] = useState<CollectionDay | null>(null);
   const rows = searchOutlets(list.data, query);
+
+  const view = () => {
+    if (!f.draft.marketId) return toast.error("Pick a base point, route and market.");
+    f.view(list.reload);
+  };
+  const setArea = (v: TerritoryValue) => {
+    // The outlet belongs to the area: a new area clears it.
+    const sameArea = v.basePointId === f.draft.basePointId && v.routeId === f.draft.routeId && v.marketId === f.draft.marketId;
+    f.set({ ...v, outletId: sameArea ? f.draft.outletId : "" });
+  };
   const collectFields: FieldDef[] = [
-    { name: "collectionDate", label: "Date", type: "date", required: true },
-    { name: "amount", label: "Amount", type: "number", required: true, hint: collecting ? `Rest ${money(collecting.rest)} · owes ${money(collecting.due)} in all` : undefined },
+    { name: "amount", label: "Amount", type: "number", required: true, hint: collecting ? `Rest today ${money(collecting.rest)} · owes ${money(collecting.due)} in all` : undefined },
     { name: "method", label: "Method", type: "select", options: METHODS },
-    { name: "reference", label: "Reference / money receipt" },
-    { name: "srId", label: "Collected by (SR)", type: "select", options: srOptions(lookups.data) },
+    { name: "reference", label: "Reference (money receipt, transaction or cheque no.)", hint: "Needed for bank, mobile money and cheque." },
+    { name: "srId", label: "Collected by (sales force)", type: "select", options: srOptions(lookups.data) },
     { name: "remarks", label: "Remarks", type: "textarea", wide: true },
   ];
-  const newFields: FieldDef[] = [collectFields[0], { name: "outletId", label: "Outlet", type: "select", required: true, options: outletOptions(lookups.data) }, ...collectFields.slice(1)];
   const columns: Column<CollectionDay>[] = [
     slColumn(),
-    actionColumn((c) =>
-      can.create ? (
-        <Button size="sm" variant={c.rest > 0 ? "accent-soft" : "ghost"} disabled={c.due <= 0} title={c.due <= 0 ? "Nothing is due" : `Collect from ${c.outletName}`} onClick={() => setCollecting(c)}>
-          <Wallet /> Collect
-        </Button>
-      ) : null,
-    ),
     outletColumn("Outlet Name"),
+    { id: "sr", header: "Sales Force", cell: (c) => srText(c) || "—", sortValue: (c) => c.sr ?? "" },
     mobileColumn(),
     { id: "date", header: "Date", cell: (c) => c.date, className: "whitespace-nowrap" },
     { id: "delivered", header: "Delivered Amount", cell: (c) => money(c.delivered), sortValue: (c) => c.delivered, className: "text-right tabular-nums" },
     { id: "collected", header: "Collection Amount", cell: (c) => money(c.collected), sortValue: (c) => c.collected, className: "text-right tabular-nums" },
     { id: "rest", header: "Rest Amount", cell: (c) => <span className={cn(c.rest > 0 && "font-semibold text-warning")}>{money(c.rest)}</span>, sortValue: (c) => c.rest, className: "text-right tabular-nums" },
+    { id: "due", header: "Total Due", cell: (c) => <span className={cn(c.due > 0 && "font-semibold text-ink")}>{money(c.due)}</span>, sortValue: (c) => c.due, className: "text-right tabular-nums" },
+    actionColumn(
+      (c) => (
+        <>
+          {can.create && (
+            <Button size="sm" variant={c.due > 0 ? "accent-soft" : "ghost"} disabled={c.due <= 0} title={c.due <= 0 ? "Nothing is due" : `Collect from ${c.outletName}`} onClick={() => setCollecting(c)}>
+              <Wallet /> Collect
+            </Button>
+          )}
+          {c.collections > 0 && <RowAction label={`Collections of ${c.outletName} on ${c.date}`} icon={<Eye />} onClick={() => setViewing(c)} />}
+        </>
+      ),
+      "Action",
+    ),
   ];
-  const sum = (r: readonly CollectionDay[], k: "delivered" | "collected" | "rest") => money(r.reduce((t, c) => t + c[k], 0));
+  const sum = (r: readonly CollectionDay[], k: "delivered" | "collected" | "rest" | "due") => money(r.reduce((t, c) => t + c[k], 0));
   return (
-    <RtmPage page={collection} actions={can.create && <Button variant="primary" onClick={() => setCreating(true)}><Plus /> New Collection</Button>}>
+    <RtmPage page={collection}>
       <FilterBar>
-        <TerritoryFields value={f.draft} onChange={f.set} territory={territory.data} />
-        <SelectField label="Outlet" className="w-64" value={f.draft.outletId} onChange={(e) => f.set({ outletId: e.target.value })} options={options(lookups.data?.outlets, (o) => `${o.code} · ${o.name}`, (o) => o.id, "All outlets")} />
-        <TextField label="Date" type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
-        <ViewButton loading={list.loading} onClick={() => f.view(list.reload)} />
+        <TerritoryFields required value={f.draft} onChange={setArea} territory={territory.data} />
+        <SelectField
+          label="Outlet"
+          className="w-64"
+          value={f.draft.outletId}
+          disabled={!f.draft.basePointId}
+          onChange={(e) => f.set({ outletId: e.target.value })}
+          options={options(outlets.data, (o) => `${o.code} · ${o.name}`, (o) => o.id, f.draft.basePointId ? "All outlets" : "Pick a base point first")}
+        />
+        <TextField label="Date" required type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
+        <ViewButton loading={list.loading} onClick={view} />
       </FilterBar>
-      {list.error ? <ErrorState message={list.error.message} onRetry={list.reload} /> : !list.data ? <LoadingState /> : (
+      {!ready ? (
+        <EmptyState title="Pick a market">Choose Base Point, Route and Market, then View to see what each outlet got delivered, paid and still owes.</EmptyState>
+      ) : list.error ? (
+        <ErrorState message={list.error.message} onRetry={list.reload} />
+      ) : !list.data ? (
+        <LoadingState />
+      ) : (
         <ListCard
-          title="Collections"
+          title="Retail Collection"
           rows={rows}
           query={query}
           onQuery={setQuery}
+          placeholder="Search by outlet name…"
           exportPage="collection"
           canExport={can.export}
           exportFile={{
-            title: `Collections ${a.date}`,
-            headers: ["SL", "Outlet Code", "Outlet Name", "Mobile", "Date", "Delivered Amount", "Collection Amount", "Rest Amount"],
-            row: (c, i) => [i + 1, c.outletCode, c.outletName, c.outletPhone, c.date, c.delivered, c.collected, c.rest],
+            title: `Retail Collection ${a.date}`,
+            headers: ["SL", "Outlet Code", "Outlet Name", "Sales Force", "Mobile", "Date", "Delivered Amount", "Collection Amount", "Rest Amount", "Total Due"],
+            row: (c, i) => [i + 1, c.outletCode, c.outletName, srText(c) || null, c.outletPhone, c.date, c.delivered, c.collected, c.rest, c.due],
           }}
         >
           <DataTable
@@ -580,35 +1015,79 @@ export function CollectionView() {
             columns={columns}
             getRowId={(c) => c.outletId}
             getRowLabel={(c) => c.outletName}
-            emptyState={<EmptyState title="Nothing delivered or collected">No outlet had a delivery or a collection for these filters.</EmptyState>}
-            footer={(r) => ({ delivered: sum(r, "delivered"), collected: sum(r, "collected"), rest: sum(r, "rest") })}
+            emptyState={<EmptyState title="Nothing to collect">No outlet here had a delivery or collection on {a.date}, and none owes money.</EmptyState>}
+            footer={(r) => ({ delivered: sum(r, "delivered"), collected: sum(r, "collected"), rest: sum(r, "rest"), due: sum(r, "due") })}
           />
         </ListCard>
       )}
       <FormDialog
         open={collecting !== null}
-        title={collecting ? `Collect from ${collecting.outletName}` : ""}
+        title={collecting ? `Collect from ${collecting.outletName} · ${collecting.date}` : ""}
         fields={collectFields}
-        initial={collecting ? { collectionDate: collecting.date, amount: collecting.rest > 0 ? String(collecting.rest) : "", method: "CASH", srId: collecting.srId ?? "" } : undefined}
+        initial={collecting ? { amount: String(collecting.rest > 0 ? collecting.rest : collecting.due), method: "CASH", srId: collecting.srId ?? "" } : undefined}
         submitLabel="Collect"
         onClose={() => setCollecting(null)}
         onSubmit={async (body) => {
-          await rtmApi.post("collection", { ...body, outletId: collecting!.outletId });
+          const r = await rtmApi.post<{ number: string }>("collection", { ...body, outletId: collecting!.outletId, collectionDate: collecting!.date });
+          toast.success(`${r.number} saved.`);
           list.reload();
         }}
       />
-      <FormDialog
-        open={creating}
-        title="New Collection"
-        fields={newFields}
-        initial={{ collectionDate: a.date, method: "CASH", srId: a.srId }}
-        onClose={() => setCreating(false)}
-        onSubmit={async (body) => {
-          await rtmApi.post("collection", body);
-          list.reload();
-        }}
-      />
+      {viewing && <DayCollections day={viewing} canCancel={can.edit} onClose={() => setViewing(null)} onChange={list.reload} />}
     </RtmPage>
+  );
+}
+
+/** The collections an outlet paid on one day, with Cancel for one taken by mistake. */
+function DayCollections({ day, canCancel, onClose, onChange }: { day: CollectionDay; canCancel: boolean; onClose: () => void; onChange: () => void }) {
+  const rows = useResource(`rtm-collections-${day.outletId}-${day.date}`, () => rtmApi.get<CollectionRow[]>("collection", { outletId: day.outletId, from: day.date, to: day.date }));
+  const { busy, run } = useAction(() => {
+    rows.reload();
+    onChange();
+  });
+  return (
+    <Dialog open size="lg" title={`Collections · ${day.outletName}`} description={`${day.outletCode} · ${day.date}`} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+      {rows.error ? (
+        <ErrorState message={rows.error.message} onRetry={rows.reload} />
+      ) : !rows.data ? (
+        <LoadingState />
+      ) : (
+        <div className="overflow-x-auto rounded border border-line">
+          <table className="w-full text-[13px]">
+            <thead className="bg-canvas text-xs text-ink-muted">
+              <tr>
+                <th className="px-2.5 py-2 text-left font-semibold">Receipt</th>
+                <th className="px-2.5 py-2 text-left font-semibold">Method</th>
+                <th className="px-2.5 py-2 text-left font-semibold">Reference</th>
+                <th className="px-2.5 py-2 text-left font-semibold">Sales force</th>
+                <th className="px-2.5 py-2 text-right font-semibold">Amount</th>
+                <th className="px-2.5 py-2 text-left font-semibold">Status</th>
+                <th className="w-12 px-2.5 py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.data.map((c) => (
+                <tr key={c.id} className={cn("border-t border-line", c.status === "CANCELLED" && "text-ink-faint line-through")}>
+                  <td className="px-2.5 py-1.5 font-mono text-xs font-semibold">{c.number}</td>
+                  <td className="px-2.5 py-1.5">{methodLabel(c.method)}</td>
+                  <td className="px-2.5 py-1.5">{c.reference ?? "—"}</td>
+                  <td className="px-2.5 py-1.5">{c.sr ?? "—"}</td>
+                  <td className="px-2.5 py-1.5 text-right tabular-nums">{money(c.amount)}</td>
+                  <td className="px-2.5 py-1.5 no-underline">
+                    <StatusBadge status={c.status} labels={{ COMPLETED: "Collected" }} />
+                  </td>
+                  <td className="px-2.5 py-1">
+                    {canCancel && c.status !== "CANCELLED" && (
+                      <RowAction label={`Cancel ${c.number}`} tone="danger" icon={<X />} loading={busy === c.id} onClick={() => run(c.id, () => rtmApi.post(`collection/${c.id}/cancel`), `${c.number} cancelled; the outlet owes it again.`)} />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -632,103 +1111,248 @@ interface ReturnRow extends OutletRef {
   updatedAt: string;
 }
 
-const RETURN_LABELS = { COMPLETED: "Returned" };
-const RETURN_DELIVERY_TYPES = [...DELIVERY_TYPES, { value: "NONE", label: "Without delivery" }];
-const returnTypeLabel = (r: ReturnRow) => (r.deliveryType === "DIRECT" ? "Direct delivery" : r.deliveryType === "ORDER" ? "Against order" : "Without delivery");
+/** A delivery on the Sales Return list, with what can still come back per item. */
+interface ReturnableDelivery extends Delivery {
+  returnLines: { itemId: string; itemCode: string; itemName: string; uom: string; delivered: number; returned: number; open: number; rate: number }[];
+  returnedValue: number;
+  returnStatus: "NONE" | "PARTLY" | "FULL";
+}
 
+const RETURN_LABELS = { COMPLETED: "Returned" };
+const RETURN_STATUS: Record<ReturnableDelivery["returnStatus"], { label: string; variant: "neutral" | "warning" | "success" }> = {
+  NONE: { label: "Delivered", variant: "neutral" },
+  PARTLY: { label: "Partly returned", variant: "warning" },
+  FULL: { label: "Fully returned", variant: "success" },
+};
+const RETURN_REASONS = ["Damaged", "Expired", "Near expiry", "Wrong item", "Not sold", "Other"].map((r) => ({ value: r, label: r }));
+
+/**
+ * Sales Return as on Managerium: Delivery Type, Base Point › Route › Market,
+ * Sales Force, Delivered By and the delivery date list that day's deliveries;
+ * Return takes goods back against one of them.
+ */
 export function SalesReturnView() {
-  const lookups = useLookups();
   const territory = useTerritory();
+  const toast = useToast();
   const can = useFeaturePermissions(rtmPaths.salesReturn);
-  const f = useViewFilters({ deliveryType: "", ...EMPTY_TERRITORY, distributorId: "", date: today() });
+  const f = useViewFilters({ deliveryType: "ORDER", ...EMPTY_TERRITORY, distributorId: "", date: today() });
   const a = f.applied;
-  const list = useResource(`rtm-returns-${f.key}`, () =>
-    rtmApi.get<ReturnRow[]>("sales-return", { deliveryType: a.deliveryType, nodeId: nodeOf(a), srId: a.srId, distributorId: a.distributorId, from: a.date, to: a.date }),
+  const ready = Boolean(a.marketId && a.distributorId);
+  const list = useResource(`rtm-return-sheet-${f.key}`, () => (ready ? rtmApi.get<ReturnableDelivery[]>("sales-return/sheet", a) : Promise.resolve([] as ReturnableDelivery[])));
+  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId };
+  const distributors = useResource(`rtm-return-distributors-${JSON.stringify(area)}`, () =>
+    area.basePointId ? rtmApi.get<{ id: string; code: string; name: string }[]>("sales-return/distributors", area) : Promise.resolve([]),
   );
+  const distributorList = distributors.data ?? [];
+  const distributorId = distributorList.some((d) => d.id === f.draft.distributorId) ? f.draft.distributorId : distributorList.length === 1 ? distributorList[0].id : "";
+  if (distributorId !== f.draft.distributorId && !distributors.loading) f.set({ distributorId });
+
   const [query, setQuery] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [viewing, setViewing] = useState<ReturnRow | null>(null);
+  const [returning, setReturning] = useState<ReturnableDelivery | null>(null);
+  const [viewing, setViewing] = useState<ReturnableDelivery | null>(null);
   const rows = searchOutlets(list.data, query);
-  const file: ExportFile<ReturnRow> = {
-    title: `Sales Returns ${a.date}`,
-    headers: ["SL", "Return", "Delivery Type", "Delivery", "Outlet Code", "Outlet", "Sales Force", "Mobile", "Date", "Delivered By", "Reason", "Value", "Status"],
-    row: (r, i) => [i + 1, r.number, returnTypeLabel(r), r.delivery, r.outletCode, r.outletName, srText(r) || null, r.outletPhone, r.returnDate, r.distributor, r.reason, r.total, r.status === "COMPLETED" ? "Returned" : r.status],
+  const view = () => {
+    if (!f.draft.marketId) return toast.error("Pick a base point, route and market.");
+    if (!f.draft.distributorId) return toast.error(distributorList.length ? "Pick Delivered By." : "No distributor serves outlets in this market.");
+    f.view(list.reload);
   };
-  const selected = useListExport("sales-return", file);
-  const fields: FieldDef[] = [
-    { name: "returnDate", label: "Return date", type: "date", required: true },
-    { name: "outletId", label: "Outlet", type: "select", required: true, options: outletOptions(lookups.data) },
-    { name: "reason", label: "Reason", type: "select", options: ["Damaged", "Expired", "Near expiry", "Wrong item", "Not sold", "Other"].map((r) => ({ value: r, label: r })) },
-  ];
-  const columns: Column<ReturnRow>[] = [
+  const columns: Column<ReturnableDelivery>[] = [
     slColumn(),
     outletColumn("Outlet"),
-    { id: "sr", header: "Sales Force", cell: (r) => srText(r) || "—" },
+    { id: "sr", header: "Sales Force", cell: (d) => srText(d) || "—", sortValue: (d) => d.sr ?? "" },
     mobileColumn(),
-    { id: "date", header: "Date", cell: (r) => r.returnDate, className: "whitespace-nowrap" },
-    { id: "status", header: "Status", cell: (r) => <StatusBadge status={r.status} labels={RETURN_LABELS} /> },
-    actionColumn((r) => <RowAction label={`View ${r.number}`} icon={<Eye />} onClick={() => setViewing(r)} />, "Actions"),
+    { id: "date", header: "Date", cell: (d) => d.deliveryDate, className: "whitespace-nowrap" },
+    { id: "delivery", header: "Delivery", cell: (d) => <span className="font-mono text-xs font-semibold">{d.number}</span>, sortValue: (d) => d.number },
+    { id: "total", header: "Delivered", cell: (d) => money(d.total), sortValue: (d) => d.total, className: "text-right tabular-nums" },
+    { id: "returned", header: "Returned", cell: (d) => money(d.returnedValue), sortValue: (d) => d.returnedValue, className: "text-right tabular-nums" },
+    { id: "status", header: "Status", cell: (d) => <Badge variant={RETURN_STATUS[d.returnStatus].variant}>{RETURN_STATUS[d.returnStatus].label}</Badge>, sortValue: (d) => d.returnStatus },
+    actionColumn((d) => (
+      <>
+        {can.create && d.returnStatus !== "FULL" && <RowAction label={`Return goods of ${d.number}`} icon={<Undo2 />} onClick={() => setReturning(d)} />}
+        {d.returnStatus !== "NONE" && <RowAction label={`Returns of ${d.number}`} icon={<Eye />} onClick={() => setViewing(d)} />}
+      </>
+    )),
   ];
   return (
-    <RtmPage page={salesReturn} actions={can.create && <Button variant="primary" onClick={() => setCreating(true)}><Plus /> New Return</Button>}>
+    <RtmPage page={salesReturn}>
       <FilterBar>
-        <SelectField label="Delivery Type" className="w-40" value={f.draft.deliveryType} onChange={(e) => f.set({ deliveryType: e.target.value })} options={RETURN_DELIVERY_TYPES} />
-        <TerritoryFields value={f.draft} onChange={f.set} territory={territory.data} />
-        <SelectField label="Delivered By" className="w-56" value={f.draft.distributorId} onChange={(e) => f.set({ distributorId: e.target.value })} options={options(lookups.data?.distributors, (d) => d.name, (d) => d.id, "All distributors")} />
-        <TextField label="Date" type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
-        <ViewButton loading={list.loading} onClick={() => f.view(list.reload)} />
+        <SelectField label="Delivery Type" required className="w-40" value={f.draft.deliveryType} onChange={(e) => f.set({ deliveryType: e.target.value })} options={DELIVERY_TYPES.filter((t) => t.value)} />
+        <TerritoryFields required value={f.draft} onChange={f.set} territory={territory.data} />
+        <SelectField
+          label="Delivered By"
+          required
+          className="w-56"
+          value={f.draft.distributorId}
+          disabled={!f.draft.basePointId || distributors.loading}
+          onChange={(e) => f.set({ distributorId: e.target.value })}
+          options={options(distributorList, (d) => `${d.code} · ${d.name}`, (d) => d.id, !f.draft.basePointId ? "Pick a base point first" : distributors.loading ? "Loading…" : distributorList.length ? "Select distributor" : "No distributor here")}
+        />
+        <TextField label="Delivery date" required type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
+        <ViewButton loading={list.loading} onClick={view} />
       </FilterBar>
-      {list.error ? <ErrorState message={list.error.message} onRetry={list.reload} /> : !list.data ? <LoadingState /> : (
-        <ListCard title="Sales Returns" rows={rows} query={query} onQuery={setQuery} exportPage="sales-return" canExport={can.export} exportFile={file}>
+      {!ready ? (
+        <EmptyState title="Pick a market">Choose Delivery Type, Base Point, Route, Market and Delivered By, then View that day&apos;s deliveries to take goods back.</EmptyState>
+      ) : list.error ? (
+        <ErrorState message={list.error.message} onRetry={list.reload} />
+      ) : !list.data ? (
+        <LoadingState />
+      ) : (
+        <ListCard
+          title="Deliveries"
+          rows={rows}
+          query={query}
+          onQuery={setQuery}
+          exportPage="sales-return"
+          canExport={can.export}
+          exportFile={{
+            title: `Sales Return ${a.date}`,
+            headers: ["SL", "Delivery", "Outlet Code", "Outlet", "Sales Force", "Mobile", "Date", "Delivered", "Returned", "Status"],
+            row: (d, i) => [i + 1, d.number, d.outletCode, d.outletName, srText(d) || null, d.outletPhone, d.deliveryDate, d.total, d.returnedValue, RETURN_STATUS[d.returnStatus].label],
+          }}
+        >
           <DataTable
+            sheet
             rows={rows}
             columns={columns}
-            getRowId={(r) => r.id}
-            getRowLabel={(r) => `${r.number} ${r.outletName}`}
-            bulkActions={can.export ? selectedExcel(selected.download) : undefined}
-            emptyState={<EmptyState title="No sales returns">Nothing was returned for these filters.</EmptyState>}
+            getRowId={(d) => d.id}
+            getRowLabel={(d) => d.number}
+            emptyState={<EmptyState title="No deliveries">Nothing was delivered here by this distributor on {a.date}.</EmptyState>}
+            footer={(r) => ({ total: money(r.reduce((t, d) => t + d.total, 0)), returned: money(r.reduce((t, d) => t + d.returnedValue, 0)) })}
           />
         </ListCard>
       )}
-      <FormDialog
-        open={creating}
-        title="New Sales Return"
-        fields={fields}
-        initial={{ returnDate: a.date, reason: "Damaged" }}
-        lines={{ items: lookups.data?.items ?? [], rate: true }}
-        onClose={() => setCreating(false)}
-        onSubmit={async (body) => {
-          await rtmApi.post("sales-return", body);
-          list.reload();
-        }}
-      />
-      {viewing && <ReturnDetail ret={viewing} onClose={() => setViewing(null)} />}
+      {returning && <ReturnDialog delivery={returning} onClose={() => setReturning(null)} onDone={list.reload} />}
+      {viewing && <DeliveryReturns delivery={viewing} canCancel={can.edit} onClose={() => setViewing(null)} onChange={list.reload} />}
     </RtmPage>
   );
 }
 
-function ReturnDetail({ ret: r, onClose }: { ret: ReturnRow; onClose: () => void }) {
+/** Goods back against one delivery: at most what is still open per item, credited at the price paid. */
+function ReturnDialog({ delivery: d, onClose, onDone }: { delivery: ReturnableDelivery; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [date, setDate] = useState(today() < d.deliveryDate ? d.deliveryDate : today());
+  const [reason, setReason] = useState("Damaged");
+  const [qtys, setQtys] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const qtyOf = (id: string) => Math.max(0, Number(qtys[id]) || 0);
+  const value = d.returnLines.reduce((t, l) => t + qtyOf(l.itemId) * l.rate, 0);
+  const submit = async () => {
+    const lines = d.returnLines.filter((l) => qtyOf(l.itemId) > 0).map((l) => ({ itemId: l.itemId, qty: qtyOf(l.itemId) }));
+    if (!lines.length) return toast.error("Enter a quantity to return.");
+    setSaving(true);
+    try {
+      const r = await rtmApi.post<{ number: string }>("sales-return", { deliveryId: d.id, returnDate: date, reason, lines });
+      toast.success(`${r.number} saved. Stock is back with the distributor.`);
+      onDone();
+      onClose();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
-    <Dialog open size="xl" title={`Sales Return ${r.number}`} description={`${r.outletCode} · ${r.outletName}`} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
-      <div className="flex flex-col gap-4">
-        <DetailHead
-          items={[
-            ["Date", r.returnDate],
-            ["Status", <StatusBadge key="s" status={r.status} labels={RETURN_LABELS} />],
-            ["Delivery type", returnTypeLabel(r)],
-            ["Delivery", r.delivery],
-            ["Sales force", srText(r)],
-            ["Mobile", r.outletPhone],
-            ["Delivered by", r.distributor],
-            ["Reason", r.reason],
-          ]}
-        />
-        <LinesTable lines={r.lines} />
-        <dl className="ml-auto grid w-full max-w-64 grid-cols-2 text-[13px]">
-          <dt className="font-semibold text-ink">Value</dt>
-          <dd className="text-right font-semibold tabular-nums">{money(r.total)}</dd>
-        </dl>
+    <Dialog
+      open
+      size="lg"
+      title={`Return goods of ${d.number}`}
+      description={`${d.outletCode} · ${d.outletName} · delivered ${d.deliveryDate}`}
+      onClose={onClose}
+      onSubmit={submit}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="submit" variant="primary" loading={saving}>
+            {!saving && <Undo2 />} Return
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-3">
+          <TextField label="Return date" required type="date" value={date} min={d.deliveryDate} onChange={(e) => setDate(e.target.value)} className="w-44" />
+          <SelectField label="Reason" className="w-48" value={reason} onChange={(e) => setReason(e.target.value)} options={RETURN_REASONS} />
+        </div>
+        <div className="overflow-x-auto rounded border border-line">
+          <table className="w-full text-[13px]">
+            <thead className="bg-canvas text-xs text-ink-muted">
+              <tr>
+                <th className="px-2.5 py-2 text-left font-semibold">Item</th>
+                <th className="px-2.5 py-2 text-right font-semibold">Delivered</th>
+                <th className="px-2.5 py-2 text-right font-semibold">Returned</th>
+                <th className="px-2.5 py-2 text-right font-semibold">Rate</th>
+                <th className="w-32 px-2.5 py-2 text-right font-semibold">Return qty</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.returnLines.map((l) => (
+                <tr key={l.itemId} className="border-t border-line">
+                  <td className="px-2.5 py-1.5">
+                    {l.itemName} <span className="font-mono text-[12px] text-ink-faint">{l.itemCode}</span>
+                  </td>
+                  <td className="px-2.5 py-1.5 text-right tabular-nums">{qty(l.delivered)} {l.uom}</td>
+                  <td className="px-2.5 py-1.5 text-right tabular-nums">{qty(l.returned)}</td>
+                  <td className="px-2.5 py-1.5 text-right tabular-nums">{money(l.rate)}</td>
+                  <td className="px-2.5 py-1">
+                    <input
+                      aria-label={`Return quantity of ${l.itemName}`}
+                      type="number"
+                      min={0}
+                      max={l.open}
+                      step="any"
+                      placeholder={l.open > 0 ? `max ${qty(l.open)}` : "0"}
+                      disabled={l.open <= 0}
+                      value={qtys[l.itemId] ?? ""}
+                      onChange={(e) => setQtys({ ...qtys, [l.itemId]: e.target.value })}
+                      className={cn(CONTROL, "h-8 text-right tabular-nums")}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-right text-[13px]">
+          Credit to the outlet <span className="font-semibold tabular-nums">{money(value)}</span>
+        </p>
+        <p className="text-xs text-ink-muted">Rates are what the outlet paid on this delivery, after its offer discount.</p>
       </div>
+    </Dialog>
+  );
+}
+
+/** The returns made against one delivery, with Cancel for one made by mistake. */
+function DeliveryReturns({ delivery: d, canCancel, onClose, onChange }: { delivery: ReturnableDelivery; canCancel: boolean; onClose: () => void; onChange: () => void }) {
+  const rows = useResource(`rtm-returns-of-${d.id}`, () => rtmApi.get<ReturnRow[]>("sales-return", { deliveryId: d.id }));
+  const { busy, run } = useAction(() => {
+    rows.reload();
+    onChange();
+  });
+  return (
+    <Dialog open size="xl" title={`Returns of ${d.number}`} description={`${d.outletCode} · ${d.outletName}`} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+      {rows.error ? (
+        <ErrorState message={rows.error.message} onRetry={rows.reload} />
+      ) : !rows.data ? (
+        <LoadingState />
+      ) : (
+        <div className="flex flex-col gap-4">
+          {rows.data.map((r) => (
+            <div key={r.id} className={cn("flex flex-col gap-2 rounded border border-line p-3", r.status === "CANCELLED" && "opacity-60")}>
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span className="font-mono text-xs font-semibold">{r.number}</span>
+                <span className="text-ink-muted">{r.returnDate}</span>
+                {r.reason && <span className="text-ink-muted">· {r.reason}</span>}
+                <StatusBadge status={r.status} labels={RETURN_LABELS} />
+                <span className="ml-auto font-semibold tabular-nums">{money(r.total)}</span>
+                {canCancel && r.status !== "CANCELLED" && (
+                  <RowAction label={`Cancel ${r.number}`} tone="danger" icon={<X />} loading={busy === r.id} onClick={() => run(r.id, () => rtmApi.post(`sales-return/${r.id}/cancel`), `${r.number} cancelled; the goods left the distributor again.`)} />
+                )}
+              </div>
+              <LinesTable lines={r.lines} />
+            </div>
+          ))}
+        </div>
+      )}
     </Dialog>
   );
 }

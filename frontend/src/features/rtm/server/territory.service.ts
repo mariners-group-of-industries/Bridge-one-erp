@@ -39,7 +39,7 @@ export interface SalesForceOption {
   code: string;
   name: string;
   designation: string | null;
-  /** Nodes this person covers: where they are assigned, and every node above. */
+  /** Nodes this person shows under: where they are assigned, every node above, and (on a base point or route) every node below. */
   nodeIds: string[];
 }
 
@@ -85,11 +85,34 @@ async function loadTree(actor: Actor) {
     }
     return out;
   };
-  /** Covered nodes per employee (assigned nodes and their ancestors). */
+  const children = new Map<string, string[]>();
+  for (const n of nodes) if (n.parentId) children.set(n.parentId, [...(children.get(n.parentId) ?? []), n.id]);
+  const descendants = (id: string) => {
+    const out: string[] = [];
+    const stack = [...(children.get(id) ?? [])];
+    const seen = new Set<string>();
+    while (stack.length) {
+      const c = stack.pop()!;
+      if (seen.has(c)) continue;
+      seen.add(c);
+      out.push(c);
+      stack.push(...(children.get(c) ?? []));
+    }
+    return out;
+  };
+  /** Field layers: someone assigned here serves every route and market below. */
+  const field = new Set<LayerKey | null>(["basePoint", "route", "market"]);
+  /**
+   * Nodes each employee shows under: where they are assigned and every node
+   * above it (a base point lists the SRs of its routes). Someone assigned to a
+   * base point or route also shows under its routes and markets; managers above
+   * the base point (TSM, DSM, NSM) do not, so a base point lists its own sales force.
+   */
   const scope = new Map<string, { employee: (typeof assignments)[number]["employee"]; nodes: Set<string> }>();
   for (const a of assignments) {
     const entry = scope.get(a.employee.id) ?? { employee: a.employee, nodes: new Set<string>() };
     for (const id of ancestors(a.nodeId)) entry.nodes.add(id);
+    if (field.has(kindOfLayer.get(byId.get(a.nodeId)?.layerId ?? "") ?? null)) for (const id of descendants(a.nodeId)) entry.nodes.add(id);
     scope.set(a.employee.id, entry);
   }
   return { layers, nodes, byId, kindOfLayer, ancestors, scope };

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Eye, FileSpreadsheet, Plus, Trash2, Truck, Undo2, Upload, X } from "lucide-react";
+import { Ban, Check, Eye, FileSpreadsheet, Plus, Trash2, Truck, Undo2, Upload, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -17,7 +17,7 @@ import { rtmPaths } from "../paths";
 import { LayerFields, deepestNode, useTerritory } from "../components/sales-filters";
 import { stockAdjustment, stockTransferIssue, stockTransferRequest } from "../navigation";
 import { money, monthStart, qty, rtmApi, today, type Lookups } from "../services/rtm.api";
-import { DateRange, FilterBar, FormDialog, RtmPage, StatusBadge, SimpleTable, options, useAction, useLookups, type FieldDef } from "../components/kit";
+import { DateRange, FilterBar, RtmPage, StatusBadge, SimpleTable, options, useAction, useLookups } from "../components/kit";
 
 const distOptions = (l: Lookups | undefined, placeholder = "All distributors") =>
   options(l?.distributors, (d) => `${d.code} · ${d.name}`, (d) => d.id, placeholder);
@@ -60,74 +60,69 @@ const TRANSFER_LABELS = {
   APPROVED: "Approved",
   COMPLETED: "Issued",
   REJECTED: "Rejected",
+  CANCELLED: "Cancelled",
 };
 
+/**
+ * Distributor Stock Transfer Request as on Managerium: Distributor and dates,
+ * then each request (Req. ID, date, from → to, quantity, status). A request goes
+ * through approval (Multilayer Approval) and is issued on the Issue page.
+ */
 export function StockTransferRequestView() {
-  const [from, setFrom] = useState(monthStart());
-  const [to, setTo] = useState(today());
   const lookups = useLookups();
-  const list = useResource(`rtm-transfers-${from}-${to}`, () =>
-    rtmApi.get<Transfer[]>("distributor-stock-transfer-request", { from, to }),
-  );
+  const can = useFeaturePermissions(rtmPaths.stockTransferRequest);
+  const [draft, setDraft] = useState({ distributorId: "", from: monthStart(), to: today() });
+  const [applied, setApplied] = useState(draft);
+  const list = useResource(`rtm-transfers-${JSON.stringify(applied)}`, () => rtmApi.get<Transfer[]>("distributor-stock-transfer-request", applied));
   const [open, setOpen] = useState(false);
+  const [viewing, setViewing] = useState<Transfer | null>(null);
+  const [rejecting, setRejecting] = useState<Transfer | null>(null);
   const { busy, run } = useAction(list.reload);
-
-  const fields: FieldDef[] = [
-    { name: "requestDate", label: "Request date", type: "date", required: true },
-    {
-      name: "fromDistributorId",
-      label: "From distributor",
-      type: "select",
-      required: true,
-      options: distOptions(lookups.data, "Select distributor"),
-    },
-    {
-      name: "toDistributorId",
-      label: "To distributor",
-      type: "select",
-      required: true,
-      options: distOptions(lookups.data, "Select distributor"),
-    },
-    { name: "remarks", label: "Remarks", type: "textarea", wide: true },
-  ];
+  const view = () => (JSON.stringify(draft) === JSON.stringify(applied) ? list.reload() : setApplied(draft));
 
   const columns: Column<Transfer>[] = [
-    { id: "number", header: "Transfer", cell: (t) => <span className="font-mono">{t.number}</span>, sortValue: (t) => t.number },
-    { id: "date", header: "Date", cell: (t) => t.requestDate, sortValue: (t) => t.requestDate },
-    { id: "from", header: "From", cell: (t) => t.fromDistributor },
-    { id: "to", header: "To", cell: (t) => t.toDistributor },
-    { id: "qty", header: "Total qty", cell: (t) => qty(t.totalQty), className: "text-right" },
-    { id: "requestedBy", header: "Requested by", cell: (t) => t.requestedBy, hideBelow: "lg" },
-    { id: "approvedBy", header: "Approved by", cell: (t) => t.approvedBy ?? "—", hideBelow: "lg" },
-    { id: "status", header: "Status", cell: (t) => <StatusBadge status={t.status} labels={TRANSFER_LABELS} /> },
+    { id: "sl", header: "SL", cell: (_t, i) => i + 1, className: "w-12 text-right tabular-nums" },
+    { id: "number", header: "Req. ID", cell: (t) => <span className="font-mono text-xs font-semibold">{t.number}</span>, sortValue: (t) => t.number },
+    { id: "date", header: "Req. Date", cell: (t) => t.requestDate, sortValue: (t) => t.requestDate, className: "whitespace-nowrap" },
     {
-      id: "actions",
-      header: "",
-      cell: (t) =>
-        t.status === "PENDING" ? (
-          <div className="flex gap-1">
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={busy === `approve-${t.id}`}
-              onClick={() =>
-                run(`approve-${t.id}`, () => rtmApi.post(`distributor-stock-transfer-request/${t.id}/approve`), `${t.number} approved.`)
-              }
-            >
-              <Check /> Approve
+      id: "distributor",
+      header: "Distributor",
+      cell: (t) => (
+        <span className="flex flex-col">
+          <span className="text-ink">{t.fromDistributor}</span>
+          <span className="text-[12px] text-ink-muted">to {t.toDistributor}</span>
+        </span>
+      ),
+      sortValue: (t) => t.fromDistributor,
+    },
+    { id: "status", header: "Status", cell: (t) => <StatusBadge status={t.status} labels={TRANSFER_LABELS} />, sortValue: (t) => t.status },
+    { id: "qty", header: "Quantity", cell: (t) => qty(t.totalQty), sortValue: (t) => t.totalQty, className: "text-right tabular-nums" },
+    {
+      id: "action",
+      header: "Action",
+      cell: (t) => (
+        <div className="flex items-center gap-0.5">
+          <Button variant="ghost" size="icon" aria-label={`View ${t.number}`} title="View" onClick={() => setViewing(t)}>
+            <Eye />
+          </Button>
+          {can.approve && t.status === "PENDING" && (
+            <>
+              <Button variant="ghost" size="icon" aria-label={`Approve ${t.number}`} title="Approve" className="hover:text-success" loading={busy === `approve-${t.id}`} onClick={() => run(`approve-${t.id}`, () => rtmApi.post(`distributor-stock-transfer-request/${t.id}/approve`), `${t.number} approved.`)}>
+                {busy !== `approve-${t.id}` && <Check />}
+              </Button>
+              <Button variant="ghost" size="icon" aria-label={`Reject ${t.number}`} title="Reject" className="hover:text-danger" onClick={() => setRejecting(t)}>
+                <X />
+              </Button>
+            </>
+          )}
+          {can.edit && (t.status === "PENDING" || t.status === "APPROVED") && (
+            <Button variant="ghost" size="icon" aria-label={`Cancel ${t.number}`} title="Cancel request" className="hover:text-danger" loading={busy === `cancel-${t.id}`} onClick={() => run(`cancel-${t.id}`, () => rtmApi.post(`distributor-stock-transfer-request/${t.id}/cancel`), `${t.number} cancelled.`)}>
+              {busy !== `cancel-${t.id}` && <Ban />}
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy === `reject-${t.id}`}
-              onClick={() =>
-                run(`reject-${t.id}`, () => rtmApi.post(`distributor-stock-transfer-request/${t.id}/reject`), `${t.number} rejected.`)
-              }
-            >
-              <X /> Reject
-            </Button>
-          </div>
-        ) : null,
+          )}
+        </div>
+      ),
+      className: "w-32",
     },
   ];
 
@@ -135,115 +130,20 @@ export function StockTransferRequestView() {
     <RtmPage
       page={stockTransferRequest}
       actions={
-        <Button variant="primary" onClick={() => setOpen(true)}>
-          <Plus /> New Request
-        </Button>
-      }
-    >
-      <FilterBar>
-        <DateRange from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
-      </FilterBar>
-      {list.error ? (
-        <ErrorState message={list.error.message} onRetry={list.reload} />
-      ) : !list.data ? (
-        <LoadingState />
-      ) : (
-        <Card>
-          <DataTable
-            rows={list.data}
-            columns={columns}
-            getRowId={(t) => t.id}
-            getRowLabel={(t) => t.number}
-            modifiedAt={(t) => t.updatedAt}
-            search={{
-              placeholder: "Search transfer, distributor…",
-              match: (t, q) =>
-                `${t.number} ${t.fromDistributor} ${t.toDistributor}`.toLowerCase().includes(q),
-            }}
-          />
-        </Card>
-      )}
-      <FormDialog
-        open={open}
-        title="New Stock Transfer Request"
-        fields={fields}
-        lines={{ items: lookups.data?.items ?? [] }}
-        onClose={() => setOpen(false)}
-        onSubmit={async (body) => {
-          await rtmApi.post("distributor-stock-transfer-request", body);
-          list.reload();
-        }}
-      />
-    </RtmPage>
-  );
-}
-
-// ── Distributor Stock Transfer Issue ──────────────────────────────────────────
-
-export function StockTransferIssueView() {
-  const [from, setFrom] = useState(monthStart());
-  const [to, setTo] = useState(today());
-  const approved = useResource(`rtm-transfers-approved`, () =>
-    rtmApi.get<Transfer[]>("distributor-stock-transfer-request", { status: "APPROVED" }),
-  );
-  const list = useResource(`rtm-transfers-issued-${from}-${to}`, () =>
-    rtmApi.get<Transfer[]>("distributor-stock-transfer-issue", { from, to }),
-  );
-  const [target, setTarget] = useState<Transfer | null>(null);
-  const [creating, setCreating] = useState(false);
-  const lookups = useLookups();
-  const can = useFeaturePermissions(rtmPaths.stockTransferIssue);
-  const reload = () => {
-    approved.reload();
-    list.reload();
-  };
-
-  const issuedColumns: Column<Transfer>[] = [
-    { id: "number", header: "Transfer", cell: (t) => <span className="font-mono">{t.number}</span>, sortValue: (t) => t.number },
-    { id: "date", header: "Date", cell: (t) => t.requestDate },
-    { id: "from", header: "From", cell: (t) => t.fromDistributor },
-    { id: "to", header: "To", cell: (t) => t.toDistributor },
-    { id: "qty", header: "Total qty", cell: (t) => qty(t.totalQty), className: "text-right" },
-    { id: "issuedBy", header: "Issued by", cell: (t) => t.issuedBy ?? "—", hideBelow: "lg" },
-    { id: "status", header: "Status", cell: (t) => <StatusBadge status={t.status} labels={TRANSFER_LABELS} /> },
-  ];
-
-  return (
-    <RtmPage
-      page={stockTransferIssue}
-      actions={
         can.create && (
-          <Button variant="primary" onClick={() => setCreating(true)}>
+          <Button variant="primary" onClick={() => setOpen(true)}>
             <Plus /> Distributor Stock Transfer
           </Button>
         )
       }
     >
       <FilterBar>
-        <DateRange from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
+        <SelectField label="Distributor" className="w-64" value={draft.distributorId} onChange={(e) => setDraft({ ...draft, distributorId: e.target.value })} options={distOptions(lookups.data)} />
+        <DateRange from={draft.from} to={draft.to} onChange={(from, to) => setDraft({ ...draft, from, to })} />
+        <Button variant="primary" loading={list.loading} onClick={view} className="mb-px">
+          {!list.loading && <Eye />} View
+        </Button>
       </FilterBar>
-
-      <SimpleTable
-        title="Approved transfers awaiting issue"
-        rows={approved.data ?? []}
-        empty={approved.loading ? "Loading…" : "No approved transfers pending issue."}
-        columns={[
-          { header: "Transfer", cell: (t) => <span className="font-mono">{t.number}</span> },
-          { header: "Date", cell: (t) => t.requestDate },
-          { header: "From", cell: (t) => t.fromDistributor },
-          { header: "To", cell: (t) => t.toDistributor },
-          { header: "Qty", cell: (t) => qty(t.totalQty), align: "right" },
-          {
-            header: "",
-            cell: (t) => (
-              <Button size="sm" variant="primary" onClick={() => setTarget(t)}>
-                <Truck /> Issue
-              </Button>
-            ),
-          },
-        ]}
-      />
-
       {list.error ? (
         <ErrorState message={list.error.message} onRetry={list.reload} />
       ) : !list.data ? (
@@ -251,25 +151,171 @@ export function StockTransferIssueView() {
       ) : (
         <Card>
           <DataTable
+            sheet
             rows={list.data}
-            columns={issuedColumns}
+            columns={columns}
             getRowId={(t) => t.id}
             getRowLabel={(t) => t.number}
-            modifiedAt={(t) => t.updatedAt}
-            search={{
-              placeholder: "Search transfer…",
-              match: (t, q) => `${t.number} ${t.fromDistributor} ${t.toDistributor}`.toLowerCase().includes(q),
-            }}
+            emptyState={<EmptyState title="No transfer requests">Nothing was requested for these filters.</EmptyState>}
+            footer={(r) => ({ qty: qty(r.reduce((s, t) => s + t.totalQty, 0)) })}
           />
         </Card>
       )}
-      {target && <IssueDialog transfer={target} onClose={() => setTarget(null)} onDone={reload} />}
-      {creating && <StockTransferDialog lookups={lookups.data} onClose={() => setCreating(false)} onDone={reload} />}
+      {open && <StockTransferDialog api="distributor-stock-transfer-request" lookups={lookups.data} onClose={() => setOpen(false)} onDone={list.reload} />}
+      {viewing && <TransferDetail transfer={viewing} onClose={() => setViewing(null)} />}
+      <ConfirmDialog
+        open={rejecting !== null}
+        title={`Reject ${rejecting?.number ?? ""}?`}
+        message="The request is closed and nothing is transferred."
+        confirmLabel="Reject"
+        busy={rejecting !== null && busy === `reject-${rejecting.id}`}
+        onClose={() => setRejecting(null)}
+        onConfirm={() => {
+          const t = rejecting!;
+          void run(`reject-${t.id}`, () => rtmApi.post(`distributor-stock-transfer-request/${t.id}/reject`), `${t.number} rejected.`).then(() => setRejecting(null));
+        }}
+      />
     </RtmPage>
   );
 }
 
-// ── New distributor stock transfer (from the Issue page) ─────────────────────
+/** One transfer: who sends to whom, the items asked and issued. */
+function TransferDetail({ transfer: t, onClose }: { transfer: Transfer; onClose: () => void }) {
+  return (
+    <Dialog open size="lg" title={`Transfer ${t.number}`} description={`${t.fromDistributor} → ${t.toDistributor}`} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+      <div className="flex flex-col gap-4">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px] sm:grid-cols-3">
+          {(
+            [
+              ["Req. Date", t.requestDate],
+              ["Status", <StatusBadge key="s" status={t.status} labels={TRANSFER_LABELS} />],
+              ["Requested by", t.requestedBy],
+              ["Approved by", t.approvedBy],
+              ["Issued by", t.issuedBy ? `${t.issuedBy}${t.issuedAt ? ` · ${t.issuedAt.slice(0, 10)}` : ""}` : null],
+              ["Remarks", t.remarks],
+            ] as [string, ReactNode][]
+          ).map(([label, value]) => (
+            <div key={label} className="flex flex-col">
+              <dt className="text-xs font-medium text-ink-muted">{label}</dt>
+              <dd className="text-ink">{value || "—"}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="overflow-x-auto rounded border border-line">
+          <table className="w-full text-[13px]">
+            <thead className="bg-canvas text-xs text-ink-muted">
+              <tr>
+                <th className="px-2.5 py-2 text-left font-semibold">Item</th>
+                <th className="px-2.5 py-2 text-right font-semibold">Requested</th>
+                <th className="px-2.5 py-2 text-right font-semibold">Issued</th>
+              </tr>
+            </thead>
+            <tbody>
+              {t.lines.map((l) => (
+                <tr key={l.lineId} className="border-t border-line">
+                  <td className="px-2.5 py-1.5">
+                    {l.itemName} <span className="font-mono text-[12px] text-ink-faint">{l.itemCode}</span>
+                  </td>
+                  <td className="px-2.5 py-1.5 text-right tabular-nums">{qty(l.qty)} {l.uom}</td>
+                  <td className="px-2.5 py-1.5 text-right tabular-nums">{qty(l.issuedQty)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+// ── Distributor Stock Transfer Issue ──────────────────────────────────────────
+
+const ISSUE_STATUS = [
+  { value: "", label: "All" },
+  { value: "APPROVED", label: "Waiting for issue" },
+  { value: "COMPLETED", label: "Issued" },
+];
+
+/**
+ * Distributor Stock Issue as on Managerium: Sender Distributor and dates list the
+ * approved transfers (waiting for issue) and issued ones; Issue moves the stock
+ * from the sender to the receiver.
+ */
+export function StockTransferIssueView() {
+  const lookups = useLookups();
+  const can = useFeaturePermissions(rtmPaths.stockTransferIssue);
+  const [draft, setDraft] = useState({ senderId: "", status: "", from: monthStart(), to: today() });
+  const [applied, setApplied] = useState(draft);
+  const list = useResource(`rtm-transfer-issue-${JSON.stringify(applied)}`, () => rtmApi.get<Transfer[]>("distributor-stock-transfer-issue", applied));
+  const [target, setTarget] = useState<Transfer | null>(null);
+  const [viewing, setViewing] = useState<Transfer | null>(null);
+  const view = () => (JSON.stringify(draft) === JSON.stringify(applied) ? list.reload() : setApplied(draft));
+  const waiting = (list.data ?? []).filter((t) => t.status === "APPROVED").length;
+
+  const columns: Column<Transfer>[] = [
+    { id: "sl", header: "SL", cell: (_t, i) => i + 1, className: "w-12 text-right tabular-nums" },
+    { id: "number", header: "Req. ID", cell: (t) => <span className="font-mono text-xs font-semibold">{t.number}</span>, sortValue: (t) => t.number },
+    { id: "date", header: "Req. Date", cell: (t) => t.requestDate, sortValue: (t) => t.requestDate, className: "whitespace-nowrap" },
+    { id: "from", header: "Sender Distributor", cell: (t) => t.fromDistributor, sortValue: (t) => t.fromDistributor },
+    { id: "to", header: "Receiver Distributor", cell: (t) => t.toDistributor, sortValue: (t) => t.toDistributor },
+    { id: "qty", header: "Quantity", cell: (t) => qty(t.status === "COMPLETED" ? t.lines.reduce((s, l) => s + l.issuedQty, 0) : t.totalQty), sortValue: (t) => t.totalQty, className: "text-right tabular-nums" },
+    { id: "status", header: "Status", cell: (t) => <StatusBadge status={t.status} labels={{ APPROVED: "Waiting for issue", COMPLETED: "Issued" }} />, sortValue: (t) => t.status },
+    { id: "approvedBy", header: "Approved By", cell: (t) => t.approvedBy ?? "—" },
+    {
+      id: "action",
+      header: "Action",
+      cell: (t) => (
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon" aria-label={`View ${t.number}`} title="View" onClick={() => setViewing(t)}>
+            <Eye />
+          </Button>
+          {can.edit && t.status === "APPROVED" && (
+            <Button size="sm" variant="primary" onClick={() => setTarget(t)}>
+              <Truck /> Issue
+            </Button>
+          )}
+        </div>
+      ),
+      className: "w-36",
+    },
+  ];
+
+  return (
+    <RtmPage page={stockTransferIssue}>
+      <FilterBar>
+        <SelectField label="Sender Distributor" className="w-64" value={draft.senderId} onChange={(e) => setDraft({ ...draft, senderId: e.target.value })} options={distOptions(lookups.data)} />
+        <SelectField label="Status" className="w-44" value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })} options={ISSUE_STATUS} />
+        <DateRange from={draft.from} to={draft.to} onChange={(from, to) => setDraft({ ...draft, from, to })} />
+        <Button variant="primary" loading={list.loading} onClick={view} className="mb-px">
+          {!list.loading && <Eye />} View
+        </Button>
+      </FilterBar>
+      {list.error ? (
+        <ErrorState message={list.error.message} onRetry={list.reload} />
+      ) : !list.data ? (
+        <LoadingState />
+      ) : (
+        <Card>
+          <div className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">
+            Transfers <span className="ml-1 text-xs font-medium text-ink-muted">{waiting} waiting for issue</span>
+          </div>
+          <DataTable
+            sheet
+            rows={list.data}
+            columns={columns}
+            getRowId={(t) => t.id}
+            getRowLabel={(t) => t.number}
+            emptyState={<EmptyState title="Nothing to issue">No approved or issued transfer for these filters. Requests are raised on Distributor Stock Transfer Request and approved there or in Multilayer Approval.</EmptyState>}
+          />
+        </Card>
+      )}
+      {target && <IssueDialog transfer={target} onClose={() => setTarget(null)} onDone={list.reload} />}
+      {viewing && <TransferDetail transfer={viewing} onClose={() => setViewing(null)} />}
+    </RtmPage>
+  );
+}
+
+// ── New distributor stock transfer (Request page) ─────────────────────
 
 interface TransferItemOptions {
   categories: { id: string; name: string; level: number; parentId: string | null }[];
@@ -286,7 +332,7 @@ interface RequestLine {
  * Sub Category › Minor Category › Item, Add) and the requested items. The
  * transfer then goes through approval and is issued from this page.
  */
-function StockTransferDialog({ lookups, onClose, onDone }: { lookups: Lookups | undefined; onClose: () => void; onDone: () => void }) {
+function StockTransferDialog({ api = "distributor-stock-transfer-request", lookups, onClose, onDone }: { api?: string; lookups: Lookups | undefined; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const [requestDate, setRequestDate] = useState(today());
   const [fromId, setFromId] = useState("");
@@ -332,8 +378,8 @@ function StockTransferDialog({ lookups, onClose, onDone }: { lookups: Lookups | 
     }
     setSaving(true);
     try {
-      await rtmApi.post("distributor-stock-transfer-issue", { requestDate, fromDistributorId: fromId, toDistributorId: toId, remarks, lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty })) });
-      toast.success("Transfer requested. It is issued here once approved.");
+      await rtmApi.post(api, { requestDate, fromDistributorId: fromId, toDistributorId: toId, remarks, lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty })) });
+      toast.success("Transfer requested. Once approved it is issued on Distributor Stock Transfer Issue.");
       onDone();
       onClose();
     } catch (error) {
@@ -455,28 +501,35 @@ function StockTransferDialog({ lookups, onClose, onDone }: { lookups: Lookups | 
   );
 }
 
-function IssueDialog({
-  transfer,
-  onClose,
-  onDone,
-}: {
-  transfer: Transfer;
-  onClose: () => void;
-  onDone: () => void;
-}) {
+function IssueDialog({ transfer, onClose, onDone }: { transfer: Transfer; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const [qtys, setQtys] = useState<Record<string, string>>(
-    Object.fromEntries(transfer.lines.map((l) => [l.lineId, String(l.qty)])),
-  );
+  const [issueDate, setIssueDate] = useState(today());
+  const [qtys, setQtys] = useState<Record<string, string>>(Object.fromEntries(transfer.lines.map((l) => [l.lineId, String(l.qty)])));
   const [saving, setSaving] = useState(false);
+  // The sender's stock now: the issue fails for an item short of stock.
+  const stock = useResource(`rtm-transfer-stock-${transfer.fromDistributorId}-${issueDate}`, () =>
+    rtmApi.get<TransferItemOptions>("distributor-stock-transfer-issue/items", { distributorId: transfer.fromDistributorId, date: issueDate }),
+  );
+  const stockOf = new Map((stock.data?.items ?? []).map((i) => [i.id, i.stock]));
+  const lineError = (l: TransferLine) => {
+    const n = Number(qtys[l.lineId]) || 0;
+    if (n < 0) return "Not below 0.";
+    if (n > l.qty + 1e-9) return `At most ${qty(l.qty)} (requested).`;
+    if (stock.data && n > (stockOf.get(l.itemId) ?? 0) + 1e-9) return `Only ${qty(stockOf.get(l.itemId) ?? 0)} in stock.`;
+    return null;
+  };
+  const total = transfer.lines.reduce((t, l) => t + (Number(qtys[l.lineId]) || 0), 0);
 
   const submit = async () => {
+    if (transfer.lines.some(lineError)) return toast.error("Fix the highlighted quantities.");
+    if (total <= 0) return toast.error("Enter a quantity to issue.");
     setSaving(true);
     try {
       await rtmApi.post(`distributor-stock-transfer-issue/${transfer.id}/issue`, {
+        issueDate,
         lines: transfer.lines.map((l) => ({ lineId: l.lineId, qty: Number(qtys[l.lineId]) || 0 })),
       });
-      toast.success(`${transfer.number} issued. Stock transferred.`);
+      toast.success(`${transfer.number} issued. Stock moved from ${transfer.fromDistributor} to ${transfer.toDistributor}.`);
       onDone();
       onClose();
     } catch (error) {
@@ -491,54 +544,62 @@ function IssueDialog({
       open
       size="lg"
       title={`Issue ${transfer.number}`}
-      description={`${transfer.fromDistributor} → ${transfer.toDistributor}`}
+      description={`${transfer.fromDistributor} → ${transfer.toDistributor} · requested ${transfer.requestDate}`}
       onClose={onClose}
       onSubmit={submit}
       footer={
         <>
-          <Button onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
+          <Button onClick={onClose} disabled={saving}>Cancel</Button>
           <Button type="submit" variant="primary" loading={saving}>
-            Issue
+            {!saving && <Truck />} Issue
           </Button>
         </>
       }
     >
-      <table className="w-full text-sm">
-        <thead className="text-xs text-ink-muted">
-          <tr>
-            <th className="py-1 text-left font-semibold">Item</th>
-            <th className="py-1 text-right font-semibold">UoM</th>
-            <th className="py-1 text-right font-semibold">Requested</th>
-            <th className="w-36 py-1 text-right font-semibold">Issue</th>
-          </tr>
-        </thead>
-        <tbody>
-          {transfer.lines.map((l) => (
-            <tr key={l.lineId} className="border-t border-line">
-              <td className="py-1.5">
-                {l.itemName}
-                <span className="ml-1 text-xs text-ink-faint">{l.itemCode}</span>
-              </td>
-              <td className="py-1.5 text-right text-ink-muted">{l.uom}</td>
-              <td className="py-1.5 text-right tabular-nums">{qty(l.qty)}</td>
-              <td className="py-1.5">
-                <input
-                  aria-label={`Issue ${l.itemName}`}
-                  type="number"
-                  min={0}
-                  max={l.qty}
-                  step="any"
-                  value={qtys[l.lineId]}
-                  onChange={(e) => setQtys({ ...qtys, [l.lineId]: e.target.value })}
-                  className={cn(CONTROL, "h-8 text-right")}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="flex flex-col gap-3">
+        <TextField label="Issue date" required type="date" value={issueDate} min={transfer.requestDate} max={today()} onChange={(e) => setIssueDate(e.target.value)} className="w-44" />
+        <div className="overflow-x-auto rounded border border-line">
+          <table className="w-full text-[13px]">
+            <thead className="bg-canvas text-xs text-ink-muted">
+              <tr>
+                <th className="px-2.5 py-2 text-left font-semibold">Item</th>
+                <th className="px-2.5 py-2 text-right font-semibold">Requested</th>
+                <th className="px-2.5 py-2 text-right font-semibold">Sender stock</th>
+                <th className="w-40 px-2.5 py-2 text-right font-semibold">Issue qty</th>
+              </tr>
+            </thead>
+            <tbody>
+              {transfer.lines.map((l) => {
+                const error = lineError(l);
+                return (
+                  <tr key={l.lineId} className="border-t border-line align-top">
+                    <td className="px-2.5 py-1.5">
+                      {l.itemName} <span className="font-mono text-[12px] text-ink-faint">{l.itemCode}</span>
+                    </td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{qty(l.qty)} {l.uom}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{stock.data ? qty(stockOf.get(l.itemId) ?? 0) : "…"}</td>
+                    <td className="px-2.5 py-1">
+                      <input
+                        aria-label={`Issue quantity of ${l.itemName}`}
+                        aria-invalid={error ? true : undefined}
+                        type="number"
+                        min={0}
+                        max={l.qty}
+                        step="any"
+                        value={qtys[l.lineId]}
+                        onChange={(e) => setQtys({ ...qtys, [l.lineId]: e.target.value })}
+                        className={cn(CONTROL, "h-8 text-right tabular-nums", error && "border-danger")}
+                      />
+                      {error && <span className="mt-0.5 block text-right text-[12px] text-danger">{error}</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-ink-muted">Issuing less than requested closes the transfer with what was issued.</p>
+      </div>
     </Dialog>
   );
 }
@@ -562,9 +623,13 @@ interface Adjustment {
   rolledBackBy: string | null;
   rolledBackAt: string | null;
   netValue: number;
-  lines: { itemId: string; itemCode: string; itemName: string; uom: string; qty: number; rate: number; value: number }[];
+  netQty: number;
+  loggedAt: string;
+  lines: { itemId: string; itemCode: string; itemName: string; uom: string; bookQty: number | null; physicalQty: number | null; qty: number; rate: number; value: number; remarks: string | null }[];
   updatedAt: string;
 }
+
+const logDate = (iso: string) => new Date(iso).toLocaleString("en-GB", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: true });
 
 const ADJUSTMENT_REASONS = ["Opening stock", "Physical count", "Damage", "Expiry", "Theft / loss", "Other"];
 const ADJ_LABELS = { PENDING: "Pending approval", COMPLETED: "Approved", REJECTED: "Rejected", CANCELLED: "Rolled back" };
@@ -596,7 +661,9 @@ export function StockAdjustmentView() {
       cell: (a) => (
         <span className="flex flex-col">
           <span className="font-semibold text-ink">{a.distributor}</span>
-          <span className="font-mono text-[12px] text-ink-faint">{a.number} · {a.reason}</span>
+          <span className="text-[12px] text-ink-faint">
+            Log Date: {logDate(a.loggedAt)} · <span className="font-mono">{a.number}</span> · {a.reason}
+          </span>
         </span>
       ),
       sortValue: (a) => a.distributor,
@@ -701,6 +768,7 @@ function AdjustmentDetail({ adjustment: a, onClose }: { adjustment: Adjustment; 
               ["Status", <StatusBadge key="s" status={a.status} labels={ADJ_LABELS} />],
               ["Reason", a.reason],
               ["Created by", a.createdBy],
+              ["Log date", logDate(a.loggedAt)],
               ["Approved by", a.approvedBy],
               ["Rolled back", a.rolledBackAt ? `${a.rolledBackBy ?? ""} · ${new Date(a.rolledBackAt).toLocaleString()}` : null],
               ["Remarks", a.remarks],
@@ -716,12 +784,21 @@ function AdjustmentDetail({ adjustment: a, onClose }: { adjustment: Adjustment; 
           rows={a.lines}
           columns={[
             { header: "Item", cell: (l) => <>{l.itemName} <span className="font-mono text-[12px] text-ink-faint">{l.itemCode}</span></> },
-            { header: "Qty", cell: (l) => `${l.qty > 0 ? "+" : ""}${qty(l.qty)} ${l.uom}`, align: "right" },
-            { header: "Dealer Price", cell: (l) => money(l.rate), align: "right" },
-            { header: "Valuation", cell: (l) => signedMoney(l.value), align: "right" },
+            { header: "UOM", cell: (l) => l.uom },
+            { header: "Current Stock", cell: (l) => (l.bookQty === null ? "—" : qty(l.bookQty)), align: "right" },
+            { header: "Physical Stock", cell: (l) => (l.physicalQty === null ? "—" : qty(l.physicalQty)), align: "right" },
+            { header: "Variance Qty", cell: (l) => <span className={cn("tabular-nums", l.qty > 0 && "text-success", l.qty < 0 && "text-danger")}>{l.qty > 0 ? "+" : ""}{qty(l.qty)}</span>, align: "right" },
+            { header: "Unit Price", cell: (l) => money(l.rate), align: "right" },
+            { header: "Variance Value", cell: (l) => signedMoney(l.value), align: "right" },
+            { header: "Remarks", cell: (l) => l.remarks ?? "—" },
           ]}
         />
-        <p className="text-right text-[13px] font-semibold">Net valuation impact {signedMoney(a.netValue)}</p>
+        <dl className="ml-auto grid grid-cols-2 gap-x-6 gap-y-1 text-[13px]">
+          <dt className="text-ink-muted">Total variance qty</dt>
+          <dd className="text-right font-semibold tabular-nums">{a.netQty > 0 ? "+" : ""}{qty(a.netQty)}</dd>
+          <dt className="text-ink-muted">Total variance value</dt>
+          <dd className="text-right font-semibold">{signedMoney(a.netValue)}</dd>
+        </dl>
       </div>
     </Dialog>
   );
@@ -749,6 +826,7 @@ function AdjustStockDialog({ onClose, onDone }: { onClose: () => void; onDone: (
   const [remarks, setRemarks] = useState("");
   const [shown, setShown] = useState<{ distributorId: string; category: string } | null>(null);
   const [counted, setCounted] = useState<Record<string, string>>({});
+  const [lineRemarks, setLineRemarks] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const stock = useResource(shown ? `rtm-adjust-items-${shown.distributorId}` : null, () => rtmApi.get<TransferItemOptions>("distributor-stock-adjustment/items", { distributorId: shown!.distributorId }));
   // Categories are the same for every distributor of a business unit; load them before a distributor is chosen.
@@ -795,8 +873,8 @@ function AdjustStockDialog({ onClose, onDone }: { onClose: () => void; onDone: (
     }
     setSaving(true);
     try {
-      await rtmApi.post("distributor-stock-adjustment", { distributorId: shown.distributorId, year, month, reason, remarks, lines: changed.map((i) => ({ itemId: i.id, qty: Math.round(diff(i) * 1000) / 1000 })) });
-      toast.success("Adjustment saved. Stock changes once it is approved.");
+      const saved = await rtmApi.post<{ number: string }>("distributor-stock-adjustment", { distributorId: shown.distributorId, year, month, reason, remarks, lines: changed.map((i) => ({ itemId: i.id, counted: Number(counted[i.id]), remarks: lineRemarks[i.id] || undefined })) });
+      toast.success(`${saved.number} saved. Stock changes once it is approved.`);
       onDone();
       onClose();
     } catch (error) {
@@ -863,12 +941,13 @@ function AdjustStockDialog({ onClose, onDone }: { onClose: () => void; onDone: (
                       <th className="w-36 px-2.5 py-2 text-right font-bold">Counted Qty</th>
                       <th className="px-2.5 py-2 text-right font-bold">Adjustment</th>
                       <th className="px-2.5 py-2 text-right font-bold">Valuation Impact</th>
+                      <th className="w-48 px-2.5 py-2 text-left font-bold">Remarks</th>
                     </tr>
                   </thead>
                   <tbody>
                     {items.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-2.5 py-6 text-center text-ink-faint">No items in this category.</td>
+                        <td colSpan={8} className="px-2.5 py-6 text-center text-ink-faint">No items in this category.</td>
                       </tr>
                     ) : (
                       items.map((i, n) => {
@@ -884,6 +963,9 @@ function AdjustStockDialog({ onClose, onDone }: { onClose: () => void; onDone: (
                             </td>
                             <td className={cn("px-2.5 py-1.5 text-right tabular-nums", d > 0 && "text-success", d < 0 && "text-danger")}>{Math.abs(d) > 1e-9 ? `${d > 0 ? "+" : ""}${qty(d)}` : "—"}</td>
                             <td className="px-2.5 py-1.5 text-right">{Math.abs(d) > 1e-9 ? signedMoney(d * (i.dealerPrice ?? 0)) : "—"}</td>
+                            <td className="px-2.5 py-1.5">
+                              <input aria-label={`Remarks for ${i.name}`} maxLength={300} value={lineRemarks[i.id] ?? ""} onChange={(e) => setLineRemarks({ ...lineRemarks, [i.id]: e.target.value })} className={cn(CONTROL, "h-8")} />
+                            </td>
                           </tr>
                         );
                       })
@@ -894,6 +976,7 @@ function AdjustStockDialog({ onClose, onDone }: { onClose: () => void; onDone: (
                       <tr className="border-t-2 border-line-strong font-semibold">
                         <td colSpan={6} className="px-2.5 py-2 text-right">Net valuation impact</td>
                         <td className="px-2.5 py-2 text-right">{signedMoney(net)}</td>
+                        <td />
                       </tr>
                     </tfoot>
                   )}
@@ -902,7 +985,7 @@ function AdjustStockDialog({ onClose, onDone }: { onClose: () => void; onDone: (
             )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <SelectField label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} options={ADJUSTMENT_REASONS.map((r) => ({ value: r, label: r }))} />
-              <TextField label="Remarks" className="sm:col-span-2" value={remarks} maxLength={500} onChange={(e) => setRemarks(e.target.value)} />
+              <TextField label="Audit Remarks / Adjustment Reason" className="sm:col-span-2" placeholder="e.g. Monthly physical reconciliation audit" value={remarks} maxLength={500} onChange={(e) => setRemarks(e.target.value)} />
             </div>
           </>
         )}
@@ -911,30 +994,60 @@ function AdjustStockDialog({ onClose, onDone }: { onClose: () => void; onDone: (
   );
 }
 
-/** Bulk adjustment: upload a counted-stock sheet; one adjustment per distributor is raised for the differences. */
+/**
+ * Bulk Adjustment as on Managerium: pick distributors (by territory or name) and
+ * items (category, in-stock only, search), Download the sheet with every
+ * distributor × item and its current stock, fill Counted Qty (and Remarks),
+ * Upload it and Save. One adjustment per distributor is raised for approval.
+ */
 function BulkAdjustDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const toast = useToast();
+  const territory = useTerritory();
+  const opts = useResource("rtm-adjust-options", () => rtmApi.get<AdjustOptions>("distributor-stock-adjustment/options"));
+  const catalog = useResource("rtm-adjust-catalog", () => rtmApi.get<TransferItemOptions>("distributor-stock-adjustment/items"));
+  const [layers, setLayers] = useState<Record<string, string>>({});
+  const [distributorId, setDistributorId] = useState("");
+  const [cat, setCat] = useState({ category: "", sub: "", minor: "" });
+  const [itemsToCount, setItemsToCount] = useState<"ALL" | "IN_STOCK">("ALL");
+  const [search, setSearch] = useState("");
   const [year, setYear] = useState(String(thisYear));
   const [month, setMonth] = useState(String(new Date().getMonth() + 1));
   const [reason, setReason] = useState("Physical count");
+  const [remarks, setRemarks] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
-  const [templating, setTemplating] = useState(false);
-  const template = async () => {
-    setTemplating(true);
+  const [downloading, setDownloading] = useState(false);
+
+  const cats = catalog.data?.categories ?? [];
+  const level = (n: number, parentId: string) => cats.filter((c) => c.level === n && (n === 1 || c.parentId === parentId));
+  const allNodes = (territory.data?.layers ?? []).flatMap((l) => l.nodes);
+  const picked = deepestNode(territory.data, layers);
+  const pickedPath = allNodes.find((n) => n.id === picked)?.path ?? [];
+  const distributors = (opts.data?.distributors ?? []).filter((d) => {
+    if (!picked) return true;
+    if (!d.territoryNodeId) return false;
+    const path = allNodes.find((n) => n.id === d.territoryNodeId)?.path ?? [];
+    return path.includes(picked) || pickedPath.includes(d.territoryNodeId);
+  });
+  const chosen = distributorId ? [distributorId] : picked ? distributors.map((d) => d.id) : [];
+
+  const download = async () => {
+    if (picked && !distributors.length) return toast.error("No distributor is in this territory.");
+    setDownloading(true);
     try {
-      await downloadFile("/api/rtm/distributor-stock-adjustment/bulk/template", "stock-adjustment-template.xlsx");
+      await downloadFile("/api/rtm/distributor-stock-adjustment/bulk/template", `stock-count-${year}-${month}.xlsx`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ distributorIds: chosen, categoryId: cat.minor || cat.sub || cat.category, itemsToCount, search }),
+      });
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
-      setTemplating(false);
+      setDownloading(false);
     }
   };
   const submit = async () => {
-    if (!file) {
-      toast.error("Choose the Excel file to upload.");
-      return;
-    }
+    if (!file) return toast.error("Upload the filled sheet first.");
     setSaving(true);
     try {
       const body = new FormData();
@@ -942,6 +1055,7 @@ function BulkAdjustDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
       body.set("year", year);
       body.set("month", month);
       body.set("reason", reason);
+      if (remarks) body.set("remarks", remarks);
       const result = await apiRequest<{ created: number; distributors: number; unchanged: number }>("/api/rtm/distributor-stock-adjustment/bulk", { method: "POST", body });
       toast.success(result.created ? `${result.created} adjustment(s) raised for ${result.distributors} distributor(s); ${result.unchanged} item(s) already matched.` : "Every counted quantity already matches the stock; nothing to adjust.");
       onDone();
@@ -955,34 +1069,54 @@ function BulkAdjustDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
   return (
     <Dialog
       open
-      size="lg"
-      title="Bulk adjustment"
-      description="Upload counted stock per distributor and item. The differences from current stock are raised as adjustments for approval."
+      size="2xl"
+      title="Bulk Stock Adjustment"
+      description="Download the sheet for the filters, fill Counted Qty, upload it and Save. Rows left blank are not counted."
       onClose={onClose}
       onSubmit={submit}
       footer={
         <>
           <Button onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={saving}>
-            {!saving && <Upload />} Upload
+          <Button type="submit" variant="primary" loading={saving} disabled={!file}>
+            {!saving && <Upload />} Save
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <LayerFields
+            withSr={false}
+            value={layers}
+            srId=""
+            territory={territory.data}
+            onChange={(l) => {
+              setLayers(l);
+              setDistributorId("");
+            }}
+          />
+          <SelectField label="Distributor Name" className="w-64" value={distributorId} onChange={(e) => setDistributorId(e.target.value)} options={options(distributors, (d) => `${d.code} · ${d.name}`, (d) => d.id, opts.loading ? "Loading…" : picked ? `All ${distributors.length} here` : "All distributors")} />
+          <SelectField label="Item Category" className="w-44" value={cat.category} onChange={(e) => setCat({ category: e.target.value, sub: "", minor: "" })} options={options(level(1, ""), (c) => c.name, (c) => c.id, "All")} />
+          <SelectField label="Item Sub-Category" className="w-44" value={cat.sub} disabled={!cat.category} onChange={(e) => setCat({ ...cat, sub: e.target.value, minor: "" })} options={options(level(2, cat.category), (c) => c.name, (c) => c.id, "All")} />
+          <SelectField label="Item Minor Category" className="w-44" value={cat.minor} disabled={!cat.sub} onChange={(e) => setCat({ ...cat, minor: e.target.value })} options={options(level(3, cat.sub), (c) => c.name, (c) => c.id, "All")} />
+          <SelectField label="Items To Count" className="w-44" value={itemsToCount} onChange={(e) => setItemsToCount(e.target.value as "ALL" | "IN_STOCK")} options={[{ value: "ALL", label: "All Items" }, { value: "IN_STOCK", label: "Items in stock" }]} />
+          <TextField label="Item Search" className="w-56" placeholder="Item name or code" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <SelectField label="Year" required value={year} onChange={(e) => setYear(e.target.value)} options={yearOptions()} />
           <SelectField label="Month" required value={month} onChange={(e) => setMonth(e.target.value)} options={monthOptions()} />
           <SelectField label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} options={ADJUSTMENT_REASONS.map((r) => ({ value: r, label: r }))} />
+          <TextField label="Audit Remarks / Adjustment Reason" placeholder="Applied to every adjustment this upload creates" value={remarks} maxLength={500} onChange={(e) => setRemarks(e.target.value)} />
         </div>
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-ink-muted">Excel file (.xlsx) with Distributor Code, Item Code, Counted Qty</span>
-          <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-[13px] file:mr-3 file:h-8 file:cursor-pointer file:rounded file:border file:border-line-strong file:bg-surface file:px-3 file:text-xs file:font-semibold file:text-ink-muted hover:file:bg-control" />
-        </label>
-        <div>
-          <Button size="sm" variant="ghost" onClick={template} loading={templating}>
-            {!templating && <FileSpreadsheet />} Download template
+        <div className="flex flex-wrap items-end gap-3 rounded border border-line bg-canvas p-3">
+          <Button onClick={download} loading={downloading}>
+            {!downloading && <FileSpreadsheet />} Download sheet
           </Button>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-ink-muted">Upload the filled sheet (.xlsx)</span>
+            <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-[13px] file:mr-3 file:h-8 file:cursor-pointer file:rounded file:border file:border-line-strong file:bg-surface file:px-3 file:text-xs file:font-semibold file:text-ink-muted hover:file:bg-control" />
+          </label>
+          <p className="basis-full text-xs text-ink-muted">The sheet has Distributor Code, Item Code, Current Stock, Dealer Price, Counted Qty and Remarks. Differences from the stock at upload time become adjustments; they move the stock once approved.</p>
         </div>
       </div>
     </Dialog>

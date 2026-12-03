@@ -30,10 +30,14 @@ export function useTerritory() {
   return useResource("rtm-territory", () => rtmApi.get<TerritoryFilters>("territory"));
 }
 
-/** Base Point › Route › Market › Sales Force: each list narrows to the one before it. */
-export function TerritoryFields({ value, onChange, territory, withSr = true }: { value: TerritoryValue; onChange: (v: TerritoryValue) => void; territory: TerritoryFilters | undefined; withSr?: boolean }) {
-  const routes = (territory?.routes ?? []).filter((r) => !value.basePointId || r.parentId === value.basePointId);
-  const markets = (territory?.markets ?? []).filter((m) => (value.routeId ? m.parentId === value.routeId : !value.basePointId || routes.some((r) => r.id === m.parentId)));
+/**
+ * Base Point › Route › Market › Sales Force, from the Sales Setup tree. Routes
+ * open once a base point is picked and list only its routes; markets open once a
+ * route is picked; the sales force is the people of the most specific pick.
+ */
+export function TerritoryFields({ value, onChange, territory, withSr = true, required = false }: { value: TerritoryValue; onChange: (v: TerritoryValue) => void; territory: TerritoryFilters | undefined; withSr?: boolean; /** Base Point, Route and Market must all be picked (Retail Order). */ required?: boolean }) {
+  const routes = value.basePointId ? (territory?.routes ?? []).filter((r) => r.parentId === value.basePointId) : [];
+  const markets = value.routeId ? (territory?.markets ?? []).filter((m) => m.parentId === value.routeId) : [];
   const node = nodeOf(value);
   const salesForce = (territory?.salesForce ?? []).filter((s) => !node || s.nodeIds.includes(node));
   const keepSr = (next: Omit<TerritoryValue, "srId">) => {
@@ -46,30 +50,37 @@ export function TerritoryFields({ value, onChange, territory, withSr = true }: {
       <SelectField
         label="Base Point"
         className="w-48"
+        required={required}
         value={value.basePointId}
         onChange={(e) => onChange(keepSr({ basePointId: e.target.value, routeId: "", marketId: "" }))}
-        options={options(territory?.basePoints, (n) => n.name, (n) => n.id, "All base points")}
+        options={options(territory?.basePoints, (n) => n.name, (n) => n.id, required ? "Select base point" : "All base points")}
       />
       <SelectField
         label="Route"
         className="w-48"
+        required={required}
         value={value.routeId}
+        disabled={!value.basePointId}
+        title={value.basePointId ? undefined : "Pick a base point first"}
         onChange={(e) => onChange(keepSr({ basePointId: value.basePointId, routeId: e.target.value, marketId: "" }))}
-        options={options(routes, (n) => n.name, (n) => n.id, "All routes")}
+        options={options(routes, (n) => n.name, (n) => n.id, value.basePointId ? (routes.length ? (required ? "Select route" : "All routes") : "No routes under this base point") : "Pick a base point first")}
       />
       <SelectField
         label="Market"
         className="w-48"
+        required={required}
         value={value.marketId}
+        disabled={!value.routeId}
+        title={value.routeId ? undefined : "Pick a route first"}
         onChange={(e) => onChange(keepSr({ basePointId: value.basePointId, routeId: value.routeId, marketId: e.target.value }))}
-        options={options(markets, (n) => n.name, (n) => n.id, "All markets")}
+        options={options(markets, (n) => n.name, (n) => n.id, value.routeId ? (markets.length ? (required ? "Select market" : "All markets") : "No markets on this route") : "Pick a route first")}
       />
       {withSr && <SelectField
         label="Sales Force"
         className="w-56"
         value={value.srId}
         onChange={(e) => onChange({ ...value, srId: e.target.value })}
-        options={options(salesForce, (s) => `${s.code} · ${s.name}`, (s) => s.id, "All sales force")}
+        options={options(salesForce, (s) => `${s.code} · ${s.name}`, (s) => s.id, node && salesForce.length === 0 ? "No sales force here" : "All sales force")}
       />}
     </>
   );

@@ -676,6 +676,7 @@ model BusinessUnit {
   rtmChannels          RtmChannel[]
   rtmOutlets           RtmOutlet[]
   rtmOrders            RtmOrder[]
+  rtmNoOrders          RtmNoOrder[]
   rtmDeliveries        RtmDelivery[]
   rtmCollections       RtmCollection[]
   rtmReturns           RtmReturn[]
@@ -3779,6 +3780,7 @@ model Employee {
   workCenterOperators ProductionWorkCenterOperator[]
 
   rtmOrders            RtmOrder[]            @relation("RtmOrderSr")
+  rtmNoOrders          RtmNoOrder[]          @relation("RtmNoOrderSr")
   rtmDeliveries        RtmDelivery[]         @relation("RtmDeliverySr")
   rtmCollections       RtmCollection[]       @relation("RtmCollectionSr")
   rtmCalendarDays      RtmSrCalendarDay[]
@@ -5366,6 +5368,7 @@ model RtmOutlet {
   areas        RtmOutletArea[]
   attachments  RtmOutletAttachment[]
   orders       RtmOrder[]
+  noOrders     RtmNoOrder[]
   deliveries   RtmDelivery[]
   collections  RtmCollection[]
   returns      RtmReturn[]
@@ -5450,6 +5453,8 @@ model RtmOrderLine {
   qty          Decimal @db.Decimal(14, 3)
   rate         Decimal @db.Decimal(14, 2)
   amount       Decimal @db.Decimal(14, 2)
+  /// Item offer discount on this line (the order's `discount` includes it).
+  discount     Decimal @default(0) @db.Decimal(14, 2)
   deliveredQty Decimal @default(0) @db.Decimal(14, 3)
 
   order RtmOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -5457,6 +5462,26 @@ model RtmOrderLine {
 
   @@index([orderId])
   @@map("rtm_order_lines")
+}
+
+/// An outlet visited on a day that did not order ("No Order" on Create Retail Order).
+model RtmNoOrder {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  outletId       String   @db.Uuid
+  orderDate      DateTime @db.Date
+  srId           String?  @db.Uuid
+  reason         String?  @db.VarChar(300)
+  createdBy      String   @db.VarChar(150)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  outlet       RtmOutlet    @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  sr           Employee?    @relation("RtmNoOrderSr", fields: [srId], references: [id], onDelete: SetNull)
+
+  @@unique([outletId, orderDate])
+  @@index([businessUnitId, orderDate])
+  @@map("rtm_no_orders")
 }
 
 /// Goods delivered to an outlet (against an order, or direct). Stock leaves the distributor.
@@ -5674,6 +5699,9 @@ model RtmStockAdjustmentLine {
   qty          Decimal  @db.Decimal(14, 3)
   /// Dealer price when the adjustment was made (valuation impact = qty × rate).
   rate         Decimal? @db.Decimal(14, 2)
+  /// The distributor's stock when it was counted (physical stock = bookQty + qty).
+  bookQty      Decimal? @db.Decimal(14, 3)
+  remarks      String?  @db.VarChar(300)
 
   adjustment RtmStockAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
   item       Item               @relation(fields: [itemId], references: [id], onDelete: Restrict)

@@ -38,12 +38,15 @@ export async function transferItemOptions(actor: Actor, f: { distributorId?: str
     f.distributorId ? distributorStock(db(), f.distributorId) : Promise.resolve(new Map<string, number>()),
   ]);
   const prices = await db().standardPrice.findMany({
-    where: { itemId: { in: items.map((i) => i.id) }, effectiveFrom: { lte: day }, dealerPrice: { not: null } },
+    where: { itemId: { in: items.map((i) => i.id) }, effectiveFrom: { lte: day } },
     select: { itemId: true, dealerPrice: true },
     orderBy: { effectiveFrom: "desc" },
   });
   const dealer = new Map<string, number>();
-  for (const p of prices) if (!dealer.has(p.itemId)) dealer.set(p.itemId, num(p.dealerPrice));
+  const priced = new Set(prices.map((p) => p.itemId));
+  for (const p of prices) if (p.dealerPrice !== null && !dealer.has(p.itemId)) dealer.set(p.itemId, num(p.dealerPrice));
+  // Sales items only: those in Standard Price Setup, or already in the distributor's stock (not raw or packaging material).
+  const saleable = items.filter((i) => priced.has(i.id) || Math.abs(stock.get(i.id) ?? 0) > 1e-9);
   const parent = new Map(categories.map((c) => [c.id, c.parentId]));
   const path = (id: string | null) => {
     const out: string[] = [];
@@ -52,7 +55,7 @@ export async function transferItemOptions(actor: Actor, f: { distributorId?: str
   };
   return {
     categories,
-    items: items.map((i) => ({
+    items: saleable.map((i) => ({
       id: i.id,
       code: i.code,
       name: i.name,
@@ -84,10 +87,20 @@ function transferInOffice() {
   return officeId ? { OR: [{ fromDistributor: { officeId } }, { toDistributor: { officeId } }] } : {};
 }
 
-export async function listTransfers(actor: Actor, f: { from?: string; to?: string; status?: string } = {}) {
+export async function listTransfers(actor: Actor, f: { from?: string; to?: string; status?: string; distributorId?: string; senderId?: string } = {}) {
   const units = await unitIds(actor);
+  const statuses = f.status ? f.status.split(",").filter((x) => ["PENDING", "APPROVED", "COMPLETED", "REJECTED", "CANCELLED"].includes(x)) : [];
   const rows = await db().rtmStockTransfer.findMany({
-    where: { businessUnitId: { in: units }, ...transferInOffice(), ...(f.from || f.to ? { requestDate: dateRange(f.from, f.to) } : {}), ...(f.status ? { status: f.status as never } : {}) },
+    where: {
+      businessUnitId: { in: units },
+      ...transferInOffice(),
+      ...(f.from || f.to ? { requestDate: dateRange(f.from, f.to) } : {}),
+      ...(statuses.length ? { status: { in: statuses as never[] } } : {}),
+      // Distributor filter: the transfer sends from or to it.
+      ...(f.distributorId ? { AND: [{ OR: [{ fromDistributorId: f.distributorId }, { toDistributorId: f.distributorId }] }] } : {}),
+      // Issue page: the distributor that sends the stock.
+      ...(f.senderId ? { fromDistributorId: f.senderId } : {}),
+    },
     include: transferInclude,
     orderBy: [{ requestDate: "desc" }, { createdAt: "desc" }],
     take: 2000,
@@ -118,9 +131,15 @@ export async function requestTransfer(actor: Actor, raw: unknown) {
   const from = await requireDistributor(actor, input.fromDistributorId);
   const to = await requireDistributor(actor, input.toDistributorId);
   if (from.businessUnitId !== to.businessUnitId) throw badRequest("Both distributors must be in the same business unit.");
-  await db().$transaction(async (tx) => {
-    await requireItems(tx, from.businessUnitId, input.lines.map((l) => l.itemId));
-    await tx.rtmStockTransfer.create({
+  if (new Set(input.lines.map((l) => l.itemId)).size !== input.lines.length) throw badRequest("The same item is added twice.");
+  return db().$transaction(async (tx) => {
+    const names = await requireItems(tx, from.businessUnitId, input.lines.map((l) => l.itemId));
+    // The sender must hold the stock now; it is checked again on issue.
+    const stock = await distributorStock(tx, from.id, input.lines.map((l) => l.itemId));
+    const short = input.lines.filter((l) => l.qty > (stock.get(l.itemId) ?? 0) + 1e-9);
+    if (short.length) throw badRequest(`${from.name} has not enough stock: ${short.map((l) => `${names.get(l.itemId)} (asked ${l.qty}, in stock ${stock.get(l.itemId) ?? 0})`).join("; ")}.`);
+    return tx.rtmStockTransfer.create({
+      select: { id: true, number: true },
       data: {
         businessUnitId: from.businessUnitId,
         number: await documentNumber(tx, from.businessUnitId, "TRANSFER", input.requestDate),
@@ -133,7 +152,6 @@ export async function requestTransfer(actor: Actor, raw: unknown) {
       },
     });
   });
-  return listTransfers(actor);
 }
 
 async function requireTransfer(actor: Actor, id: string) {
@@ -153,7 +171,19 @@ export async function reviewTransfer(actor: Actor, id: string, decision: "approv
   return listTransfers(actor);
 }
 
-const issueSchema = z.object({ lines: z.array(z.object({ lineId: z.guid(), qty: z.coerce.number().finite().min(0) })).min(1) });
+/** Cancels a request not issued yet (pending or approved): nothing moves. */
+export async function cancelTransfer(actor: Actor, id: string) {
+  const t = await requireTransfer(actor, id);
+  const done = await db().rtmStockTransfer.updateMany({ where: { id, status: { in: ["PENDING", "APPROVED"] } }, data: { status: "CANCELLED" } });
+  if (done.count !== 1) throw badRequest(`${t.number} is ${t.status === "COMPLETED" ? "already issued" : t.status.toLowerCase()} and cannot be cancelled.`);
+  return { number: t.number };
+}
+
+const issueSchema = z.object({
+  /** The day the stock moves (default today): not before the request, not in the future. */
+  issueDate: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(DATE, "Pick the issue date.").optional()),
+  lines: z.array(z.object({ lineId: z.guid(), qty: z.coerce.number().finite().min(0) })).min(1),
+});
 
 /** Issues an approved transfer: stock leaves the sending distributor and reaches the receiving one. */
 export async function issueTransfer(actor: Actor, id: string, raw: unknown) {
@@ -161,18 +191,24 @@ export async function issueTransfer(actor: Actor, id: string, raw: unknown) {
   const t = await requireTransfer(actor, id);
   if (t.status !== "APPROVED") throw badRequest(`${t.number} is not approved for issue.`);
   const wanted = new Map(input.lines.map((l) => [l.lineId, l.qty]));
-  const lines = t.lines.map((l) => ({ l, qty: Math.min(wanted.get(l.id) ?? num(l.qty), num(l.qty)) })).filter((x) => x.qty > 0);
+  const lines = t.lines.map((l) => ({ l, qty: r3(Math.min(wanted.get(l.id) ?? 0, num(l.qty))) })).filter((x) => x.qty > 0);
   if (!lines.length) throw badRequest("Enter a quantity to issue.");
   const names = new Map(t.lines.map((l) => [l.itemId, l.item.name]));
-  const date = toDbDate(new Date().toISOString().slice(0, 10));
+  const today = new Date().toISOString().slice(0, 10);
+  const issueDate = input.issueDate ?? today;
+  if (issueDate > today) throw badRequest("Stock cannot be issued on a future date.");
+  if (issueDate < fromDbDate(t.requestDate)) throw badRequest(`${t.number} was requested on ${fromDbDate(t.requestDate)}; issue on or after that day.`);
+  const date = toDbDate(issueDate);
   await db().$transaction(async (tx) => {
+    // Claim the transfer first, so two people pressing Issue cannot move the stock twice.
+    const claimed = await tx.rtmStockTransfer.updateMany({ where: { id, status: "APPROVED" }, data: { status: "COMPLETED", issuedBy: actorName(actor), issuedAt: new Date() } });
+    if (claimed.count !== 1) throw badRequest(`${t.number} is no longer waiting for issue.`);
     const base = { businessUnitId: t.businessUnitId, sourceId: t.id, date, remarks: t.number, createdBy: actorName(actor) };
     await postDistributorStock(tx, { ...base, distributorId: t.fromDistributorId, source: "TRANSFER_OUT" }, lines.map((x) => ({ itemId: x.l.itemId, qty: -x.qty })), names);
     await postDistributorStock(tx, { ...base, distributorId: t.toDistributorId, source: "TRANSFER_IN" }, lines.map((x) => ({ itemId: x.l.itemId, qty: x.qty })), names);
     for (const x of lines) await tx.rtmStockTransferLine.update({ where: { id: x.l.id }, data: { issuedQty: x.qty } });
-    await tx.rtmStockTransfer.update({ where: { id }, data: { status: "COMPLETED", issuedBy: actorName(actor), issuedAt: new Date() } });
   });
-  return listTransfers(actor);
+  return { number: t.number, issueDate };
 }
 
 // ── Stock adjustments ────────────────────────────────────────────────────────
@@ -209,8 +245,21 @@ const adjustmentSchema = z.object({
   distributorId: z.guid("Select the distributor."),
   reason: z.enum(ADJUSTMENT_REASONS),
   remarks: text(500),
+  /**
+   * Per item either the counted (physical) quantity, from which the difference to
+   * the current stock is worked out here, or the difference itself (qty).
+   */
   lines: z
-    .array(z.object({ itemId: z.guid(), qty: z.coerce.number().finite().refine((q) => q !== 0, "Quantity cannot be 0.") }))
+    .array(
+      z
+        .object({
+          itemId: z.guid(),
+          counted: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().finite().min(0, "Counted quantities must be 0 or more.").optional()),
+          qty: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().finite().optional()),
+          remarks: text(300),
+        })
+        .refine((l) => l.counted !== undefined || (l.qty !== undefined && l.qty !== 0), "Enter the counted quantity."),
+    )
     .min(1, "Add at least one item.")
     .max(500),
 });
@@ -235,7 +284,8 @@ export async function listAdjustments(actor: Actor, f: { from?: string; to?: str
   return rows.map((a) => {
     const lines = a.lines.map((l) => {
       const rate = l.rate !== null ? num(l.rate) : l.item.dealerPrice !== null ? num(l.item.dealerPrice) : num(l.item.salesRate);
-      return { itemId: l.itemId, itemCode: l.item.code, itemName: l.item.name, uom: l.item.uom, qty: num(l.qty), rate, value: r2(num(l.qty) * rate) };
+      const book = l.bookQty === null ? null : num(l.bookQty);
+      return { itemId: l.itemId, itemCode: l.item.code, itemName: l.item.name, uom: l.item.uom, bookQty: book, physicalQty: book === null ? null : r3(book + num(l.qty)), qty: num(l.qty), rate, value: r2(num(l.qty) * rate), remarks: l.remarks };
     });
     const date = fromDbDate(a.adjustDate);
     return {
@@ -255,13 +305,18 @@ export async function listAdjustments(actor: Actor, f: { from?: string; to?: str
       rolledBackBy: a.rolledBackBy,
       rolledBackAt: a.rolledBackAt?.toISOString() ?? null,
       netValue: r2(lines.reduce((t, l) => t + l.value, 0)),
+      netQty: r3(lines.reduce((t, l) => t + l.qty, 0)),
+      /** When it was entered (Managerium's "Log Date"). */
+      loggedAt: a.createdAt.toISOString(),
       lines,
       updatedAt: a.createdAt.toISOString(),
     };
   });
 }
 
-async function saveAdjustment(tx: Tx, actor: Actor, d: { businessUnitId: string; distributorId: string; date: string; reason: string; remarks?: string | null; lines: { itemId: string; qty: number }[] }) {
+type AdjustLine = { itemId: string; qty: number; bookQty?: number; remarks?: string };
+
+async function saveAdjustment(tx: Tx, actor: Actor, d: { businessUnitId: string; distributorId: string; date: string; reason: string; remarks?: string | null; lines: AdjustLine[] }) {
   await requireItems(tx, d.businessUnitId, d.lines.map((l) => l.itemId));
   const day = toDbDate(d.date);
   const price = await dealerPrices(tx, d.lines.map((l) => l.itemId), day);
@@ -274,7 +329,7 @@ async function saveAdjustment(tx: Tx, actor: Actor, d: { businessUnitId: string;
       reason: d.reason,
       remarks: d.remarks ?? null,
       createdBy: actorName(actor),
-      lines: { create: d.lines.map((l, i) => ({ lineNo: i + 1, itemId: l.itemId, qty: r3(l.qty), rate: price.get(l.itemId) ?? 0 })) },
+      lines: { create: d.lines.map((l, i) => ({ lineNo: i + 1, itemId: l.itemId, qty: r3(l.qty), rate: price.get(l.itemId) ?? 0, bookQty: l.bookQty ?? null, remarks: l.remarks ?? null })) },
     },
   });
 }
@@ -288,8 +343,20 @@ export async function createAdjustment(actor: Actor, raw: unknown) {
     return monthDate(ym.data.year, ym.data.month);
   })();
   const distributor = await requireDistributor(actor, input.distributorId);
-  await db().$transaction((tx) => saveAdjustment(tx, actor, { businessUnitId: distributor.businessUnitId, distributorId: distributor.id, date, reason: input.reason, remarks: input.remarks, lines: input.lines }));
-  return listAdjustments(actor);
+  if (new Set(input.lines.map((l) => l.itemId)).size !== input.lines.length) throw badRequest("The same item is added twice.");
+  const saved = await db().$transaction(async (tx) => {
+    // The difference is taken against the stock now, not what the screen showed.
+    const stock = await distributorStock(tx, distributor.id, input.lines.map((l) => l.itemId));
+    const lines = input.lines
+      .map((l) => {
+        const book = stock.get(l.itemId) ?? 0;
+        return { itemId: l.itemId, bookQty: book, qty: r3(l.counted !== undefined ? l.counted - book : l.qty!), remarks: l.remarks };
+      })
+      .filter((l) => Math.abs(l.qty) > 1e-9);
+    if (!lines.length) throw badRequest("Every counted quantity matches the current stock; nothing to adjust.");
+    return saveAdjustment(tx, actor, { businessUnitId: distributor.businessUnitId, distributorId: distributor.id, date, reason: input.reason, remarks: input.remarks, lines });
+  });
+  return { id: saved.id, number: saved.number };
 }
 
 /** Reverses an approved adjustment: the opposite stock entries are posted and it shows as rolled back (CANCELLED). */
@@ -335,28 +402,52 @@ export async function adjustmentOptions(actor: Actor) {
 
 const BULK_HEADERS = ["Distributor Code", "Item Code", "Counted Qty"] as const;
 
-/** The upload template: one row per distributor and item with the counted (physical) quantity. */
-export async function adjustmentTemplate(actor: Actor) {
+const templateSchema = z.object({
+  /** The distributors picked on screen (by territory or by name); none = every distributor. */
+  distributorIds: z.array(z.guid()).max(2000).default([]),
+  /** Category, sub category or minor category. */
+  categoryId: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.guid().optional()),
+  /** ALL: every sales item; IN_STOCK: only items the distributor holds. */
+  itemsToCount: z.enum(["ALL", "IN_STOCK"]).default("ALL"),
+  search: text(100),
+});
+
+/**
+ * The Bulk Adjustment sheet (Managerium's Download): one row per distributor and
+ * sales item of the filters, with its current stock; fill Counted Qty (and
+ * Remarks) and upload it back. Rows left blank are skipped.
+ */
+export async function adjustmentTemplate(actor: Actor, raw: unknown = {}) {
+  const f = templateSchema.parse(raw ?? {});
   const units = await unitIds(actor);
+  const distributors = await db().customer.findMany({
+    where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true, ...inOffice(), ...(f.distributorIds.length ? { id: { in: f.distributorIds } } : {}) },
+    select: { id: true, code: true, name: true },
+    orderBy: { name: "asc" },
+  });
+  if (!distributors.length) throw badRequest("No distributor matches these filters.");
+  const { items } = await transferItemOptions(actor, {});
+  const q = f.search?.toLowerCase();
+  const picked = items.filter((i) => (!f.categoryId || i.categoryPath.includes(f.categoryId)) && (!q || `${i.code} ${i.name}`.toLowerCase().includes(q)));
+  const rows: (string | number)[][] = [];
+  for (const d of distributors) {
+    const stock = await distributorStock(db(), d.id, picked.map((i) => i.id));
+    for (const i of picked) {
+      const s = stock.get(i.id) ?? 0;
+      if (f.itemsToCount === "IN_STOCK" && Math.abs(s) < 1e-9) continue;
+      rows.push([d.code, d.name, i.code, i.name, i.uom, s, i.dealerPrice ?? ""]);
+    }
+  }
+  if (rows.length > 50_000) throw badRequest(`That is ${rows.length} rows; narrow the filters (at most 50,000).`);
   const book = new ExcelJS.Workbook();
   const sheet = book.addWorksheet("Stock count");
-  sheet.addRow([...BULK_HEADERS]).eachCell((c) => {
+  sheet.addRow(["Distributor Code", "Distributor", "Item Code", "Item", "UoM", "Current Stock", "Dealer Price", "Counted Qty", "Remarks"]).eachCell((c) => {
     c.font = { bold: true };
     c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
   });
-  sheet.columns = [{ width: 20 }, { width: 20 }, { width: 14 }];
+  for (const r of rows) sheet.addRow([...r, null, null]);
+  sheet.columns = [{ width: 18 }, { width: 34 }, { width: 16 }, { width: 40 }, { width: 8 }, { width: 14 }, { width: 12 }, { width: 14 }, { width: 30 }];
   sheet.views = [{ state: "frozen", ySplit: 1 }];
-  const [distributors, items] = await Promise.all([
-    db().customer.findMany({ where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true }, select: { code: true, name: true }, orderBy: { code: "asc" } }),
-    db().item.findMany({ where: { businessUnitId: { in: units }, isActive: true }, select: { code: true, name: true, uom: true }, orderBy: { code: "asc" } }),
-  ]);
-  const ref = book.addWorksheet("Codes");
-  ref.addRow(["Distributor Code", "Distributor", "", "Item Code", "Item", "UoM"]).font = { bold: true };
-  for (let i = 0; i < Math.max(distributors.length, items.length); i++) {
-    const d = distributors[i];
-    const it = items[i];
-    ref.addRow([d?.code ?? "", d?.name ?? "", "", it?.code ?? "", it?.name ?? "", it?.uom ?? ""]);
-  }
   return new Uint8Array(await book.xlsx.writeBuffer());
 }
 
@@ -376,25 +467,28 @@ export async function bulkAdjust(actor: Actor, bytes: Uint8Array, raw: unknown) 
   if (!sheet) throw badRequest("The workbook has no sheet.");
   const head = (sheet.getRow(1).values as unknown[]).slice(1).map((v) => String(v ?? "").trim().toLowerCase());
   const col = BULK_HEADERS.map((h) => head.indexOf(h.toLowerCase()) + 1);
+  const remarksCol = head.indexOf("remarks") + 1;
   if (col.some((c) => c === 0)) throw badRequest(`The first row must have the columns ${BULK_HEADERS.join(", ")}.`);
   const cell = (row: ExcelJS.Row, c: number) => {
     const v = row.getCell(c).value;
     return v && typeof v === "object" && "result" in v ? v.result : v;
   };
-  const raws: { line: number; distributor: string; item: string; counted: number }[] = [];
+  const raws: { line: number; distributor: string; item: string; counted: number; remarks?: string }[] = [];
   const errors: string[] = [];
   sheet.eachRow((row, n) => {
     if (n === 1) return;
     const distributor = String(cell(row, col[0]) ?? "").trim();
     const item = String(cell(row, col[1]) ?? "").trim();
     const countedRaw = cell(row, col[2]);
-    if (!distributor && !item && (countedRaw === null || countedRaw === undefined || countedRaw === "")) return;
+    // A row without a counted quantity was not counted: skip it (the downloaded sheet lists every item).
+    if (countedRaw === null || countedRaw === undefined || String(countedRaw).trim() === "") return;
     const counted = Number(countedRaw);
+    const remarks = remarksCol ? String(cell(row, remarksCol) ?? "").trim().slice(0, 300) || undefined : undefined;
     if (!distributor || !item) errors.push(`Row ${n}: distributor code and item code are required.`);
     else if (!Number.isFinite(counted) || counted < 0) errors.push(`Row ${n}: counted qty must be 0 or more.`);
-    else raws.push({ line: n, distributor, item, counted });
+    else raws.push({ line: n, distributor, item, counted, remarks });
   });
-  if (!raws.length && !errors.length) throw badRequest("The sheet has no rows.");
+  if (!raws.length && !errors.length) throw badRequest("No row has a Counted Qty.");
   if (raws.length > 10_000) throw badRequest("Upload at most 10,000 rows at a time.");
   const [distributors, items] = await Promise.all([
     db().customer.findMany({ where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", code: { in: [...new Set(raws.map((r) => r.distributor))] } }, select: { id: true, code: true, businessUnitId: true } }),
@@ -403,7 +497,7 @@ export async function bulkAdjust(actor: Actor, bytes: Uint8Array, raw: unknown) 
   const dByCode = new Map(distributors.map((d) => [d.code.toLowerCase(), d]));
   const iByCode = new Map<string, typeof items>();
   for (const i of items) iByCode.set(i.code.toLowerCase(), [...(iByCode.get(i.code.toLowerCase()) ?? []), i]);
-  const perDistributor = new Map<string, { d: (typeof distributors)[number]; counted: Map<string, number> }>();
+  const perDistributor = new Map<string, { d: (typeof distributors)[number]; counted: Map<string, { qty: number; remarks?: string }> }>();
   const seen = new Set<string>();
   for (const r of raws) {
     const d = dByCode.get(r.distributor.toLowerCase());
@@ -413,8 +507,8 @@ export async function bulkAdjust(actor: Actor, bytes: Uint8Array, raw: unknown) 
     else if (seen.has(`${d.id}:${item.id}`)) errors.push(`Row ${r.line}: ${r.distributor} / ${r.item} appears twice.`);
     else {
       seen.add(`${d.id}:${item.id}`);
-      const entry = perDistributor.get(d.id) ?? { d, counted: new Map<string, number>() };
-      entry.counted.set(item.id, r.counted);
+      const entry = perDistributor.get(d.id) ?? { d, counted: new Map<string, { qty: number; remarks?: string }>() };
+      entry.counted.set(item.id, { qty: r.counted, remarks: r.remarks });
       perDistributor.set(d.id, entry);
     }
   }
@@ -425,7 +519,9 @@ export async function bulkAdjust(actor: Actor, bytes: Uint8Array, raw: unknown) 
     async (tx) => {
       for (const { d, counted } of perDistributor.values()) {
         const stock = await distributorStock(tx, d.id, [...counted.keys()]);
-        const lines = [...counted].map(([itemId, c]) => ({ itemId, qty: r3(c - (stock.get(itemId) ?? 0)) })).filter((l) => Math.abs(l.qty) > 1e-9);
+        const lines = [...counted]
+          .map(([itemId, c]) => ({ itemId, bookQty: stock.get(itemId) ?? 0, qty: r3(c.qty - (stock.get(itemId) ?? 0)), remarks: c.remarks }))
+          .filter((l) => Math.abs(l.qty) > 1e-9);
         skipped += counted.size - lines.length;
         if (!lines.length) continue;
         for (let i = 0; i < lines.length; i += 500) {

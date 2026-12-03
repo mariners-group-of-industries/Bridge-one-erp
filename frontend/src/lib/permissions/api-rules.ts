@@ -254,7 +254,14 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/rtm/stock": { read: { anyViewIn: ["rtm"] } },
   // Issuing moves stock that was already approved: the Issue page edits the transfer.
   "/api/rtm/distributor-stock-transfer-issue/*/issue": { feature: "/rtm/distributor-stock-transfer-issue", action: "edit" },
+  "/api/rtm/distributor-stock-transfer-request/*/cancel": { feature: "/rtm/distributor-stock-transfer-request", action: "edit" },
+  // The request form picks items (with stock) from the Issue page's item list.
+  "/api/rtm/distributor-stock-transfer-issue/items": { feature: "/rtm/distributor-stock-transfer-issue", alsoFeatures: ["/rtm/distributor-stock-transfer-request"], action: "view" },
   "/api/rtm/retail-order/*/cancel": { feature: "/rtm/retail-order", action: "edit" },
+  "/api/rtm/collection/*/cancel": { feature: "/rtm/collection", action: "edit" },
+  "/api/rtm/sales-return/*/cancel": { feature: "/rtm/sales-return", action: "edit" },
+  // Undoing "No Order" belongs with taking the order, not with deleting records.
+  "/api/rtm/retail-order/no-order/*": { feature: "/rtm/retail-order", action: "create" },
   "/api/rtm/territory": { read: { anyViewIn: ["rtm"] } },
   // Excel of the list on screen: reading the page's data, behind its Export permission.
   "/api/rtm/retail-order/export": { feature: "/rtm/retail-order", action: "view" },

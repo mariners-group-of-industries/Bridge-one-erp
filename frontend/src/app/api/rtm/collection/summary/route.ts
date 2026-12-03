@@ -1,5 +1,5 @@
-import { collectionSummary } from "@/features/rtm/server/sales.service";
+import { collectionSheet } from "@/features/rtm/server/collection.service";
 import { get } from "@/features/rtm/server/routes";
 
-/** Per outlet on one day: delivered, collected, rest (?date&nodeId&srId&outletId). */
-export const GET = get((actor, q) => collectionSummary(actor, q));
+/** Per outlet of a base point / route / market on one day: delivered, collected, rest, total due (?basePointId&routeId&marketId&srId&outletId&date). */
+export const GET = get((actor, q) => collectionSheet(actor, q));

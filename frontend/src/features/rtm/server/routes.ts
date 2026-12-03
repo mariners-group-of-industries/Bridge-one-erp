@@ -44,3 +44,6 @@ export const exportTableRoute = () =>
     const { bytes, contentType, fileName } = await tableExport(await request.json().catch(() => null));
     return new Response(Buffer.from(bytes), { headers: { "Content-Type": contentType, "Content-Disposition": `attachment; filename="${fileName}"` } });
   });
+
+export const removeId = (fn: (actor: Actor, id: string) => Promise<unknown>) =>
+  apiHandler<IdContext>("sales:write", async (_request, { params }, actor) => ok((await fn(actor, parseId((await params).id, "Record"))) ?? null));

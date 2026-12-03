@@ -19,13 +19,14 @@ import {
   unitIds,
   distributorInOffice,
   type Client,
+  type Tx,
 } from "./common";
-import { bestOffer, getSettings } from "./masters.service";
+import { getSettings } from "./masters.service";
+import { assertNoOrderYet, priceLines, retailOrderInput } from "./retail-order.service";
 import { salesForceScope } from "./territory.service";
 
 const optUuid = z.preprocess((v) => (v === "" ? undefined : v), z.guid().optional());
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
-const line = z.object({ itemId: z.guid(), qty: z.coerce.number().finite().positive("Quantities must be greater than 0."), rate: z.coerce.number().finite().min(0).optional() });
 
 export interface ListFilters {
   from?: string;
@@ -35,6 +36,8 @@ export interface ListFilters {
   status?: string;
   /** Base point, route or market (Sales Territory node): the sales force covering it. */
   nodeId?: string;
+  /** Outlets of a base point / route / market (their area in Outlet Setup). */
+  outletIds?: string[];
   /** Sales force (employee). */
   srId?: string;
 }
@@ -66,7 +69,7 @@ export async function outletBalances(client: Client, outletIds: string[]) {
 }
 
 async function assertCredit(client: Client, outletId: string, businessUnitId: string, adding: number) {
-  if ((await getSettings(businessUnitId)).enforceCreditLimit !== "true") return;
+  if ((await getSettings(businessUnitId, client)).enforceCreditLimit !== "true") return;
   const outlet = await client.rtmOutlet.findUniqueOrThrow({ where: { id: outletId }, select: { name: true, creditLimit: true } });
   if (outlet.creditLimit === null) return;
   const due = (await outletBalances(client, [outletId])).get(outletId) ?? 0;
@@ -76,14 +79,6 @@ async function assertCredit(client: Client, outletId: string, businessUnitId: st
 }
 
 // ── Retail orders ────────────────────────────────────────────────────────────
-
-const orderSchema = z.object({
-  orderDate: z.string().regex(DATE),
-  outletId: z.guid("Select the outlet."),
-  srId: optUuid,
-  remarks: text(500),
-  lines: z.array(line).min(1, "Add at least one item.").max(200),
-});
 
 const orderInclude = {
   outlet: { select: { name: true, code: true, phone: true } },
@@ -102,6 +97,7 @@ export async function listOrders(actor: Actor, f: ListFilters = {}) {
       ...(f.from || f.to ? { orderDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
       ...(f.outletId ? { outletId: f.outletId } : {}),
+      ...(f.outletIds ? { outletId: { in: f.outletIds } } : {}),
       ...(f.status ? { status: f.status as never } : {}),
       ...(await srWhere(actor, f)),
     },
@@ -141,23 +137,23 @@ export async function listOrders(actor: Actor, f: ListFilters = {}) {
   });
 }
 
+/**
+ * Saves a retail order (Create Retail Order). Rates are the TP in Standard Price
+ * Setup on the order date, item offers apply per line and the special discount
+ * (if picked) on the whole order; one order per outlet per day.
+ */
 export async function createOrder(actor: Actor, raw: unknown) {
-  const input = orderSchema.parse(raw);
+  const input = retailOrderInput.parse(raw);
   const outlet = await requireOutlet(actor, input.outletId);
   if (!outlet.isActive) throw badRequest("The outlet is inactive.");
   if (outlet.approvalStatus !== "APPROVED") throw badRequest(`${outlet.name} is not approved yet (Outlet Setup).`);
   if (input.srId) await requireEmployee(actor, input.srId);
-  await db().$transaction(async (tx) => {
-    await requireItems(tx, outlet.businessUnitId, input.lines.map((l) => l.itemId));
-    const rates = new Map((await tx.item.findMany({ where: { id: { in: input.lines.map((l) => l.itemId) } }, select: { id: true, salesRate: true } })).map((i) => [i.id, num(i.salesRate)]));
-    const lines = input.lines.map((l, i) => {
-      const rate = l.rate ?? rates.get(l.itemId) ?? 0;
-      return { lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate, amount: r2(l.qty * rate) };
-    });
-    const subtotal = r2(lines.reduce((t, l) => t + l.amount, 0));
-    const offer = await bestOffer(outlet.businessUnitId, { date: input.orderDate, channelId: outlet.channelId, lines });
-    const discount = offer?.discount ?? 0;
-    await tx.rtmOrder.create({
+  const id = await db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rtm-order:${outlet.id}:${input.orderDate}`}))`;
+    await assertNoOrderYet(tx, outlet.id, input.orderDate);
+    const priced = await priceLines(tx, { businessUnitId: outlet.businessUnitId, date: input.orderDate, channelId: outlet.channelId, lines: input.lines, specialOfferId: input.specialOfferId });
+    const offerId = priced.special?.id ?? priced.lines.find((l) => l.offerId)?.offerId ?? null;
+    const order = await tx.rtmOrder.create({
       data: {
         businessUnitId: outlet.businessUnitId,
         number: await documentNumber(tx, outlet.businessUnitId, "ORDER", input.orderDate),
@@ -165,17 +161,21 @@ export async function createOrder(actor: Actor, raw: unknown) {
         outletId: outlet.id,
         distributorId: outlet.distributorId,
         srId: input.srId ?? null,
-        subtotal,
-        discount,
-        total: r2(subtotal - discount),
-        offerId: offer?.id ?? null,
+        subtotal: priced.subtotal,
+        discount: priced.discount,
+        total: priced.total,
+        offerId,
         remarks: input.remarks ?? null,
         createdBy: actorName(actor),
-        lines: { create: lines },
+        lines: { create: priced.lines.map((l, i) => ({ lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate: l.rate, amount: l.amount, discount: l.discount })) },
       },
+      select: { id: true },
     });
+    // The outlet ordered after all: it is no longer "No Order" for the day.
+    await tx.rtmNoOrder.deleteMany({ where: { outletId: outlet.id, orderDate: toDbDate(input.orderDate) } });
+    return order.id;
   });
-  return listOrders(actor, { outletId: outlet.id });
+  return (await listOrders(actor, { outletId: outlet.id })).find((o) => o.id === id) ?? null;
 }
 
 export async function cancelOrder(actor: Actor, id: string) {
@@ -205,6 +205,7 @@ export async function listDeliveries(actor: Actor, f: ListFilters & { direct?: b
       ...(f.from || f.to ? { deliveryDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
       ...(f.outletId ? { outletId: f.outletId } : {}),
+      ...(f.outletIds ? { outletId: { in: f.outletIds } } : {}),
       ...(await srWhere(actor, f)),
     },
     include: deliveryInclude,
@@ -248,13 +249,52 @@ const deliverSchema = z.object({
 export async function deliverOrder(actor: Actor, raw: unknown) {
   const input = deliverSchema.parse(raw);
   const units = await unitIds(actor);
-  await db().$transaction(async (tx) => {
+  const number = await db().$transaction((tx) => deliverInTx(tx, actor, units, input));
+  return { number };
+}
+
+const clearSchema = z.object({
+  orderIds: z.array(z.guid()).min(1, "Tick the orders to deliver.").max(200),
+  deliveryDate: z.string().regex(DATE, "Pick the delivery date."),
+});
+
+/**
+ * "Clear Order": delivers everything still open on each ticked order. Each order
+ * is its own delivery (and transaction), so one short of stock does not stop the rest.
+ */
+export async function deliverOrders(actor: Actor, raw: unknown) {
+  const input = clearSchema.parse(raw);
+  const units = await unitIds(actor);
+  const delivered: { orderId: string; number: string }[] = [];
+  const failed: { orderId: string; number: string; message: string }[] = [];
+  for (const orderId of [...new Set(input.orderIds)]) {
+    try {
+      const number = await db().$transaction((tx) => deliverInTx(tx, actor, units, { orderId, deliveryDate: input.deliveryDate, lines: "ALL_OPEN" }));
+      delivered.push({ orderId, number });
+    } catch (error) {
+      const order = await db().rtmOrder.findFirst({ where: { id: orderId, businessUnitId: { in: units } }, select: { number: true } });
+      failed.push({ orderId, number: order?.number ?? "Order", message: error instanceof Error ? error.message : "Could not deliver." });
+    }
+  }
+  return { delivered, failed };
+}
+
+async function deliverInTx(
+  tx: Tx,
+  actor: Actor,
+  units: string[],
+  input: { orderId: string; deliveryDate: string; remarks?: string; lines: { lineId: string; qty: number }[] | "ALL_OPEN" },
+) {
+  {
+    // One delivery of an order at a time, so two cannot both deliver the same open quantity.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rtm-order:${input.orderId}`}))`;
     const order = await tx.rtmOrder.findFirst({ where: { id: input.orderId, businessUnitId: { in: units } }, include: { lines: { include: { item: { select: { name: true } } } } } });
     if (!order) throw notFound("Order");
-    if (order.status === "CANCELLED" || order.status === "COMPLETED") throw badRequest(`${order.number} is ${order.status.toLowerCase()}.`);
-    const wanted = new Map(input.lines.map((l) => [l.lineId, l.qty]));
+    if (order.status === "CANCELLED" || order.status === "COMPLETED") throw badRequest(`${order.number} is ${order.status === "COMPLETED" ? "already delivered" : "cancelled"}.`);
+    if (input.deliveryDate < fromDbDate(order.orderDate)) throw badRequest(`${order.number} was ordered on ${fromDbDate(order.orderDate)}; deliver on or after that day.`);
+    const wanted = input.lines === "ALL_OPEN" ? null : new Map(input.lines.map((l) => [l.lineId, l.qty]));
     const lines = order.lines
-      .map((l) => ({ l, qty: Math.min(wanted.get(l.id) ?? 0, num(l.qty) - num(l.deliveredQty)) }))
+      .map((l) => ({ l, qty: r3(Math.min(wanted ? (wanted.get(l.id) ?? 0) : Infinity, num(l.qty) - num(l.deliveredQty))) }))
       .filter((x) => x.qty > 0);
     if (!lines.length) throw badRequest("Enter a quantity to deliver.");
     const subtotal = r2(lines.reduce((t, x) => t + x.qty * num(x.l.rate), 0));
@@ -290,36 +330,37 @@ export async function deliverOrder(actor: Actor, raw: unknown) {
     const left = await tx.rtmOrderLine.findMany({ where: { orderId: order.id }, select: { qty: true, deliveredQty: true } });
     const done = left.every((l) => num(l.deliveredQty) + 1e-9 >= num(l.qty));
     await tx.rtmOrder.update({ where: { id: order.id }, data: { status: done ? "COMPLETED" : "APPROVED" } });
-  });
-  return listDeliveries(actor, { direct: false });
+    return number;
+  }
 }
 
 const directSchema = z.object({
-  deliveryDate: z.string().regex(DATE),
+  deliveryDate: z.string().regex(DATE, "Pick the delivery date."),
   outletId: z.guid("Select the outlet."),
   srId: optUuid,
-  discount: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().finite().min(0).default(0)),
+  /** A whole-order offer (Offer and Discount) picked as the special discount. */
+  specialOfferId: optUuid,
   remarks: text(500),
-  lines: z.array(line).min(1, "Add at least one item.").max(200),
+  lines: z.array(z.object({ itemId: z.guid(), qty: z.coerce.number().finite().min(0) })).max(500),
 });
 
-/** A delivery without an order (spot / van sale). */
+/**
+ * A delivery without an order (spot / van sale): priced like a retail order (TP
+ * from Standard Price Setup, item offers, special discount), out of the
+ * distributor's stock at once, and the outlet owes the total.
+ */
 export async function directDelivery(actor: Actor, raw: unknown) {
   const input = directSchema.parse(raw);
   const outlet = await requireOutlet(actor, input.outletId);
+  if (!outlet.isActive) throw badRequest("The outlet is inactive.");
   if (outlet.approvalStatus !== "APPROVED") throw badRequest(`${outlet.name} is not approved yet (Outlet Setup).`);
   if ((await getSettings(outlet.businessUnitId)).allowDirectDelivery !== "true") throw badRequest("Direct deliveries are turned off in RTM Configuration.");
   if (input.srId) await requireEmployee(actor, input.srId);
-  await db().$transaction(async (tx) => {
-    const names = await requireItems(tx, outlet.businessUnitId, input.lines.map((l) => l.itemId));
-    const rates = new Map((await tx.item.findMany({ where: { id: { in: input.lines.map((l) => l.itemId) } }, select: { id: true, salesRate: true } })).map((i) => [i.id, num(i.salesRate)]));
-    const lines = input.lines.map((l, i) => {
-      const rate = l.rate ?? rates.get(l.itemId) ?? 0;
-      return { lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate, amount: r2(l.qty * rate) };
-    });
-    const subtotal = r2(lines.reduce((t, l) => t + l.amount, 0));
-    if (input.discount > subtotal) throw badRequest("The discount is more than the delivery amount.");
-    const total = r2(subtotal - input.discount);
+  return db().$transaction(async (tx) => {
+    const priced = await priceLines(tx, { businessUnitId: outlet.businessUnitId, date: input.deliveryDate, channelId: outlet.channelId, lines: input.lines, specialOfferId: input.specialOfferId });
+    const names = await requireItems(tx, outlet.businessUnitId, priced.lines.map((l) => l.itemId));
+    const lines = priced.lines.map((l, i) => ({ lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate: l.rate, amount: l.amount }));
+    const { subtotal, total } = priced;
     await assertCredit(tx, outlet.id, outlet.businessUnitId, total);
     const number = await documentNumber(tx, outlet.businessUnitId, "DIRECT_DELIVERY", input.deliveryDate);
     const delivery = await tx.rtmDelivery.create({
@@ -332,7 +373,7 @@ export async function directDelivery(actor: Actor, raw: unknown) {
         srId: input.srId ?? null,
         isDirect: true,
         subtotal,
-        discount: input.discount,
+        discount: priced.discount,
         total,
         remarks: input.remarks ?? null,
         createdBy: actorName(actor),
@@ -345,21 +386,23 @@ export async function directDelivery(actor: Actor, raw: unknown) {
       lines.map((l) => ({ itemId: l.itemId, qty: -l.qty })),
       names,
     );
+    return { id: delivery.id, number, total };
   });
-  return listDeliveries(actor, { direct: true });
 }
 
 // ── Collections ──────────────────────────────────────────────────────────────
 
-const collectionSchema = z.object({
-  collectionDate: z.string().regex(DATE),
-  outletId: z.guid("Select the outlet."),
-  srId: optUuid,
-  amount: z.coerce.number().finite().positive("Enter the amount collected."),
-  method: z.enum(["CASH", "BANK", "MFS", "CHEQUE"]).default("CASH"),
-  reference: text(100),
-  remarks: text(500),
-});
+const collectionSchema = z
+  .object({
+    collectionDate: z.string().regex(DATE, "Pick the collection date."),
+    outletId: z.guid("Select the outlet."),
+    srId: optUuid,
+    amount: z.coerce.number().finite().positive("Enter the amount collected."),
+    method: z.enum(["CASH", "BANK", "MFS", "CHEQUE"]).default("CASH"),
+    reference: text(100),
+    remarks: text(500),
+  })
+  .refine((c) => c.method === "CASH" || c.reference, { message: "Bank, mobile money and cheque collections need a reference (transaction or cheque no.).", path: ["reference"] });
 
 export async function listCollections(actor: Actor, f: ListFilters = {}) {
   const units = await unitIds(actor);
@@ -369,6 +412,7 @@ export async function listCollections(actor: Actor, f: ListFilters = {}) {
       ...(f.from || f.to ? { collectionDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
       ...(f.outletId ? { outletId: f.outletId } : {}),
+      ...(f.outletIds ? { outletId: { in: f.outletIds } } : {}),
       ...(await srWhere(actor, f)),
     },
     include: { outlet: { select: { code: true, name: true } }, distributor: { select: { name: true } }, sr: { select: { name: true } } },
@@ -392,80 +436,18 @@ export async function listCollections(actor: Actor, f: ListFilters = {}) {
   }));
 }
 
-/**
- * One row per outlet with deliveries or collections on `date`: what was
- * delivered and collected that day, and what is left to collect (never more
- * than the outlet owes overall, e.g. after a return).
- */
-export async function collectionSummary(actor: Actor, f: ListFilters & { date?: string } = {}) {
-  const date = f.date && DATE.test(f.date) ? f.date : undefined;
-  if (!date) throw badRequest("Choose a date.");
-  const units = await unitIds(actor);
-  const where = {
-    businessUnitId: { in: units }, ...distributorInOffice(),
-    status: { not: "CANCELLED" as const },
-    ...(f.outletId ? { outletId: f.outletId } : {}),
-    ...(await srWhere(actor, f)),
-  };
-  const day = toDbDate(date);
-  const [deliveries, collections] = await Promise.all([
-    db().rtmDelivery.findMany({ where: { ...where, deliveryDate: day }, select: { outletId: true, total: true, srId: true, sr: { select: { name: true } } }, orderBy: { createdAt: "asc" } }),
-    db().rtmCollection.findMany({ where: { ...where, collectionDate: day }, select: { outletId: true, amount: true, srId: true, sr: { select: { name: true } } }, orderBy: { createdAt: "asc" } }),
-  ]);
-  const rows = new Map<string, { delivered: number; collected: number; srId: string | null; sr: string | null }>();
-  const row = (id: string) => rows.get(id) ?? rows.set(id, { delivered: 0, collected: 0, srId: null, sr: null }).get(id)!;
-  for (const d of deliveries) {
-    const r = row(d.outletId);
-    r.delivered += num(d.total);
-    if (d.srId) {
-      r.srId = d.srId;
-      r.sr = d.sr?.name ?? null;
-    }
-  }
-  for (const c of collections) {
-    const r = row(c.outletId);
-    r.collected += num(c.amount);
-    if (c.srId && !r.srId) {
-      r.srId = c.srId;
-      r.sr = c.sr?.name ?? null;
-    }
-  }
-  const ids = [...rows.keys()];
-  if (!ids.length) return [];
-  const [outlets, due] = await Promise.all([
-    db().rtmOutlet.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true, phone: true, distributor: { select: { name: true } } } }),
-    outletBalances(db(), ids),
-  ]);
-  return outlets
-    .map((o) => {
-      const r = rows.get(o.id)!;
-      const owed = Math.max(0, due.get(o.id) ?? 0);
-      return {
-        outletId: o.id,
-        outletCode: o.code,
-        outletName: o.name,
-        outletPhone: o.phone,
-        distributor: o.distributor.name,
-        date,
-        srId: r.srId,
-        sr: r.sr,
-        delivered: r2(r.delivered),
-        collected: r2(r.collected),
-        rest: r2(Math.min(owed, Math.max(0, r.delivered - r.collected))),
-        due: r2(owed),
-      };
-    })
-    .sort((a, b) => a.outletName.localeCompare(b.outletName));
-}
-
 export async function createCollection(actor: Actor, raw: unknown) {
   const input = collectionSchema.parse(raw);
   const outlet = await requireOutlet(actor, input.outletId);
   if (input.srId) await requireEmployee(actor, input.srId);
-  await db().$transaction(async (tx) => {
+  const created = await db().$transaction(async (tx) => {
+    // One collection of an outlet at a time, so two cannot both take the same due.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rtm-collect:${outlet.id}`}))`;
     const due = (await outletBalances(tx, [outlet.id])).get(outlet.id) ?? 0;
+    if (due <= 0.005) throw badRequest(`${outlet.name} owes nothing.`);
     if (input.amount > due + 0.005) throw badRequest(`${outlet.name} owes ${r2(Math.max(0, due))}; collect at most that.`);
-    await tx.rtmCollection.create({
+    return tx.rtmCollection.create({
+      select: { id: true, number: true },
       data: {
         businessUnitId: outlet.businessUnitId,
         number: await documentNumber(tx, outlet.businessUnitId, "COLLECTION", input.collectionDate),
@@ -481,25 +463,17 @@ export async function createCollection(actor: Actor, raw: unknown) {
       },
     });
   });
-  return listCollections(actor);
+  return created;
 }
 
 // ── Sales returns ────────────────────────────────────────────────────────────
-
-const returnSchema = z.object({
-  returnDate: z.string().regex(DATE),
-  outletId: z.guid("Select the outlet."),
-  deliveryId: optUuid,
-  reason: text(300),
-  lines: z.array(line).min(1, "Add at least one item.").max(200),
-});
 
 /**
  * Returns (?from&to&distributorId&outletId&nodeId&srId&deliveryType). A return has
  * no sales force of its own: the sales force and delivery type are those of the
  * delivery it was made against (deliveryType NONE: returns without a delivery).
  */
-export async function listReturns(actor: Actor, f: ListFilters & { deliveryType?: string } = {}) {
+export async function listReturns(actor: Actor, f: ListFilters & { deliveryType?: string; deliveryId?: string } = {}) {
   const units = await unitIds(actor);
   const sr = await srWhere(actor, f);
   const type = f.deliveryType === "ORDER" ? { isDirect: false } : f.deliveryType === "DIRECT" ? { isDirect: true } : {};
@@ -510,7 +484,9 @@ export async function listReturns(actor: Actor, f: ListFilters & { deliveryType?
       ...(f.from || f.to ? { returnDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
       ...(f.outletId ? { outletId: f.outletId } : {}),
+      ...(f.outletIds ? { outletId: { in: f.outletIds } } : {}),
       ...(f.deliveryType === "NONE" ? { deliveryId: null } : {}),
+      ...(f.deliveryId ? { deliveryId: f.deliveryId } : {}),
       ...(Object.keys(viaDelivery).length ? { delivery: { is: viaDelivery } } : {}),
     },
     include: {
@@ -543,52 +519,6 @@ export async function listReturns(actor: Actor, f: ListFilters & { deliveryType?
     lines: linesDto(r.lines),
     updatedAt: r.createdAt.toISOString(),
   }));
-}
-
-/** Goods back from an outlet: stock returns to the distributor and the outlet owes less. */
-export async function createReturn(actor: Actor, raw: unknown) {
-  const input = returnSchema.parse(raw);
-  const outlet = await requireOutlet(actor, input.outletId);
-  await db().$transaction(async (tx) => {
-    const names = await requireItems(tx, outlet.businessUnitId, input.lines.map((l) => l.itemId));
-    // Against a delivery: the delivered rate, and no more than was delivered.
-    let deliveredRate = new Map<string, number>();
-    if (input.deliveryId) {
-      const delivery = await tx.rtmDelivery.findFirst({ where: { id: input.deliveryId, outletId: outlet.id }, include: { lines: true } });
-      if (!delivery) throw badRequest("The delivery is not for this outlet.");
-      deliveredRate = new Map(delivery.lines.map((l) => [l.itemId, num(l.rate)]));
-      const deliveredQty = new Map<string, number>();
-      for (const l of delivery.lines) deliveredQty.set(l.itemId, (deliveredQty.get(l.itemId) ?? 0) + num(l.qty));
-      for (const l of input.lines) if (l.qty > (deliveredQty.get(l.itemId) ?? 0) + 1e-9) throw badRequest(`${names.get(l.itemId)}: more than delivered on ${delivery.number}.`);
-    }
-    const rates = new Map((await tx.item.findMany({ where: { id: { in: input.lines.map((l) => l.itemId) } }, select: { id: true, salesRate: true } })).map((i) => [i.id, num(i.salesRate)]));
-    const lines = input.lines.map((l, i) => {
-      const rate = deliveredRate.get(l.itemId) ?? l.rate ?? rates.get(l.itemId) ?? 0;
-      return { lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate, amount: r2(l.qty * rate) };
-    });
-    const number = await documentNumber(tx, outlet.businessUnitId, "RETURN", input.returnDate);
-    const ret = await tx.rtmReturn.create({
-      data: {
-        businessUnitId: outlet.businessUnitId,
-        number,
-        returnDate: toDbDate(input.returnDate),
-        outletId: outlet.id,
-        distributorId: outlet.distributorId,
-        deliveryId: input.deliveryId ?? null,
-        reason: input.reason ?? null,
-        total: r2(lines.reduce((t, l) => t + l.amount, 0)),
-        createdBy: actorName(actor),
-        lines: { create: lines },
-      },
-    });
-    await postDistributorStock(
-      tx,
-      { businessUnitId: outlet.businessUnitId, distributorId: outlet.distributorId, source: "RETURN", sourceId: ret.id, date: toDbDate(input.returnDate), remarks: number, createdBy: actorName(actor) },
-      lines.map((l) => ({ itemId: l.itemId, qty: l.qty })),
-      names,
-    );
-  });
-  return listReturns(actor);
 }
 
 // ── Outlet ledger ────────────────────────────────────────────────────────────
