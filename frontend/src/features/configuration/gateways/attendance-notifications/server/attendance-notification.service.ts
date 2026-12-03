@@ -37,6 +37,23 @@ const DEFAULT_MAX_AGE_MINUTES = 360;
 const RETRY_DELAYS_MS = [60_000, 3 * 60_000, 10 * 60_000, 30 * 60_000, 60 * 60_000];
 const PROCESSING_STALE_MS = 2 * 60_000;
 
+/** Employee codes permanently excluded from attendance WhatsApp In/Out alerts. */
+export const EXCLUDED_NOTIFICATION_EMPLOYEE_CODES = new Set(["10000", "10025", "10041", "10023"]);
+/** Check-out punches at or after 17:30 (5:30 PM Asia/Dhaka) send immediately; earlier check-outs wait until 20:00 (8:00 PM). */
+export const CHECK_OUT_IMMEDIATE_MINUTES = 17 * 60 + 30;
+export const CHECK_OUT_DELAYED_TIME_DHAKA = "20:00:00+06:00";
+
+export function isExcludedNotificationEmployee(employeeCode: string | null | undefined): boolean {
+  return Boolean(employeeCode && EXCLUDED_NOTIFICATION_EMPLOYEE_CODES.has(employeeCode.trim()));
+}
+
+/** Returns null for immediate check-out (>= 17:30 Dhaka) or 20:00 Dhaka (8:00 PM) for earlier check-out punches. */
+export function resolveCheckOutReleaseAt(punchTime: Date, attendanceDate: string): Date | null {
+  const mins = minutesOf(hhmmClock.format(punchTime));
+  if (mins >= CHECK_OUT_IMMEDIATE_MINUTES) return null;
+  return new Date(`${attendanceDate}T${CHECK_OUT_DELAYED_TIME_DHAKA}`);
+}
+
 const displayDate = (ymd: string) => {
   const [y, m, d] = ymd.split("-");
   return y && m && d ? `${d}-${m}-${y}` : ymd;
@@ -555,8 +572,19 @@ export async function handleNewAttendancePunches(
     const checkOutTemplate = settings.checkOutTemplate || deriveCheckOutTemplate(baseTemplate);
 
     const outboxRows: Prisma.AttendanceNotificationOutboxCreateManyInput[] = [];
+    const pendingCheckOutUpdates: Array<{
+      employeeId: string;
+      attendanceDate: string;
+      punchTime: Date;
+      messageText: string;
+      nextRetryAt: Date | null;
+      expiresAt: Date;
+    }> = [];
 
     for (const emp of employees) {
+      if (isExcludedNotificationEmployee(emp.employeeCode)) {
+        continue;
+      }
       if (deptSet && deptSet.size > 0 && !deptSet.has((emp.department || "").trim().toLowerCase())) {
         continue;
       }
@@ -638,7 +666,9 @@ export async function handleNewAttendancePunches(
 
       if (settings.notifyCheckOut && record?.outTime && record.outTime !== record.inTime) {
         const outTimeStamp = latestPunchByEmp.get(emp.id) ?? punchTime;
-        const outExpiresAt = new Date(outTimeStamp.getTime() + maxAgeMins * 60_000);
+        const releaseAt = resolveCheckOutReleaseAt(outTimeStamp, today);
+        const expiryBaseMs = releaseAt ? Math.max(outTimeStamp.getTime(), releaseAt.getTime()) : outTimeStamp.getTime();
+        const outExpiresAt = new Date(expiryBaseMs + maxAgeMins * 60_000);
         const outMessage = formatAttendanceMessage(checkOutTemplate, {
           employeeName: emp.name,
           employeeCode: emp.employeeCode,
@@ -670,6 +700,16 @@ export async function handleNewAttendancePunches(
           groupName: targetGroup.groupName,
           messageText: outMessage,
           status: "PENDING",
+          nextRetryAt: releaseAt,
+          expiresAt: outExpiresAt,
+        });
+
+        pendingCheckOutUpdates.push({
+          employeeId: emp.id,
+          attendanceDate: today,
+          punchTime: outTimeStamp,
+          messageText: outMessage,
+          nextRetryAt: releaseAt,
           expiresAt: outExpiresAt,
         });
       }
@@ -681,6 +721,25 @@ export async function handleNewAttendancePunches(
       data: outboxRows,
       skipDuplicates: true,
     });
+
+    // If a pre-5:30 PM CHECK_OUT is still PENDING (scheduled for 8:00 PM), refresh it with the
+    // latest punch time and release immediately when the new punch is at or after 5:30 PM.
+    for (const upd of pendingCheckOutUpdates) {
+      await db().attendanceNotificationOutbox.updateMany({
+        where: {
+          employeeId: upd.employeeId,
+          attendanceDate: upd.attendanceDate,
+          eventType: "CHECK_OUT",
+          status: "PENDING",
+        },
+        data: {
+          punchTime: upd.punchTime,
+          messageText: upd.messageText,
+          nextRetryAt: upd.nextRetryAt,
+          expiresAt: upd.expiresAt,
+        },
+      });
+    }
 
     const result = await processPendingAttendanceNotificationsDetailed(25);
     return { enqueued: count, sent: result.sent, paused: result.paused };
@@ -724,7 +783,43 @@ export async function processPendingAttendanceNotificationsDetailed(limit = 25):
       },
     });
   }
+  await db().attendanceNotificationOutbox.updateMany({
+    where: {
+      employeeCode: { in: [...EXCLUDED_NOTIFICATION_EMPLOYEE_CODES] },
+      status: { in: ["PENDING", "FAILED"] },
+    },
+    data: {
+      status: "SKIPPED",
+      lastError: "Skipped: employee excluded from attendance notifications",
+      nextRetryAt: null,
+      processingStartedAt: null,
+    },
+  });
   const maxAttempts = settings?.maxRetryAttempts || DEFAULT_MAX_ATTEMPTS;
+
+  const now = new Date();
+  const today = dayKey.format(now);
+  const candidates = await db().attendanceNotificationOutbox.findMany({
+    where: {
+      attendanceDate: today,
+      employeeCode: { notIn: [...EXCLUDED_NOTIFICATION_EMPLOYEE_CODES] },
+      AND: [
+        { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+        {
+          OR: [
+            { status: "PENDING", OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }] },
+            { status: "FAILED", attempts: { lt: maxAttempts }, nextRetryAt: { lte: now } },
+          ],
+        },
+      ],
+    },
+    orderBy: { createdAt: "asc" },
+    take: limit,
+  });
+
+  if (candidates.length === 0) {
+    return { sent: 0, failed: 0, expired, paused: false };
+  }
 
   const health: GatewayHealth = await getGatewayHealth(false);
   if (!health.configured || !health.connected) {
@@ -735,25 +830,6 @@ export async function processPendingAttendanceNotificationsDetailed(limit = 25):
         : `Paused: ${health.error || `WhatsApp gateway is ${health.state.toLowerCase()}`}`;
     return { sent: 0, failed: 0, expired, paused: true, reason };
   }
-
-  const now = new Date();
-  const today = dayKey.format(now);
-  const candidates = await db().attendanceNotificationOutbox.findMany({
-    where: {
-      attendanceDate: today,
-      AND: [
-        { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
-        {
-          OR: [
-            { status: "PENDING" },
-            { status: "FAILED", attempts: { lt: maxAttempts }, nextRetryAt: { lte: now } },
-          ],
-        },
-      ],
-    },
-    orderBy: { createdAt: "asc" },
-    take: limit,
-  });
 
   let sent = 0;
   let failed = 0;

@@ -3,24 +3,28 @@ import { z } from "zod";
 export const DEFAULT_ATTENDANCE_MESSAGE_TEMPLATE = [
   "Name: {employee_name} (ID: {employee_id})",
   "Desig: {designation}",
+  "Dpt: {department}",
   "In -Time: {date} at {time}",
 ].join("\n");
 
 export const DEFAULT_CHECK_IN_TEMPLATE = [
   "Name: {employee_name} (ID: {employee_id})",
   "Desig: {designation}",
+  "Dpt: {department}",
   "In -Time: {date} at {time}",
 ].join("\n");
 
 export const DEFAULT_LATE_TEMPLATE = [
   "Name: {employee_name} (ID: {employee_id})",
   "Desig: {designation}",
+  "Dpt: {department}",
   "In -Time: {date} at {time} (*Late Arrival*)",
 ].join("\n");
 
 export const DEFAULT_CHECK_OUT_TEMPLATE = [
   "Name: {employee_name} (ID: {employee_id})",
   "Desig: {designation}",
+  "Dpt: {department}",
   "Out-Time: {date} at {time} (*Checked Out*)",
 ].join("\n");
 

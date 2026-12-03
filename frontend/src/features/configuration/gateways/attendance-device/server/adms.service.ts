@@ -1,4 +1,5 @@
 import { db } from "@/lib/prisma/client";
+import { processPendingAttendanceNotificationsDetailed } from "../../attendance-notifications/server/attendance-notification.service";
 import { storePunches, type DevicePunch } from "./attendance-device.service";
 
 // ZKTeco "ADMS" push (Device › Comm. › Cloud Server Setting): the device itself
@@ -122,6 +123,8 @@ export async function admsPoll(sn: string | null) {
   const device = await pushDevice(sn);
   if (!device.lastSyncAt || Date.now() - device.lastSyncAt.getTime() > HEARTBEAT_WRITE_MS || device.lastError) {
     await db().attendanceDevice.update({ where: { id: device.id }, data: { lastSyncAt: new Date(), lastError: null } });
+    // Flush any scheduled notifications (e.g. pre-5:30 PM check-outs held until 8:00 PM Dhaka).
+    await processPendingAttendanceNotificationsDetailed(25).catch(() => {});
   }
   return "OK";
 }
