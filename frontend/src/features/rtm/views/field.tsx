@@ -17,7 +17,7 @@ import { formatDateTime } from "@/lib/format";
 import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 import { rtmPaths } from "../paths";
 import { employeeTracking, outletTracking, salesLayerTransfer, srCalendarSetup, tourPlanSetup } from "../navigation";
-import { monthStart, qty, rtmApi, today, type Lookups, type TerritoryFilters } from "../services/rtm.api";
+import { monthStart, rtmApi, today, type Lookups, type TerritoryFilters } from "../services/rtm.api";
 import { DateRange, FilterBar, RtmPage, SimpleTable, StatusBadge, options, useAction, useLookups } from "../components/kit";
 import { LayerFields, deepestNode, useTerritory } from "../components/sales-filters";
 import { RouteMap, STATUS_COLORS, STATUS_LABELS, formatClock, type MapOutlet, type OutletDayStatus, type RoutePoint } from "../components/route-map";
@@ -46,6 +46,19 @@ interface CalendarDay {
   routeNodeId: string;
   routeName: string | null;
   saved: boolean;
+  /** Base Point of the SR's saved routes (Edit opens on it). */
+  basePointId: string | null;
+}
+
+/**
+ * Employees for a Base Point: the sales force assigned there in Sales Setup; when
+ * nobody is assigned yet, every employee (so a calendar can still be made).
+ */
+function employeesFor(srs: Lookups["srs"], territory: TerritoryFilters | undefined, basePointId: string) {
+  if (!basePointId) return { list: srs, assigned: true };
+  const onPoint = new Set((territory?.salesForce ?? []).filter((s) => s.nodeIds.includes(basePointId)).map((s) => s.id));
+  const list = srs.filter((s) => onPoint.has(s.id));
+  return list.length ? { list, assigned: true } : { list: srs, assigned: false };
 }
 
 interface CalendarRow {
@@ -76,8 +89,7 @@ export function SrCalendarSetupView() {
   const [open, setOpen] = useState<{ employeeId: string } | null>(null);
 
   // Employees on the chosen Base Point (or below it) when one is picked.
-  const onPoint = draft.basePointId ? new Set((territory.data?.salesForce ?? []).filter((s) => s.nodeIds.includes(draft.basePointId)).map((s) => s.id)) : null;
-  const employees = (lookups.data?.srs ?? []).filter((s) => !onPoint || onPoint.has(s.id));
+  const employees = employeesFor(lookups.data?.srs ?? [], territory.data, draft.basePointId).list;
   const statusLabel = CALENDAR_STATUS.find((s) => s.value === applied.status)?.label;
 
   const columns: Column<CalendarRow>[] = [
@@ -202,14 +214,17 @@ function SrCalendarForm({
   const [errors, setErrors] = useState<{ basePointId?: string; employeeId?: string }>({});
   const [saving, setSaving] = useState(false);
 
-  const onPoint = basePointId ? new Set((territory?.salesForce ?? []).filter((s) => s.nodeIds.includes(basePointId)).map((s) => s.id)) : null;
-  const employees = srs.filter((s) => !onPoint || onPoint.has(s.id) || s.id === employeeId);
-  const routes = (territory?.routes ?? []).filter((r) => r.parentId === basePointId);
+  const pool = employeesFor(srs, territory, basePointId);
+  const employees = pool.list.some((s) => s.id === employeeId) ? pool.list : [...pool.list, ...srs.filter((s) => s.id === employeeId)];
   const days = calendar.data ?? [];
+  // Edit: an SR not assigned in Sales Setup opens on the Base Point of their saved routes.
+  const effectivePoint = basePointId || days[0]?.basePointId || "";
+  const routes = (territory?.routes ?? []).filter((r) => r.parentId === effectivePoint);
   const rowOf = (d: CalendarDay) => rows[d.day] ?? { dayType: d.dayType, routeNodeId: d.routeNodeId };
 
   function generate() {
-    const next = { basePointId: basePointId ? undefined : "Select the base point.", employeeId: employeeId ? undefined : "Select the employee." };
+    if (!basePointId && effectivePoint) setBasePointId(effectivePoint);
+    const next = { basePointId: effectivePoint ? undefined : "Select the base point.", employeeId: employeeId ? undefined : "Select the employee." };
     setErrors(next);
     if (next.basePointId || next.employeeId) return;
     setRows({});
@@ -221,7 +236,11 @@ function SrCalendarForm({
     setRows((current) => {
       const next = { ...current };
       // Is Repeated: the same route on every same weekday of the month.
-      for (const other of repeated ? days.filter((x) => x.weekday === d.weekday) : [d]) next[other.day] = { ...(current[other.day] ?? { dayType: other.dayType, routeNodeId: other.routeNodeId }), routeNodeId };
+      for (const other of repeated ? days.filter((x) => x.weekday === d.weekday) : [d]) {
+        const row = current[other.day] ?? { dayType: other.dayType, routeNodeId: other.routeNodeId };
+        // Repeating skips weekends, holidays and leave: they have no route.
+        if (other.day === d.day || row.dayType === "WORKING") next[other.day] = { ...row, routeNodeId };
+      }
       return next;
     });
   }
@@ -236,7 +255,7 @@ function SrCalendarForm({
       await rtmApi.put("sr-calendar-setup", {
         employeeId: generated.employeeId,
         month: generated.month,
-        days: days.map((d) => ({ day: d.day, ...rowOf(d), routeNodeId: rowOf(d).routeNodeId || undefined })),
+        days: days.map((d) => ({ day: d.day, dayType: rowOf(d).dayType, routeNodeId: (rowOf(d).dayType === "WORKING" && rowOf(d).routeNodeId) || undefined })),
       });
       toast.success("SR calendar saved.");
       onSaved();
@@ -269,13 +288,16 @@ function SrCalendarForm({
               label="Base Point"
               required
               className="w-64"
-              value={basePointId}
+              value={effectivePoint}
               error={errors.basePointId}
-              disabled={!creating}
               onChange={(e) => {
                 setBasePointId(e.target.value);
-                setEmployeeId("");
-                setGenerated(null);
+                setRows({});
+                // Edit keeps the SR; Create picks one on the new base point.
+                if (creating) {
+                  setEmployeeId("");
+                  setGenerated(null);
+                }
               }}
               options={options(territory?.basePoints, (n) => n.name, (n) => n.id, "Select Base Point")}
             />
@@ -297,7 +319,8 @@ function SrCalendarForm({
               Generate
             </Button>
           </div>
-          {basePointId && routes.length === 0 && <p className="text-xs text-warning">This base point has no routes yet. Add them under it in Sales Setup.</p>}
+          {effectivePoint && routes.length === 0 && <p className="text-xs text-warning">This base point has no routes yet. Add them under it in Sales Setup.</p>}
+          {creating && basePointId && !pool.assigned && <p className="text-xs text-ink-muted">Nobody is assigned to this base point in Sales Setup, so every employee is listed.</p>}
         </div>
       </Card>
 
@@ -330,11 +353,13 @@ function SrCalendarForm({
                       <td className="px-3 py-1">
                         <select
                           aria-label={`Route for ${DATE_DMY(d.day)}`}
-                          value={row.routeNodeId}
+                          value={off ? "" : row.routeNodeId}
+                          disabled={off}
+                          title={off ? "No route on a weekend, holiday or leave" : undefined}
                           onChange={(e) => setRoute(d, e.target.value)}
                           className={cn(CONTROL, "h-8 w-full max-w-sm")}
                         >
-                          <option value="">Select Route</option>
+                          <option value="">{off ? "—" : "Select Route"}</option>
                           {/* A saved route that is no longer under this base point still shows. */}
                           {row.routeNodeId && !routes.some((r) => r.id === row.routeNodeId) && <option value={row.routeNodeId}>{d.routeName ?? "Saved route"}</option>}
                           {routes.map((r) => (
@@ -348,7 +373,7 @@ function SrCalendarForm({
                         <select
                           aria-label={`Day type for ${DATE_DMY(d.day)}`}
                           value={row.dayType}
-                          onChange={(e) => setRows((current) => ({ ...current, [d.day]: { ...row, dayType: e.target.value } }))}
+                          onChange={(e) => setRows((current) => ({ ...current, [d.day]: { dayType: e.target.value, routeNodeId: e.target.value === "WORKING" ? row.routeNodeId : "" } }))}
                           className={cn(CONTROL, "h-8 w-full", DAY_TYPE_CLASSES[row.dayType])}
                         >
                           {DAY_TYPE_OPTIONS.map((opt) => (

@@ -32,7 +32,10 @@ export async function getCalendar(actor: Actor, employeeId: string, month: strin
     include: { route: { select: { name: true } } },
   });
   const byDay = new Map(saved.map((d) => [fromDbDate(d.day), d]));
-  return Array.from({ length: days }, (_, i) => {
+  // The Base Point is the one the SR's routes hang under (the latest saved route).
+  const lastRoute = await db().rtmSrCalendarDay.findFirst({ where: { employeeId, routeNodeId: { not: null } }, orderBy: { day: "desc" }, select: { route: { select: { parentId: true } } } });
+  const basePointId = lastRoute?.route?.parentId ?? null;
+  const list = Array.from({ length: days }, (_, i) => {
     const day = `${month}-${String(i + 1).padStart(2, "0")}`;
     const weekday = DAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()];
     const s = byDay.get(day);
@@ -44,8 +47,10 @@ export async function getCalendar(actor: Actor, employeeId: string, month: strin
       routeNodeId: s?.routeNodeId ?? "",
       routeName: s?.route?.name ?? null,
       saved: !!s,
+      basePointId,
     };
   });
+  return list;
 }
 
 const calendarSchema = z.object({
@@ -64,6 +69,8 @@ export async function saveCalendar(actor: Actor, raw: unknown) {
   if (routeIds.length && (await db().salesTerritoryNode.count({ where: { id: { in: routeIds }, businessUnitId: unit } })) !== routeIds.length) {
     throw badRequest("A route is not in this employee's business unit.");
   }
+  // Only working days have a route.
+  for (const d of input.days) if (d.dayType !== "WORKING") d.routeNodeId = undefined;
   await db().$transaction(
     input.days.map((d) =>
       db().rtmSrCalendarDay.upsert({
@@ -98,7 +105,7 @@ export async function listCalendars(actor: Actor, raw: unknown) {
   });
   if (withDays.length === 0) return [];
   const ids = withDays.map((d) => d.employeeId);
-  const [employees, nodes, layers, assigned] = await Promise.all([
+  const [employees, nodes, layers, assigned, routed] = await Promise.all([
     db().employee.findMany({
       where: { id: { in: ids }, ...(f.status === "ACTIVE" ? { isActive: true } : f.status === "INACTIVE" ? { isActive: false } : {}), ...inOffice() },
       select: { id: true, employeeCode: true, name: true, designation: true, isActive: true },
@@ -106,6 +113,8 @@ export async function listCalendars(actor: Actor, raw: unknown) {
     db().salesTerritoryNode.findMany({ where: { businessUnitId: { in: units } }, select: { id: true, parentId: true, layerId: true, name: true } }),
     db().salesTerritoryLayer.findMany({ where: { businessUnitId: { in: units }, isTerritory: true }, select: { id: true } }),
     db().salesTerritoryEmployee.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, nodeId: true } }),
+    // Routes on their calendars place SRs that are not assigned in Sales Setup.
+    db().rtmSrCalendarDay.findMany({ where: { employeeId: { in: ids }, routeNodeId: { not: null } }, distinct: ["employeeId", "routeNodeId"], select: { employeeId: true, routeNodeId: true } }),
   ]);
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const isTerritory = new Set(layers.map((l) => l.id));
@@ -117,7 +126,10 @@ export async function listCalendars(actor: Actor, raw: unknown) {
   const range = new Map(withDays.map((d) => [d.employeeId, { from: d._min.day ? fromDbDate(d._min.day) : null, to: d._max.day ? fromDbDate(d._max.day) : null }]));
   return employees
     .map((e) => {
-      const places = assigned.filter((a) => a.employeeId === e.id).map((a) => ancestors(a.nodeId));
+      const places = [
+        ...assigned.filter((a) => a.employeeId === e.id).map((a) => ancestors(a.nodeId)),
+        ...routed.filter((r) => r.employeeId === e.id).map((r) => ancestors(r.routeNodeId!)),
+      ];
       const territories = [...new Set(places.map((path) => path.find((id) => isTerritory.has(byId.get(id)!.layerId))).filter(Boolean).map((id) => byId.get(id!)!.name))];
       return {
         employeeId: e.id,

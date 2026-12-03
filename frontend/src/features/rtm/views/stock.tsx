@@ -831,6 +831,10 @@ function AdjustStockDialog({ onClose, onDone }: { onClose: () => void; onDone: (
   const stock = useResource(shown ? `rtm-adjust-items-${shown.distributorId}` : null, () => rtmApi.get<TransferItemOptions>("distributor-stock-adjustment/items", { distributorId: shown!.distributorId }));
   // Categories are the same for every distributor of a business unit; load them before a distributor is chosen.
   const catalog = useResource("rtm-adjust-catalog", () => rtmApi.get<TransferItemOptions>("distributor-stock-adjustment/items"));
+  // Show the form once its territory layers, distributors and categories are loaded, so it does not grow while filling in.
+  const setupError = territory.error ?? opts.error ?? catalog.error;
+  const setupReady = Boolean(territory.data && opts.data && catalog.data);
+  const retrySetup = () => [territory, opts, catalog].forEach((r) => r.error && r.reload());
   const cats = catalog.data?.categories ?? [];
   const level = (n: number, parentId: string) => cats.filter((c) => c.level === n && (n === 1 || c.parentId === parentId));
 
@@ -900,6 +904,11 @@ function AdjustStockDialog({ onClose, onDone }: { onClose: () => void; onDone: (
         </>
       }
     >
+      {setupError ? (
+        <ErrorState message={setupError.message} onRetry={retrySetup} />
+      ) : !setupReady ? (
+        <LoadingState />
+      ) : (
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-3">
           <LayerFields
@@ -990,6 +999,7 @@ function AdjustStockDialog({ onClose, onDone }: { onClose: () => void; onDone: (
           </>
         )}
       </div>
+      )}
     </Dialog>
   );
 }
@@ -1005,6 +1015,10 @@ function BulkAdjustDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
   const territory = useTerritory();
   const opts = useResource("rtm-adjust-options", () => rtmApi.get<AdjustOptions>("distributor-stock-adjustment/options"));
   const catalog = useResource("rtm-adjust-catalog", () => rtmApi.get<TransferItemOptions>("distributor-stock-adjustment/items"));
+  // Show the form once its territory layers, distributors and categories are loaded, so it does not grow while filling in.
+  const setupError = territory.error ?? opts.error ?? catalog.error;
+  const setupReady = Boolean(territory.data && opts.data && catalog.data);
+  const retrySetup = () => [territory, opts, catalog].forEach((r) => r.error && r.reload());
   const [layers, setLayers] = useState<Record<string, string>>({});
   const [distributorId, setDistributorId] = useState("");
   const [cat, setCat] = useState({ category: "", sub: "", minor: "" });
@@ -1083,6 +1097,11 @@ function BulkAdjustDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
         </>
       }
     >
+      {setupError ? (
+        <ErrorState message={setupError.message} onRetry={retrySetup} />
+      ) : !setupReady ? (
+        <LoadingState />
+      ) : (
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-3">
           <LayerFields
@@ -1119,6 +1138,7 @@ function BulkAdjustDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
           <p className="basis-full text-xs text-ink-muted">The sheet has Distributor Code, Item Code, Current Stock, Dealer Price, Counted Qty and Remarks. Differences from the stock at upload time become adjustments; they move the stock once approved.</p>
         </div>
       </div>
+      )}
     </Dialog>
   );
 }

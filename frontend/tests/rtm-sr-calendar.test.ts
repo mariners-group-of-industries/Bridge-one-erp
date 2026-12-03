@@ -77,6 +77,15 @@ describe("SR Calendar Setup list", () => {
     expect(saturdays.every((d) => d.routeNodeId === route && d.routeName === "Tongi Bazar")).toBe(true);
     expect(saved.filter((d) => d.weekday !== "SATURDAY").every((d) => d.routeNodeId === "" && d.routeName === null)).toBe(true);
 
+    // Edit opens on the Base Point of the saved routes, though the SR is not assigned in Sales Setup.
+    expect(saved[0].basePointId).toBe(point);
+    // The list places the SR by those routes too: under the base point and its territory.
+    expect((await listCalendars(adminActor, { status: "ACTIVE", basePointId: point })).map((r) => [r.name, r.territory])).toEqual([["SR 201", "Gazipur"]]);
+
+    // A weekend, holiday or leave day keeps no route.
+    await saveCalendar(adminActor, { employeeId: sr.id, month: "2026-12", days: [{ day: "2026-12-05", dayType: "HOLIDAY", routeNodeId: route }] });
+    expect((await getCalendar(adminActor, sr.id, "2026-12")).find((d) => d.day === "2026-12-05")).toMatchObject({ dayType: "HOLIDAY", routeNodeId: "" });
+
     const otherUnit = (await createBusinessUnit(adminActor, { ...businessUnitInput, name: "Other Unit" })).id;
     const foreign = (await createNode(adminActor, { businessUnitId: otherUnit, parentId: "", name: "Elsewhere" })).id;
     await expect(saveCalendar(adminActor, { employeeId: sr.id, month: "2026-12", days: [{ day: "2026-12-05", dayType: "WORKING", routeNodeId: foreign }] })).rejects.toThrow(/business unit/);
