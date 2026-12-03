@@ -296,6 +296,23 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
 /** Cookie the server reads to narrow every module to the chosen business unit (lib/auth/business-unit-scope.ts). */
 const BUSINESS_UNIT_COOKIE = "erp_bu";
 
+const BUSINESS_UNIT_LOGOS: Record<string, string> = {
+  "mariners group": "/business-units/mariners-group.png",
+  "mohs group": "/business-units/mohs-group.png",
+  "marinozz group": "/business-units/marinozz-group.png",
+  marinozz: "/business-units/marinozz-group.png",
+  mohs: "/business-units/mohs-group.png",
+};
+
+function BusinessUnitLogo({ name, className = "h-5 w-7" }: { name?: string | null; className?: string }) {
+  const src = name ? BUSINESS_UNIT_LOGOS[name.trim().toLowerCase()] : undefined;
+  if (!src) return <Building2 className="size-4 shrink-0 text-ink-faint" />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" className={cn("shrink-0 object-contain", className)} />
+  );
+}
+
 function BusinessUnitSwitcher() {
   const [open, setOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -337,7 +354,11 @@ function BusinessUnitSwitcher() {
         disabled={switching}
         className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 py-1 hover:bg-control focus-visible:outline-2 disabled:opacity-60 sm:min-h-0 sm:min-w-0"
       >
-        {switching ? <Loader2 className="size-4 animate-spin text-ink-faint" /> : <Building2 className="size-4 text-ink-faint" />}
+        {switching ? (
+          <Loader2 className="size-4 animate-spin text-ink-faint" />
+        ) : (
+          <BusinessUnitLogo name={selected?.name ?? (units.length === 1 ? units[0].name : null)} className="h-4.5 w-6" />
+        )}
         <span className="hidden max-w-36 truncate text-sm text-ink sm:inline">{label}</span>
         <ChevronDown className="hidden size-3 text-ink-faint sm:block" aria-hidden />
       </button>
@@ -351,7 +372,9 @@ function BusinessUnitSwitcher() {
                 onClick={() => choose(null)}
                 className={cn("flex min-h-9 w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-ink hover:bg-control", !selected && "bg-control font-medium")}
               >
-                <Building2 className="size-4 text-ink-faint" />
+                <span className="flex w-7 shrink-0 items-center justify-center">
+                  <Building2 className="size-4 text-ink-faint" />
+                </span>
                 All Business Units
               </button>
             )}
@@ -362,7 +385,7 @@ function BusinessUnitSwitcher() {
                 onClick={() => choose(unit.id)}
                 className={cn("flex min-h-9 w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-ink hover:bg-control", unit.id === selected?.id && "bg-control font-medium")}
               >
-                <Building2 className="size-4 text-ink-faint" />
+                <BusinessUnitLogo name={unit.name} className="h-5 w-7" />
                 <span className="truncate">{unit.name}</span>
               </button>
             ))}

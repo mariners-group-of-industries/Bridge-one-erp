@@ -13,6 +13,7 @@ export const BUSINESS_UNIT_MODULES = [
   { id: "production", label: "Production" },
   { id: "sales", label: "Sales" },
   { id: "rtm", label: "RTM" },
+  { id: "crm", label: "CRM" },
   { id: "pos", label: "POS" },
 ] as const;
 
@@ -29,6 +30,7 @@ const API_PREFIXES: Record<BusinessUnitModuleId, readonly string[]> = {
   production: ["/api/production/"],
   sales: ["/api/sales/"],
   rtm: ["/api/rtm/"],
+  crm: [],
   pos: ["/api/pos/"],
 };
 
