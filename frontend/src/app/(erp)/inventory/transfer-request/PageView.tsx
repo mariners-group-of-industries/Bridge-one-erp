@@ -19,6 +19,8 @@ import {
   Upload,
 } from "lucide-react";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
+import { useMultilayerFeature } from "@/features/approvals/hooks/use-active-approval-features";
+import { MultilayerApprovalLink } from "@/features/approvals/components/MultilayerApprovalLink";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
@@ -183,6 +185,7 @@ function statusBadge(status: TransferRequestRow["status"]) {
 // ============================================================================
 export default function TransferRequestPage() {
   const perms = useFeaturePermissions("/inventory/transfer-request");
+  const isMultilayerTransferReq = useMultilayerFeature("Transfer Request");
   const toast = useToast();
   const [activeTab, setActiveTab] = useState<TabId>("REQUEST_LIST");
   const [searchTerm, setSearchTerm] = useState("");
@@ -518,26 +521,29 @@ export default function TransferRequestPage() {
                         </td>
                         <td className="px-2.5 py-2 border-b border-line text-center">
                           <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
-                            {(row.status === "Pending" || row.status === "Review") && (
-                              <>
-                                <button title={!perms.approve ? needsPermission("approve") : undefined}
-                                  type="button"
-                                  disabled={(busyId === row.id) || !perms.approve}
-                                  onClick={() => review(row, "approve")}
-                                  className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-50"
-                                >
-                                  Approve
-                                </button>
-                                <button title={!perms.approve ? needsPermission("approve") : undefined}
-                                  type="button"
-                                  disabled={(busyId === row.id) || !perms.approve}
-                                  onClick={() => review(row, "reject")}
-                                  className="px-1.5 py-0.5 rounded border border-red-300 dark:border-red-500/30 text-red-600 dark:text-red-400 text-[11px] font-semibold disabled:opacity-50"
-                                >
-                                  Reject
-                                </button>
-                              </>
-                            )}
+                            {(row.status === "Pending" || row.status === "Review") &&
+                              (isMultilayerTransferReq ? (
+                                <MultilayerApprovalLink />
+                              ) : (
+                                <>
+                                  <button title={!perms.approve ? needsPermission("approve") : undefined}
+                                    type="button"
+                                    disabled={(busyId === row.id) || !perms.approve}
+                                    onClick={() => review(row, "approve")}
+                                    className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-50"
+                                  >
+                                    Approve
+                                  </button>
+                                  <button title={!perms.approve ? needsPermission("approve") : undefined}
+                                    type="button"
+                                    disabled={(busyId === row.id) || !perms.approve}
+                                    onClick={() => review(row, "reject")}
+                                    className="px-1.5 py-0.5 rounded border border-red-300 dark:border-red-500/30 text-red-600 dark:text-red-400 text-[11px] font-semibold disabled:opacity-50"
+                                  >
+                                    Reject
+                                  </button>
+                                </>
+                              ))}
                             <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="View">
                               <Eye className="w-3.5 h-3.5" />
                             </button>

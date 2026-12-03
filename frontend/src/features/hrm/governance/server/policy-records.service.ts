@@ -10,7 +10,11 @@ import type { PolicyFilter, PolicyTab } from "../types";
 const LIMIT = 500;
 
 const recordScope = (actor: Actor): Prisma.HrPolicyRecordWhereInput =>
-  actor.companyScope === "ALL" ? {} : { AND: [{ OR: [{ officeId: null }, { office: officeScope(actor) }] }, { OR: [{ employeeId: null }, { employee: employeeScope(actor) }] }] };
+  actor.businessUnitScope
+    ? { OR: [{ office: officeScope(actor) }, { employee: employeeScope(actor) }] }
+    : actor.companyScope === "ALL"
+      ? {}
+      : { AND: [{ OR: [{ officeId: null }, { office: officeScope(actor) }] }, { OR: [{ employeeId: null }, { employee: employeeScope(actor) }] }] };
 
 const include = { office: { select: { name: true } }, employee: { select: { employeeCode: true, name: true } } } as const;
 type Stored = Prisma.HrPolicyRecordGetPayload<{ include: typeof include }>;

@@ -436,7 +436,13 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
  */
 export async function computeAccountsDashboard(
   prisma: DbClient,
-  params: { officeId?: string | null; fromDate?: string | null; toDate?: string | null; year?: number | null }
+  params: {
+    officeId?: string | null;
+    allowedOfficeIds?: string[] | null;
+    fromDate?: string | null;
+    toDate?: string | null;
+    year?: number | null;
+  }
 ): Promise<DashboardResponseData> {
   const now = new Date();
   const yyyy = now.getUTCFullYear();
@@ -447,13 +453,21 @@ export async function computeAccountsDashboard(
   const toDate = params.toDate || `${yyyy}-${mm}-${dd}`;
   const year = params.year && Number.isFinite(params.year) ? params.year : Number(toDate.slice(0, 4)) || yyyy;
   const officeId = params.officeId && params.officeId !== "ALL" ? params.officeId : "ALL";
+  const allowedOfficeIds = Array.isArray(params.allowedOfficeIds) ? params.allowedOfficeIds : null;
+  const allowedSet = allowedOfficeIds ? new Set(allowedOfficeIds) : null;
+  const officeScoped = officeId !== "ALL" || allowedOfficeIds !== null;
 
   const fromDt = parseDateStart(fromDate);
   const toDt = parseDateEnd(toDate);
   const yearStart = new Date(Date.UTC(year, 0, 1));
   const yearEnd = new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
 
-  const officeFilter = officeId !== "ALL" ? { officeId } : {};
+  const officeFilter =
+    officeId !== "ALL"
+      ? { officeId }
+      : allowedOfficeIds !== null
+        ? { officeId: { in: allowedOfficeIds } }
+        : {};
 
   const [offices, accounts, bankAccounts, vouchersToDate, yearVouchers] = await Promise.all([
     prisma.office.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -491,9 +505,12 @@ export async function computeAccountsDashboard(
   const cashOpeningBeforeFrom = new Map<string, number>();
 
   for (const acc of leafAccounts) {
-    const base = officeId === "ALL" ? Number(acc.currentBalance || 0) : acc.officeId === officeId ? Number(acc.openingBalance || 0) : 0;
+    const accInScope =
+      !officeScoped ||
+      (officeId !== "ALL" ? acc.officeId === officeId : Boolean(acc.officeId && allowedSet?.has(acc.officeId)));
+    const base = !officeScoped ? Number(acc.currentBalance || 0) : accInScope ? Number(acc.openingBalance || 0) : 0;
     balanceAsOfToDate.set(acc.id, base);
-    cashOpeningBeforeFrom.set(acc.id, officeId === "ALL" ? Number(acc.openingBalance || 0) : acc.officeId === officeId ? Number(acc.openingBalance || 0) : 0);
+    cashOpeningBeforeFrom.set(acc.id, accInScope ? Number(acc.openingBalance || 0) : 0);
   }
 
   let periodIncome = 0;
@@ -517,7 +534,7 @@ export async function computeAccountsDashboard(
       const credit = Number(line.credit || 0);
       const signed = acc.normalBalance === "DEBIT" ? debit - credit : credit - debit;
 
-      if (officeId === "ALL") {
+      if (!officeScoped) {
         // Subtract transactions strictly after toDt from live currentBalance
         if (isAfterTo) {
           balanceAsOfToDate.set(acc.id, (balanceAsOfToDate.get(acc.id) ?? 0) - signed);

@@ -75,7 +75,15 @@ export async function createJournalVoucher(actor: Actor, body: Record<string, un
             })
           )?.voucherNumber,
       ));
-    const needsApproval = finalised && (await hasApprovalPipeline(tx, "Journal Voucher"));
+    const office = body.officeId
+      ? await tx.office.findUnique({ where: { id: String(body.officeId) }, select: { businessUnitId: true } })
+      : null;
+    const needsApproval =
+      finalised &&
+      (await hasApprovalPipeline(tx, "Journal Voucher", {
+        businessUnitId: office?.businessUnitId ?? null,
+        amount: totalDebit,
+      }));
     const effectiveStatus = needsApproval ? "PENDING" : status;
 
     const voucher = await tx.journalVoucher.create({

@@ -4,11 +4,14 @@ import { apiHandler } from "@/lib/api/handler";
 import { AppError } from "@/lib/api/errors";
 import { createBudget } from "@/features/accounts/server/budget.service";
 import type { Actor } from "@/lib/auth/actor";
+import { scopedOfficeIds } from "@/lib/auth/business-unit-scope";
 
-async function handleGET() {
+async function handleGET(_request: Request, _context: unknown, actor: Actor) {
   try {
     const prisma = db();
+    const officeIds = await scopedOfficeIds(actor);
     const budgets = await prisma.budget.findMany({
+      where: officeIds ? { officeId: { in: officeIds } } : undefined,
       include: {
         items: true,
       },

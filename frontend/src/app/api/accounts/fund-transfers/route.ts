@@ -4,15 +4,21 @@ import { apiHandler } from "@/lib/api/handler";
 import { uuidOrNull } from "@/lib/accounting/ids";
 import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import type { Actor } from "@/lib/auth/actor";
+import { scopedOfficeIds } from "@/lib/auth/business-unit-scope";
+import { hasApprovalPipeline } from "@/lib/approval/engine";
 import { denyUnless } from "@/lib/permissions/require";
 
 /** Statuses of a transfer request that still waits for approval. */
 const REQUEST_STATUSES = new Set(["SUBMITTED", "DRAFT", "PENDING_APPROVAL"]);
 
-async function handleGET() {
+async function handleGET(_request: Request, _context: unknown, actor: Actor) {
   try {
     const prisma = db();
+    const officeIds = await scopedOfficeIds(actor);
     const transfers = await prisma.fundTransfer.findMany({
+      where: officeIds
+        ? { OR: [{ fromOfficeId: { in: officeIds } }, { toOfficeId: { in: officeIds } }] }
+        : undefined,
       orderBy: [{ requestDate: "desc" }, { createdAt: "desc" }],
     });
     return NextResponse.json({ success: true, data: transfers });
@@ -42,7 +48,15 @@ async function handlePOST(request: Request, _context: unknown, actor: Actor) {
     const expDate = body.expectedDate ? new Date(body.expectedDate) : null;
     const fromOfficeId = uuidOrNull(body.fromOfficeId);
     const toOfficeId = uuidOrNull(body.toOfficeId);
-    const reqStatus = String(body.status || "SUBMITTED").toUpperCase();
+    const fromOffice = fromOfficeId
+      ? await prisma.office.findUnique({ where: { id: fromOfficeId }, select: { businessUnitId: true } })
+      : null;
+    const needsApproval = await hasApprovalPipeline(prisma, "Fund Transfer", {
+      businessUnitId: fromOffice?.businessUnitId ?? null,
+      amount: requestedAmount,
+    });
+    const effectiveStatus = needsApproval ? "SUBMITTED" : (body.status || "SUBMITTED");
+    const reqStatus = String(effectiveStatus).toUpperCase();
     const isCompleted = reqStatus === "COMPLETED" || reqStatus === "RECEIVED";
     const isDispatched = isCompleted || reqStatus === "IN_TRANSIT";
     const fromOfficeNameResolved =
@@ -109,7 +123,7 @@ async function handlePOST(request: Request, _context: unknown, actor: Actor) {
         receivedAmount: 0,
         responsiblePerson: body.responsiblePerson || "",
         purpose: body.purpose || "",
-        status: body.status || "SUBMITTED",
+        status: effectiveStatus,
       },
     });
 
