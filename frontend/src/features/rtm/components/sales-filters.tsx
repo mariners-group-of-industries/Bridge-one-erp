@@ -19,69 +19,116 @@ export interface TerritoryValue {
   routeId: string;
   marketId: string;
   srId: string;
+  /** The deepest pick above the base point (National, Division, Territory …), to narrow the lists below it. */
+  aboveId?: string;
 }
 
-export const EMPTY_TERRITORY: TerritoryValue = { basePointId: "", routeId: "", marketId: "", srId: "" };
+export const EMPTY_TERRITORY: TerritoryValue = { basePointId: "", routeId: "", marketId: "", srId: "", aboveId: "" };
 
-/** The most specific node picked (market › route › base point). */
-export const nodeOf = (v: TerritoryValue) => v.marketId || v.routeId || v.basePointId;
+/** The most specific node picked (market › route › base point › the layers above). */
+export const nodeOf = (v: TerritoryValue) => v.marketId || v.routeId || v.basePointId || v.aboveId || "";
 
 export function useTerritory() {
   return useResource("rtm-territory", () => rtmApi.get<TerritoryFilters>("territory"));
 }
 
+type LayerKind = "above" | "basePoint" | "route" | "market" | "below";
+
 /**
- * Base Point › Route › Market › Sales Force, from the Sales Setup tree. Routes
- * open once a base point is picked and list only its routes; markets open once a
- * route is picked; the sales force is the people of the most specific pick.
+ * Whether enough of the area is picked for the RTM sales lists: down to the
+ * Territory (the last layer above the Base Point), or anything below it.
  */
-export function TerritoryFields({ value, onChange, territory, withSr = true, required = false }: { value: TerritoryValue; onChange: (v: TerritoryValue) => void; territory: TerritoryFilters | undefined; withSr?: boolean; /** Base Point, Route and Market must all be picked (Retail Order). */ required?: boolean }) {
-  const routes = value.basePointId ? (territory?.routes ?? []).filter((r) => r.parentId === value.basePointId) : [];
-  const markets = value.routeId ? (territory?.markets ?? []).filter((m) => m.parentId === value.routeId) : [];
-  const node = nodeOf(value);
-  const salesForce = (territory?.salesForce ?? []).filter((s) => !node || s.nodeIds.includes(node));
-  const keepSr = (next: Omit<TerritoryValue, "srId">) => {
-    const n = nodeOf({ ...next, srId: "" });
+export function areaReady(territory: TerritoryFilters | undefined, v: TerritoryValue) {
+  if (v.basePointId || v.routeId || v.marketId) return true;
+  if (!v.aboveId || !territory) return false;
+  const bp = new Set(territory.basePoints.map((n) => n.id));
+  const bpLevel = territory.layers.find((l) => l.nodes.some((n) => bp.has(n.id)))?.level;
+  const level = territory.layers.find((l) => l.nodes.some((n) => n.id === v.aboveId))?.level;
+  return bpLevel !== undefined && level !== undefined && level === bpLevel - 1;
+}
+
+/**
+ * Every layer of the Sales Setup tree, as on Sales Setup: National › Division ›
+ * Territory › Base Point › Route › Market, then Sales Force. Each list holds only
+ * what is under the picks above it; picking a layer clears the ones below. The
+ * value keeps Base Point, Route and Market (what the lists filter on) and the
+ * deepest pick above the base point.
+ */
+export function TerritoryFields({ value, onChange, territory, withSr = true, required = false }: { value: TerritoryValue; onChange: (v: TerritoryValue) => void; territory: TerritoryFilters | undefined; withSr?: boolean; /** Base Point, Route and Market must be picked (the lists need a market). */ required?: boolean }) {
+  const layers = territory?.layers ?? [];
+  const sets = {
+    basePoint: new Set((territory?.basePoints ?? []).map((n) => n.id)),
+    route: new Set((territory?.routes ?? []).map((n) => n.id)),
+    market: new Set((territory?.markets ?? []).map((n) => n.id)),
+  };
+  const kindOf = (layer: (typeof layers)[number]): LayerKind => {
+    for (const k of ["basePoint", "route", "market"] as const) if (layer.nodes.some((n) => sets[k].has(n.id))) return k;
+    const bpLevel = layers.find((l) => l.nodes.some((n) => sets.basePoint.has(n.id)))?.level ?? Infinity;
+    return layer.level < bpLevel ? "above" : "below";
+  };
+  const pathOf = new Map(layers.flatMap((l) => l.nodes.map((n) => [n.id, n.path] as const)));
+  const deepest = nodeOf(value);
+  const path = deepest ? (pathOf.get(deepest) ?? []) : [];
+  // The node picked on a layer: on the path of the deepest pick.
+  const pickedOn = (layer: (typeof layers)[number]) => layer.nodes.find((n) => path.includes(n.id))?.id ?? "";
+  const shown = layers.filter((l) => kindOf(l) !== "below");
+
+  const keepSr = (next: TerritoryValue) => {
+    const n = nodeOf(next);
     const sr = territory?.salesForce.find((s) => s.id === value.srId);
     return { ...next, srId: sr && (!n || sr.nodeIds.includes(n)) ? value.srId : "" };
   };
+  const pick = (index: number, id: string) => {
+    // Cleared: fall back to the pick on the layer above.
+    const target = id || (index > 0 ? pickedOn(shown[index - 1]) : "");
+    const targetKind = target ? kindOf(layers.find((l) => l.nodes.some((n) => n.id === target))!) : "above";
+    const next: TerritoryValue = { basePointId: "", routeId: "", marketId: "", srId: value.srId, aboveId: "" };
+    if (!target) return onChange(keepSr(next));
+    const targetPath = pathOf.get(target) ?? [];
+    const onPath = (k: "basePoint" | "route" | "market") => targetPath.find((p) => sets[k].has(p)) ?? "";
+    if (targetKind === "above") next.aboveId = target;
+    else {
+      next.basePointId = onPath("basePoint");
+      next.routeId = onPath("route");
+      next.marketId = onPath("market");
+    }
+    onChange(keepSr(next));
+  };
+
+  const salesForce = (territory?.salesForce ?? []).filter((s) => !deepest || s.nodeIds.includes(deepest));
   return (
     <>
-      <SelectField
-        label="Base Point"
-        className="w-48"
-        required={required}
-        value={value.basePointId}
-        onChange={(e) => onChange(keepSr({ basePointId: e.target.value, routeId: "", marketId: "" }))}
-        options={options(territory?.basePoints, (n) => n.name, (n) => n.id, required ? "Select base point" : "All base points")}
-      />
-      <SelectField
-        label="Route"
-        className="w-48"
-        required={required}
-        value={value.routeId}
-        disabled={!value.basePointId}
-        title={value.basePointId ? undefined : "Pick a base point first"}
-        onChange={(e) => onChange(keepSr({ basePointId: value.basePointId, routeId: e.target.value, marketId: "" }))}
-        options={options(routes, (n) => n.name, (n) => n.id, value.basePointId ? (routes.length ? (required ? "Select route" : "All routes") : "No routes under this base point") : "Pick a base point first")}
-      />
-      <SelectField
-        label="Market"
-        className="w-48"
-        required={required}
-        value={value.marketId}
-        disabled={!value.routeId}
-        title={value.routeId ? undefined : "Pick a route first"}
-        onChange={(e) => onChange(keepSr({ basePointId: value.basePointId, routeId: value.routeId, marketId: e.target.value }))}
-        options={options(markets, (n) => n.name, (n) => n.id, value.routeId ? (markets.length ? (required ? "Select market" : "All markets") : "No markets on this route") : "Pick a route first")}
-      />
-      {withSr && <SelectField
-        label="Sales Force"
-        className="w-56"
-        value={value.srId}
-        onChange={(e) => onChange({ ...value, srId: e.target.value })}
-        options={options(salesForce, (s) => `${s.code} · ${s.name}`, (s) => s.id, node && salesForce.length === 0 ? "No sales force here" : "All sales force")}
-      />}
+      {shown.map((layer, i) => {
+        const above = i > 0 ? pickedOn(shown[i - 1]) : "";
+        // As on Sales Setup: a layer opens once the one above is picked (the top one always).
+        const open = i === 0 || !!above;
+        const nodes = above ? layer.nodes.filter((n) => n.path.includes(above)) : layer.nodes;
+        const kind = kindOf(layer);
+        // National, Division and Territory are required; Base Point, Route and Market narrow further.
+        const isRequired = required && kind === "above";
+        return (
+          <SelectField
+            key={layer.id}
+            label={layer.name}
+            className="w-44"
+            required={isRequired}
+            value={pickedOn(layer)}
+            disabled={!open}
+            title={open ? undefined : `Pick a ${shown[i - 1]?.name.toLowerCase()} first`}
+            onChange={(e) => pick(i, e.target.value)}
+            options={options(nodes, (n) => n.name, (n) => n.id, !open ? `Pick a ${shown[i - 1]?.name.toLowerCase()} first` : nodes.length ? (isRequired ? `Select ${layer.name.toLowerCase()}` : `All`) : `None here`)}
+          />
+        );
+      })}
+      {withSr && (
+        <SelectField
+          label="Sales Force"
+          className="w-56"
+          value={value.srId}
+          onChange={(e) => onChange({ ...value, srId: e.target.value })}
+          options={options(salesForce, (s) => `${s.code} · ${s.name}`, (s) => s.id, deepest && salesForce.length === 0 ? "No sales force here" : "All sales force")}
+        />
+      )}
     </>
   );
 }

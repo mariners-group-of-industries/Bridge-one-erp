@@ -30,6 +30,7 @@ import {
 } from "../schemas/delivery.schema";
 import { deliverySettlements } from "../../collections/services/collection.service";
 import { approveReturn, createReturn, lockDeliveryReturns, returnNumber } from "../../returns/services/return.service";
+import { clearDistributorPostings, syncDeliveryToDistributor } from "@/features/rtm/server/distributor-receipts";
 import { assertStockAvailable, lockWarehouse, requireWarehouse, stockLevels } from "./stock.service";
 import { packingOf } from "../../orders/lib/packing";
 import { requireDriver } from "./vehicle.service";
@@ -1036,6 +1037,8 @@ async function applyEffects(tx: Tx, actor: Actor, deliveryId: string, number: st
       },
     });
   }
+  // A delivery to a distributor adds to its stock (RTM): the goods it received from the company.
+  await syncDeliveryToDistributor(tx, deliveryId, actor.id);
 }
 
 /** Undoes stock, order quantities and the delivery collection of a saved delivery. */
@@ -1044,6 +1047,8 @@ async function revertEffects(tx: Tx, actor: Actor, delivery: { id: string; numbe
   await tx.stockEntry.deleteMany({
     where: { sourceId: { in: [delivery.id, ...(delivery.exchangeReturnId ? [delivery.exchangeReturnId] : [])] } },
   });
+  // The distributor's stock (RTM) loses what this delivery gave it.
+  await clearDistributorPostings(tx, [delivery.id, ...(delivery.exchangeReturnId ? [delivery.exchangeReturnId] : [])]);
   if (collections === "delete") await tx.salesCollection.deleteMany({ where: { deliveryId: delivery.id } });
   else await tx.salesCollection.updateMany({ where: { deliveryId: delivery.id }, data: { status: "CANCELLED" } });
 

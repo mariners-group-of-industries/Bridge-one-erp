@@ -343,6 +343,40 @@ describe("sales delivery", () => {
     expect((await prisma.salesReturn.findUniqueOrThrow({ where: { id: exchange.exchangeReturn!.id } })).status).toBe("CANCELLED");
   });
 
+  it("adds a distributor's deliveries to its RTM stock and takes exchanged goods out; deleting undoes it", async () => {
+    await opening(noodlesId, 100);
+    await prisma.customer.update({ where: { id: customerId }, data: { isDistributor: true } });
+    const rtm = async (itemId: string) => Number((await prisma.rtmStockEntry.aggregate({ where: { distributorId: customerId, itemId }, _sum: { qty: true } }))._sum.qty ?? 0);
+    const direct = await createDelivery(adminActor, {
+      deliveryType: "DIRECT",
+      customerId,
+      priceIncludesVat: false,
+      discountAmount: 0,
+      officeId,
+      warehouseId,
+      ...header,
+      lines: [{ itemId: noodlesId, qty: 10, unitPrice: 15, discountPercent: 0, vatPercent: 15, aitPercent: 0 }],
+    });
+    expect(await rtm(noodlesId)).toBe(10);
+    const exchange = await createDelivery(adminActor, {
+      deliveryType: "EXCHANGE",
+      customerId,
+      priceIncludesVat: true,
+      discountAmount: 0,
+      reason: "Damaged packets",
+      officeId,
+      warehouseId,
+      ...header,
+      receivedLines: [{ itemId: muriId, qty: 4, rate: 46.7 }],
+      lines: [{ itemId: noodlesId, qty: 5, unitPrice: 14.6, discountPercent: 0, vatPercent: 15, aitPercent: 0 }],
+    });
+    expect([await rtm(noodlesId), await rtm(muriId)]).toEqual([15, -4]);
+    expect((await prisma.rtmStockEntry.findMany({ where: { distributorId: customerId }, select: { source: true } })).map((e) => e.source).sort()).toEqual(["PRIMARY", "PRIMARY", "PRIMARY_RETURN"]);
+    await deleteDelivery(adminActor, exchange.id, { version: exchange.updatedAt, reason: "Entered twice" });
+    await deleteDelivery(adminActor, direct.id, { version: direct.updatedAt, reason: "Entered twice" });
+    expect([await rtm(noodlesId), await rtm(muriId)]).toEqual([0, 0]);
+  });
+
   it("filters the delivery list and tracks pending reasons", async () => {
     await opening(noodlesId, 1000);
     await createDelivery(adminActor, forOrder([{ orderLineId: noodlesLine, qty: 10 }], { vehicleNo: "DHAKA METRO DA-12-0407", contactPerson: "Uzzal Miah" }));

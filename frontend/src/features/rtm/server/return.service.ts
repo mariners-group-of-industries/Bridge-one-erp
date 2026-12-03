@@ -24,6 +24,7 @@ const optUuid = z.preprocess((v) => (v === "" || v === null ? undefined : v), z.
 const sheetSchema = z.object({
   deliveryType: z.enum(["ORDER", "DIRECT"]).default("ORDER"),
   basePointId: optUuid,
+  aboveId: optUuid,
   routeId: optUuid,
   marketId: optUuid,
   srId: optUuid,

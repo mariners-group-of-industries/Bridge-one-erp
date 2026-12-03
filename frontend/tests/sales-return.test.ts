@@ -184,6 +184,20 @@ describe("sales return", () => {
     expect((await getCustomerCredit(adminActor, customerId, TODAY)).outstanding).toBe(8174);
   });
 
+  it("keeps a distributor's RTM stock in step: delivered in, approved return out, deleted return back", async () => {
+    await prisma.customer.update({ where: { id: customerId }, data: { customerType: "DISTRIBUTOR" } });
+    const rtm = async () => Number((await prisma.rtmStockEntry.aggregate({ where: { distributorId: customerId, itemId: noodlesId }, _sum: { qty: true } }))._sum.qty ?? 0);
+    const delivery = await deliver();
+    const noodles = delivery.lines[0];
+    expect(await rtm()).toBe(noodles.qty);
+    const pending = await createReturn(clerk, against(delivery.id, "PARTIAL", [{ deliveryLineId: noodles.id, qty: 100 }]));
+    expect(await rtm()).toBe(noodles.qty); // a pending return moves nothing
+    const approved = await approveReturn(adminActor, pending.id, { version: pending.updatedAt });
+    expect(await rtm()).toBe(noodles.qty - 100);
+    await deleteReturn(adminActor, approved.id, { version: approved.updatedAt, reason: "Wrong" });
+    expect(await rtm()).toBe(noodles.qty);
+  });
+
   it("prices returns without reference and drops VAT when the customer has no invoice", async () => {
     const exclusive = await createReturn(clerk, withoutReference());
     expect(exclusive).toMatchObject({ mode: "WITHOUT_REFERENCE", deliveryId: null, itemsBase: 175.2, vatAmount: 26.28, totalAmount: 201.48 });

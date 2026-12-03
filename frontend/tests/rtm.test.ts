@@ -5,10 +5,10 @@ import { rtmLinks, rtmWorkspace } from "@/features/rtm/navigation";
 import { findWorkspace } from "@/lib/navigation/registry";
 
 describe("RTM module", () => {
-  it("is an active workspace with all 23 pages in the menu", () => {
+  it("is an active workspace with all 24 pages in the menu", () => {
     expect(rtmWorkspace.status).toBe("active");
-    expect(rtmLinks).toHaveLength(23);
-    expect(new Set(rtmLinks.map((l) => l.href)).size).toBe(23);
+    expect(rtmLinks).toHaveLength(24);
+    expect(new Set(rtmLinks.map((l) => l.href)).size).toBe(24);
   });
 
   it("has a page for every menu link", () => {

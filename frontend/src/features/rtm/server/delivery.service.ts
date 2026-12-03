@@ -21,6 +21,7 @@ const sheetSchema = z
   .object({
     deliveryType: z.enum(["ORDER", "DIRECT"]).default("ORDER"),
     basePointId: optUuid,
+    aboveId: optUuid,
     routeId: optUuid,
     marketId: optUuid,
     srId: optUuid,
@@ -40,7 +41,7 @@ export async function deliverySheet(actor: Actor, raw: unknown) {
   return { deliveryType: "ORDER" as const, orders: orders.filter((o) => o.status !== "CANCELLED"), deliveries: [] };
 }
 
-const areaSchema = z.object({ basePointId: optUuid, routeId: optUuid, marketId: optUuid });
+const areaSchema = z.object({ basePointId: optUuid, routeId: optUuid, marketId: optUuid, aboveId: optUuid });
 
 /** "Delivered By": the distributors serving the outlets of the picked area. */
 export async function deliveryDistributors(actor: Actor, raw: unknown) {
@@ -53,6 +54,7 @@ export async function deliveryDistributors(actor: Actor, raw: unknown) {
 
 const directSheetSchema = z.object({
   basePointId: optUuid,
+  aboveId: optUuid,
   routeId: optUuid,
   marketId: optUuid,
   srId: optUuid,

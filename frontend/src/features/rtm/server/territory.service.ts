@@ -2,7 +2,7 @@ import { z } from "zod";
 import { badRequest } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
-import { employeeInOffice, inOffice, unitIds } from "./common";
+import { employeeInOffice, inOffice, selectedOffice, unitIds } from "./common";
 
 /**
  * Base Point › Route › Market filters for the RTM sales lists. They come from
@@ -62,15 +62,18 @@ export interface TerritoryFilters {
 
 async function loadTree(actor: Actor) {
   const units = await unitIds(actor);
+  // Sales Setup is kept per office: with the Office filter, that office's tree.
+  const office = selectedOffice();
+  const inTree = office ? { officeId: office } : {};
   const [layers, nodes, assignments] = await Promise.all([
     db().salesTerritoryLayer.findMany({ where: { businessUnitId: { in: units } }, select: { id: true, code: true, name: true, level: true }, orderBy: { level: "asc" } }),
     db().salesTerritoryNode.findMany({
-      where: { businessUnitId: { in: units }, isActive: true },
+      where: { businessUnitId: { in: units }, isActive: true, ...inTree },
       select: { id: true, parentId: true, layerId: true, code: true, name: true },
       orderBy: { name: "asc" },
     }),
     db().salesTerritoryEmployee.findMany({
-      where: { node: { businessUnitId: { in: units } }, employee: { isActive: true, ...inOffice() } },
+      where: { node: { businessUnitId: { in: units }, ...inTree }, employee: { isActive: true, ...inOffice() } },
       select: { nodeId: true, employee: { select: { id: true, employeeCode: true, name: true, designation: true } } },
     }),
   ]);
@@ -142,15 +145,21 @@ export async function territoryFilters(actor: Actor): Promise<TerritoryFilters> 
     ...docSrs.map((e) => ({ id: e.id, code: e.employeeCode, name: e.name, designation: e.designation, nodeIds: [] })),
   ].sort((a, b) => a.name.localeCompare(b.name));
 
-  // Layers of several business units with the same name and level show as one.
-  const merged = new Map<string, TerritoryLayerOption>();
+  // The same level of several business units shows as one layer, even when a unit
+  // names it differently (Territory in one, Base in another); it takes the name
+  // used by the unit with the most entries on it.
+  const merged = new Map<number, TerritoryLayerOption & { best: number }>();
   for (const l of layers) {
-    const key = `${l.level}:${l.name.trim().toLowerCase()}`;
-    const entry = merged.get(key) ?? { id: l.id, name: l.name, level: l.level, nodes: [] };
-    for (const n of nodes) if (n.layerId === l.id) entry.nodes.push({ id: n.id, code: n.code, name: n.name, path: ancestors(n.id).reverse() });
-    merged.set(key, entry);
+    const own = nodes.filter((n) => n.layerId === l.id);
+    const entry = merged.get(l.level) ?? { id: l.id, name: l.name, level: l.level, nodes: [], best: -1 };
+    if (own.length > entry.best) {
+      entry.name = l.name;
+      entry.best = own.length;
+    }
+    for (const n of own) entry.nodes.push({ id: n.id, code: n.code, name: n.name, path: ancestors(n.id).reverse() });
+    merged.set(l.level, entry);
   }
-  const layerOptions = [...merged.values()].sort((a, b) => a.level - b.level);
+  const layerOptions = [...merged.values()].map(({ best: _, ...layer }) => layer).sort((a, b) => a.level - b.level);
 
   return { layers: layerOptions, basePoints: pick("basePoint"), routes: pick("route", "basePoint"), markets: pick("market", "route"), salesForce };
 }

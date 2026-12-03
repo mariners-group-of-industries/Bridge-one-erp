@@ -124,6 +124,7 @@ export async function priceLines(
 const sheetSchema = z.object({
   date,
   basePointId: optUuid,
+  aboveId: optUuid,
   routeId: optUuid,
   marketId: optUuid,
   srId: optUuid,
@@ -132,9 +133,10 @@ const sheetSchema = z.object({
 export type SheetStatus = "PENDING" | "ORDERED" | "NO_ORDER";
 
 /** The picked base point / route / market (the most specific) and every node under it. */
-export async function areaUnder(actor: Actor, f: { basePointId?: string; routeId?: string; marketId?: string }) {
-  const nodeId = f.marketId || f.routeId || f.basePointId;
-  if (!nodeId) throw badRequest("Pick a base point.");
+export async function areaUnder(actor: Actor, f: { basePointId?: string; routeId?: string; marketId?: string; aboveId?: string }) {
+  // The most specific pick: market › route › base point › territory (or a layer above).
+  const nodeId = f.marketId || f.routeId || f.basePointId || f.aboveId;
+  if (!nodeId) throw badRequest("Pick the national, division and territory.");
   const territory = await territoryFilters(actor);
   const path = new Map<string, string[]>();
   for (const l of territory.layers) for (const n of l.nodes) path.set(n.id, n.path);
@@ -143,7 +145,7 @@ export async function areaUnder(actor: Actor, f: { basePointId?: string; routeId
 }
 
 /** Outlets (approved or not) whose area in Outlet Setup is the picked node or below it. */
-export async function outletsInArea(actor: Actor, f: { basePointId?: string; routeId?: string; marketId?: string }) {
+export async function outletsInArea(actor: Actor, f: { basePointId?: string; routeId?: string; marketId?: string; aboveId?: string }) {
   const { under } = await areaUnder(actor, f);
   const rows = await db().rtmOutlet.findMany({
     where: { businessUnitId: { in: await unitIds(actor) }, areas: { some: { nodeId: { in: under } } }, ...distributorInOffice() },

@@ -12,6 +12,8 @@ import { cancelReturn, createReturn, returnSheet } from "@/features/rtm/server/r
 import { createCollection, createOrder, deliverOrders, directDelivery, outletBalances } from "@/features/rtm/server/sales.service";
 import { adjustmentTemplate, bulkAdjust, cancelTransfer, createAdjustment, issueTransfer, listAdjustments, listTransfers, requestTransfer, reviewAdjustment, reviewTransfer, rollbackAdjustment, transferItemOptions } from "@/features/rtm/server/stock.service";
 import ExcelJS from "exceljs";
+import { withOffice } from "@/features/rtm/server/common";
+import { distributorStockOptions, distributorStockReport } from "@/features/rtm/server/distributor-stock.service";
 import { territoryFilters } from "@/features/rtm/server/territory.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
@@ -110,7 +112,7 @@ describe("Retail Order list", () => {
     expect(rows[0]).toMatchObject({ status: "PENDING", srId, itemQty: 0 });
     // A whole base point lists the outlets of all its markets.
     expect(await retailOrderSheet(adminActor, { date: DATE, basePointId: node["BP-BADDA"] })).toHaveLength(3);
-    await expect(retailOrderSheet(adminActor, { date: DATE })).rejects.toThrow(/base point/);
+    await expect(retailOrderSheet(adminActor, { date: DATE })).rejects.toThrow(/national, division and territory/);
   });
 });
 
@@ -400,5 +402,76 @@ describe("Distributor Stock Adjustment", () => {
     const [a] = await listAdjustments(adminActor, { year: "2026", month: "12" });
     expect(a).toMatchObject({ remarks: "Bulk audit", status: "PENDING" });
     expect(a.lines.map((l) => [l.itemCode, l.bookQty, l.physicalQty, l.qty, l.remarks])).toEqual([["ATTA", 30, 28, -2, "Short 2"]]);
+  });
+});
+
+describe("Territory layers across business units", () => {
+  it("shows one layer per level, named as in the unit that uses it most", async () => {
+    const db = testPrisma();
+    const companyId = (await db.businessUnit.findUniqueOrThrow({ where: { id: bu } })).companyId;
+    const other = (await db.businessUnit.create({ data: { ...businessUnitInput, name: "Marinozz", companyId } })).id;
+    // The same level: this unit calls it "Territory" (with entries), the new one "Base" (the default, empty).
+    for (const [i, [code, name]] of [["TER", "Base"], ["BP", "Base Point"]].entries()) await db.salesTerritoryLayer.create({ data: { businessUnitId: other, level: i + 1, code, name } });
+    const t = await territoryFilters(adminActor);
+    expect(t.layers.map((l) => [l.level, l.name])).toEqual([
+      [1, "Territory"],
+      [2, "Base Point"],
+      [3, "Route"],
+      [4, "Market"],
+    ]);
+  });
+});
+
+describe("RTM area down to the Territory, per office", () => {
+  it("lists outlets from the territory level, and the tree follows the Office filter", async () => {
+    // Territory only (Base Point, Route and Market left open): every outlet under it.
+    const rows = await retailOrderSheet(adminActor, { date: DATE, aboveId: node["TER-1"] });
+    expect(rows.map((r) => r.outletCode).sort()).toEqual(["O-1", "O-2", "O-3"]);
+
+    // Sales Setup is per office: with the Office filter, only that office's tree.
+    const db = testPrisma();
+    const office = await db.office.findFirstOrThrow({ where: { businessUnitId: bu } });
+    const other = await db.office.create({ data: { ...officeInput, name: "Branch", businessUnitId: bu } });
+    await db.salesTerritoryNode.updateMany({ where: { businessUnitId: bu }, data: { officeId: office.id } });
+    const inOffice = await withOffice({ officeId: office.id, businessUnitId: bu }, () => territoryFilters(adminActor));
+    expect(inOffice.basePoints.map((b) => b.id).sort()).toEqual([node["BP-BADDA"], node["BP-OTHER"]].sort());
+    const inOther = await withOffice({ officeId: other.id, businessUnitId: bu }, () => territoryFilters(adminActor));
+    expect(inOther.basePoints).toEqual([]);
+  });
+});
+
+describe("Distributor Stock report", () => {
+  it("shows opening, each movement of the period, balance and value per distributor and item", async () => {
+    const db = testPrisma();
+    const entry = (itemId: string, qty: number, source: string, date: string) =>
+      db.rtmStockEntry.create({ data: { businessUnitId: bu, distributorId, itemId, qty, source: source as never, postingDate: day(date), createdBy: "test" } });
+    await entry(item.ATTA, 20, "OPENING", "2026-11-01"); // before the period: opening
+    await entry(item.ATTA, 5, "PRIMARY", "2026-11-20");
+    await entry(item.ATTA, 100, "PRIMARY", "2026-12-01");
+    await entry(item.ATTA, -3, "ADJUSTMENT", "2026-12-02");
+    await entry(item.ATTA, -10, "PRIMARY_RETURN", "2026-12-02");
+    await entry(item.ATTA, -40, "DELIVERY", "2026-12-03");
+    await entry(item.ATTA, 4, "RETURN", "2026-12-03");
+    await entry(item.ATTA, 6, "TRANSFER_IN", "2026-12-03");
+    await entry(item.ATTA, -7, "TRANSFER_OUT", "2026-12-03");
+    await entry(item.ATTA, 999, "PRIMARY", "2026-12-20"); // after the period
+
+    const rows = await distributorStockReport(adminActor, { from: "2026-12-01", to: DATE });
+    const atta = rows.find((r) => r.itemCode === "ATTA")!;
+    expect(atta).toMatchObject({ distributorName: "Rahman Distribution", opening: 25, stock: 100, adjustment: -3, returned: 10, secondarySales: 40, secondaryReturn: 4, transferIn: 6, transferOut: 7, balance: 75, tpRate: 55, stockValue: 4125 });
+    // Every sales item shows, moved or not.
+    expect(rows.find((r) => r.itemCode === "TRINK")).toMatchObject({ opening: 0, balance: 0, tpRate: 3.96 });
+    // A Finished Goods item without a Standard Price still shows (TP 0); packaging without a price does not.
+    await db.item.create({ data: { businessUnitId: bu, code: "BONRUTI", name: "Bonruti 120 gm", uom: "PCS", itemType: "Finished Goods" } });
+    const withGoods = await distributorStockReport(adminActor, { from: "2026-12-01", to: DATE });
+    expect(withGoods.find((r) => r.itemCode === "BONRUTI")).toMatchObject({ balance: 0, tpRate: 0, stockValue: 0 });
+    expect(withGoods.some((r) => r.itemCode === "FOIL")).toBe(false);
+    expect((await distributorStockOptions(adminActor)).items.map((i) => i.code)).toContain("BONRUTI");
+    // Narrowed by item, by area (the distributor's outlets are in the market) and by distributor.
+    expect((await distributorStockReport(adminActor, { from: "2026-12-01", to: DATE, itemId: item.ATTA })).map((r) => r.itemCode)).toEqual(["ATTA"]);
+    expect(await distributorStockReport(adminActor, { from: "2026-12-01", to: DATE, marketId: node["MKT-SOUTH"] })).toHaveLength(withGoods.length);
+    expect(await distributorStockReport(adminActor, { from: "2026-12-01", to: DATE, aboveId: node["TER-1"], basePointId: node["BP-OTHER"] })).toEqual([]);
+    await expect(distributorStockReport(adminActor, { from: DATE, to: "2026-12-01" })).rejects.toThrow(/after To/);
+    expect((await distributorStockOptions(adminActor)).distributors.map((d) => d.code)).toEqual(["D-001"]);
   });
 });

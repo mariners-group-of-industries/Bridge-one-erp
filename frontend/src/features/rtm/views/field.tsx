@@ -447,20 +447,148 @@ const emptyRow = (d: PlanDay): PlanRow => ({
   remarks: d.plan?.remarks ?? "",
 });
 
+interface TourPlanListRow {
+  employeeId: string;
+  code: string;
+  name: string;
+  designation: string | null;
+  territories: string[];
+  year: number;
+  month: number;
+  days: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+}
+
+type PlanTarget = { employeeId: string; year: string; month: string };
+const monthValue = (year: string, month: string) => `${year}-${month.padStart(2, "0")}`;
+const monthLabel = (year: string | number, month: string | number) =>
+  new Date(Date.UTC(Number(year), Number(month) - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+
 /**
- * A TSM's monthly tour plan: pick the TSM and month, Generate the month (one row
- * per day, weekends / holidays / leave from the SR calendar marked), fill each
- * day and save. Saved days wait for approval; approved days are locked.
+ * Tour Plan Setup (as on Managerium): Month Year and View list the employees with a
+ * tour plan in that month; Create (or Edit) opens the month's plan.
  */
 export function TourPlanSetupView() {
+  const can = useFeaturePermissions(rtmPaths.tourPlanSetup);
+  const now = new Date();
+  const [draft, setDraft] = useState(monthValue(String(now.getFullYear()), String(now.getMonth() + 1)));
+  const [applied, setApplied] = useState(draft);
+  const [year, month] = applied.split("-");
+  const list = useResource(`rtm-tour-list-${applied}`, () => rtmApi.get<TourPlanListRow[]>("tour-plan-setup/list", { year, month: String(Number(month)) }));
+  const [open, setOpen] = useState<PlanTarget | null>(null);
+  const { busy, run } = useAction(list.reload);
+  const columns: Column<TourPlanListRow>[] = [
+    { id: "sl", header: "SL", cell: (_r, i) => <span className="tabular-nums">{i + 1}</span>, className: "w-12 text-right" },
+    {
+      id: "employee",
+      header: "Employee",
+      cell: (r) => (
+        <span className="flex flex-col">
+          <span className="font-medium text-ink">
+            {r.name} <span className="text-ink-faint">({r.code})</span>
+          </span>
+          {r.territories.length > 0 && <span className="text-[12px] text-ink-muted">{r.territories.join(", ")}</span>}
+        </span>
+      ),
+      sortValue: (r) => r.name,
+    },
+    { id: "designation", header: "Designation", cell: (r) => r.designation ?? "—" },
+    { id: "month", header: "Month", cell: (r) => monthLabel(r.year, r.month), className: "whitespace-nowrap" },
+    { id: "days", header: "Planned Days", cell: (r) => r.days, sortValue: (r) => r.days, className: "text-right tabular-nums" },
+    { id: "pending", header: "Pending", cell: (r) => r.pending, className: "text-right tabular-nums" },
+    { id: "approved", header: "Approved", cell: (r) => r.approved, className: "text-right tabular-nums" },
+    { id: "rejected", header: "Rejected", cell: (r) => r.rejected, className: "text-right tabular-nums" },
+    { id: "status", header: "Status", cell: (r) => <StatusBadge status={r.status} labels={TOUR_LABELS} /> },
+    {
+      id: "action",
+      header: "Action",
+      cell: (r) => {
+        const key = `${r.employeeId}-${r.year}-${r.month}`;
+        const body = { employeeId: r.employeeId, year: r.year, month: r.month };
+        return (
+          <div className="flex items-center gap-0.5">
+            <Button variant="ghost" size="sm" onClick={() => setOpen({ employeeId: r.employeeId, year: String(r.year), month: String(r.month) })}>
+              {can.edit ? "Edit" : "View"}
+            </Button>
+            {can.approve && r.pending > 0 && (
+              <>
+                <Button variant="ghost" size="icon" aria-label={`Approve ${r.name}'s pending days`} title="Approve every pending day" className="hover:text-success" loading={busy === `a-${key}`} onClick={() => run(`a-${key}`, () => rtmApi.post("tour-plan-setup/month/approve", body), `${r.name}: ${r.pending} day(s) approved.`)}>
+                  {busy !== `a-${key}` && <Check />}
+                </Button>
+                <Button variant="ghost" size="icon" aria-label={`Reject ${r.name}'s pending days`} title="Reject every pending day" className="hover:text-danger" loading={busy === `r-${key}`} onClick={() => run(`r-${key}`, () => rtmApi.post("tour-plan-setup/month/reject", body), `${r.name}: ${r.pending} day(s) rejected.`)}>
+                  {busy !== `r-${key}` && <X />}
+                </Button>
+              </>
+            )}
+          </div>
+        );
+      },
+    },
+  ];
+
+  return (
+    <RtmPage
+      page={tourPlanSetup}
+      actions={
+        !open &&
+        can.create && (
+          <Button variant="primary" onClick={() => setOpen({ employeeId: "", year, month: String(Number(month)) })}>
+            <Plus aria-hidden="true" /> Create
+          </Button>
+        )
+      }
+    >
+      {open ? (
+        <TourPlanForm
+          initial={open}
+          onBack={() => {
+            setOpen(null);
+            list.reload();
+          }}
+        />
+      ) : (
+        <>
+          <FilterBar>
+            <TextField label="Month Year" required type="month" className="w-48" value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <Button variant="primary" className="mb-px" loading={list.loading} onClick={() => (draft === applied ? list.reload() : setApplied(draft))}>
+              {!list.loading && <Eye />} View
+            </Button>
+          </FilterBar>
+          {list.error ? (
+            <ErrorState message={list.error.message} onRetry={list.reload} />
+          ) : !list.data ? (
+            <LoadingState />
+          ) : list.data.length === 0 ? (
+            <Card>
+              <EmptyState title="No Data Found">No tour plan for {monthLabel(year, month)}. Make one with Create.</EmptyState>
+            </Card>
+          ) : (
+            <DataTable sheet rows={list.data} columns={columns} getRowId={(r) => r.employeeId} getRowLabel={(r) => r.name} />
+          )}
+        </>
+      )}
+    </RtmPage>
+  );
+}
+
+/**
+ * Create / Edit Tour Plan Setup: pick the employee and month (Full Month), Generate
+ * the month (one row per day, weekends / holidays / leave from the SR calendar
+ * marked), fill each day and Save. Saved days wait for approval; approved days are locked.
+ */
+function TourPlanForm({ initial, onBack }: { initial: PlanTarget; onBack: () => void }) {
   const toast = useToast();
   const tsms = useResource("rtm-tour-tsms", () => rtmApi.get<Tsm[]>("tour-plan-setup/tsms"));
   const can = useFeaturePermissions(rtmPaths.tourPlanSetup);
-  const now = new Date();
-  const [employeeId, setEmployeeId] = useState("");
-  const [year, setYear] = useState(String(now.getFullYear()));
-  const [month, setMonth] = useState(String(now.getMonth() + 1));
-  const [target, setTarget] = useState<{ employeeId: string; year: string; month: string } | null>(null);
+  const creating = !initial.employeeId;
+  const [employeeId, setEmployeeId] = useState(initial.employeeId);
+  const [period, setPeriod] = useState(monthValue(initial.year, initial.month));
+  const [year, month] = [period.split("-")[0], String(Number(period.split("-")[1]))];
+  // Edit opens the employee's month straight away; Create waits for Generate.
+  const [target, setTarget] = useState<PlanTarget | null>(creating ? null : initial);
   const data = useResource(target ? `rtm-tour-month-${target.employeeId}-${target.year}-${target.month}` : null, () => rtmApi.get<PlanMonth>("tour-plan-setup/month", target!));
   const [rows, setRows] = useState<Record<string, PlanRow>>({});
   const [loadedKey, setLoadedKey] = useState("");
@@ -511,22 +639,27 @@ export function TourPlanSetupView() {
   const days = data.data?.days ?? [];
 
   return (
-    <RtmPage
-      page={tourPlanSetup}
-      actions={
-        data.data &&
-        editable && (
-          <Button variant="primary" onClick={save} loading={saving}>
-            Save tour plan
+    <div className="flex flex-col gap-3">
+      <Card>
+        <div className="flex items-center gap-2 px-4 py-3">
+          <Button variant="ghost" size="icon" aria-label="Back to Tour Plan Setup" onClick={onBack} disabled={saving}>
+            <ArrowLeft />
           </Button>
-        )
-      }
-    >
+          <h2 className="text-base font-semibold text-ink">{creating ? "Create Tour Plan Setup" : "Edit Tour Plan Setup"}</h2>
+          {editable && (
+            <Button variant="primary" className="ml-auto" onClick={save} loading={saving} disabled={!data.data}>
+              Save
+            </Button>
+          )}
+        </div>
+      </Card>
       <FilterBar>
         <SelectField
           label="Employee"
+          required
           className="w-72"
           value={employeeId}
+          disabled={!creating}
           onChange={(e) => setEmployeeId(e.target.value)}
           options={options(
             tsms.data,
@@ -535,15 +668,17 @@ export function TourPlanSetupView() {
             tsms.loading ? "Loading employees…" : tsms.data?.length ? "Select Employee" : "No employees found",
           )}
         />
-        <SelectField label="Month" className="w-40" value={month} onChange={(e) => setMonth(e.target.value)} options={["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((m, i) => ({ value: String(i + 1), label: m }))} />
-        <SelectField label="Year" className="w-28" value={year} onChange={(e) => setYear(e.target.value)} options={[-1, 0, 1].map((o) => String(now.getFullYear() + o)).map((y) => ({ value: y, label: y }))} />
-        <Button variant="primary" onClick={generate} loading={data.loading} className="mb-px">
-          {!data.loading && <CalendarRange />} Generate tour plan
+        <TextField label="Month Year" required type="month" className="w-48" value={period} onChange={(e) => setPeriod(e.target.value)} />
+        <label className="mb-1.5 inline-flex items-center gap-2 text-[13px] text-ink">
+          <input type="radio" name="tour-plan-span" checked readOnly className="size-4 accent-(--primary)" /> Full Month
+        </label>
+        <Button variant="primary" onClick={generate} loading={data.loading} className="mb-px ml-auto">
+          {!data.loading && <CalendarRange />} Generate Tour Plan
         </Button>
       </FilterBar>
 
       {!target ? (
-        <EmptyState title="Generate a tour plan">Choose a TSM, the month and year, then Generate tour plan.</EmptyState>
+        <EmptyState title="Generate a tour plan">Choose the employee and the month, then Generate Tour Plan.</EmptyState>
       ) : data.error ? (
         <ErrorState message={data.error.message} onRetry={data.reload} />
       ) : !data.data ? (
@@ -552,7 +687,7 @@ export function TourPlanSetupView() {
         <Card>
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
             <h2 className="mr-auto text-sm font-semibold text-ink">
-              {tsm ? `${tsm.code} · ${tsm.name}` : "Tour plan"} <span className="ml-1 text-xs font-medium text-ink-muted">{new Date(Date.UTC(Number(target.year), Number(target.month) - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}</span>
+              Plan Setup (Full Month) · {tsm ? `${tsm.code} · ${tsm.name}` : "Tour plan"} <span className="ml-1 text-xs font-medium text-ink-muted">{new Date(Date.UTC(Number(target.year), Number(target.month) - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}</span>
             </h2>
             <span className="text-xs text-ink-muted">{days.filter((d) => d.plan).length} of {days.length} days saved</span>
           </div>
@@ -647,7 +782,7 @@ export function TourPlanSetupView() {
           )}
         </Card>
       )}
-    </RtmPage>
+    </div>
   );
 }
 

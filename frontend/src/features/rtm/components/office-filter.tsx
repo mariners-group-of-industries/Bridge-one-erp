@@ -2,16 +2,19 @@
 
 import { Building2 } from "lucide-react";
 import { Fragment, useEffect, useId, type ReactNode } from "react";
+import { LoadingState } from "@/components/ui/section";
 import { CONTROL } from "@/components/ui/form-field";
 import { useResource } from "@/hooks/use-resource";
 import { apiRequest } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
-import { setRtmOfficeId, useRtmOfficeId } from "../services/rtm-office";
+import { setRtmOfficeId, useRtmOfficeChoice, useRtmOfficeId } from "../services/rtm-office";
 
 interface OfficeOption {
   id: string;
   name: string;
   businessUnit: string;
+  /** The sales office (the one with the Sales Setup): where the filter opens. */
+  isDefault: boolean;
 }
 
 const useOffices = () => useResource("rtm-offices", () => apiRequest<OfficeOption[]>("/api/rtm/offices"));
@@ -22,6 +25,14 @@ const useOffices = () => useResource("rtm-offices", () => apiRequest<OfficeOptio
  */
 export function RtmOfficeBoundary({ children }: { children: ReactNode }) {
   const officeId = useRtmOfficeId();
+  const offices = useOffices();
+  const choice = useRtmOfficeChoice();
+  // Nothing picked yet in this session: open on the sales office (HO-Sales and
+  // Marketing) before showing the page, so it loads once, already for that office.
+  useEffect(() => {
+    if (choice === "pending" && offices.data) setRtmOfficeId(offices.data.find((o) => o.isDefault)?.id ?? "");
+  }, [choice, offices.data]);
+  if (choice === "server" || (choice === "pending" && !offices.error)) return <LoadingState />;
   return <Fragment key={officeId || "all"}>{children}</Fragment>;
 }
 
