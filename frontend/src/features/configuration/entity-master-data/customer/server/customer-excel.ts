@@ -8,12 +8,13 @@ import {
   GENDERS,
   MARITAL_STATUSES,
   MAX_CUSTOMER_IMPORT_ROWS,
+  type CustomerFilters,
   type CustomerFlag,
   type CustomerFormOptions,
   type CustomerImportResult,
   type CustomerInput,
 } from "../schemas/customer.schema";
-import { createCustomer, getFormOptions } from "./customer.service";
+import { createCustomer, customerWhere, getFormOptions } from "./customer.service";
 import { loadWorkbook } from "@/lib/excel/load-workbook";
 
 /**
@@ -316,4 +317,91 @@ export async function importCustomers(actor: Actor, bytes: Uint8Array): Promise<
   if (createdSubGroups.length) notes.push(`Sub Groups created: ${createdSubGroups.join(", ")}.`);
   if (notes.length) result.notes = notes;
   return result;
+}
+
+const EXPORT_LIMIT = 50_000;
+const day = (value: Date | null) => (value ? value.toISOString().slice(0, 10) : "");
+
+/**
+ * Every customer matching the list filters as Excel, with the bulk upload
+ * columns (so the file can be edited and uploaded as new customers) followed by
+ * Status, Territory, Billing Name and Create Date.
+ */
+export async function exportCustomers(actor: Actor, filters: CustomerFilters): Promise<Uint8Array> {
+  const where = customerWhere(actor, filters);
+  const total = await db().customer.count({ where });
+  if (total > EXPORT_LIMIT) throw new AppError(400, "VALIDATION_ERROR", `That is ${total} customers; narrow the filters (at most ${EXPORT_LIMIT}).`);
+  const records = await db().customer.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    include: {
+      office: { select: { name: true } },
+      customerGroup: { select: { name: true } },
+      subGroup: { select: { name: true } },
+      territory: { select: { name: true } },
+      basePoint: { select: { name: true } },
+      salesPerson: { select: { code: true, name: true } },
+      priceList: { select: { name: true } },
+      district: { select: { name: true } },
+      thana: { select: { name: true } },
+      taxBracket: { select: { name: true } },
+    },
+  });
+
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("Customers", { views: [{ state: "frozen", ySplit: 1 }] });
+  const extra = [
+    { key: "status", header: "Status", width: 10 },
+    { key: "territoryName", header: "Territory", width: 22 },
+    { key: "billingName", header: "Partner Billing Name", width: 30 },
+    { key: "createdAt", header: "Create Date", width: 12 },
+  ];
+  sheet.columns = [...COLUMNS, ...extra].map((column) => ({ ...column }));
+  const header = sheet.getRow(1);
+  header.font = { bold: true, color: { argb: "FF1E3A8A" } };
+  header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
+
+  const yesNo = (value: boolean) => (value ? "Yes" : "No");
+  const decimal = (value: { toString(): string } | null) => (value === null ? "" : Number(value.toString()));
+  for (const c of records) {
+    sheet.addRow({
+      code: c.code,
+      name: c.name,
+      office: c.office?.name ?? "",
+      mobile: c.phone ?? "",
+      email: c.email ?? "",
+      group: c.customerGroup?.name ?? "",
+      subGroup: c.subGroup?.name ?? "",
+      creditDays: c.creditDays,
+      creditLimit: decimal(c.creditLimit),
+      territory: c.basePoint?.name ?? c.territory?.name ?? "",
+      salesPerson: c.salesPerson ? `${c.salesPerson.code}` : "",
+      tolerancePercent: decimal(c.tolerancePercent),
+      binNumber: c.binNumber ?? "",
+      priceType: c.priceList?.name ?? "",
+      tcsPercent: decimal(c.tcsPercent),
+      vatRegistrationNo: c.vatRegistrationNo ?? "",
+      tinNumber: c.tinNumber ?? "",
+      tradeLicenseNo: c.tradeLicenseNo ?? "",
+      maritalStatus: c.maritalStatus ?? "",
+      marriageDate: day(c.marriageDate),
+      birthDate: day(c.birthDate),
+      gender: c.gender ?? "",
+      nidNumber: c.nidNumber ?? "",
+      ...Object.fromEntries(CUSTOMER_FLAGS.map((flag) => [flag.key, yesNo(c[flag.key])])),
+      billingAddress: c.address ?? "",
+      district: c.district?.name ?? "",
+      thana: c.thana?.name ?? "",
+      contactPerson: c.contactPerson ?? "",
+      contactNo: c.billingContactNo ?? "",
+      taxBracket: c.taxBracket?.name ?? "",
+      remarks: c.remarks ?? "",
+      status: c.isActive ? "Active" : "Inactive",
+      territoryName: c.territory?.name ?? "",
+      billingName: c.billingName ?? "",
+      createdAt: day(c.createdAt),
+    });
+  }
+  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: COLUMNS.length + extra.length } };
+  return new Uint8Array(await workbook.xlsx.writeBuffer());
 }

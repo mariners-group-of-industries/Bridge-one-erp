@@ -9,7 +9,7 @@ import { createBusinessUnit } from "@/features/configuration/business-config/com
 import { saveCompany } from "@/features/configuration/business-config/company-profile/server/company.service";
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import type { CustomerInput } from "@/features/configuration/entity-master-data/customer/schemas/customer.schema";
-import { customerImportTemplate, importCustomers } from "@/features/configuration/entity-master-data/customer/server/customer-excel";
+import { customerImportTemplate, exportCustomers, importCustomers } from "@/features/configuration/entity-master-data/customer/server/customer-excel";
 import {
   createCustomer,
   createCustomerGroup,
@@ -257,6 +257,35 @@ describe("customer bulk upload", () => {
     expect(result.errors[1].message).toBe("Gender: use Male, Female, Other.");
     const [customer] = (await listCustomers(adminActor, { page: 1, pageSize: 10 })).rows;
     expect(customer).toMatchObject({ name: "Imported", salesPersonName: "Amin Ali", territoryName: "Sadar" });
+  });
+
+  it("downloads every matching customer as Excel with the upload columns, and the file uploads back", async () => {
+    await rep("Amin Ali", "SR-1");
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await customerImportTemplate()).buffer as ArrayBuffer);
+    const sheet = workbook.getWorksheet("Customers")!;
+    const header = (sheet.getRow(1).values as string[]).slice(1);
+    const row = (values: Record<string, string>) => header.map((name) => values[name] ?? "");
+    sheet.addRow(row({ "Partner Name *": "Imported", "Office *": officeInput.name, "Mobile Number *": "019", Base: "sadar", "Default Sales Representative": "SR-1", "Is Distributor": "yes", "Credit Limit": "5000", "NID Number": "123" }));
+    expect((await importCustomers(adminActor, new Uint8Array(await workbook.xlsx.writeBuffer()))).created).toBe(1);
+
+    const out = new ExcelJS.Workbook();
+    await out.xlsx.load((await exportCustomers(adminActor, {})).buffer as ArrayBuffer);
+    const exported = out.getWorksheet("Customers")!;
+    const heads = (exported.getRow(1).values as string[]).slice(1);
+    expect(heads.slice(0, header.length)).toEqual(header);
+    expect(heads.slice(header.length)).toEqual(["Status", "Territory", "Partner Billing Name", "Create Date"]);
+    const values = Object.fromEntries(heads.map((h, i) => [h, exported.getRow(2).getCell(i + 1).value]));
+    expect(values).toMatchObject({ "Partner Name *": "Imported", "Office *": officeInput.name, "Mobile Number *": "019", "Default Sales Representative": "SR-1", "Is Distributor": "Yes", "Is Monthly": "No", "Credit Limit": 5000, "NID Number": "123", Status: "Active", "Partner Billing Name": "Imported" });
+    expect(await exportCustomers(adminActor, { search: "nobody" }).then(async (bytes) => {
+      const empty = new ExcelJS.Workbook();
+      await empty.xlsx.load(bytes.buffer as ArrayBuffer);
+      return empty.getWorksheet("Customers")!.rowCount;
+    })).toBe(1);
+
+    // The downloaded file uploads back (new customers once Partner Code is cleared).
+    exported.getRow(2).getCell(1).value = "";
+    expect((await importCustomers(adminActor, new Uint8Array(await out.xlsx.writeBuffer()))).errors).toEqual([]);
   });
 
   it("matches office names regardless of & / and, case and spacing", async () => {

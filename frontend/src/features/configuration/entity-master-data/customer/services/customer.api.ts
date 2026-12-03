@@ -58,5 +58,7 @@ export const customerApi = {
   attachmentUrl: (id: string, attachmentId: string) => `${BASE}/${id}/attachments/${attachmentId}`,
 
   templateUrl: `${BASE}/import/template`,
+  /** Every customer matching the search and filters, as Excel. */
+  exportUrl: (filters: CustomerFilters) => `${BASE}/export?${customerQuery(filters)}`,
   importFile: (file: File) => apiRequest<CustomerImportResult>(`${BASE}/import`, upload(file)),
 };
