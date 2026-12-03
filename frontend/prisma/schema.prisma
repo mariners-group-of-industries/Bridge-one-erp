@@ -5383,6 +5383,10 @@ enum RtmStockSource {
   RETURN
   TRANSFER_OUT
   TRANSFER_IN
+  /// Received from the company: a Sales Delivery to the distributor.
+  PRIMARY
+  /// Sent back to the company: a Sales Return (or exchange) from the distributor.
+  PRIMARY_RETURN
 }
 
 enum RtmPaymentMethod {

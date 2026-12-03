@@ -239,7 +239,7 @@ export function OutletSetupView() {
         </>
       }
     >
-      <FilterBar>
+      <FilterBar loading={!territory.data}>
         <TerritoryFields withSr={false} value={f.draft} onChange={f.set} territory={territory.data} />
         <SelectField label="Status" className="w-44" value={f.draft.status} onChange={(e) => f.set({ status: e.target.value })} options={STATUSES} />
         <ViewButton loading={list.loading} onClick={() => f.view(list.reload)} />

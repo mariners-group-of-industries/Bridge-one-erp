@@ -13,6 +13,7 @@ export const rtmPaths = {
   salesReturn: `${ROOT}/sales-return`,
   directDelivery: `${ROOT}/direct-delivery`,
   // Distributor stock
+  distributorStock: `${ROOT}/distributor-stock`,
   stockTransferRequest: `${ROOT}/distributor-stock-transfer-request`,
   stockTransferIssue: `${ROOT}/distributor-stock-transfer-issue`,
   stockAdjustment: `${ROOT}/distributor-stock-adjustment`,

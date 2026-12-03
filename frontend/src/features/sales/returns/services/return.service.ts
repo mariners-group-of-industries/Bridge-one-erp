@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { syncReturnToDistributor } from "@/features/rtm/server/distributor-receipts";
 import { AppError, badRequest, conflict, notFound } from "@/lib/api/errors";
 import { canOn, assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { recordApproval, resetApproval } from "@/lib/approval/engine";
@@ -747,6 +748,8 @@ export async function approveReturn(actor: Actor, id: string, raw: unknown): Pro
     if (existing.kind === "SALES") {
       await stockIn(tx, actor, approved, existing.lines.map((line) => ({ itemId: line.itemId, qty: num(line.qty) })));
     }
+    // A distributor's return leaves its stock (RTM).
+    await syncReturnToDistributor(tx, id, actor.id);
   });
   return getReturn(actor, id);
 }
@@ -763,6 +766,8 @@ export async function deleteReturn(actor: Actor, id: string, raw: unknown): Prom
       where: { id },
       data: { status: "CANCELLED", deletedAt: new Date(), deletedBy: actor.id, deleteReason: reason },
     });
+    // The goods count in the distributor's stock again (RTM).
+    await syncReturnToDistributor(tx, id, actor.id);
   });
 }
 

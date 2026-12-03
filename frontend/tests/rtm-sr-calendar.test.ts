@@ -8,7 +8,7 @@ import { createBusinessUnit } from "@/features/configuration/business-config/com
 import { saveCompany } from "@/features/configuration/business-config/company-profile/server/company.service";
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import { createNode } from "@/features/configuration/sales-config/territory/server/territory.service";
-import { getCalendar, listCalendars, saveCalendar, tourPlanTsms } from "@/features/rtm/server/field.service";
+import { getCalendar, listCalendars, reviewTourPlanMonth, saveCalendar, saveTourPlanMonth, tourPlanMonthList, tourPlanTsms } from "@/features/rtm/server/field.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
 
@@ -109,5 +109,23 @@ describe("SR Calendar Setup list", () => {
 
   it("is empty before any calendar is created", async () => {
     expect(await listCalendars(adminActor, {})).toEqual([]);
+  });
+});
+
+describe("Tour Plan Setup list", () => {
+  it("lists the month's tour plans by employee and approves a month at once", async () => {
+    const tsm = await employee("301", "TSM");
+    const days = [
+      { date: "2026-12-01", activity: "Market visit", priority: "HIGH", startTime: "09:00", endTime: "17:00" },
+      { date: "2026-12-02", activity: "Outlet visit", startTime: "09:00", endTime: "17:00" },
+    ];
+    expect(await tourPlanMonthList(adminActor, { year: "2026", month: "12" })).toEqual([]);
+    await saveTourPlanMonth(adminActor, { employeeId: tsm.id, year: 2026, month: 12, days });
+    expect(await tourPlanMonthList(adminActor, { year: "2026", month: "12" })).toMatchObject([{ employeeId: tsm.id, name: "SR 301", days: 2, pending: 2, approved: 0, status: "PENDING" }]);
+    expect(await tourPlanMonthList(adminActor, { year: "2026", month: "11" })).toEqual([]);
+
+    expect(await reviewTourPlanMonth(adminActor, { employeeId: tsm.id, year: 2026, month: 12 }, "approve")).toEqual({ count: 2 });
+    expect((await tourPlanMonthList(adminActor, { year: "2026", month: "12" }))[0]).toMatchObject({ pending: 0, approved: 2, status: "APPROVED" });
+    await expect(reviewTourPlanMonth(adminActor, { employeeId: tsm.id, year: 2026, month: 12 }, "approve")).rejects.toThrow(/waiting for approval/);
   });
 });

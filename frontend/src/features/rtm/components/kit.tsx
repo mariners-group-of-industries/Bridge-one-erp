@@ -9,6 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { CONTROL, CheckboxField, SelectField, TextAreaField, TextField } from "@/components/ui/form-field";
 import { BatchItemMark } from "@/components/ui/batch-mark";
 import { Card } from "@/components/ui/section";
+import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
@@ -46,8 +47,19 @@ export function RtmPage({ page, actions, children }: { page: NavLink; actions?: 
   );
 }
 
-export function FilterBar({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-end gap-3 rounded border border-line bg-surface px-4 py-3">{children}</div>;
+/** `loading`: its options (the Sales Setup tree) are still coming, so every filter shows at once. */
+export function FilterBar({ children, loading = false }: { children: ReactNode; loading?: boolean }) {
+  return (
+    <div className="flex min-h-[4.25rem] flex-wrap items-end gap-3 rounded border border-line bg-surface px-4 py-3" aria-busy={loading || undefined}>
+      {loading ? (
+        <span className="flex items-center gap-2 self-center text-[13px] text-ink-muted">
+          <Spinner className="size-4" /> Loading filters…
+        </span>
+      ) : (
+        children
+      )}
+    </div>
+  );
 }
 
 export function DateRange({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {

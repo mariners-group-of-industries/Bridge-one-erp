@@ -239,6 +239,64 @@ export async function tourPlanTsms(actor: Actor) {
 
 const monthRange = (year: number, month: number) => ({ gte: new Date(Date.UTC(year, month - 1, 1)), lt: new Date(Date.UTC(year, month, 1)) });
 
+const monthSchema = z.object({ year: z.coerce.number().int().min(2000).max(2100), month: z.coerce.number().int().min(1).max(12) });
+
+/**
+ * Tour Plan Setup list (as on Managerium): the employees with a tour plan in the
+ * month, how many days are planned and how many are pending, approved or rejected.
+ */
+export async function tourPlanMonthList(actor: Actor, q: { year?: string; month?: string }) {
+  const parsed = monthSchema.safeParse(q);
+  if (!parsed.success) throw badRequest("Pick the month and year.");
+  const { year, month } = parsed.data;
+  const units = await unitIds(actor);
+  const plans = await db().rtmTourPlan.findMany({
+    where: { businessUnitId: { in: units }, planDate: monthRange(year, month), activity: { not: null }, ...employeeInOffice("employee") },
+    select: { employeeId: true, planDate: true, status: true, createdBy: true },
+  });
+  if (!plans.length) return [];
+  const people = new Map((await tourPlanTsms(actor)).map((t) => [t.id, t]));
+  const missing = [...new Set(plans.map((p) => p.employeeId))].filter((id) => !people.has(id));
+  if (missing.length) {
+    for (const e of await db().employee.findMany({ where: { id: { in: missing } }, select: { id: true, employeeCode: true, name: true, designation: true } })) {
+      people.set(e.id, { id: e.id, code: e.employeeCode, name: e.name, designation: e.designation, territories: [] });
+    }
+  }
+  const byEmployee = new Map<string, { days: number; pending: number; approved: number; rejected: number; createdBy: string }>();
+  for (const p of plans) {
+    const row = byEmployee.get(p.employeeId) ?? { days: 0, pending: 0, approved: 0, rejected: 0, createdBy: p.createdBy };
+    row.days += 1;
+    if (p.status === "PENDING") row.pending += 1;
+    else if (p.status === "APPROVED" || p.status === "COMPLETED") row.approved += 1;
+    else if (p.status === "REJECTED") row.rejected += 1;
+    byEmployee.set(p.employeeId, row);
+  }
+  return [...byEmployee].map(([employeeId, r]) => {
+    const e = people.get(employeeId);
+    return {
+      employeeId,
+      code: e?.code ?? "",
+      name: e?.name ?? "",
+      designation: e?.designation ?? null,
+      territories: e?.territories ?? [],
+      year,
+      month,
+      ...r,
+      status: r.pending > 0 ? ("PENDING" as const) : r.rejected > 0 && r.approved === 0 ? ("REJECTED" as const) : ("APPROVED" as const),
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Approves (or rejects) every pending day of an employee's month at once. */
+export async function reviewTourPlanMonth(actor: Actor, raw: unknown, decision: "approve" | "reject") {
+  const { employeeId, year, month } = monthSchema.extend({ employeeId: z.guid("Select the employee.") }).parse(raw);
+  const units = await unitIds(actor);
+  const pending = await db().rtmTourPlan.findMany({ where: { businessUnitId: { in: units }, employeeId, planDate: monthRange(year, month), status: "PENDING" }, select: { id: true } });
+  if (!pending.length) throw badRequest("No day of this month is waiting for approval.");
+  for (const p of pending) await reviewTourPlan(actor, p.id, decision);
+  return { count: pending.length };
+}
+
 /** The TSM's month: every day with its SR-calendar type and saved plan, plus the points (nodes under the TSM's areas) to choose from. */
 export async function tourPlanMonth(actor: Actor, q: { employeeId?: string; year?: string; month?: string }) {
   const parsed = z.object({ employeeId: z.guid("Select the employee."), year: z.coerce.number().int().min(2000).max(2100), month: z.coerce.number().int().min(1).max(12) }).safeParse(q);

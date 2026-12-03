@@ -17,6 +17,7 @@ export const salesReturn = link("Sales Return", rtmPaths.salesReturn, "Goods ret
 export const directDelivery = link("Direct Delivery", rtmPaths.directDelivery, "Deliveries to outlets without a prior retail order.", ["direct delivery", "spot sale", "van sale"]);
 
 // ── Distributor stock ──
+export const distributorStock = link("Distributor Stock", rtmPaths.distributorStock, "Opening, received, sold, returned, transferred and balance stock of each distributor, with its value.", ["distributor stock", "stock report", "db stock", "balance", "closing stock"]);
 export const stockTransferRequest = link("Distributor Stock Transfer Request", rtmPaths.stockTransferRequest, "Request stock moves between distributor points.", ["stock transfer request", "distributor transfer", "requisition"]);
 export const stockTransferIssue = link("Distributor Stock Transfer Issue", rtmPaths.stockTransferIssue, "Issue stock against approved distributor transfer requests.", ["stock transfer issue", "distributor issue", "dispatch"]);
 export const stockAdjustment = link("Distributor Stock Adjustment", rtmPaths.stockAdjustment, "Correct distributor stock after counts, damage or expiry.", ["stock adjustment", "distributor stock", "reconciliation"]);
@@ -50,7 +51,7 @@ export const rtmWorkspace: Workspace = {
   cards: [
     { label: "Dashboards", links: [salesExecutiveDashboard, distributorDashboard, rtmDashboard] },
     { label: "Sales", links: [retailOrder, delivery, collection, salesReturn, directDelivery] },
-    { label: "Distributor Stock", links: [stockTransferRequest, stockTransferIssue, stockAdjustment] },
+    { label: "Distributor Stock", links: [distributorStock, stockTransferRequest, stockTransferIssue, stockAdjustment] },
     { label: "Field Force", links: [srCalendarSetup, tourPlanSetup, salesLayerTransfer, employeeTracking, outletTracking] },
     { label: "Setup", links: [outletSetup, distributionChannel, offerAndDiscount, salesTarget, configuration] },
     { label: "Reports", links: [salesAnalytics, outletLedger] },

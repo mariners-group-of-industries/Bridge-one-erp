@@ -18,7 +18,7 @@ import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 import { collection, delivery, directDelivery, outletLedger, retailOrder, salesReturn } from "../navigation";
 import { money, monthStart, qty, rtmApi, today, type Lookups } from "../services/rtm.api";
 import { DateRange, FilterBar, FormDialog, Kpi, RtmPage, SimpleTable, StatusBadge, options, useAction, useLookups, type FieldDef } from "../components/kit";
-import { EMPTY_TERRITORY, ListCard, RowAction, TerritoryFields, ViewButton, searchOutlets, useTerritory, useViewFilters, type TerritoryValue } from "../components/sales-filters";
+import { EMPTY_TERRITORY, ListCard, RowAction, TerritoryFields, ViewButton, areaReady, searchOutlets, useTerritory, useViewFilters, type TerritoryValue } from "../components/sales-filters";
 import { rtmPaths } from "../paths";
 
 interface DocLine {
@@ -110,7 +110,7 @@ const SHEET_STATUS: Record<SheetRow["status"], { label: string; variant: "warnin
 };
 
 /** Filters kept in the address, so coming back from Create Retail Order shows the same list. */
-const SHEET_KEYS = ["basePointId", "routeId", "marketId", "srId", "date"] as const;
+const SHEET_KEYS = ["aboveId", "basePointId", "routeId", "marketId", "srId", "date"] as const;
 const sheetQuery = (v: Record<(typeof SHEET_KEYS)[number], string>) => new URLSearchParams(SHEET_KEYS.filter((k) => v[k]).map((k) => [k, v[k]])).toString();
 
 /**
@@ -126,7 +126,7 @@ export function RetailOrderView() {
   const initial = { ...EMPTY_TERRITORY, date: today(), ...Object.fromEntries(SHEET_KEYS.map((k) => [k, params.get(k) ?? ""]).filter(([, v]) => v)) };
   const f = useViewFilters(initial);
   const a = f.applied;
-  const ready = Boolean(a.marketId);
+  const ready = areaReady(territory.data, a);
   const list = useResource(`rtm-order-sheet-${f.key}`, () => (ready ? rtmApi.get<SheetRow[]>("retail-order/sheet", a) : Promise.resolve([] as SheetRow[])));
   const [query, setQuery] = useState("");
   const [viewing, setViewing] = useState<Order | null>(null);
@@ -137,7 +137,7 @@ export function RetailOrderView() {
   const rows = searchOutlets(list.data, query);
 
   const view = () => {
-    if (!f.draft.marketId) return toast.error("Pick a base point, route and market.");
+    if (!areaReady(territory.data, f.draft)) return toast.error("Pick the national, division and territory.");
     router.replace(`${rtmPaths.retailOrder}?${sheetQuery(f.draft)}`, { scroll: false });
     f.view(list.reload);
   };
@@ -205,13 +205,13 @@ export function RetailOrderView() {
 
   return (
     <RtmPage page={retailOrder}>
-      <FilterBar>
+      <FilterBar loading={!territory.data}>
         <TerritoryFields required value={f.draft} onChange={f.set} territory={territory.data} />
         <TextField label="Date" required type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
         <ViewButton loading={list.loading} onClick={view} />
       </FilterBar>
       {!ready ? (
-        <EmptyState title="Pick a market">Choose Base Point, Route and Market, then View to list the market&apos;s outlets and take their orders.</EmptyState>
+        <EmptyState title="Pick the area">Choose National, Division and Territory (Base Point, Route and Market narrow it), then View to list the outlets and take their orders.</EmptyState>
       ) : list.error ? (
         <ErrorState message={list.error.message} onRetry={list.reload} />
       ) : !list.data ? (
@@ -384,11 +384,12 @@ export function DeliveryView() {
   const can = useFeaturePermissions(rtmPaths.delivery);
   const f = useViewFilters({ deliveryType: "ORDER", ...EMPTY_TERRITORY, distributorId: "", status: "ALL", from: today(), to: today() });
   const a = f.applied;
-  const ready = Boolean(a.marketId && a.distributorId);
+  const ready = Boolean(areaReady(territory.data, a) && a.distributorId);
   const list = useResource(`rtm-delivery-sheet-${f.key}`, () => (ready ? rtmApi.get<DeliverySheet>("delivery/sheet", a) : Promise.resolve(null)));
-  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId };
+  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId, aboveId: f.draft.aboveId ?? "" };
+  const areaPicked = areaReady(territory.data, f.draft);
   const distributors = useResource(`rtm-delivery-distributors-${JSON.stringify(area)}`, () =>
-    area.basePointId ? rtmApi.get<{ id: string; code: string; name: string }[]>("delivery/distributors", area) : Promise.resolve([]),
+    areaPicked ? rtmApi.get<{ id: string; code: string; name: string }[]>("delivery/distributors", area) : Promise.resolve([]),
   );
   const distributorList = distributors.data ?? [];
   // Delivered By follows the area: keep the pick only while it serves that area.
@@ -408,7 +409,7 @@ export function DeliveryView() {
   const pickedOrders = open.filter((o) => picked.has(o.id));
 
   const view = () => {
-    if (!f.draft.marketId) return toast.error("Pick a base point, route and market.");
+    if (!areaReady(territory.data, f.draft)) return toast.error("Pick the national, division and territory.");
     if (!f.draft.distributorId) return toast.error(distributorList.length ? "Pick Delivered By." : "No distributor serves outlets in this market.");
     if (f.draft.from > f.draft.to) return toast.error("From date is after To date.");
     setPicked(new Set());
@@ -466,7 +467,7 @@ export function DeliveryView() {
 
   return (
     <RtmPage page={delivery}>
-      <FilterBar>
+      <FilterBar loading={!territory.data}>
         <SelectField label="Delivery Type" required className="w-40" value={f.draft.deliveryType} onChange={(e) => f.set({ deliveryType: e.target.value })} options={DELIVERY_TYPES.filter((t) => t.value)} />
         <TerritoryFields required value={f.draft} onChange={f.set} territory={territory.data} />
         <SelectField
@@ -474,9 +475,9 @@ export function DeliveryView() {
           required
           className="w-56"
           value={f.draft.distributorId}
-          disabled={!f.draft.basePointId || distributors.loading}
+          disabled={!areaPicked || distributors.loading}
           onChange={(e) => f.set({ distributorId: e.target.value })}
-          options={options(distributorList, (d) => `${d.code} · ${d.name}`, (d) => d.id, !f.draft.basePointId ? "Pick a base point first" : distributors.loading ? "Loading…" : distributorList.length ? "Select distributor" : "No distributor here")}
+          options={options(distributorList, (d) => `${d.code} · ${d.name}`, (d) => d.id, !areaPicked ? "Pick the territory first" : distributors.loading ? "Loading…" : distributorList.length ? "Select distributor" : "No distributor here")}
         />
         {f.draft.deliveryType === "ORDER" && <SelectField label="Status" required className="w-40" value={f.draft.status} onChange={(e) => f.set({ status: e.target.value })} options={DELIVERY_STATUS} />}
         <DateRange from={f.draft.from} to={f.draft.to} onChange={(from, to) => f.set({ from, to })} />
@@ -493,7 +494,7 @@ export function DeliveryView() {
         )}
       </FilterBar>
       {!ready ? (
-        <EmptyState title="Pick a market">Choose Delivery Type, Base Point, Route, Market and Delivered By, then View.</EmptyState>
+        <EmptyState title="Pick the area">Choose Delivery Type, National, Division, Territory and Delivered By, then View.</EmptyState>
       ) : list.error ? (
         <ErrorState message={list.error.message} onRetry={list.reload} />
       ) : !list.data ? (
@@ -740,14 +741,15 @@ export function DirectDeliveryView() {
   const territory = useTerritory();
   const toast = useToast();
   const can = useFeaturePermissions(rtmPaths.directDelivery);
-  const KEYS = ["basePointId", "routeId", "marketId", "srId", "distributorId", "date"] as const;
+  const KEYS = ["aboveId", "basePointId", "routeId", "marketId", "srId", "distributorId", "date"] as const;
   const f = useViewFilters({ ...EMPTY_TERRITORY, distributorId: "", date: today(), ...Object.fromEntries(KEYS.map((k) => [k, params.get(k) ?? ""]).filter(([, v]) => v)) });
   const a = f.applied;
-  const ready = Boolean(a.marketId && a.distributorId);
+  const ready = Boolean(areaReady(territory.data, a) && a.distributorId);
   const list = useResource(`rtm-direct-sheet-${f.key}`, () => (ready ? rtmApi.get<DirectRow[]>("direct-delivery/sheet", a) : Promise.resolve([] as DirectRow[])));
-  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId };
+  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId, aboveId: f.draft.aboveId ?? "" };
+  const areaPicked = areaReady(territory.data, f.draft);
   const distributors = useResource(`rtm-direct-distributors-${JSON.stringify(area)}`, () =>
-    area.basePointId ? rtmApi.get<{ id: string; code: string; name: string }[]>("direct-delivery/distributors", area) : Promise.resolve([]),
+    areaPicked ? rtmApi.get<{ id: string; code: string; name: string }[]>("direct-delivery/distributors", area) : Promise.resolve([]),
   );
   const distributorList = distributors.data ?? [];
   const distributorId = distributorList.some((d) => d.id === f.draft.distributorId) ? f.draft.distributorId : distributorList.length === 1 ? distributorList[0].id : "";
@@ -758,7 +760,7 @@ export function DirectDeliveryView() {
   const rows = searchOutlets(list.data, query);
   const query$ = (v: Record<(typeof KEYS)[number], string>) => new URLSearchParams(KEYS.filter((k) => v[k]).map((k) => [k, v[k]])).toString();
   const view = () => {
-    if (!f.draft.marketId) return toast.error("Pick a base point, route and market.");
+    if (!areaReady(territory.data, f.draft)) return toast.error("Pick the national, division and territory.");
     if (!f.draft.distributorId) return toast.error(distributorList.length ? "Pick Delivered By." : "No distributor serves outlets in this market.");
     router.replace(`${rtmPaths.directDelivery}?${query$(f.draft)}`, { scroll: false });
     f.view(list.reload);
@@ -791,22 +793,22 @@ export function DirectDeliveryView() {
   ];
   return (
     <RtmPage page={directDelivery}>
-      <FilterBar>
+      <FilterBar loading={!territory.data}>
         <TerritoryFields required value={f.draft} onChange={f.set} territory={territory.data} />
         <SelectField
           label="Delivered By"
           required
           className="w-56"
           value={f.draft.distributorId}
-          disabled={!f.draft.basePointId || distributors.loading}
+          disabled={!areaPicked || distributors.loading}
           onChange={(e) => f.set({ distributorId: e.target.value })}
-          options={options(distributorList, (d) => `${d.code} · ${d.name}`, (d) => d.id, !f.draft.basePointId ? "Pick a base point first" : distributors.loading ? "Loading…" : distributorList.length ? "Select distributor" : "No distributor here")}
+          options={options(distributorList, (d) => `${d.code} · ${d.name}`, (d) => d.id, !areaPicked ? "Pick the territory first" : distributors.loading ? "Loading…" : distributorList.length ? "Select distributor" : "No distributor here")}
         />
         <TextField label="Date" required type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
         <ViewButton loading={list.loading} onClick={view} />
       </FilterBar>
       {!ready ? (
-        <EmptyState title="Pick a market">Choose Base Point, Route, Market and Delivered By, then View the outlets to deliver to without an order.</EmptyState>
+        <EmptyState title="Pick the area">Choose National, Division, Territory and Delivered By, then View the outlets to deliver to without an order.</EmptyState>
       ) : list.error ? (
         <ErrorState message={list.error.message} onRetry={list.reload} />
       ) : !list.data ? (
@@ -921,11 +923,12 @@ export function CollectionView() {
   const can = useFeaturePermissions(rtmPaths.collection);
   const f = useViewFilters({ ...EMPTY_TERRITORY, outletId: "", date: today() });
   const a = f.applied;
-  const ready = Boolean(a.marketId);
+  const ready = areaReady(territory.data, a);
   const list = useResource(`rtm-collection-day-${f.key}`, () => (ready ? rtmApi.get<CollectionDay[]>("collection/summary", a) : Promise.resolve([] as CollectionDay[])));
-  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId };
+  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId, aboveId: f.draft.aboveId ?? "" };
+  const areaPicked = areaReady(territory.data, f.draft);
   const outlets = useResource(`rtm-collection-outlets-${JSON.stringify(area)}`, () =>
-    area.basePointId ? rtmApi.get<{ id: string; code: string; name: string }[]>("collection/outlets", area) : Promise.resolve([]),
+    areaPicked ? rtmApi.get<{ id: string; code: string; name: string }[]>("collection/outlets", area) : Promise.resolve([]),
   );
   const [query, setQuery] = useState("");
   const [collecting, setCollecting] = useState<CollectionDay | null>(null);
@@ -933,12 +936,12 @@ export function CollectionView() {
   const rows = searchOutlets(list.data, query);
 
   const view = () => {
-    if (!f.draft.marketId) return toast.error("Pick a base point, route and market.");
+    if (!areaReady(territory.data, f.draft)) return toast.error("Pick the national, division and territory.");
     f.view(list.reload);
   };
   const setArea = (v: TerritoryValue) => {
     // The outlet belongs to the area: a new area clears it.
-    const sameArea = v.basePointId === f.draft.basePointId && v.routeId === f.draft.routeId && v.marketId === f.draft.marketId;
+    const sameArea = v.basePointId === f.draft.basePointId && v.routeId === f.draft.routeId && v.marketId === f.draft.marketId && (v.aboveId ?? "") === (f.draft.aboveId ?? "");
     f.set({ ...v, outletId: sameArea ? f.draft.outletId : "" });
   };
   const collectFields: FieldDef[] = [
@@ -975,21 +978,21 @@ export function CollectionView() {
   const sum = (r: readonly CollectionDay[], k: "delivered" | "collected" | "rest" | "due") => money(r.reduce((t, c) => t + c[k], 0));
   return (
     <RtmPage page={collection}>
-      <FilterBar>
+      <FilterBar loading={!territory.data}>
         <TerritoryFields required value={f.draft} onChange={setArea} territory={territory.data} />
         <SelectField
           label="Outlet"
           className="w-64"
           value={f.draft.outletId}
-          disabled={!f.draft.basePointId}
+          disabled={!areaPicked}
           onChange={(e) => f.set({ outletId: e.target.value })}
-          options={options(outlets.data, (o) => `${o.code} · ${o.name}`, (o) => o.id, f.draft.basePointId ? "All outlets" : "Pick a base point first")}
+          options={options(outlets.data, (o) => `${o.code} · ${o.name}`, (o) => o.id, areaPicked ? "All outlets" : "Pick the territory first")}
         />
         <TextField label="Date" required type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
         <ViewButton loading={list.loading} onClick={view} />
       </FilterBar>
       {!ready ? (
-        <EmptyState title="Pick a market">Choose Base Point, Route and Market, then View to see what each outlet got delivered, paid and still owes.</EmptyState>
+        <EmptyState title="Pick the area">Choose National, Division and Territory, then View to see what each outlet got delivered, paid and still owes.</EmptyState>
       ) : list.error ? (
         <ErrorState message={list.error.message} onRetry={list.reload} />
       ) : !list.data ? (
@@ -1137,11 +1140,12 @@ export function SalesReturnView() {
   const can = useFeaturePermissions(rtmPaths.salesReturn);
   const f = useViewFilters({ deliveryType: "ORDER", ...EMPTY_TERRITORY, distributorId: "", date: today() });
   const a = f.applied;
-  const ready = Boolean(a.marketId && a.distributorId);
+  const ready = Boolean(areaReady(territory.data, a) && a.distributorId);
   const list = useResource(`rtm-return-sheet-${f.key}`, () => (ready ? rtmApi.get<ReturnableDelivery[]>("sales-return/sheet", a) : Promise.resolve([] as ReturnableDelivery[])));
-  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId };
+  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId, aboveId: f.draft.aboveId ?? "" };
+  const areaPicked = areaReady(territory.data, f.draft);
   const distributors = useResource(`rtm-return-distributors-${JSON.stringify(area)}`, () =>
-    area.basePointId ? rtmApi.get<{ id: string; code: string; name: string }[]>("sales-return/distributors", area) : Promise.resolve([]),
+    areaPicked ? rtmApi.get<{ id: string; code: string; name: string }[]>("sales-return/distributors", area) : Promise.resolve([]),
   );
   const distributorList = distributors.data ?? [];
   const distributorId = distributorList.some((d) => d.id === f.draft.distributorId) ? f.draft.distributorId : distributorList.length === 1 ? distributorList[0].id : "";
@@ -1152,7 +1156,7 @@ export function SalesReturnView() {
   const [viewing, setViewing] = useState<ReturnableDelivery | null>(null);
   const rows = searchOutlets(list.data, query);
   const view = () => {
-    if (!f.draft.marketId) return toast.error("Pick a base point, route and market.");
+    if (!areaReady(territory.data, f.draft)) return toast.error("Pick the national, division and territory.");
     if (!f.draft.distributorId) return toast.error(distributorList.length ? "Pick Delivered By." : "No distributor serves outlets in this market.");
     f.view(list.reload);
   };
@@ -1175,7 +1179,7 @@ export function SalesReturnView() {
   ];
   return (
     <RtmPage page={salesReturn}>
-      <FilterBar>
+      <FilterBar loading={!territory.data}>
         <SelectField label="Delivery Type" required className="w-40" value={f.draft.deliveryType} onChange={(e) => f.set({ deliveryType: e.target.value })} options={DELIVERY_TYPES.filter((t) => t.value)} />
         <TerritoryFields required value={f.draft} onChange={f.set} territory={territory.data} />
         <SelectField
@@ -1183,15 +1187,15 @@ export function SalesReturnView() {
           required
           className="w-56"
           value={f.draft.distributorId}
-          disabled={!f.draft.basePointId || distributors.loading}
+          disabled={!areaPicked || distributors.loading}
           onChange={(e) => f.set({ distributorId: e.target.value })}
-          options={options(distributorList, (d) => `${d.code} · ${d.name}`, (d) => d.id, !f.draft.basePointId ? "Pick a base point first" : distributors.loading ? "Loading…" : distributorList.length ? "Select distributor" : "No distributor here")}
+          options={options(distributorList, (d) => `${d.code} · ${d.name}`, (d) => d.id, !areaPicked ? "Pick the territory first" : distributors.loading ? "Loading…" : distributorList.length ? "Select distributor" : "No distributor here")}
         />
         <TextField label="Delivery date" required type="date" className="w-40" value={f.draft.date} onChange={(e) => f.set({ date: e.target.value })} />
         <ViewButton loading={list.loading} onClick={view} />
       </FilterBar>
       {!ready ? (
-        <EmptyState title="Pick a market">Choose Delivery Type, Base Point, Route, Market and Delivered By, then View that day&apos;s deliveries to take goods back.</EmptyState>
+        <EmptyState title="Pick the area">Choose Delivery Type, National, Division, Territory and Delivered By, then View that day&apos;s deliveries to take goods back.</EmptyState>
       ) : list.error ? (
         <ErrorState message={list.error.message} onRetry={list.reload} />
       ) : !list.data ? (

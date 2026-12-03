@@ -19,7 +19,7 @@ import { outletBalances } from "./sales.service";
  */
 
 const optUuid = z.preprocess((v) => (v === "" || v === null ? undefined : v), z.guid().optional());
-const areaSchema = z.object({ basePointId: optUuid, routeId: optUuid, marketId: optUuid });
+const areaSchema = z.object({ basePointId: optUuid, routeId: optUuid, marketId: optUuid, aboveId: optUuid });
 const sheetSchema = areaSchema.extend({ srId: optUuid, outletId: optUuid, date: z.string().regex(DATE, "Pick a date.") });
 
 /** Outlets of the picked area with the sales force covering each (by their main area). */
