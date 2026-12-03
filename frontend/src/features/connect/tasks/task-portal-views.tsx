@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useId } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { connectPaths } from "@/features/connect/paths";
+import { announceTasksChanged } from "./task-sync";
 import type {
   ConnectTaskRecord,
   EmployeeKpiScorecard,
@@ -379,6 +380,7 @@ export function AssignTaskView() {
         setCreatedTask(data.task);
         setTitle("");
         setDescription("");
+        announceTasksChanged();
       } else {
         setErrorMsg(data.error || "Failed to assign task");
       }
@@ -420,11 +422,18 @@ export function AssignTaskView() {
               {createdTask.department}) with deadline {formatDateTime(createdTask.deadline)}.
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => router.push(`${connectPaths.kanbanFlow}?task=${encodeURIComponent(createdTask.id)}`)}
+              className="h-8 px-3 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+            >
+              Open in Kanban Flow
+            </button>
             <button
               type="button"
               onClick={() => router.push(connectPaths.myTasks)}
-              className="h-8 px-3 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+              className="h-8 px-3 rounded-md border border-emerald-600 text-emerald-800 dark:text-emerald-200 text-xs font-semibold cursor-pointer"
             >
               View in My Tasks
             </button>

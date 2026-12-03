@@ -3,8 +3,14 @@ import { notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 
-/** Business units the actor may see, narrowed to `businessUnitId` when given. */
+/**
+ * Business units the actor may see, narrowed to `businessUnitId` when given.
+ * With a unit picked in the top bar (actor.businessUnitScope) only that unit is
+ * visible; asking for another one is a 404.
+ */
 export async function scopedBusinessUnitIds(actor: Actor, businessUnitId?: string): Promise<string[]> {
+  if (actor.businessUnitScope && businessUnitId && businessUnitId !== actor.businessUnitScope) throw notFound("Business unit");
+  businessUnitId = businessUnitId ?? actor.businessUnitScope;
   const units = await db().businessUnit.findMany({
     where: {
       ...(actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } }),
@@ -24,6 +30,7 @@ export async function requireOffice(actor: Actor, officeId: string) {
   });
   if (!office) throw notFound("Office");
   assertCompanyAccess(actor, office.businessUnit.companyId, "Office");
+  if (actor.businessUnitScope && office.businessUnitId !== actor.businessUnitScope) throw notFound("Office");
   return office;
 }
 
@@ -32,6 +39,7 @@ export async function requireBusinessUnit(actor: Actor, businessUnitId: string):
   const unit = await db().businessUnit.findUnique({ where: { id: businessUnitId }, select: { companyId: true } });
   if (!unit) throw notFound("Business unit");
   assertCompanyAccess(actor, unit.companyId, "Business unit");
+  if (actor.businessUnitScope && businessUnitId !== actor.businessUnitScope) throw notFound("Business unit");
 }
 
 // ─── Sales area limit ─────────────────────────────────────────────────────────

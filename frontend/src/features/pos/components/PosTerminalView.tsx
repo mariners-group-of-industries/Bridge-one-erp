@@ -1,8 +1,8 @@
 "use client";
 
-import { Minus, Plus, Search, ShoppingCart, Trash2, Undo2 } from "lucide-react";
+import { KeyRound, Minus, Plus, Search, ShoppingCart, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { CONTROL, SelectField, TextField } from "@/components/ui/form-field";
@@ -12,8 +12,8 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import { paths } from "../paths";
-import { PAYMENT_LABELS, POS_PAYMENT_METHODS, saleTotals, type PosPaymentMethod, type PosSale } from "../schemas/pos.schema";
-import { posApi, type CatalogItem } from "../services/pos.api";
+import { PAYMENT_LABELS, POS_PAYMENT_METHODS, saleTotals, type PosPaymentMethod, type PosQuote, type PosSale } from "../schemas/pos.schema";
+import { posApi, type CatalogItem, type QuotePayload } from "../services/pos.api";
 import { BatchItemMark } from "@/components/ui/batch-mark";
 
 interface CartLine {
@@ -65,16 +65,76 @@ export function PosTerminalView() {
           </EmptyState>
         </Card>
       ) : (
-        <Terminal key={active.id} counterId={active.id} />
+        <Terminal key={active.id} counterId={active.id} counterName={active.name} secure={active.mode === "SECURE"} />
       )}
     </PageContainer>
   );
 }
 
-function Terminal({ counterId }: { counterId: string }) {
+const deviceKey = (counterId: string) => `erp_pos_device_${counterId}`;
+
+/** Activates this PC for a Secure counter with an activation key from Counter Setup. */
+function ActivateDevice({ counterId, counterName, onActivated }: { counterId: string; counterName: string; onActivated: (token: string) => void }) {
+  const toast = useToast();
+  const [key, setKey] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const { deviceToken } = await posApi.activateDevice({ key, counterId, name });
+      window.localStorage.setItem(deviceKey(counterId), deviceToken);
+      toast.success(`This PC is activated for ${counterName}.`);
+      onActivated(deviceToken);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <form onSubmit={submit} className="mx-auto flex max-w-md flex-col gap-3 p-6">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
+          <KeyRound className="size-4" /> Activate this PC
+        </h2>
+        <p className="text-sm text-ink-muted">
+          {counterName} is a Secure counter: it sells only from activated PCs. Enter an activation key from POS Setup › Counter Setup › Activation Keys.
+        </p>
+        <TextField label="Activation key" required value={key} maxLength={60} autoComplete="off" onChange={(e) => setKey(e.target.value)} />
+        <TextField label="PC name" required value={name} maxLength={100} placeholder="e.g. Front desk PC" onChange={(e) => setName(e.target.value)} />
+        <Button type="submit" variant="primary" loading={busy}>
+          Activate
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
+function Terminal({ counterId, counterName, secure }: { counterId: string; counterName: string; secure: boolean }) {
+  const [deviceToken, setDeviceToken] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : window.localStorage.getItem(deviceKey(counterId)),
+  );
+  if (secure && !deviceToken) return <ActivateDevice counterId={counterId} counterName={counterName} onActivated={setDeviceToken} />;
+  return <TerminalScreen counterId={counterId} deviceToken={deviceToken} onDeviceRejected={() => setDeviceToken(null)} secure={secure} />;
+}
+
+function TerminalScreen({
+  counterId,
+  deviceToken,
+  secure,
+  onDeviceRejected,
+}: {
+  counterId: string;
+  deviceToken: string | null;
+  secure: boolean;
+  onDeviceRejected: () => void;
+}) {
   const toast = useToast();
   const catalog = useResource(`pos-catalog-${counterId}`, () => posApi.catalog(counterId));
   const sales = useResource(`pos-sales-${counterId}`, () => posApi.counterSales(counterId));
+  const tables = useResource(`pos-tables-${counterId}`, () => posApi.tables(counterId));
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customerName, setCustomerName] = useState("");
@@ -86,15 +146,62 @@ function Terminal({ counterId }: { counterId: string }) {
   const [paid, setPaid] = useState("");
   const [saving, setSaving] = useState(false);
   const [lastSale, setLastSale] = useState<PosSale | null>(null);
+  const [voucherCode, setVoucherCode] = useState("");
+  const [redeemPoints, setRedeemPoints] = useState("");
+  const [redeemOtp, setRedeemOtp] = useState("");
 
   const items = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (catalog.data ?? []).filter((i) => !q || i.name.toLowerCase().includes(q) || i.code.toLowerCase().includes(q) || i.category.toLowerCase().includes(q));
   }, [catalog.data, search]);
 
-  const totals = saleTotals(cart, Number(discount) || 0, Number(vatPercent) || 0);
-  const paidAmount = paid === "" ? totals.total : Number(paid) || 0;
-  const change = Math.max(0, Math.round((paidAmount - totals.total) * 100) / 100);
+  // The server prices the cart (item master prices, offers, VAT setup, voucher, points).
+  const quoteRequest: QuotePayload | null = useMemo(
+    () =>
+      cart.length === 0 || cart.some((l) => l.qty <= 0)
+        ? null
+        : {
+            counterId,
+            customerName: customerName.trim() || undefined,
+            customerMobile: customerMobile.trim() || undefined,
+            discount: Number(discount) || 0,
+            vatPercent: Number(vatPercent) || 0,
+            voucherCode: voucherCode.trim() || undefined,
+            redeemPoints: Math.floor(Number(redeemPoints) || 0) || undefined,
+            redeemOtp: redeemOtp.trim() || undefined,
+            lines: cart.map((l) => ({ itemId: l.item.id, qty: l.qty, rate: l.rate, discount: l.discount })),
+          },
+    [cart, counterId, customerName, customerMobile, discount, vatPercent, voucherCode, redeemPoints, redeemOtp],
+  );
+  const quoteKey = quoteRequest ? JSON.stringify(quoteRequest) : "";
+  const [quoteState, setQuoteState] = useState<{ key: string; quote: PosQuote | null; error: string | null }>({ key: "", quote: null, error: null });
+  useEffect(() => {
+    if (!quoteRequest) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      posApi
+        .quote(quoteRequest)
+        .then((quote) => alive && setQuoteState({ key: quoteKey, quote, error: null }))
+        .catch((error: unknown) => alive && setQuoteState({ key: quoteKey, quote: null, error: errorMessage(error) }));
+    }, 350);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [quoteKey, quoteRequest]);
+  const quote = quoteState.key === quoteKey ? quoteState.quote : null;
+  const quoteError = quoteState.key === quoteKey ? quoteState.error : null;
+  const pricing = quoteRequest !== null && !quote && !quoteError;
+
+  const local = saleTotals(cart, Number(discount) || 0, Number(vatPercent) || 0);
+  const totals = quote
+    ? { subtotal: quote.subtotal, vatAmount: quote.vatAmount, total: quote.total }
+    : { subtotal: local.subtotal, vatAmount: local.vatAmount, total: local.total };
+  const amountDue = quote ? quote.amountDue : totals.total;
+  const paidAmount = paid === "" ? amountDue : Number(paid) || 0;
+  const change = Math.max(0, Math.round((paidAmount - amountDue) * 100) / 100);
+  const lineAmount = (itemId: string, fallback: number) => quote?.lines.find((x) => x.itemId === itemId)?.amount ?? fallback;
+  const lineRate = (itemId: string, fallback: number) => quote?.lines.find((x) => x.itemId === itemId)?.rate ?? fallback;
   const inCart = (itemId: string) => cart.find((l) => l.item.id === itemId)?.qty ?? 0;
 
   const add = (item: CatalogItem) => {
@@ -117,6 +224,9 @@ function Terminal({ counterId }: { counterId: string }) {
     setTableRef("");
     setDiscount("");
     setPaid("");
+    setVoucherCode("");
+    setRedeemPoints("");
+    setRedeemOtp("");
   };
 
   const complete = async () => {
@@ -131,15 +241,24 @@ function Terminal({ counterId }: { counterId: string }) {
         vatPercent: Number(vatPercent) || 0,
         paymentMethod,
         paidAmount,
+        voucherCode: voucherCode.trim() || undefined,
+        redeemPoints: Math.floor(Number(redeemPoints) || 0) || undefined,
+        redeemOtp: redeemOtp.trim() || undefined,
         lines: cart.map((l) => ({ itemId: l.item.id, qty: l.qty, rate: l.rate, discount: l.discount })),
-      });
+      }, secure ? deviceToken : null);
       toast.success(`${sale.number} completed. Change ${money(sale.changeAmount)}.`);
       setLastSale(sale);
       reset();
       catalog.reload();
       sales.reload();
     } catch (error) {
-      toast.error(errorMessage(error));
+      const message = errorMessage(error);
+      toast.error(message);
+      // The PC was deactivated (or the counter became Secure): ask for activation again.
+      if (secure && /not activated|activate this PC/i.test(message)) {
+        window.localStorage.removeItem(`erp_pos_device_${counterId}`);
+        onDeviceRejected();
+      }
     } finally {
       setSaving(false);
     }
@@ -230,7 +349,7 @@ function Terminal({ counterId }: { counterId: string }) {
                   <tr key={l.item.id} className="border-t border-line">
                     <td className="py-1.5">
                       <div className="font-medium text-ink"><BatchItemMark itemId={l.item.id} />{l.item.name}</div>
-                      <div className="text-xs text-ink-faint">@ {money(l.rate)}</div>
+                      <div className="text-xs text-ink-faint">@ {money(lineRate(l.item.id, l.rate))}</div>
                     </td>
                     <td className="py-1.5">
                       <div className="flex items-center justify-center gap-1">
@@ -262,9 +381,17 @@ function Terminal({ counterId }: { counterId: string }) {
                         className={cn(CONTROL, "h-7 text-right")}
                       />
                     </td>
-                    <td className="py-1.5 text-right font-semibold tabular-nums">{money(Math.max(0, l.qty * l.rate - l.discount))}</td>
+                    <td className="py-1.5 text-right font-semibold tabular-nums">{money(lineAmount(l.item.id, Math.max(0, l.qty * l.rate - l.discount)))}</td>
                     <td className="py-1.5 text-right">
-                      <Button variant="ghost" size="icon" aria-label="Remove" onClick={() => setCart(cart.filter((x) => x.item.id !== l.item.id))}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Remove"
+                        onClick={() => {
+                          setCart(cart.filter((x) => x.item.id !== l.item.id));
+                          void posApi.log({ counterId, type: "DELETE_ITEM", itemId: l.item.id, itemName: l.item.name, qty: l.qty, amount: lineAmount(l.item.id, Math.max(0, l.qty * l.rate - l.discount)), customer: customerName.trim() || customerMobile.trim() || undefined });
+                        }}
+                      >
                         <Trash2 className="size-3.5" />
                       </Button>
                     </td>
@@ -277,9 +404,43 @@ function Terminal({ counterId }: { counterId: string }) {
           <div className="grid grid-cols-2 gap-2">
             <TextField label="Customer" value={customerName} maxLength={150} onChange={(e) => setCustomerName(e.target.value)} />
             <TextField label="Mobile" value={customerMobile} maxLength={30} onChange={(e) => setCustomerMobile(e.target.value)} />
-            <TextField label="Table / reference" value={tableRef} maxLength={100} onChange={(e) => setTableRef(e.target.value)} />
+            <TextField
+              label="Table / reference"
+              value={tableRef}
+              maxLength={100}
+              list={`pos-tables-${counterId}`}
+              onChange={(e) => setTableRef(e.target.value)}
+            />
+            <datalist id={`pos-tables-${counterId}`}>
+              {(tables.data ?? []).map((t) => (
+                <option key={t.id} value={t.tableName}>
+                  {`${t.floorName} · ${t.capacity} seats · ${t.status}`}
+                </option>
+              ))}
+            </datalist>
             <TextField label="Invoice discount" type="number" min={0} step="any" value={discount} onChange={(e) => setDiscount(e.target.value)} />
-            <TextField label="VAT %" type="number" min={0} max={100} step="any" value={vatPercent} onChange={(e) => setVatPercent(e.target.value)} />
+            <TextField
+              label={quote?.vatFromSetup ? "VAT % (Sales Setup)" : "VAT %"}
+              type="number"
+              min={0}
+              max={100}
+              step="any"
+              value={quote?.vatFromSetup ? String(quote.vatPercent) : vatPercent}
+              disabled={!!quote?.vatFromSetup}
+              onChange={(e) => setVatPercent(e.target.value)}
+            />
+            <TextField label="Voucher code" value={voucherCode} maxLength={60} onChange={(e) => setVoucherCode(e.target.value)} />
+            <TextField
+              label={quote?.pointsBalance != null ? `Redeem points (has ${quote.pointsBalance})` : "Redeem points"}
+              type="number"
+              min={0}
+              step={1}
+              value={redeemPoints}
+              onChange={(e) => setRedeemPoints(e.target.value)}
+            />
+            {Number(redeemPoints) > 0 && (
+              <TextField label="Redeem OTP" value={redeemOtp} maxLength={12} inputMode="numeric" onChange={(e) => setRedeemOtp(e.target.value)} />
+            )}
             <SelectField
               label="Payment"
               value={paymentMethod}
@@ -291,20 +452,50 @@ function Terminal({ counterId }: { counterId: string }) {
           <dl className="grid grid-cols-2 gap-y-1 rounded bg-canvas p-3 text-sm">
             <dt className="text-ink-muted">Subtotal</dt>
             <dd className="text-right tabular-nums">{money(totals.subtotal)}</dd>
+            {(quote?.promotions ?? [])
+              .filter((p) => p.kind === "PRODUCT_DISCOUNT")
+              .map((p) => (
+                <PromoRow key={`p-${p.recordId}`} label={`Offer: ${p.name}`} value={`(−${money(p.amount)} in prices)`} />
+              ))}
+            {quote && quote.specialDiscount > 0 && (
+              <PromoRow
+                label={`Special: ${quote.promotions.find((p) => p.kind === "SPECIAL_DISCOUNT")?.name ?? "discount"}`}
+                value={`−${money(quote.specialDiscount)}`}
+              />
+            )}
             <dt className="text-ink-muted">Discount</dt>
-            <dd className="text-right tabular-nums">−{money(Number(discount) || 0)}</dd>
-            <dt className="text-ink-muted">VAT</dt>
+            <dd className="text-right tabular-nums">−{money(quote ? quote.manualDiscount : Number(discount) || 0)}</dd>
+            <dt className="text-ink-muted">VAT{quote ? ` (${quote.vatPercent}%)` : ""}</dt>
             <dd className="text-right tabular-nums">{money(totals.vatAmount)}</dd>
+            {(quote?.promotions ?? [])
+              .filter((p) => p.kind === "VAT_DISCOUNT")
+              .map((p) => (
+                <PromoRow key={`v-${p.recordId}`} label={p.name} value={`(VAT saved ${money(p.amount)})`} />
+              ))}
             <dt className="font-bold text-ink">Total</dt>
             <dd className="text-right text-lg font-bold tabular-nums">{money(totals.total)}</dd>
+            {quote && quote.voucherAmount > 0 && <PromoRow label={`Voucher ${voucherCode.trim()}`} value={`−${money(quote.voucherAmount)}`} />}
+            {quote && quote.pointsAmount > 0 && <PromoRow label={`${quote.pointsRedeemed} points`} value={`−${money(quote.pointsAmount)}`} />}
+            {quote && (quote.voucherAmount > 0 || quote.pointsAmount > 0) && (
+              <>
+                <dt className="font-bold text-ink">To pay</dt>
+                <dd className="text-right text-lg font-bold tabular-nums">{money(quote.amountDue)}</dd>
+              </>
+            )}
+            {quote && quote.pointsEarned > 0 && <PromoRow label="Points earned" value={String(quote.pointsEarned)} />}
           </dl>
+          {quoteError && (
+            <p role="alert" className="rounded border border-danger/40 bg-danger/5 px-3 py-2 text-xs text-danger">
+              {quoteError}
+            </p>
+          )}
           <div className="grid grid-cols-2 items-end gap-2">
             <TextField
               label="Received"
               type="number"
               min={0}
               step="any"
-              placeholder={money(totals.total)}
+              placeholder={money(amountDue)}
               value={paid}
               onChange={(e) => setPaid(e.target.value)}
             />
@@ -313,17 +504,29 @@ function Terminal({ counterId }: { counterId: string }) {
             </div>
           </div>
           <div className="flex gap-2">
-            <Button onClick={reset} disabled={saving || cart.length === 0}>
+            <Button
+              onClick={() => {
+                void posApi.log({
+                  counterId,
+                  type: "SALES_PAGE_CLEAR",
+                  qty: cart.reduce((t, l) => t + l.qty, 0),
+                  amount: amountDue,
+                  customer: customerName.trim() || customerMobile.trim() || undefined,
+                });
+                reset();
+              }}
+              disabled={saving || cart.length === 0}
+            >
               Clear
             </Button>
             <Button
               variant="primary"
               className="flex-1"
               loading={saving}
-              disabled={cart.length === 0 || cart.some((l) => l.qty <= 0) || paidAmount + 0.005 < totals.total}
+              disabled={cart.length === 0 || cart.some((l) => l.qty <= 0) || pricing || !!quoteError || paidAmount + 0.005 < amountDue}
               onClick={complete}
             >
-              Complete sale · {money(totals.total)}
+              {pricing ? "Pricing…" : `Complete sale · ${money(amountDue)}`}
             </Button>
           </div>
           {lastSale && (
@@ -382,5 +585,14 @@ function Terminal({ counterId }: { counterId: string }) {
         </div>
       </Card>
     </div>
+  );
+}
+
+function PromoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <>
+      <dt className="truncate text-xs text-success">{label}</dt>
+      <dd className="text-right text-xs tabular-nums text-success">{value}</dd>
+    </>
   );
 }

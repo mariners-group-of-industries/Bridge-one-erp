@@ -100,7 +100,8 @@ async function requireOffice(actor: Actor, officeId: string) {
   return office;
 }
 
-const entryScope = (actor: Actor): Prisma.OvertimeEntryWhereInput => (actor.companyScope === "ALL" ? {} : { office: officeScope(actor) });
+const entryScope = (actor: Actor): Prisma.OvertimeEntryWhereInput =>
+  actor.companyScope === "ALL" && !actor.businessUnitScope ? {} : { office: officeScope(actor) };
 
 // ─── Calculation from attendance ─────────────────────────────────────────────
 

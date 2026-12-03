@@ -23,6 +23,7 @@ export const hrmPaths = {
   payslips: `${ROOT}/payroll/payslips`,
   salaryStructures: `${ROOT}/payroll/structures`,
   salaryAdjustments: `${ROOT}/payroll/adjustments`,
+  payrollReport: `${ROOT}/payroll-report`,
 
   // Compensation Adjustments
   salaryDisbursement: `${ROOT}/compensation/salary-disbursement`,

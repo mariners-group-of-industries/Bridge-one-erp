@@ -10,6 +10,7 @@ export function visibleWorkspaces(list: readonly Workspace[], grants: AccessGran
   const keep = (links: readonly NavLink[] | undefined) => links?.filter((link) => pathAllowed(grants, link.href));
   return list.flatMap((workspace) => {
     if (workspace.status !== "active") return [workspace];
+    if (workspace.href.startsWith("http")) return [workspace];
     const cards = workspace.cards?.map((card) => ({ ...card, links: keep(card.links) ?? [] })).filter((card) => card.links.length > 0);
     const shortcuts = keep(workspace.shortcuts);
     const sidebarLinks = keep(workspace.sidebarLinks);

@@ -9,6 +9,7 @@ import {
   type DateFormat,
 } from "../schemas/business-unit.schema";
 import type { BusinessUnitDto } from "../types";
+import { BUSINESS_UNIT_MODULES, type BusinessUnitModuleId } from "@/lib/navigation/business-unit-modules";
 
 const DATE_FORMAT_OPTIONS = DATE_FORMATS.map((value) => ({ value, label: DATE_FORMAT_LABELS[value] }));
 
@@ -21,6 +22,7 @@ export function businessUnitValues(unit?: BusinessUnitDto): BusinessUnitInput {
     contactNumber: unit?.contactNumber ?? "",
     email: unit?.email ?? "",
     dateFormat: unit?.dateFormat ?? "DD_MM_YYYY_SLASH",
+    disabledModules: (unit?.disabledModules ?? []) as BusinessUnitModuleId[],
   };
 }
 
@@ -74,6 +76,31 @@ export function BusinessUnitFields({ form, autoFocus }: { form: BusinessUnitForm
         error={form.errors.address}
         onChange={(event) => form.setField("address", event.target.value)}
       />
+      <fieldset className="md:col-span-2">
+        <legend className="mb-1 text-sm font-medium text-ink">Modules</legend>
+        <p className="mb-2 text-xs text-ink-muted">Untick a module this business unit does not use. While this unit is picked in the top bar, the module is hidden and its pages are closed.</p>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {BUSINESS_UNIT_MODULES.map((m) => {
+            const enabled = !form.values.disabledModules.includes(m.id);
+            return (
+              <label key={m.id} className="inline-flex min-h-6 cursor-pointer items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  className="size-4 cursor-pointer accent-blue-600"
+                  checked={enabled}
+                  onChange={(event) =>
+                    form.setField(
+                      "disabledModules",
+                      event.target.checked ? form.values.disabledModules.filter((id) => id !== m.id) : [...form.values.disabledModules, m.id],
+                    )
+                  }
+                />
+                {m.label}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
     </>
   );
 }

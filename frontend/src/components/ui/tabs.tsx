@@ -20,6 +20,7 @@ interface TabsProps<T extends string> {
   /** Content of the selected tab. */
   children: ReactNode;
   className?: string;
+  panelClassName?: string;
 }
 
 /**
@@ -33,6 +34,7 @@ export function Tabs<T extends string>({
   label,
   children,
   className,
+  panelClassName,
 }: TabsProps<T>) {
   const baseId = useId();
   const refs = useRef(new Map<T, HTMLButtonElement>());
@@ -98,7 +100,7 @@ export function Tabs<T extends string>({
           );
         })}
       </div>
-      <div role="tabpanel" id={panelId} aria-labelledby={tabId(value)}>
+      <div role="tabpanel" id={panelId} aria-labelledby={tabId(value)} className={panelClassName}>
         {children}
       </div>
     </>

@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { businessUnitCookie } from "@/lib/auth/business-unit-scope";
+import { employeeScope, officeScope } from "@/features/hrm/shared/hr-access";
+import type { Actor } from "@/lib/auth/actor";
+
+const BU = "492c38ed-09e7-4b99-b62e-9401287f5f38";
+const req = (cookie?: string) => new Request("http://localhost/api/x", { headers: cookie ? { cookie } : {} });
+const actor = (extra: Partial<Actor> = {}): Actor => ({ id: "u", role: "STAFF", isMaster: false, permissions: new Set(), companyScope: "ALL", ...extra });
+
+describe("business unit switcher scope", () => {
+  it("reads the switcher cookie and ignores malformed values", () => {
+    expect(businessUnitCookie(req(`a=1; erp_bu=${BU}; b=2`))).toBe(BU);
+    expect(businessUnitCookie(req("erp_bu=not-a-uuid"))).toBeNull();
+    expect(businessUnitCookie(req("erp_bu=' OR 1=1"))).toBeNull();
+    expect(businessUnitCookie(req())).toBeNull();
+  });
+
+  it("limits HR office and employee scope to the chosen unit", () => {
+    expect(officeScope(actor())).toEqual({});
+    expect(employeeScope(actor())).toEqual({});
+    expect(officeScope(actor({ businessUnitScope: BU }))).toEqual({ businessUnitId: BU });
+    expect(employeeScope(actor({ businessUnitScope: BU }))).toEqual({ office: { businessUnitId: BU } });
+    expect(officeScope(actor({ companyScope: ["c1"], businessUnitScope: BU }))).toEqual({ businessUnit: { companyId: { in: ["c1"] } }, businessUnitId: BU });
+  });
+});
+
+import { moduleOfApiPath } from "@/lib/navigation/business-unit-modules";
+import { workspaces } from "@/lib/navigation/registry";
+import { BUSINESS_UNIT_MODULE_IDS } from "@/lib/navigation/business-unit-modules";
+
+describe("business unit modules", () => {
+  it("maps API paths to the module a business unit can switch off", () => {
+    expect(moduleOfApiPath("/api/sales/orders")).toBe("sales");
+    expect(moduleOfApiPath("/api/rtm/collection")).toBe("rtm");
+    expect(moduleOfApiPath("/api/v1/purchase/orders/import")).toBe("purchase");
+    expect(moduleOfApiPath("/api/accounts/dashboard")).toBe("account");
+    // Shared and setup APIs stay open.
+    expect(moduleOfApiPath("/api/auth/me")).toBeNull();
+    expect(moduleOfApiPath("/api/configuration/sales-config/offers")).toBeNull();
+    expect(moduleOfApiPath("/api/v1/master/offices")).toBeNull();
+    expect(moduleOfApiPath("/api/salesman")).toBeNull();
+  });
+
+  it("uses real workspace ids", () => {
+    const ids = new Set(workspaces.map((w) => w.id));
+    for (const id of BUSINESS_UNIT_MODULE_IDS) expect(ids.has(id)).toBe(true);
+  });
+});

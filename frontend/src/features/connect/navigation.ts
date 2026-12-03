@@ -30,6 +30,13 @@ export const tasksLink: NavLink = {
   keywords: ["tasks", "task allocation", "assign", "todo", "progress", "kanban", "board"],
 };
 
+export const kanbanFlowLink: NavLink = {
+  label: "Kanban Flow",
+  href: connectPaths.kanbanFlow,
+  description: "Visual Kanban flow board across To Do, In Progress, Blocked, In Review, and Done.",
+  keywords: ["kanban", "kanban flow", "board", "todo", "workflow", "stages", "tasks"],
+};
+
 export const assignTaskLink: NavLink = {
   label: "Assign Task",
   href: connectPaths.assignTask,
@@ -62,6 +69,7 @@ export const connectSidebarLinks: readonly NavLink[] = [
   directoryLink,
   callsLink,
   tasksLink,
+  kanbanFlowLink,
 ];
 
 export const connectWorkspace: Workspace = {
@@ -71,12 +79,12 @@ export const connectWorkspace: Workspace = {
   href: connectPaths.chat,
   description: "Integrated enterprise team messaging, channels, task allocation, and WebRTC audio/video calling.",
   status: "active",
-  shortcuts: [chatLink, directoryLink, callsLink, tasksLink],
-  sidebarLinks: [chatLink, directoryLink, callsLink, tasksLink],
+  shortcuts: [chatLink, directoryLink, callsLink, tasksLink, kanbanFlowLink],
+  sidebarLinks: [chatLink, directoryLink, callsLink, tasksLink, kanbanFlowLink],
   cards: [
     {
       label: "",
-      links: [chatLink, directoryLink, callsLink, tasksLink],
+      links: [chatLink, directoryLink, callsLink, tasksLink, kanbanFlowLink],
     },
   ],
 };

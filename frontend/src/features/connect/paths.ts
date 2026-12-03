@@ -5,6 +5,7 @@ export const connectPaths = {
   docs: "/connect/docs",
   // Simple 3-Menu Task Architecture
   tasks: "/connect/tasks",
+  kanbanFlow: "/connect/kanban-flow",
   assignTask: "/connect/tasks/assign",
   monitoring: "/connect/tasks/executive",
   // Backwards-compatible aliases

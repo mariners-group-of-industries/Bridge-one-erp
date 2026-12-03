@@ -12,6 +12,9 @@ import type {
 } from "../schemas/employee.schema";
 
 function scopeWhere(actor: Actor): Prisma.EmployeeWhereInput {
+  if (actor.businessUnitScope) {
+    return { office: { businessUnitId: actor.businessUnitScope } };
+  }
   return actor.companyScope === "ALL"
     ? {}
     : { office: { businessUnit: { companyId: { in: [...actor.companyScope] } } } };

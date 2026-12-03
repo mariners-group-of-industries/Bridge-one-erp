@@ -29,6 +29,8 @@ export interface ItemOption {
   /** Suppliers this item was received from (goods receipts). */
   supplierIds: string[];
   barcode: string | null;
+  /** Empty = all warehouses; non-empty = restricted to these warehouse IDs. */
+  allowedWarehouseIds?: string[];
 }
 
 export interface NamedOption {

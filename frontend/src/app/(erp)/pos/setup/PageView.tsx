@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, Suspense } from "react";
+import React, { useState, useMemo, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SalesSetupSection } from "./sales-setup";
 import { PointRedeemOtpSection } from "./point-redeem-otp";
 import { CounterSetupSection } from "./counter-setup";
 import { DiscountOfferSection } from "./discount-offer";
+import { PosBusinessUnitPicker, PosSetupProvider, usePosSetupList } from "@/features/pos/components/pos-setup-store";
 import {
   ArrowLeft,
   Plus,
@@ -45,6 +46,7 @@ interface TableRecord {
   isActive: boolean;
 }
 
+/** Template layout the "load template" button fills in (never loaded on its own). */
 const INITIAL_FLOORS: FloorRecord[] = [
   {
     id: "fl-1",
@@ -279,8 +281,11 @@ function PosSetupContent() {
   const [selectedFloor, setSelectedFloor] = useState("All");
   const [selectedStatus, setSelectedStatus] = useState("All");
 
-  const [floors, setFloors] = useState<FloorRecord[]>(INITIAL_FLOORS);
-  const [tables, setTables] = useState<TableRecord[]>(INITIAL_TABLES);
+  // Stored per business unit in the database; the terminal's table list reads them.
+  const floorList = usePosSetupList<FloorRecord>("FLOOR");
+  const tableList = usePosSetupList<TableRecord>("TABLE");
+  const floors = floorList.items;
+  const tables = tableList.items;
 
   // Pagination for FLOOR tab
   const [rowsPerPage] = useState(15);
@@ -295,49 +300,8 @@ function PosSetupContent() {
     }, 3000);
   };
 
-  // 1. Initial Load from LocalStorage
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const storedFloors = localStorage.getItem("erp_pos_floors_v1");
-      const storedTables = localStorage.getItem("erp_pos_tables_v1");
-      queueMicrotask(() => {
-        if (storedFloors) {
-          const parsed = JSON.parse(storedFloors);
-          if (Array.isArray(parsed) && parsed.length > 0) setFloors(parsed);
-        }
-        if (storedTables) {
-          const parsed = JSON.parse(storedTables);
-          if (Array.isArray(parsed) && parsed.length > 0) setTables(parsed);
-        }
-      });
-    } catch (e) {
-      console.warn("Could not load from localStorage:", e);
-    }
-  }, []);
-
-  // Persistence helpers
-  const saveFloors = (newFloors: FloorRecord[]) => {
-    setFloors(newFloors);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_floors_v1", JSON.stringify(newFloors));
-      } catch (e) {
-        console.warn("Could not save floors to localStorage:", e);
-      }
-    }
-  };
-
-  const saveTables = (newTables: TableRecord[]) => {
-    setTables(newTables);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_tables_v1", JSON.stringify(newTables));
-      } catch (e) {
-        console.warn("Could not save tables to localStorage:", e);
-      }
-    }
-  };
+  const saveFloors = (newFloors: FloorRecord[]) => void floorList.save(newFloors);
+  const saveTables = (newTables: TableRecord[]) => void tableList.save(newTables);
 
   // Modals state
   const [isFloorModalOpen, setIsFloorModalOpen] = useState(false);
@@ -593,10 +557,10 @@ function PosSetupContent() {
 
   // Reset to default initial data
   const handleResetDefaults = () => {
-    if (confirm("Reset Floor & Table setup to default Marinozz layout?")) {
+    if (confirm("Replace this business unit's floors and tables with the template layout (Hallroom, VIP, Outdoor)?")) {
       saveFloors(INITIAL_FLOORS);
       saveTables(INITIAL_TABLES);
-      showToast("Reset to default setup successfully");
+      showToast("Template layout loaded");
     }
   };
 
@@ -639,7 +603,10 @@ function PosSetupContent() {
 
   if (!activeSection) {
     return (
-      <div className="min-h-[calc(100vh-3.5rem)] bg-white dark:bg-slate-950 p-4 sm:p-6">
+      <div className="min-h-[calc(100vh-3.5rem)] bg-white dark:bg-slate-950 p-4 sm:p-6 space-y-4">
+        <div className="flex justify-end">
+          <PosBusinessUnitPicker />
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
           {SETUP_CARDS.map(({ id, label, Icon }) => (
             <button
@@ -694,6 +661,7 @@ function PosSetupContent() {
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             {activeTab === "FLOOR" ? "Floor" : "Floor Layout"}
           </h1>
+          <PosBusinessUnitPicker className="ml-auto" />
         </div>
       </div>
 
@@ -859,7 +827,7 @@ function PosSetupContent() {
                 type="button"
                 onClick={handleResetDefaults}
                 className="h-9 px-3 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs rounded flex items-center gap-1.5 transition cursor-pointer"
-                title="Reset to default Marinozz layout"
+                title="Load the template layout"
               >
                 <RotateCw className="size-3.5 text-blue-600" />
                 <span>Refresh</span>
@@ -1334,7 +1302,9 @@ export default function PosSetupPage() {
         </div>
       }
     >
-      <PosSetupContent />
+      <PosSetupProvider>
+        <PosSetupContent />
+      </PosSetupProvider>
     </Suspense>
   );
 }

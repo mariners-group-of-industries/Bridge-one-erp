@@ -242,7 +242,7 @@ describe("attendance whatsapp notifications", () => {
       punches: [{ userId: "101", time: `${today}T09:00:00+06:00` }],
     });
     await uploadPunches(adminActor, deviceId, {
-      punches: [{ userId: "101", time: `${today}T17:30:00+06:00` }],
+      punches: [{ userId: "101", time: `${today}T17:50:00+06:00` }],
     });
 
     const outbox = await testPrisma().attendanceNotificationOutbox.findMany({
@@ -330,5 +330,115 @@ describe("attendance whatsapp notifications", () => {
     expect(rowsAfterReconnect[1].gatewayMessageId).toBe("wamid-resumed");
 
     onlineSpy.mockRestore();
+  });
+
+  it("skips all Check-In and Check-Out notifications for excluded employee IDs (10000, 10025, 10041, 10023)", async () => {
+    process.env.WHATSAPP_GATEWAY_URL = "http://127.0.0.1:3100";
+    process.env.WHATSAPP_GATEWAY_TOKEN = "secret-token";
+    const fetchSpy = mockGatewayFetch({ connected: true, sendMessageId: "wamid-should-not-send" });
+
+    await saveNotificationSettings(adminActor, {
+      enabled: true,
+      notifyCheckIn: true,
+      notifyLate: true,
+      notifyCheckOut: true,
+      whatsappGroupId: "120363012345678901@g.us",
+      whatsappGroupName: "Attendance Alerts",
+      departmentFilter: null,
+      maxNotificationAgeMinutes: 1440,
+      messageTemplate: "In: {employee_name} at {time}",
+      checkInTemplate: "In: {employee_name} at {time}",
+      checkOutTemplate: "Out: {employee_name} at {time}",
+    });
+
+    const excludedCodes = ["10000", "10025", "10041", "10023"];
+    const today = dayKey.format(new Date());
+
+    for (const code of excludedCodes) {
+      await testPrisma().employee.create({
+        data: {
+          officeId,
+          employeeCode: code,
+          attendanceId: code,
+          name: `Excluded ${code}`,
+          joiningDate: new Date("2024-01-01"),
+          isActive: true,
+        },
+      });
+      await uploadPunches(adminActor, deviceId, {
+        punches: [
+          { userId: code, time: `${today}T09:00:00+06:00` },
+          { userId: code, time: `${today}T17:45:00+06:00` },
+        ],
+      });
+    }
+
+    const outbox = await testPrisma().attendanceNotificationOutbox.findMany({
+      where: { employeeCode: { in: excludedCodes } },
+    });
+    expect(outbox).toHaveLength(0);
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u).endsWith("/send"))).toHaveLength(0);
+
+    fetchSpy.mockRestore();
+  });
+
+  it("holds pre-17:50 Check-Out until 22:00 Dhaka and sends immediately once a >= 17:50 punch arrives", async () => {
+    process.env.WHATSAPP_GATEWAY_URL = "http://127.0.0.1:3100";
+    process.env.WHATSAPP_GATEWAY_TOKEN = "secret-token";
+
+    const today = dayKey.format(new Date());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${today}T17:41:00+06:00`));
+
+    const fetchSpy = mockGatewayFetch({ connected: true, sendMessageId: "wamid-co-release" });
+    try {
+      await saveNotificationSettings(adminActor, {
+        enabled: true,
+        notifyCheckIn: true,
+        notifyLate: true,
+        notifyCheckOut: true,
+        whatsappGroupId: "120363012345678901@g.us",
+        whatsappGroupName: "Attendance Alerts",
+        departmentFilter: null,
+        maxNotificationAgeMinutes: 1440,
+        messageTemplate: "In: {employee_name} at {time}",
+        checkInTemplate: "In: {employee_name} at {time}",
+        checkOutTemplate: "Out: {employee_name} at {time}",
+      });
+
+      // 09:00 Check-In -> sent immediately
+      await uploadPunches(adminActor, deviceId, {
+        punches: [{ userId: "101", time: `${today}T09:00:00+06:00` }],
+      });
+      // 17:40 Check-Out (before 17:50) -> held until 22:00 Dhaka
+      await uploadPunches(adminActor, deviceId, {
+        punches: [{ userId: "101", time: `${today}T17:40:00+06:00` }],
+      });
+
+      const held = await testPrisma().attendanceNotificationOutbox.findFirst({
+        where: { employeeId, eventType: "CHECK_OUT" },
+      });
+      expect(held).not.toBeNull();
+      expect(held!.status).toBe("PENDING");
+      expect(held!.nextRetryAt?.toISOString()).toBe(
+        new Date(`${today}T22:00:00+06:00`).toISOString(),
+      );
+
+      // 17:55 Check-Out (>= 17:50) -> updates the held row and sends immediately
+      vi.setSystemTime(new Date(`${today}T17:56:00+06:00`));
+      await uploadPunches(adminActor, deviceId, {
+        punches: [{ userId: "101", time: `${today}T17:55:00+06:00` }],
+      });
+
+      const released = await testPrisma().attendanceNotificationOutbox.findFirst({
+        where: { employeeId, eventType: "CHECK_OUT" },
+      });
+      expect(released!.status).toBe("SENT");
+      expect(released!.nextRetryAt).toBeNull();
+      expect(released!.messageText).toContain("05:55 PM");
+    } finally {
+      vi.useRealTimers();
+      fetchSpy.mockRestore();
+    }
   });
 });

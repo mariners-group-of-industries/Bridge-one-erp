@@ -1,11 +1,10 @@
 "use client";
 
-import { Eye, PackagePlus, Pencil, Plus, Search, Upload, Warehouse, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, PackagePlus, Pencil, Plus, Search, Upload, Warehouse, X } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { PageContainer, PageHead } from "@/components/layout/page";
+import { useEffect, useState, type ReactNode } from "react";
+import { BatchMark } from "@/components/ui/batch-mark";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { InfiniteScrollFooter, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
@@ -13,7 +12,6 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
-import { entityMasterDataBreadcrumbs } from "../../breadcrumbs";
 import { BulkUploadDialog } from "../../components/BulkUploadDialog";
 import { CONTROL_CLASS, EmptyBlock, Field, Select, StatusBadge } from "../../employee/components/kit";
 import { entityMasterDataPaths } from "../../paths";
@@ -21,7 +19,6 @@ import { ITEM_TYPES, MAX_ITEM_IMPORT_ROWS, type ItemFilters, type ItemListRow } 
 import { itemApi } from "../services/item.api";
 import { CategoryTab } from "./CategoryTab";
 
-const BREADCRUMBS = entityMasterDataBreadcrumbs(entityMasterDataPaths.itemProfile);
 const NONE = <span className="text-ink-faint">—</span>;
 const TABS = [
   { id: "items", label: "Item Profile" },
@@ -50,7 +47,16 @@ const COLUMNS: { header: string; className?: string; cell: (row: ItemListRow) =>
   },
   { header: "Barcode", className: "whitespace-nowrap tabular-nums", cell: (row) => text(row.barcode) },
   { header: "Printed Item Code", className: "whitespace-nowrap", cell: (row) => text(row.printedCode) },
-  { header: "Item Name", className: "whitespace-nowrap font-medium text-ink", cell: (row) => row.name },
+  {
+    header: "Item Name",
+    className: "whitespace-nowrap font-medium text-ink",
+    cell: (row) => (
+      <span className="inline-flex items-center">
+        {row.tracking === "BATCH" && <BatchMark />}
+        <span>{row.name}</span>
+      </span>
+    ),
+  },
   { header: "Item Type", className: "whitespace-nowrap", cell: (row) => text(row.itemType) },
   { header: "Item Division", className: "whitespace-nowrap", cell: (row) => text(row.divisionName) },
   { header: "Category", className: "whitespace-nowrap", cell: (row) => text(row.categoryName) },
@@ -78,14 +84,25 @@ export function ItemListView() {
   const [refresh, setRefresh] = useState(0);
   const [filters, setFilters] = useState<ItemFilters>({});
 
+  // Lock outer document scroll so only the item table rows scroll (never empty space below).
+  useEffect(() => {
+    const prevHtml = document.documentElement.style.overflow;
+    const prevBody = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    window.scrollTo(0, 0);
+    return () => {
+      document.documentElement.style.overflow = prevHtml;
+      document.body.style.overflow = prevBody;
+    };
+  }, []);
+
   return (
-    <PageContainer full>
-      <PageHead
-        title="Item Profile"
-        subtitle="Items, categories and opening stock. Items are shared with Sales and Purchase."
-        breadcrumbs={BREADCRUMBS}
-        actions={
-          <>
+    <div className="flex h-[calc(100dvh-3.5rem)] max-h-[calc(100dvh-3.5rem)] w-full flex-col overflow-hidden bg-surface">
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-4 py-2">
+          <h1 className="truncate text-xl font-bold tracking-tight text-ink">Item Profile</h1>
+          <div className="flex flex-wrap items-center gap-2">
             <label className="relative w-full sm:w-64">
               <span className="sr-only">Search items</span>
               <Search aria-hidden="true" className="pointer-events-none absolute top-2 left-2.5 size-4 text-ink-faint" />
@@ -108,19 +125,34 @@ export function ItemListView() {
             <Link href={entityMasterDataPaths.itemCreate} className={buttonClasses("accent", "md")}>
               <Plus /> Add Item
             </Link>
-          </>
-        }
-      />
+          </div>
+        </div>
 
-      <section className="rounded border border-line bg-surface shadow-xs">
-        <Tabs tabs={TABS} value={tab} onChange={setTab} label="Item Profile sections">
+        <Tabs
+          tabs={TABS}
+          value={tab}
+          onChange={setTab}
+          label="Item Profile sections"
+          className="shrink-0"
+          panelClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
+        >
           {tab === "items" ? (
-            <>
-              <ItemFilterBar applied={filters} onApply={setFilters} />
-              <ItemsTab search={debouncedSearch} filters={filters} refresh={refresh} onRefresh={() => setRefresh((v) => v + 1)} />
-            </>
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="shrink-0">
+                <ItemFilterBar applied={filters} onApply={setFilters} />
+              </div>
+              <ItemsTab
+                key={`${debouncedSearch}|${filterKey(filters)}`}
+                search={debouncedSearch}
+                filters={filters}
+                refresh={refresh}
+                onRefresh={() => setRefresh((v) => v + 1)}
+              />
+            </div>
           ) : (
-            <CategoryTab search={debouncedSearch} />
+            <div className="min-h-0 flex-1 overflow-auto">
+              <CategoryTab search={debouncedSearch} />
+            </div>
           )}
         </Tabs>
       </section>
@@ -135,7 +167,7 @@ export function ItemListView() {
         matchHint="Division, category, sub category and minor category must match existing names."
         upload={itemApi.importFile}
       />
-    </PageContainer>
+    </div>
   );
 }
 
@@ -266,10 +298,16 @@ function ItemFilterBar({ applied, onApply }: { applied: ItemFilters; onApply: (f
   );
 }
 
+const PAGE_SIZES = [50, 100, 150, 200, 500] as const;
+
 function ItemsTab({ search, filters, refresh, onRefresh }: { search: string; filters: ItemFilters; refresh: number; onRefresh: () => void }) {
   const toast = useToast();
-  // A new search, filter or refresh is a new key, so the list starts again from the top.
-  const list = useInfiniteRows(`items?${search}|${filterKey(filters)}&r=${refresh}`, (page, pageSize) => itemApi.list({ ...filters, search, page, pageSize }));
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(50);
+  const list = useResource(
+    `items?${search}|${filterKey(filters)}&p=${page}&ps=${pageSize}&r=${refresh}`,
+    () => itemApi.list({ ...filters, search, page, pageSize }),
+  );
   const shown = list.data;
   const [busyId, setBusyId] = useState<string | null>(null);
   const filtered = !!search || Object.values(filters).some(Boolean);
@@ -308,12 +346,17 @@ function ItemsTab({ search, filters, refresh, onRefresh }: { search: string; fil
     );
   }
 
+  const totalPages = Math.max(1, Math.ceil(shown.total / shown.pageSize));
+  const startIndex = (shown.page - 1) * shown.pageSize;
+  const fromRow = startIndex + 1;
+  const toRow = Math.min(startIndex + shown.rows.length, shown.total);
+
   return (
-    <>
-      <div className="overflow-x-auto">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-auto">
         <table className="data-grid w-full min-w-max">
           <caption className="sr-only">Items</caption>
-          <thead>
+          <thead className="sticky top-0 z-10">
             <tr>
               <th scope="col" className="w-12 px-2.5 py-2 text-left">SL</th>
               <th scope="col" className="px-2.5 py-2 text-center">Action</th>
@@ -327,7 +370,7 @@ function ItemsTab({ search, filters, refresh, onRefresh }: { search: string; fil
           <tbody>
             {shown.rows.map((row, index) => (
               <tr key={row.id}>
-                <td className="px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
+                <td className="px-2.5 py-2 text-right text-ink-faint tabular-nums">{startIndex + index + 1}</td>
                 <td className="px-1.5 py-1">
                   <div className="flex items-center justify-center gap-1">
                     <button
@@ -368,15 +411,52 @@ function ItemsTab({ search, filters, refresh, onRefresh }: { search: string; fil
           </tbody>
         </table>
       </div>
-      <InfiniteScrollFooter
-        className="px-5"
-        shown={shown.rows.length}
-        total={shown.total}
-        hasMore={list.hasMore}
-        loading={list.loadingMore}
-        onLoadMore={list.loadMore}
-        noun="items"
-      />
-    </>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 text-xs text-ink-muted">
+        <div className="flex items-center gap-2">
+          <label htmlFor="item-profile-page-size" className="text-ink-muted">
+            Show
+          </label>
+          <select
+            id="item-profile-page-size"
+            value={pageSize}
+            onChange={(e) => {
+              setPageSize(Number(e.target.value));
+              setPage(1);
+            }}
+            className="h-7 rounded border border-line-strong bg-surface px-2 text-xs font-medium text-ink focus-visible:outline-2"
+          >
+            {PAGE_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
+          <span className="tabular-nums">
+            Showing <strong className="text-ink">{fromRow}–{toRow}</strong> of <strong className="text-ink">{shown.total}</strong> items
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={shown.page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+          >
+            <ChevronLeft className="size-3.5" aria-hidden="true" /> Prev
+          </Button>
+          <span className="px-2 font-medium tabular-nums text-ink">
+            Page {shown.page} / {totalPages}
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={shown.page >= totalPages}
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+          >
+            Next <ChevronRight className="size-3.5" aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }

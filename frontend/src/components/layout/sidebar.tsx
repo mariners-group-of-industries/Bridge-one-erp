@@ -45,14 +45,14 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
           aria-current={pathname === "/" ? "page" : undefined}
           onClick={onNavigate}
           className={cn(
-            "flex h-7.5 items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
+            "flex min-h-7.5 py-1 items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
             pathname === "/" ? "nav-current bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
           )}
         >
           <IconTile active={pathname === "/"}>
             <House />
           </IconTile>
-          <span className="truncate">Dashboard</span>
+          <span className="leading-tight break-words">Dashboard</span>
         </Link>
       )}
 
@@ -79,6 +79,15 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
             <span aria-hidden="true" className="h-px flex-1 bg-line" />
           </p>
 
+          {/* Configuration (setup for every module) first, then Approvals and My Workspace. */}
+          {setup.length > 0 && (
+            <ul className="mt-0.5 flex flex-col gap-0.5">
+              {setup.map((workspace) => (
+                <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
+              ))}
+            </ul>
+          )}
+
           {pinned.map((workspace) => {
             const Icon = workspace.icon;
             const active = isWithin(pathname, workspace.href);
@@ -90,14 +99,14 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
                 onClick={onNavigate}
                 title={workspace.description}
                 className={cn(
-                  "mt-0.5 flex h-7.5 items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
+                  "mt-0.5 flex min-h-7.5 py-1 items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
                   active ? "nav-current bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
                 )}
               >
                 <IconTile active={active}>
                   <Icon />
                 </IconTile>
-                <span className="truncate">{workspace.label}</span>
+                <span className="leading-tight break-words">{workspace.label}</span>
               </Link>
             );
           })}
@@ -105,13 +114,6 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string | null; 
           {/* My Workspace for every login; its self-service pages explain how to get linked when the login has no employee record. */}
           {user && <MyWorkspace pathname={pathname} onNavigate={onNavigate} cards={myPages} />}
 
-          {setup.length > 0 && (
-            <ul className="mt-0.5 flex flex-col gap-0.5">
-              {setup.map((workspace) => (
-                <WorkspaceItem key={workspace.id} workspace={workspace} active={current?.id === workspace.id} pathname={pathname} onNavigate={onNavigate} />
-              ))}
-            </ul>
-          )}
         </>
       )}
     </nav>
@@ -124,11 +126,11 @@ function WorkspaceItem({ workspace, active, pathname, onNavigate }: { workspace:
   if (workspace.status === "planned") {
     return (
       <li>
-        <span aria-disabled="true" title={`${workspace.label} is coming soon`} className="flex h-7.5 cursor-default items-center gap-2 rounded-md px-1.5 text-ink-faint">
+        <span aria-disabled="true" title={`${workspace.label} is coming soon`} className="flex min-h-7.5 py-1 cursor-default items-center gap-2 rounded-md px-1.5 text-ink-faint">
           <IconTile muted>
             <Icon />
           </IconTile>
-          <span className="flex-1 truncate">{workspace.label}</span>
+          <span className="flex-1 leading-tight break-words">{workspace.label}</span>
           <span className="rounded-full border border-line px-1.5 text-[10.5px] font-semibold tracking-wide uppercase">Soon</span>
         </span>
       </li>
@@ -148,14 +150,14 @@ function WorkspaceItem({ workspace, active, pathname, onNavigate }: { workspace:
           rel={external ? "noopener noreferrer" : undefined}
           onClick={onNavigate}
           className={cn(
-            "flex h-7.5 w-full items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
+            "flex min-h-7.5 py-1 w-full items-center gap-2.5 rounded-md px-2 transition-colors focus-visible:outline-2",
             active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink",
           )}
         >
           <IconTile active={active}>
             <Icon />
           </IconTile>
-          <span className={cn("flex-1 truncate text-left", active ? "font-semibold text-ink" : "font-medium")}>{workspace.label}</span>
+          <span className={cn("flex-1 text-left leading-tight break-words", active ? "font-semibold text-ink" : "font-medium")}>{workspace.label}</span>
           <Chevron open={false} />
         </Link>
       </li>
@@ -170,11 +172,11 @@ function WorkspaceItem({ workspace, active, pathname, onNavigate }: { workspace:
             <IconTile active={active}>
               <Icon />
             </IconTile>
-            <span className={cn("flex-1 truncate text-left", active ? "font-semibold text-ink" : "font-medium")}>{workspace.label}</span>
+            <span className={cn("flex-1 text-left leading-tight break-words", active ? "font-semibold text-ink" : "font-medium")}>{workspace.label}</span>
             <Chevron open={open} />
           </>
         )}
-        triggerClass={cn("h-7.5 gap-2.5 px-2", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
+        triggerClass={cn("min-h-7.5 py-1 gap-2.5 px-2", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
       >
         {/* Guide line runs from the module icon down through its groups. */}
         <ul className="mt-0.5 mb-1 ml-[1.25rem] flex flex-col gap-px border-l border-line pl-1.5">
@@ -212,11 +214,11 @@ function MyWorkspace({ pathname, onNavigate, cards }: { pathname: string | null;
             <IconTile active={active}>
               <UserRound />
             </IconTile>
-            <span className={cn("flex-1 truncate text-left", active ? "font-semibold text-ink" : "font-medium")}>My Workspace</span>
+            <span className={cn("flex-1 text-left leading-tight break-words", active ? "font-semibold text-ink" : "font-medium")}>My Workspace</span>
             <Chevron open={open} />
           </>
         )}
-        triggerClass={cn("h-7.5 gap-2.5 px-2", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
+        triggerClass={cn("min-h-7.5 py-1 gap-2.5 px-2", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
       >
         <ul className="mt-0.5 mb-1 ml-[1.25rem] flex flex-col gap-px border-l border-line pl-1.5">
           {menu.map((card) =>
@@ -243,6 +245,15 @@ function IconTile({ active, muted, children }: { active?: boolean; muted?: boole
         active ? "border-accent-line bg-accent-soft text-accent-strong dark:text-accent" : muted ? "border-dashed border-line text-ink-faint" : "border-line bg-canvas text-ink-muted",
       )}
     >
+      {children}
+    </span>
+  );
+}
+
+/** Holds a bullet or chevron level with the first line of a label that wraps to two lines. */
+function FirstLine({ children }: { children: React.ReactNode }) {
+  return (
+    <span aria-hidden="true" className="flex h-[1.25em] shrink-0 items-center self-start">
       {children}
     </span>
   );
@@ -292,12 +303,16 @@ function GroupItem({ label, links, groupHref, pathname, onNavigate }: { label: s
     <li>
       <Collapsible
         active={active}
-        triggerClass={cn("h-7 gap-2 pr-2 pl-1.5 text-[13.5px]", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
+        triggerClass={cn("min-h-7 py-1 gap-2 pr-2 pl-1.5 text-[13.5px]", active ? "text-ink" : "text-ink-muted hover:bg-control hover:text-ink")}
         trigger={(open) => (
           <>
-            <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", active ? "bg-accent-strong dark:bg-accent" : "bg-ink-faint")} />
-            <span className={cn("flex-1 truncate text-left", active && "font-semibold")}>{label}</span>
-            <Chevron open={open} />
+            <FirstLine>
+              <span aria-hidden="true" className={cn("size-1.5 rounded-full", active ? "bg-accent-strong dark:bg-accent" : "bg-ink-faint")} />
+            </FirstLine>
+            <span className={cn("flex-1 text-left leading-tight break-words", active && "font-semibold")}>{label}</span>
+            <FirstLine>
+              <Chevron open={open} />
+            </FirstLine>
           </>
         )}
       >
@@ -323,19 +338,21 @@ function PageLink({ link, pathname, onNavigate, level }: { link: NavLink; pathna
         title={link.description}
         className={cn(
           "flex items-center gap-2 rounded-md pr-2 transition-colors focus-visible:outline-2",
-          level === 1 ? "h-7 pl-1.5 text-[13.5px]" : "h-6.5 pl-1.5 text-[13px]",
+          level === 1 ? "min-h-7 py-1 pl-1.5 text-[13.5px]" : "min-h-6.5 py-1 pl-1.5 text-[13px]",
           active ? "nav-current bg-accent-soft font-semibold text-accent-strong dark:text-accent" : "text-ink-muted hover:bg-control hover:text-ink",
         )}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "shrink-0 rounded-full border",
-            level === 1 ? "size-1.5" : "size-[5px]",
-            active ? "border-accent-strong bg-accent-strong dark:border-accent dark:bg-accent" : "border-ink-faint bg-transparent",
-          )}
-        />
-        <span className="truncate">{link.label}</span>
+        <FirstLine>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "rounded-full border",
+              level === 1 ? "size-1.5" : "size-[5px]",
+              active ? "border-accent-strong bg-accent-strong dark:border-accent dark:bg-accent" : "border-ink-faint bg-transparent",
+            )}
+          />
+        </FirstLine>
+        <span className="leading-tight break-words">{link.label}</span>
       </Link>
     </li>
   );

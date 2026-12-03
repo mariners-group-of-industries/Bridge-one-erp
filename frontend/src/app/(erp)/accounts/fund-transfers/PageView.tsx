@@ -23,6 +23,8 @@ import { uploadAccountImport } from "@/features/accounts/lib/bulk-import-client"
 import { localDaysFromToday, localToday } from "@/features/purchase/lib/client";
 import type { FundTransferRecord } from "@/features/accounts/types";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
+import { useMultilayerFeature } from "@/features/approvals/hooks/use-active-approval-features";
+import { MultilayerApprovalLink } from "@/features/approvals/components/MultilayerApprovalLink";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
 
@@ -47,6 +49,7 @@ const iconButton = "inline-flex size-6 items-center justify-center rounded trans
 
 export default function FundTransferPage() {
   const perms = useFeaturePermissions("/accounts/fund-transfers");
+  const isMultilayerTransfer = useMultilayerFeature("Fund Transfer");
   const { pending, run } = usePending();
   const transfers = useAccountingStore((s) => s.transfers);
   const dbOffices = useAccountingStore((s) => s.offices);
@@ -647,14 +650,16 @@ export default function FundTransferPage() {
               </button>) : null)
             )}
 
-            {activeTab === "OUT" && (
-              (perms.create && perms.approve ? (<button
-                onClick={() => setIsDirectModalOpen(true)}
-                className="px-3 py-1 bg-surface hover:bg-blue-50 dark:hover:bg-blue-500/10 border border-blue-600 text-blue-600 dark:text-blue-400 rounded text-xs font-semibold transition-colors shadow-2xs"
-              >
-                DIRECT FUND TRANSFER
-              </button>) : null)
-            )}
+            {activeTab === "OUT" &&
+              !isMultilayerTransfer &&
+              (perms.create && perms.approve ? (
+                <button
+                  onClick={() => setIsDirectModalOpen(true)}
+                  className="px-3 py-1 bg-surface hover:bg-blue-50 dark:hover:bg-blue-500/10 border border-blue-600 text-blue-600 dark:text-blue-400 rounded text-xs font-semibold transition-colors shadow-2xs"
+                >
+                  DIRECT FUND TRANSFER
+                </button>
+              ) : null)}
           </div>
         </div>
 
@@ -901,17 +906,20 @@ export default function FundTransferPage() {
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
-                            {isAwaitingApproval(t.status) && (
-                              <button disabled={!perms.approve}
-                                type="button"
-                                onClick={() => setActionOn({ kind: "approve", transfer: t })}
-                                title={!perms.approve ? needsPermission("approve") : "Approve"}
-                                aria-label={`Approve ${t.reqCode || t.transferNumber}`}
-                                className={`${iconButton} hover:text-emerald-600 dark:hover:text-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed`}
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                            {isAwaitingApproval(t.status) &&
+                              (isMultilayerTransfer ? (
+                                <MultilayerApprovalLink />
+                              ) : (
+                                <button disabled={!perms.approve}
+                                  type="button"
+                                  onClick={() => setActionOn({ kind: "approve", transfer: t })}
+                                  title={!perms.approve ? needsPermission("approve") : "Approve"}
+                                  aria-label={`Approve ${t.reqCode || t.transferNumber}`}
+                                  className={`${iconButton} hover:text-emerald-600 dark:hover:text-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed`}
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                </button>
+                              ))}
                           </div>
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{t.requestDate}</td>

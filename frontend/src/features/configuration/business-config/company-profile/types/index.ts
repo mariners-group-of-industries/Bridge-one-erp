@@ -20,6 +20,8 @@ export interface BusinessUnitDto {
   contactNumber: string;
   email: string;
   dateFormat: DateFormat;
+  /** Modules this unit does not use. */
+  disabledModules: string[];
   officeCount: number;
   updatedAt: string;
 }

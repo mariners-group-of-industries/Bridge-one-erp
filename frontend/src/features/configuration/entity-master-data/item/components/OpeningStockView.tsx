@@ -4,6 +4,7 @@ import { ArrowLeft, Plus, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
+import { BatchMark, generateBatchCode } from "@/components/ui/batch-mark";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
@@ -26,10 +27,11 @@ interface Line {
   itemId: string;
   quantity: string;
   rate: string;
+  batchNo: string;
 }
 
 let nextKey = 1;
-const blankLine = (): Line => ({ key: nextKey++, itemId: "", quantity: "", rate: "" });
+const blankLine = (): Line => ({ key: nextKey++, itemId: "", quantity: "", rate: "", batchNo: "" });
 const today = () => new Date().toISOString().slice(0, 10);
 const money = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -94,7 +96,8 @@ function OpeningStockEditor({ options, onSaved }: { options: OpeningStockOptions
   const items = options.items.filter(
     (item) =>
       item.businessUnitId === office?.businessUnitId &&
-      (head.itemType === "ASSET" ? item.itemType === "Asset" : item.itemType !== "Asset" && item.itemType !== "Service"),
+      (head.itemType === "ASSET" ? item.itemType === "Asset" : item.itemType !== "Asset" && item.itemType !== "Service") &&
+      (!head.warehouseId || !item.allowedWarehouseIds?.length || item.allowedWarehouseIds.includes(head.warehouseId)),
   );
   const itemById = new Map(options.items.map((item) => [item.id, item]));
   const accountTypes = [...new Set(options.accounts.map((account) => account.type))];
@@ -122,7 +125,7 @@ function OpeningStockEditor({ options, onSaved }: { options: OpeningStockOptions
     setFormError(null);
     // Ignore completely empty rows.
     const filled = lines.filter((line) => line.itemId || line.quantity || line.rate);
-    const payload = { ...head, lines: filled.map(({ itemId, quantity, rate }) => ({ itemId, quantity, rate })) };
+    const payload = { ...head, lines: filled.map(({ itemId, quantity, rate, batchNo }) => ({ itemId, quantity, rate, batchNo })) };
     const parsed = openingStockSchema.safeParse(payload);
     if (!parsed.success) {
       const next: Record<string, string> = {};
@@ -262,8 +265,28 @@ function OpeningStockEditor({ options, onSaved }: { options: OpeningStockOptions
                         placeholder={items.length ? "Select item…" : "No items of this type"}
                         options={items.map((option) => ({ value: option.id, label: `${option.code} · ${option.name}` }))}
                         aria-invalid={!!err(`lines.${index}.itemId`) || undefined}
-                        onChange={(e) => setLine(line.key, { itemId: e.target.value })}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          const picked = itemById.get(nextId);
+                          setLine(line.key, {
+                            itemId: nextId,
+                            batchNo: picked?.tracking === "BATCH" ? generateBatchCode(picked.code, head.receiptDate, index + 1) : "",
+                          });
+                        }}
                       />
+                      {item?.tracking === "BATCH" && (
+                        <div className="mt-1.5 flex items-center gap-1.5">
+                          <BatchMark withLabel />
+                          <Input
+                            aria-label={`Batch code, row ${index + 1}`}
+                            placeholder="Batch Code"
+                            maxLength={60}
+                            className="h-7 flex-1 font-mono text-xs"
+                            value={line.batchNo}
+                            onChange={(e) => setLine(line.key, { batchNo: e.target.value })}
+                          />
+                        </div>
+                      )}
                       {rowError && <p className="mt-1 text-xs text-danger">{rowError}</p>}
                     </td>
                     <td className="px-2 py-1.5">

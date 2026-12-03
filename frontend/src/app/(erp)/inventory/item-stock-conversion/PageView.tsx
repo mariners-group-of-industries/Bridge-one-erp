@@ -23,6 +23,8 @@ import {
   Upload,
 } from "lucide-react";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
+import { useMultilayerFeature } from "@/features/approvals/hooks/use-active-approval-features";
+import { MultilayerApprovalLink } from "@/features/approvals/components/MultilayerApprovalLink";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
@@ -125,6 +127,7 @@ const VIEW_BY_OPTIONS = [
 
 export default function ItemStockConversionPage() {
   const perms = useFeaturePermissions("/inventory/item-stock-conversion");
+  const isMultilayerConversion = useMultilayerFeature("Inventory Item Conversion");
   const toast = useToast();
   const [activeTab, setActiveTab] = useState<ConversionTab>("CONVERSION_LIST");
   const [searchTerm, setSearchTerm] = useState("");
@@ -1190,16 +1193,19 @@ export default function ItemStockConversionPage() {
                 </button>
 
                 <div className="flex items-center gap-2">
-                  {(viewRecord.status === "Pending" || viewRecord.status === "In Review") && (
-                    <button title={!perms.approve ? needsPermission("approve") : undefined}
-                      type="button"
-                      disabled={(approving) || !perms.approve}
-                      onClick={() => approveConversion(viewRecord)}
-                      className="h-8 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs rounded transition disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      Approve Conversion
-                    </button>
-                  )}
+                  {(viewRecord.status === "Pending" || viewRecord.status === "In Review") &&
+                    (isMultilayerConversion ? (
+                      <MultilayerApprovalLink label="Review in Approvals" />
+                    ) : (
+                      <button title={!perms.approve ? needsPermission("approve") : undefined}
+                        type="button"
+                        disabled={(approving) || !perms.approve}
+                        onClick={() => approveConversion(viewRecord)}
+                        className="h-8 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs rounded transition disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        Approve Conversion
+                      </button>
+                    ))}
                   <button
                     type="button"
                     onClick={() => setViewRecord(null)}

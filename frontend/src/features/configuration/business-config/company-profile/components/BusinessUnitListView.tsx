@@ -13,7 +13,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import { paths } from "../paths";
-import { DATE_FORMAT_LABELS, DATE_FORMATS, type DateFormat } from "../schemas/business-unit.schema";
+import { DATE_FORMAT_LABELS, DATE_FORMATS, type BusinessUnitInput, type DateFormat } from "../schemas/business-unit.schema";
 import { businessUnitApi, companyApi } from "../services/company-profile.api";
 import type { BusinessUnitDto } from "../types";
 import { BusinessUnitQuickEntry } from "./BusinessUnitQuickEntry";
@@ -66,6 +66,7 @@ function DateFormatBadge({
         contactNumber: unit.contactNumber,
         email: unit.email,
         dateFormat: fmt,
+        disabledModules: unit.disabledModules as BusinessUnitInput["disabledModules"],
       });
       onUpdated(saved);
     } finally {

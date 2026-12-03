@@ -358,7 +358,7 @@ export const SOURCES: readonly Source[] = [
     oldest: async (units, take) =>
       (await db().productionOrder.findMany({ ...pick(take), where: { ...inUnits(units), status: "PENDING_APPROVAL" }, select: { id: true, businessUnitId: true, number: true, createdAt: true, updatedAt: true } })).map((r) => ({ id: r.id, unitId: r.businessUnitId, reference: r.number, createdAt: r.createdAt, version: r.updatedAt.toISOString() })),
   },
-  // ── Accounts (company-wide records) ──
+  // ── Accounts (strictly isolated by active Business Unit's offices) ──
   {
     id: "journal-voucher",
     module: "Accounts",
@@ -369,9 +369,16 @@ export const SOURCES: readonly Source[] = [
     pending: ["PENDING"],
     approved: ["APPROVED", "POSTED"],
     rejected: ["REJECTED"],
-    counts: async () => rows(await db().journalVoucher.groupBy({ ...groupArgs })),
-    oldest: async (_units, take) =>
-      (await db().journalVoucher.findMany({ ...pick(take), where: { status: { in: spellings(["PENDING"]) } }, select: { id: true, officeId: true, totalDebit: true, voucherNumber: true, createdAt: true } })).map((r) => ({ id: r.id, officeId: r.officeId, amount: Number(r.totalDebit), reference: r.voucherNumber, createdAt: r.createdAt })),
+    counts: async (units) => {
+      const officeIds = (await db().office.findMany({ where: { businessUnitId: { in: units } }, select: { id: true } })).map((o) => o.id);
+      return rows(await db().journalVoucher.groupBy({ ...groupArgs, where: { officeId: { in: officeIds } } }));
+    },
+    oldest: async (units, take) => {
+      const officeIds = (await db().office.findMany({ where: { businessUnitId: { in: units } }, select: { id: true } })).map((o) => o.id);
+      return (
+        await db().journalVoucher.findMany({ ...pick(take), where: { officeId: { in: officeIds }, status: { in: spellings(["PENDING"]) } }, select: { id: true, officeId: true, totalDebit: true, voucherNumber: true, createdAt: true } })
+      ).map((r) => ({ id: r.id, officeId: r.officeId, amount: Number(r.totalDebit), reference: r.voucherNumber, createdAt: r.createdAt }));
+    },
   },
   {
     id: "expense",
@@ -382,9 +389,16 @@ export const SOURCES: readonly Source[] = [
     pending: ["PENDING"],
     approved: ["APPROVED", "PAID"],
     rejected: ["REJECTED"],
-    counts: async () => rows(await db().expenseRecord.groupBy({ ...groupArgs })),
-    oldest: async (_units, take) =>
-      (await db().expenseRecord.findMany({ ...pick(take), where: { status: { in: spellings(["PENDING"]) } }, select: { id: true, officeId: true, amount: true, expenseNumber: true, createdAt: true } })).map((r) => ({ id: r.id, officeId: r.officeId, amount: Number(r.amount), reference: r.expenseNumber, createdAt: r.createdAt })),
+    counts: async (units) => {
+      const officeIds = (await db().office.findMany({ where: { businessUnitId: { in: units } }, select: { id: true } })).map((o) => o.id);
+      return rows(await db().expenseRecord.groupBy({ ...groupArgs, where: { officeId: { in: officeIds } } }));
+    },
+    oldest: async (units, take) => {
+      const officeIds = (await db().office.findMany({ where: { businessUnitId: { in: units } }, select: { id: true } })).map((o) => o.id);
+      return (
+        await db().expenseRecord.findMany({ ...pick(take), where: { officeId: { in: officeIds }, status: { in: spellings(["PENDING"]) } }, select: { id: true, officeId: true, amount: true, expenseNumber: true, createdAt: true } })
+      ).map((r) => ({ id: r.id, officeId: r.officeId, amount: Number(r.amount), reference: r.expenseNumber, createdAt: r.createdAt }));
+    },
   },
   {
     id: "fund-transfer",
@@ -396,11 +410,28 @@ export const SOURCES: readonly Source[] = [
     pending: ["SUBMITTED", "PENDING_APPROVAL", "PENDING"],
     approved: ["APPROVED", "COMPLETED", "DISPATCHED", "IN_TRANSIT", "RECEIVED"],
     rejected: ["REJECTED"],
-    counts: async () => rows(await db().fundTransfer.groupBy({ ...groupArgs })),
-    oldest: async (_units, take) =>
-      (
-        await db().fundTransfer.findMany({ ...pick(take), where: { status: { in: spellings(["SUBMITTED", "PENDING_APPROVAL", "PENDING"]) } }, select: { id: true, fromOfficeId: true, requestedAmount: true, transferNumber: true, createdAt: true } })
-      ).map((r) => ({ id: r.id, officeId: r.fromOfficeId, amount: Number(r.requestedAmount), reference: r.transferNumber, createdAt: r.createdAt })),
+    counts: async (units) => {
+      const officeIds = (await db().office.findMany({ where: { businessUnitId: { in: units } }, select: { id: true } })).map((o) => o.id);
+      return rows(
+        await db().fundTransfer.groupBy({
+          ...groupArgs,
+          where: { OR: [{ fromOfficeId: { in: officeIds } }, { toOfficeId: { in: officeIds } }] },
+        }),
+      );
+    },
+    oldest: async (units, take) => {
+      const officeIds = (await db().office.findMany({ where: { businessUnitId: { in: units } }, select: { id: true } })).map((o) => o.id);
+      return (
+        await db().fundTransfer.findMany({
+          ...pick(take),
+          where: {
+            OR: [{ fromOfficeId: { in: officeIds } }, { toOfficeId: { in: officeIds } }],
+            status: { in: spellings(["SUBMITTED", "PENDING_APPROVAL", "PENDING"]) },
+          },
+          select: { id: true, fromOfficeId: true, requestedAmount: true, transferNumber: true, createdAt: true },
+        })
+      ).map((r) => ({ id: r.id, officeId: r.fromOfficeId, amount: Number(r.requestedAmount), reference: r.transferNumber, createdAt: r.createdAt }));
+    },
   },
   {
     id: "budget",
@@ -411,16 +442,30 @@ export const SOURCES: readonly Source[] = [
     pending: ["SUBMITTED", "PENDING"],
     approved: ["APPROVED"],
     rejected: ["REJECTED"],
-    counts: async () => {
-      const grouped = await db().budget.groupBy({ by: ["approvalStatus"], _count: { _all: true }, _min: { createdAt: true } });
+    counts: async (units) => {
+      const officeIds = (await db().office.findMany({ where: { businessUnitId: { in: units } }, select: { id: true } })).map((o) => o.id);
+      const grouped = await db().budget.groupBy({
+        by: ["approvalStatus"],
+        where: { officeId: { in: officeIds } },
+        _count: { _all: true },
+        _min: { createdAt: true },
+      });
       return grouped.map((g) => ({ status: g.approvalStatus, count: g._count._all, oldest: g._min.createdAt }));
     },
-    oldest: async (_units, take) =>
-      (await db().budget.findMany({ ...pick(take), where: { approvalStatus: { in: spellings(["SUBMITTED", "PENDING"]) } }, select: { id: true, budgetCode: true, budgetName: true, createdAt: true } })).map((r) => ({
+    oldest: async (units, take) => {
+      const officeIds = (await db().office.findMany({ where: { businessUnitId: { in: units } }, select: { id: true } })).map((o) => o.id);
+      return (
+        await db().budget.findMany({
+          ...pick(take),
+          where: { officeId: { in: officeIds }, approvalStatus: { in: spellings(["SUBMITTED", "PENDING"]) } },
+          select: { id: true, budgetCode: true, budgetName: true, createdAt: true },
+        })
+      ).map((r) => ({
         id: r.id,
         reference: `${r.budgetCode} — ${r.budgetName}`,
         createdAt: r.createdAt,
-      })),
+      }));
+    },
   },
   // ── HR & Payroll ──
   {

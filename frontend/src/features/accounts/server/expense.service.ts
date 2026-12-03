@@ -76,7 +76,17 @@ export async function createExpenseRecord(actor: Actor, body: Record<string, any
       glAcc = await tx.account.findFirst({ where: { code: { in: ["30301", "303"] }, isGroup: false } });
     }
 
-    const needsApproval = kind !== "PROVISION" && (await hasApprovalPipeline(tx, "Expense"));
+    const office = officeId
+      ? await tx.office.findUnique({ where: { id: officeId }, select: { businessUnitId: true } })
+      : null;
+    const approvalDoc = { businessUnitId: office?.businessUnitId ?? null, amount };
+    const needsApproval =
+      kind === "PROVISION"
+        ? false
+        : kind === "ADVANCE"
+          ? (await hasApprovalPipeline(tx, "Advance", approvalDoc)) ||
+            (await hasApprovalPipeline(tx, "Expense", approvalDoc))
+          : await hasApprovalPipeline(tx, "Expense", approvalDoc);
     const initialStatus = needsApproval ? "PENDING" : (body.status || (kind === "PROVISION" ? "ACTIVE" : "APPROVED"));
 
     const rec = await tx.expenseRecord.create({

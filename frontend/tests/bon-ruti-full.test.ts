@@ -276,6 +276,7 @@ describe("Bon Ruti A to Z: approvals, VAT/discount, partials, cancellations, pay
     const department = await createMaster(adminActor, "departments", { name: "Production" });
     const section = await createMaster(adminActor, "sections", { name: "Bakery", departmentId: department.id });
     const bom = await createBom(adminActor, {
+      officeId: ids.officeId,
       name: "Bon Ruti",
       bomType: "SINGLE_OUTPUT",
       departmentId: department.id,

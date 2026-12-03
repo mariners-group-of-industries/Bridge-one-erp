@@ -40,7 +40,10 @@ const daysBetween = (from: Date, to: Date) => Math.round((to.getTime() - from.ge
 
 // ─── Who is applying ──────────────────────────────────────────────────────────
 
-const employeeScope = (actor: Actor): Prisma.EmployeeWhereInput => (actor.companyScope === "ALL" ? {} : { office: { businessUnit: { companyId: { in: [...actor.companyScope] } } } });
+const employeeScope = (actor: Actor): Prisma.EmployeeWhereInput => {
+  if (actor.businessUnitScope) return { office: { businessUnitId: actor.businessUnitScope } };
+  return actor.companyScope === "ALL" ? {} : { office: { businessUnit: { companyId: { in: [...actor.companyScope] } } } };
+};
 
 async function linkedEmployee(actor: Actor): Promise<EmployeeOption | null> {
   const userId = actorUserId(actor);

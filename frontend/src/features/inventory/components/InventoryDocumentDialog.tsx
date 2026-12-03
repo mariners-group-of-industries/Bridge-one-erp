@@ -4,7 +4,7 @@ import { ArrowLeft, Paperclip, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { BatchItemMark } from "@/components/ui/batch-mark";
+import { BatchItemMark, generateBatchCode, useBatchItemIds } from "@/components/ui/batch-mark";
 import { CONTROL, SelectField, TextField } from "@/components/ui/form-field";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
@@ -297,9 +297,11 @@ function DocumentForm({
   const [newVehicle, setNewVehicle] = useState(false);
 
   // Item picker.
+  const batchItems = useBatchItemIds();
   const [pickSupplier, setPickSupplier] = useState("");
   const [pickItem, setPickItem] = useState("");
   const [pickQty, setPickQty] = useState("");
+  const [pickBatchCode, setPickBatchCode] = useState("");
   // Conversion: the item converted from and how much of it.
   const [fromItem, setFromItem] = useState("");
   const [requireQty, setRequireQty] = useState("");
@@ -317,8 +319,20 @@ function DocumentForm({
   const supplierFilter = visibleFields.find((f) => f.kind === "supplier" && values[f.key])?.key;
   const supplierId = (supplierFilter ? values[supplierFilter] : "") || pickSupplier;
 
-  // Items of the chosen warehouse's business unit (any unit until one is chosen).
-  const unitItems = useMemo(() => (data?.items ?? []).filter((i) => !unitId || i.businessUnitId === unitId), [data, unitId]);
+  // Items of the chosen warehouse's business unit, restricted to items allowed in the selected warehouse(s).
+  const unitItems = useMemo(
+    () =>
+      (data?.items ?? []).filter((i) => {
+        if (unitId && i.businessUnitId !== unitId) return false;
+        const allowed = i.allowedWarehouseIds;
+        if (allowed && allowed.length > 0) {
+          if (warehouseId && !allowed.includes(warehouseId)) return false;
+          if (toWarehouseId && !allowed.includes(toWarehouseId)) return false;
+        }
+        return true;
+      }),
+    [data, unitId, warehouseId, toWarehouseId],
+  );
   const items = useMemo(() => unitItems.filter((i) => !supplierId || i.supplierIds.includes(supplierId)), [unitItems, supplierId]);
   const itemById = useMemo(() => new Map(unitItems.map((i) => [i.id, i])), [unitItems]);
 
@@ -370,6 +384,12 @@ function DocumentForm({
     pickRequest(initialRequestId);
   }
 
+  const handlePickItem = (nextId: string) => {
+    setPickItem(nextId);
+    const picked = itemById.get(nextId);
+    setPickBatchCode(nextId && batchItems.has(nextId) ? generateBatchCode(picked?.code, docDate, lines.length + 1) : "");
+  };
+
   const setLine = (index: number, patch: Partial<Line>) => setLines((all) => all.map((l, i) => (i === index ? { ...l, ...patch } : l)));
   const addPicked = () => {
     const qty = Number(pickQty);
@@ -377,13 +397,15 @@ function DocumentForm({
     if (config.conversion && pickItem === fromItem) return toast.error("Choose an item other than the From Item.");
     if (!config.signed && !(qty > 0)) return toast.error("Enter a quantity greater than 0.");
     if (config.signed && !qty) return toast.error("Enter the quantity (+ to add, − to remove).");
+    const batchNote = pickBatchCode.trim() ? `Batch: ${pickBatchCode.trim()}` : "";
     setLines((all) => {
       const at = all.findIndex((l) => l.itemId === pickItem);
-      if (at >= 0) return all.map((l, i) => (i === at ? { ...l, qty: String((Number(l.qty) || 0) + qty) } : l));
-      return [...all, { itemId: pickItem, qty: String(qty), toItemId: "", toQty: "", remarks: "" }];
+      if (at >= 0) return all.map((l, i) => (i === at ? { ...l, qty: String((Number(l.qty) || 0) + qty), remarks: batchNote || l.remarks } : l));
+      return [...all, { itemId: pickItem, qty: String(qty), toItemId: "", toQty: "", remarks: batchNote }];
     });
     setPickItem("");
     setPickQty("");
+    setPickBatchCode("");
   };
 
   const upload = async (key: string, file: File | undefined) => {
@@ -737,7 +759,10 @@ function DocumentForm({
               <section className="rounded border border-line bg-canvas/60 p-3">
                 <h3 className="mb-2 text-sm font-semibold text-ink">Item</h3>
                 <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                  <ItemCascade items={unitItems.filter((i) => i.id !== fromItem)} value={pickItem} onChange={setPickItem} labels={conversionLabels} />
+                  <ItemCascade items={unitItems.filter((i) => i.id !== fromItem)} value={pickItem} onChange={handlePickItem} labels={conversionLabels} />
+                  {pickItem && batchItems.has(pickItem) && (
+                    <TextField label="Batch Code" value={pickBatchCode} maxLength={60} placeholder="Batch Code" onChange={(e) => setPickBatchCode(e.target.value)} />
+                  )}
                   <TextField label="Current Avg Rate" value={pickItem ? money(itemById.get(pickItem)?.costPrice) : ""} placeholder="Current Avg Rate" readOnly disabled />
                   <TextField label="Qty" type="number" step="any" min={0} value={pickQty} placeholder="Qty" onChange={(e) => setPickQty(e.target.value)} />
                   <div>
@@ -800,12 +825,21 @@ function DocumentForm({
                   <ItemCascade
                     items={items}
                     value={pickItem}
-                    onChange={setPickItem}
+                    onChange={handlePickItem}
                     showType={picker !== "simple"}
                     supplier={picker === "supplier" ? { value: pickSupplier, onChange: setPickSupplier, options: supplierOptions } : undefined}
                     itemClassName={picker === "simple" ? "sm:col-span-2 lg:col-span-3" : "sm:col-span-2"}
                     stockByItem={stockWarehouseId ? onHand : undefined}
                   />
+                  {pickItem && batchItems.has(pickItem) && (
+                    <TextField
+                      label="Batch Code"
+                      value={pickBatchCode}
+                      maxLength={60}
+                      placeholder="Batch Code"
+                      onChange={(e) => setPickBatchCode(e.target.value)}
+                    />
+                  )}
                   <TextField
                     label={`${config.qtyLabel ?? "Quantity"}${stockHint(pickItem)}`}
                     type="number"
@@ -943,7 +977,17 @@ function GridCell({
     case "category":
       return <td className="px-2 py-1.5 whitespace-nowrap text-ink-muted">{item?.category ?? "—"}</td>;
     case "name":
-      return <td className="px-2 py-1.5 min-w-40"><BatchItemMark itemId={line.itemId} />{item?.name ?? "—"}</td>;
+      return (
+        <td className="px-2 py-1.5 min-w-40">
+          <div>
+            <BatchItemMark itemId={line.itemId} />
+            {item?.name ?? "—"}
+          </div>
+          {line.remarks?.startsWith("Batch:") && (
+            <div className="mt-0.5 font-mono text-[11px] text-amber-700 dark:text-amber-400">{line.remarks}</div>
+          )}
+        </td>
+      );
     case "cost":
       return <td className={numCell}>{money(item?.costPrice)}</td>;
     case "trade":

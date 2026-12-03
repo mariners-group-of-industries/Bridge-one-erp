@@ -31,6 +31,8 @@ import { formatCurrency } from "@/lib/utils";
 import { PURCHASE_QUERY_KEYS, downloadCsv, localToday, uploadPurchaseBulk, tableDate } from "@/features/purchase/lib/client";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { usePurchasePermissions } from "@/features/purchase/lib/usePurchasePermissions";
+import { useMultilayerFeature } from "@/features/approvals/hooks/use-active-approval-features";
+import { MultilayerApprovalLink } from "@/features/approvals/components/MultilayerApprovalLink";
 import {
   SupplierPaymentRecord,
   SupplierInvoiceItem,
@@ -183,6 +185,7 @@ export default function SupplierPaymentsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const perms = usePurchasePermissions();
+  const isMultilayerPayment = useMultilayerFeature("Payment Approval");
 
   // 6 Tabs state
   const [activeTab, setActiveTab] = useState<
@@ -1054,23 +1057,27 @@ export default function SupplierPaymentsPage() {
             </div>
 
             <div className="flex items-center gap-2">
-              {perms.payments.approve && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const pendingOnly = pendingBills.filter((b) => b.status === "Pending");
-                    if (pendingOnly.length === 0) {
-                      toast.info("No pending bills left to approve.");
-                      return;
-                    }
-                    approveMutation.mutate(null);
-                  }}
-                  disabled={approveMutation.isPending}
-                  className="flex items-center gap-1.5 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded text-xs font-semibold shadow-xs transition"
-                >
-                  {approveMutation.isPending ? <Spinner className="size-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                  <span>Batch Approve All</span>
-                </button>
+              {isMultilayerPayment ? (
+                <MultilayerApprovalLink label="Review in Approvals" />
+              ) : (
+                perms.payments.approve && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pendingOnly = pendingBills.filter((b) => b.status === "Pending");
+                      if (pendingOnly.length === 0) {
+                        toast.info("No pending bills left to approve.");
+                        return;
+                      }
+                      approveMutation.mutate(null);
+                    }}
+                    disabled={approveMutation.isPending}
+                    className="flex items-center gap-1.5 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded text-xs font-semibold shadow-xs transition"
+                  >
+                    {approveMutation.isPending ? <Spinner className="size-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                    <span>Batch Approve All</span>
+                  </button>
+                )
               )}
             </div>
           </div>
@@ -1123,21 +1130,24 @@ export default function SupplierPaymentsPage() {
                         <td className="p-2 border border-line text-center font-mono text-ink-faint">{idx + 1}</td>
                         <td className="p-2 border border-line text-center">
                           <div className="row-actions flex items-center justify-center gap-1.5">
-                            {bill.status !== "Approved" && (
-                              <button
-                                type="button"
-                                onClick={() => handleApproveBill(bill.billNo)}
-                                disabled={approveMutation.isPending || !perms.canApprovePayment(bill.netPayable)}
-                                className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded text-[12px] font-semibold transition"
-                                title={
-                                  !perms.canApprovePayment(bill.netPayable)
-                                    ? "Requires Approve permission & Approval Setup eligibility in Configuration"
-                                    : "Approve Bill"
-                                }
-                              >
-                                Approve
-                              </button>
-                            )}
+                            {bill.status !== "Approved" &&
+                              (isMultilayerPayment ? (
+                                <MultilayerApprovalLink />
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleApproveBill(bill.billNo)}
+                                  disabled={approveMutation.isPending || !perms.canApprovePayment(bill.netPayable)}
+                                  className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded text-[12px] font-semibold transition"
+                                  title={
+                                    !perms.canApprovePayment(bill.netPayable)
+                                      ? "Requires Approve permission & Approval Setup eligibility in Configuration"
+                                      : "Approve Bill"
+                                  }
+                                >
+                                  Approve
+                                </button>
+                              ))}
                             <button
                               type="button"
                               onClick={() => handlePayPendingBill(bill)}

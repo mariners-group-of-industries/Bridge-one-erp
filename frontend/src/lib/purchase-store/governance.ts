@@ -14,6 +14,8 @@ export interface PurchaseActor {
   name?: string;
   isMaster?: boolean;
   via?: "session" | "token";
+  /** The business unit picked in the top bar (see Actor.businessUnitScope). */
+  businessUnitScope?: string;
 }
 
 export interface PurchaseOrgScope {
@@ -114,6 +116,13 @@ export async function resolvePurchaseOrgScope(
   actor?: PurchaseActor,
   client: DbClient = db(),
 ): Promise<PurchaseOrgScope> {
+  const scope = await baseOrgScope(actor, client);
+  // The top bar's business unit narrows everything to that unit (already checked against the user's access).
+  if (!actor?.businessUnitScope) return scope;
+  return { ...scope, restricted: true, businessUnitIds: [actor.businessUnitScope] };
+}
+
+async function baseOrgScope(actor: PurchaseActor | undefined, client: DbClient): Promise<PurchaseOrgScope> {
   if (!actor?.id || actor.isMaster || (actor.via && actor.via !== "session")) {
     return UNRESTRICTED_ORG_SCOPE;
   }

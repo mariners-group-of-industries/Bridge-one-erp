@@ -37,6 +37,20 @@ export const posReports: NavLink = {
   keywords: ["pos reports", "inventory report", "pos sales report", "vat report", "discount report", "data log", "mis report"],
 };
 
+export const posPurchaseReport: NavLink = {
+  label: "POS Purchase Report",
+  href: paths.purchaseReport,
+  description: "Purchase orders, goods received and purchase returns of the outlets, per document or per item.",
+  keywords: ["pos purchase report", "purchase order", "purchase received", "grn", "purchase return"],
+};
+
+export const posDeleteHistory: NavLink = {
+  label: "Transaction Delete History",
+  href: paths.deleteHistory,
+  description: "Voided and deleted POS transactions: who deleted them, when and why.",
+  keywords: ["transaction delete history", "void", "deleted sale", "delete reason"],
+};
+
 export const posWorkspace: Workspace = {
   id: "pos",
   label: "POS",
@@ -48,7 +62,7 @@ export const posWorkspace: Workspace = {
   cards: [
     {
       label: "",
-      links: [posDashboard, posTerminal, posSetup, posRc, posReports],
+      links: [posDashboard, posTerminal, posSetup, posRc, posReports, posPurchaseReport, posDeleteHistory],
     },
   ],
 };

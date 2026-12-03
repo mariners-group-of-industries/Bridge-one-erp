@@ -557,18 +557,8 @@ export default function InventoryReportPage() {
     return (report.data ?? [])
       .filter(
         (r) =>
-          (!officeIds.length || officeIds.includes(officeOf(r))) &&
-          (!warehouseIds.length || warehouseIds.includes(r.warehouseId))
-      )
-      .filter(
-        (r) =>
-          view.includePipelineOnly ||
-          // Goods on the road to this warehouse (transfer not received yet).
-          r.inTransitQty !== 0 ||
-          r.openingQty !== 0 ||
-          r.inQty !== 0 ||
-          r.outQty !== 0 ||
-          r.closingQty !== 0
+          (!officeIds.length || !officeOf(r) || officeIds.includes(officeOf(r))) &&
+          (!warehouseIds.length || !r.warehouseId || warehouseIds.includes(r.warehouseId))
       )
       .filter(
         (r) =>
@@ -582,7 +572,7 @@ export default function InventoryReportPage() {
       )
       .filter((r) => !supplier || r.supplier === supplier)
       .map(flatten);
-  }, [report.data, officeIds, warehouseIds, view.includePipelineOnly, itemTypeSel, category, subCategory, minorCategory, supplier]);
+  }, [report.data, officeIds, warehouseIds, itemTypeSel, category, subCategory, minorCategory, supplier]);
 
   const { rows, columns } = useMemo(() => {
     let rows: Rec[];

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import {
   ArrowLeft,
   Plus,
@@ -14,6 +14,7 @@ import {
   FileSpreadsheet,
   Paperclip,
 } from "lucide-react";
+import { PosBusinessUnitPicker, usePosSetupItems, usePosSetupList } from "@/features/pos/components/pos-setup-store";
 
 export type DiscountOfferTab =
   | "SPECIAL_DISCOUNT"
@@ -65,6 +66,11 @@ interface ProductDiscountRecord {
   createdDate: string;
   modifiedDate: string;
   status: "Active" | "Inactive";
+  /** Validity as typed (DD/MM/YYYY hh:mm AM). */
+  fromDateTime?: string;
+  toDateTime?: string;
+  /** Items on offer: the terminal takes this discount off their price. */
+  items?: Array<{ itemId: string; code: string; name: string; discountBy: "Percentage" | "Amount"; discountValue: number }>;
 }
 
 // 3. Offer Interface (Image 1)
@@ -127,6 +133,15 @@ interface PointOfferRecord {
   createdBy: string;
   createdDate: string;
   status: "Active" | "Inactive";
+  /** Earning and redeeming rules the terminal uses (MM/DD/YYYY dates). */
+  fromDate?: string;
+  toDate?: string;
+  perOrderValue?: number;
+  offerPoint?: number;
+  perPointValue?: number;
+  cap?: number;
+  calculation?: string;
+  excludedItems?: Array<{ barcode: string; name: string }>;
 }
 
 // 7. Point Redemption Interface (New Images 3 & 4)
@@ -152,118 +167,6 @@ interface DiscountOfferSectionProps {
   onBack: () => void;
 }
 
-const INITIAL_SPECIAL_DISCOUNTS: SpecialDiscountRecord[] = [
-  {
-    id: "spd-1",
-    offerName: "Weekend Evening Special",
-    officeName: "Marinozz",
-    amountOrPercentage: "15%",
-    minAmount: 1000,
-    maxAmount: 10000,
-    fromDate: "2026-11-01",
-    toDate: "2026-11-30",
-    startTime: "06:00 PM",
-    endTime: "11:00 PM",
-    isOnlyDiscountApplied: true,
-    isAutoApplied: true,
-    isRequiredApproval: false,
-    status: "Active",
-  },
-];
-
-const INITIAL_PRODUCT_DISCOUNTS: ProductDiscountRecord[] = [
-  {
-    id: "pdd-1",
-    offerCode: "DISC-PRD-101",
-    offerName: "Beverage Happy Hour",
-    remarks: "Valid on all mocktails and hot beverages",
-    office: "Marinozz",
-    timePeriod: "01/11/2026 - 30/11/2026",
-    isVatDiscount: false,
-    createdBy: "Admin User",
-    createdDate: "2026-11-01",
-    modifiedDate: "2026-11-01",
-    status: "Active",
-  },
-];
-
-const INITIAL_GENERAL_OFFERS: GeneralOfferRecord[] = [
-  {
-    id: "off-1",
-    createDate: "2026-11-01",
-    officeName: "Marinozz",
-    offerCode: "OFF-BOGO-01",
-    offerName: "Buy 1 Get 1 Burger",
-    offerType: "BOGO Offer",
-    fromDateTime: "01/11/2026 12:00 PM",
-    toDateTime: "15/11/2026 11:59 PM",
-    customerGroup: "All Customers",
-    status: "Active",
-  },
-];
-
-const INITIAL_VAT_DISCOUNTS: VatDiscountRecord[] = [
-  {
-    id: "vat-1",
-    type: "Item",
-    office: "Marinozz",
-    startTime: "01/11/2026 01:54 PM",
-    endTime: "30/11/2026 11:59 PM",
-    category: "Food Items",
-    status: "Active",
-  },
-];
-
-const INITIAL_VOUCHERS: VoucherRecord[] = [
-  {
-    id: "vch-1",
-    voucherType: "Gift Voucher",
-    outlet: "Marinozz",
-    customerGroup: "All",
-    customer: "All",
-    activationDate: "11/01/2026",
-    expiryDate: "11/30/2026",
-    voucherCode: "20Vpot2e",
-    count: 1,
-    usedCount: 0,
-    amount: 500,
-    usedAmount: 0,
-    pendingAmount: 500,
-    minSalesAmount: 2000,
-    isOpenSales: true,
-    isSale: false,
-    status: "Active",
-  },
-];
-
-const INITIAL_POINT_OFFERS: PointOfferRecord[] = [
-  {
-    id: "po-1",
-    offerName: "Loyalty Tier Reward",
-    outletName: "Marinozz",
-    paymentMethod: "All Payment Methods",
-    timePeriod: "01/11/2026 - 30/11/2026",
-    createdBy: "Admin User",
-    createdDate: "2026-11-01",
-    status: "Active",
-  },
-];
-
-const INITIAL_POINT_REDEMPTIONS: PointRedemptionRecord[] = [
-  {
-    id: "pr-1",
-    createdDate: "2026-11-01",
-    code: "RED-PT-101",
-    redemptionType: "Cash Voucher",
-    voucherName: "Standard 100 Pt Voucher",
-    totalCustomer: 25,
-    totalGainedPoint: 2500,
-    totalIssuedPoint: 2500,
-    totalAmount: 2500,
-    status: "Active",
-  },
-];
-
 export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
   const [activeTab, setActiveTab] = useState<DiscountOfferTab>("SPECIAL_DISCOUNT");
 
@@ -277,13 +180,25 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
   const [isCreatingPointRedemption, setIsCreatingPointRedemption] = useState(false);
 
   // Data lists
-  const [specialDiscounts, setSpecialDiscounts] = useState<SpecialDiscountRecord[]>(INITIAL_SPECIAL_DISCOUNTS);
-  const [productDiscounts, setProductDiscounts] = useState<ProductDiscountRecord[]>(INITIAL_PRODUCT_DISCOUNTS);
-  const [generalOffers, setGeneralOffers] = useState<GeneralOfferRecord[]>(INITIAL_GENERAL_OFFERS);
-  const [vatDiscounts, setVatDiscounts] = useState<VatDiscountRecord[]>(INITIAL_VAT_DISCOUNTS);
-  const [vouchers, setVouchers] = useState<VoucherRecord[]>(INITIAL_VOUCHERS);
-  const [pointOffers, setPointOffers] = useState<PointOfferRecord[]>(INITIAL_POINT_OFFERS);
-  const [pointRedemptions, setPointRedemptions] = useState<PointRedemptionRecord[]>(INITIAL_POINT_REDEMPTIONS);
+  // Data lists (stored per business unit in the database; the terminal applies them)
+  const specialList = usePosSetupList<SpecialDiscountRecord>("SPECIAL_DISCOUNT");
+  const productList = usePosSetupList<ProductDiscountRecord>("PRODUCT_DISCOUNT");
+  const offerList = usePosSetupList<GeneralOfferRecord>("OFFER");
+  const vatDiscountList = usePosSetupList<VatDiscountRecord>("VAT_DISCOUNT");
+  const voucherList = usePosSetupList<VoucherRecord>("VOUCHER");
+  const pointOfferList = usePosSetupList<PointOfferRecord>("POINT_OFFER");
+  const pointRedemptionList = usePosSetupList<PointRedemptionRecord>("POINT_REDEMPTION");
+  const specialDiscounts = specialList.items;
+  const productDiscounts = productList.items;
+  const generalOffers = offerList.items;
+  const vatDiscounts = vatDiscountList.items;
+  const vouchers = voucherList.items;
+  const pointOffers = pointOfferList.items;
+  const pointRedemptions = pointRedemptionList.items;
+
+  // Real items and categories of the selected business unit (offer forms)
+  const itemLookup = usePosSetupItems();
+  const [itemSearching, setItemSearching] = useState(false);
 
   // Toast
   const [toast, setToast] = useState<string | null>(null);
@@ -292,107 +207,13 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3500);
   };
 
-  // LocalStorage Persistence
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const s1 = localStorage.getItem("erp_pos_special_discounts_v1");
-      const s2 = localStorage.getItem("erp_pos_product_discounts_v1");
-      const s3 = localStorage.getItem("erp_pos_general_offers_v1");
-      const s4 = localStorage.getItem("erp_pos_vat_discounts_v1");
-      const s5 = localStorage.getItem("erp_pos_vouchers_v1");
-      const s6 = localStorage.getItem("erp_pos_point_offers_v1");
-      const s7 = localStorage.getItem("erp_pos_point_redemptions_v1");
-      queueMicrotask(() => {
-        if (s1) setSpecialDiscounts(JSON.parse(s1));
-        if (s2) setProductDiscounts(JSON.parse(s2));
-        if (s3) setGeneralOffers(JSON.parse(s3));
-        if (s4) setVatDiscounts(JSON.parse(s4));
-        if (s5) setVouchers(JSON.parse(s5));
-        if (s6) setPointOffers(JSON.parse(s6));
-        if (s7) setPointRedemptions(JSON.parse(s7));
-      });
-    } catch (e) {
-      console.warn("Could not load from localStorage:", e);
-    }
-  }, []);
-
-  const saveSpecial = (items: SpecialDiscountRecord[]) => {
-    setSpecialDiscounts(items);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_special_discounts_v1", JSON.stringify(items));
-      } catch {
-        /* ignore quota errors */
-      }
-    }
-  };
-
-  const saveProduct = (items: ProductDiscountRecord[]) => {
-    setProductDiscounts(items);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_product_discounts_v1", JSON.stringify(items));
-      } catch {
-        /* ignore quota errors */
-      }
-    }
-  };
-
-  const saveOffers = (items: GeneralOfferRecord[]) => {
-    setGeneralOffers(items);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_general_offers_v1", JSON.stringify(items));
-      } catch {
-        /* ignore quota errors */
-      }
-    }
-  };
-
-  const saveVatDiscounts = (items: VatDiscountRecord[]) => {
-    setVatDiscounts(items);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_vat_discounts_v1", JSON.stringify(items));
-      } catch {
-        /* ignore quota errors */
-      }
-    }
-  };
-
-  const saveVouchers = (items: VoucherRecord[]) => {
-    setVouchers(items);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_vouchers_v1", JSON.stringify(items));
-      } catch {
-        /* ignore quota errors */
-      }
-    }
-  };
-
-  const savePointOffers = (items: PointOfferRecord[]) => {
-    setPointOffers(items);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_point_offers_v1", JSON.stringify(items));
-      } catch {
-        /* ignore quota errors */
-      }
-    }
-  };
-
-  const savePointRedemptions = (items: PointRedemptionRecord[]) => {
-    setPointRedemptions(items);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("erp_pos_point_redemptions_v1", JSON.stringify(items));
-      } catch {
-        /* ignore quota errors */
-      }
-    }
-  };
+  const saveSpecial = (items: SpecialDiscountRecord[]) => void specialList.save(items);
+  const saveProduct = (items: ProductDiscountRecord[]) => void productList.save(items);
+  const saveOffers = (items: GeneralOfferRecord[]) => void offerList.save(items);
+  const saveVatDiscounts = (items: VatDiscountRecord[]) => void vatDiscountList.save(items);
+  const saveVouchers = (items: VoucherRecord[]) => void voucherList.save(items);
+  const savePointOffers = (items: PointOfferRecord[]) => void pointOfferList.save(items);
+  const savePointRedemptions = (items: PointRedemptionRecord[]) => void pointRedemptionList.save(items);
 
   // -------------------------------------------------------------
   // 1. Special Discount Form State
@@ -449,6 +270,7 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
   const [pddItems, setPddItems] = useState<
     Array<{
       id: number;
+      itemId: string;
       barcode: string;
       itemName: string;
       supplierName: string;
@@ -480,7 +302,7 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
   const [vatStartTime, setVatStartTime] = useState("01/11/2026 01:54 PM");
   const [vatEndTime, setVatEndTime] = useState("30/11/2026 11:59 PM");
   const [vatSupplier, setVatSupplier] = useState("All");
-  const [vatCategory, setVatCategory] = useState("Food Items");
+  const [vatCategory, setVatCategory] = useState("All");
   const [vatSubCategory, setVatSubCategory] = useState("All");
   const [vatMinorCategory, setVatMinorCategory] = useState("All");
   const [vatBarcode, setVatBarcode] = useState("");
@@ -996,6 +818,10 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
         showToast("Offer Name is required!");
         return;
       }
+      if (pddItems.length === 0) {
+        showToast("Add at least one item to the offer");
+        return;
+      }
 
       const newRecord: ProductDiscountRecord = {
         id: `pdd-${nowMs()}`,
@@ -1009,6 +835,15 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
         createdDate: new Date().toISOString().slice(0, 10),
         modifiedDate: new Date().toISOString().slice(0, 10),
         status: "Active",
+        fromDateTime: pddStartTime,
+        toDateTime: pddEndTime,
+        items: pddItems.map((it) => ({
+          itemId: it.itemId,
+          code: it.barcode,
+          name: it.itemName,
+          discountBy: it.discountBy === "Percentage" ? "Percentage" : "Amount",
+          discountValue: Number(String(it.discountValue).replace(/[^0-9.]/g, "")) || 0,
+        })),
       };
 
       saveProduct([newRecord, ...productDiscounts]);
@@ -1020,35 +855,53 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
       setIsCreatingProduct(false);
     };
 
-    const handleAddProductItem = () => {
+    const handleAddProductItem = async () => {
       const pct = Number(pddPercentage) || 0;
-      if (pct <= 0) {
+      if (pct <= 0 || (pddDiscountBy === "Percentage" && pct > 100)) {
         showToast("Please enter a valid discount value");
         return;
       }
-      const salesPrice = 300;
-      const discountedPrice =
-        pddDiscountBy === "Percentage"
-          ? Math.round(salesPrice * (1 - pct / 100))
-          : Math.max(0, salesPrice - pct);
-      setPddItems([
-        ...pddItems,
-        {
-          id: nowMs(),
-          barcode: pddBarcodeSearch.trim() || `89411${String(nowMs()).slice(-6)}`,
-          itemName: pddCategory !== "All" ? `${pddCategory} Special` : "Chicken Fried Rice",
-          supplierName: pddSupplier !== "All" ? pddSupplier : "Marinozz Kitchen",
-          costPrice: 180,
-          salesPrice,
-          currentStock: 50,
-          offerName: pddOfferName.trim() || "Product Offer",
-          discountBy: pddDiscountBy,
-          discountValue: pddDiscountBy === "Percentage" ? `${pct}%` : `${pct} ৳`,
-          discountedPrice,
-        },
-      ]);
-      setPddBarcodeSearch("");
-      showToast("Item added to discount setup");
+      if (!pddBarcodeSearch.trim() && pddCategory === "All") {
+        showToast("Enter an item code / barcode / name, or choose a category");
+        return;
+      }
+      setItemSearching(true);
+      try {
+        const found = await itemLookup.search(pddBarcodeSearch, pddCategory);
+        const known = new Set(pddItems.map((x) => x.itemId));
+        const fresh = found.filter((i) => !known.has(i.id));
+        if (fresh.length === 0) {
+          showToast(found.length ? "Those items are already in the list" : "No item matches");
+          return;
+        }
+        const stamp = nowMs();
+        setPddItems([
+          ...pddItems,
+          ...fresh.map((i, idx) => ({
+            id: stamp + idx,
+            itemId: i.id,
+            barcode: i.barcode || i.code,
+            itemName: i.name,
+            supplierName: "-",
+            costPrice: i.purchasePrice,
+            salesPrice: i.salesRate,
+            currentStock: 0,
+            offerName: pddOfferName.trim() || "Product Offer",
+            discountBy: pddDiscountBy,
+            discountValue: pddDiscountBy === "Percentage" ? `${pct}%` : `${pct} ৳`,
+            discountedPrice:
+              pddDiscountBy === "Percentage"
+                ? Math.round(i.salesRate * (1 - pct / 100) * 100) / 100
+                : Math.max(0, i.salesRate - pct),
+          })),
+        ]);
+        setPddBarcodeSearch("");
+        showToast(`${fresh.length} item(s) added to the offer`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Could not look the items up");
+      } finally {
+        setItemSearching(false);
+      }
     };
 
     return (
@@ -1258,9 +1111,7 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
             <div>
               <label className={labelCls}>Supplier</label>
               <select value={pddSupplier} onChange={(e) => setPddSupplier(e.target.value)} className={inputCls}>
-                <option value="All">Select/Search Supplier (min 3 letters)</option>
-                <option value="Fresh Agro Ltd">Fresh Agro Ltd</option>
-                <option value="Dairy Farm Supplies">Dairy Farm Supplies</option>
+                <option value="All">All suppliers</option>
               </select>
             </div>
             <div>
@@ -1269,9 +1120,11 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
               </label>
               <select value={pddCategory} onChange={(e) => setPddCategory(e.target.value)} className={inputCls}>
                 <option value="All">Category</option>
-                <option value="Appetizers">Appetizers</option>
-                <option value="Main Course">Main Course</option>
-                <option value="Beverages">Beverages</option>
+                {itemLookup.categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -1299,15 +1152,15 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
               </label>
               <input
                 type="text"
-                placeholder="Search With Barcode"
+                placeholder="Code, barcode or name"
                 value={pddBarcodeSearch}
                 onChange={(e) => setPddBarcodeSearch(e.target.value)}
                 className={`${inputCls} font-mono`}
               />
             </div>
             <div>
-              <button type="button" onClick={handleAddProductItem} className={addBtnCls}>
-                Add
+              <button type="button" onClick={handleAddProductItem} disabled={itemSearching} className={`${addBtnCls} disabled:opacity-60`}>
+                {itemSearching ? "Adding…" : "Add"}
               </button>
             </div>
           </div>
@@ -1612,9 +1465,12 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
                 Category <span className="text-red-500">*</span>
               </label>
               <select value={vatCategory} onChange={(e) => setVatCategory(e.target.value)} className={inputCls}>
-                <option value="Food Items">Food Items</option>
-                <option value="Beverages">Beverages</option>
-                <option value="Desserts">Desserts</option>
+                <option value="All">All categories</option>
+                {itemLookup.categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -1651,15 +1507,32 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
             <div>
               <button
                 type="button"
-                onClick={() => {
-                  setVatItems([
-                    ...vatItems,
-                    { id: nowMs(), barcode: vatBarcode.trim() || `BR-${vatItems.length + 1}`, category: vatCategory },
-                  ]);
-                  setVatBarcode("");
-                  showToast("Item added to VAT discount");
+                disabled={itemSearching}
+                onClick={async () => {
+                  if (!vatBarcode.trim()) {
+                    showToast("Enter an item code or barcode");
+                    return;
+                  }
+                  setItemSearching(true);
+                  try {
+                    const found = await itemLookup.search(vatBarcode);
+                    const known = new Set(vatItems.map((x) => x.barcode));
+                    const fresh = found.filter((i) => !known.has(i.code));
+                    if (fresh.length === 0) {
+                      showToast(found.length ? "Already added" : "No item matches");
+                      return;
+                    }
+                    const stamp = nowMs();
+                    setVatItems([...vatItems, ...fresh.map((i, idx) => ({ id: stamp + idx, barcode: i.code, category: i.category }))]);
+                    setVatBarcode("");
+                    showToast(`${fresh.length} item(s) added to VAT discount`);
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : "Could not look the item up");
+                  } finally {
+                    setItemSearching(false);
+                  }
                 }}
-                className={addBtnCls}
+                className={`${addBtnCls} disabled:opacity-60`}
               >
                 Add
               </button>
@@ -2102,7 +1975,19 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
         createdBy: "Admin User",
         createdDate: new Date().toISOString().slice(0, 10),
         status: "Active",
+        fromDate: poStartDate,
+        toDate: poEndDate,
+        perOrderValue: Number(poPerOrderValue) || 0,
+        offerPoint: Number(poOfferPoint) || 0,
+        perPointValue: Number(poPerPointValue) || 0,
+        cap: Number(poCap) || 0,
+        calculation: poCalculation,
+        excludedItems: poExcludedItems.map((x) => ({ barcode: x.barcode, name: x.name })),
       };
+      if (!(newPO.perOrderValue! > 0) || !(newPO.offerPoint! > 0)) {
+        showToast("Enter the order value per point step and the points given");
+        return;
+      }
       savePointOffers([newPO, ...pointOffers]);
       showToast(`Point Offer "${newPO.offerName}" created successfully`);
       setIsCreatingPointOffer(false);
@@ -2299,23 +2184,37 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Item <span className="text-red-500">*</span>
               </label>
-              <select
+              <input
+                type="text"
                 value={poExcludedItem}
                 onChange={(e) => setPoExcludedItem(e.target.value)}
+                placeholder="Item code, barcode or name"
                 className="w-full h-9 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs"
-              >
-                <option value="">Select/Search Item (min 3 letters)</option>
-                <option value="Mineral Water 500ml">Mineral Water 500ml</option>
-                <option value="Catering Service Fee">Catering Service Fee</option>
-              </select>
+              />
             </div>
 
             <button
               type="button"
-              onClick={() => {
-                if (poExcludedItem) {
-                  setPoExcludedItems([...poExcludedItems, { id: nowMs(), barcode: "BR-EXC-01", name: poExcludedItem }]);
-                  showToast("Excluded item added");
+              disabled={itemSearching}
+              onClick={async () => {
+                if (!poExcludedItem.trim()) return;
+                setItemSearching(true);
+                try {
+                  const found = await itemLookup.search(poExcludedItem);
+                  const known = new Set(poExcludedItems.map((x) => x.barcode));
+                  const fresh = found.filter((i) => !known.has(i.code));
+                  if (fresh.length === 0) {
+                    showToast(found.length ? "Already excluded" : "No item matches");
+                    return;
+                  }
+                  const stamp = nowMs();
+                  setPoExcludedItems([...poExcludedItems, ...fresh.map((i, idx) => ({ id: stamp + idx, barcode: i.code, name: i.name }))]);
+                  setPoExcludedItem("");
+                  showToast(`${fresh.length} item(s) excluded`);
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : "Could not look the item up");
+                } finally {
+                  setItemSearching(false);
                 }
               }}
               className="h-9 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded shadow-xs transition cursor-pointer"
@@ -2623,6 +2522,7 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
           {headerTitle}
         </h1>
+        <PosBusinessUnitPicker className="ml-auto" />
       </div>
 
       {/* 2. Top 7 Navigation Tabs */}

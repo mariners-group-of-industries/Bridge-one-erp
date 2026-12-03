@@ -62,6 +62,7 @@ describe("production reports", () => {
     // 100 KG per lot: 100 KG potato at 20 + 200 pouches at 1 → 2,200 material + 300 overhead.
     const bom = await createBom(adminActor, {
       name: "SFGSNCHIPS",
+      officeId,
       bomType: "SINGLE_OUTPUT",
       departmentId: department.id,
       departmentSectionId: section.id,

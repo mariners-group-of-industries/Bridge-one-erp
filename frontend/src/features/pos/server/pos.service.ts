@@ -9,12 +9,18 @@ import { assertStockAvailable, lockWarehouse, requireWarehouse } from "@/feature
 import {
   counterPatchSchema,
   counterSchema,
+  quoteSchema,
   saleSchema,
-  saleTotals,
   voidSchema,
+  type PosAppliedPromotion,
   type PosCounter,
+  type PosQuote,
   type PosSale,
+  type PosTable,
 } from "../schemas/pos.schema";
+import { setupRecordsForUnit } from "./pos-setup.service";
+import { assertCounterDevice, deviceCounts } from "./pos-devices.service";
+import { commitPromotionUsage, lockPromotionUsage, pointsBalance, priceSale, releasePromotionUsage } from "./pos-promotions";
 
 const num = (value: unknown) => Number(value ?? 0);
 const actorName = (actor: Actor) => (actor.name ?? actor.id).slice(0, 150);
@@ -24,7 +30,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 const counterInclude = { warehouse: { select: { name: true, office: { select: { name: true } } } } } satisfies Prisma.PosCounterInclude;
 
-function counterDto(c: Prisma.PosCounterGetPayload<{ include: typeof counterInclude }>): PosCounter {
+function counterDto(c: Prisma.PosCounterGetPayload<{ include: typeof counterInclude }>, devices = 0): PosCounter {
   return {
     id: c.id,
     code: c.code,
@@ -36,6 +42,8 @@ function counterDto(c: Prisma.PosCounterGetPayload<{ include: typeof counterIncl
     userName: c.userName,
     receiptMessage: c.receiptMessage,
     isEcommerce: c.isEcommerce,
+    mode: c.mode === "SECURE" ? "SECURE" : "LEGACY",
+    devices,
     isActive: c.isActive,
   };
 }
@@ -43,7 +51,8 @@ function counterDto(c: Prisma.PosCounterGetPayload<{ include: typeof counterIncl
 export async function listCounters(actor: Actor): Promise<PosCounter[]> {
   const unitIds = await scopedBusinessUnitIds(actor);
   const rows = await db().posCounter.findMany({ where: { businessUnitId: { in: unitIds } }, include: counterInclude, orderBy: { code: "asc" } });
-  return rows.map(counterDto);
+  const devices = await deviceCounts(rows.map((r) => r.id));
+  return rows.map((r) => counterDto(r, devices.get(r.id) ?? 0));
 }
 
 async function requireCounter(actor: Actor, id: string) {
@@ -75,7 +84,7 @@ export async function updateCounter(actor: Actor, id: string, raw: unknown): Pro
     if (warehouse.businessUnitId !== counter.businessUnitId) throw badRequest("The warehouse belongs to another business unit.");
   }
   const updated = await db().posCounter.update({ where: { id }, data: input, include: counterInclude });
-  return counterDto(updated);
+  return counterDto(updated, (await deviceCounts([id])).get(id) ?? 0);
 }
 
 // ── Sales ────────────────────────────────────────────────────────────────────
@@ -91,7 +100,17 @@ const saleInclude = {
 
 type SaleRow = Prisma.PosSaleGetPayload<{ include: typeof saleInclude }>;
 
+interface StoredPromotions {
+  applied?: PosAppliedPromotion[];
+  voucherAmount?: number;
+  pointsAmount?: number;
+  pointsRedeemed?: number;
+  pointsEarned?: number;
+  amountDue?: number;
+}
+
 function saleDto(s: SaleRow): PosSale {
+  const promo = (s.promotions && typeof s.promotions === "object" && !Array.isArray(s.promotions) ? s.promotions : {}) as StoredPromotions;
   return {
     id: s.id,
     number: s.number,
@@ -111,6 +130,13 @@ function saleDto(s: SaleRow): PosSale {
     paidAmount: num(s.paidAmount),
     changeAmount: num(s.changeAmount),
     paymentMethod: s.paymentMethod,
+    voucherCode: s.voucherCode,
+    promotions: promo.applied ?? [],
+    voucherAmount: num(promo.voucherAmount),
+    pointsAmount: num(promo.pointsAmount),
+    pointsRedeemed: num(promo.pointsRedeemed),
+    pointsEarned: num(promo.pointsEarned),
+    amountDue: promo.amountDue === undefined ? num(s.total) : num(promo.amountDue),
     status: s.status,
     voidReason: s.voidReason,
     createdBy: s.createdBy,
@@ -147,20 +173,21 @@ export async function listSales(actor: Actor, filters: { from?: string; to?: str
 }
 
 /** Completes a counter sale: the items leave the counter's warehouse at once. */
-export async function createSale(actor: Actor, raw: unknown): Promise<PosSale> {
+export async function createSale(actor: Actor, raw: unknown, deviceToken: string | null = null): Promise<PosSale> {
   const input = saleSchema.parse(raw);
   const counter = await requireCounter(actor, input.counterId);
   if (!counter.isActive) throw badRequest(`${counter.name} is inactive.`);
-  const totals = saleTotals(input.lines, input.discount, input.vatPercent);
-  if (input.discount > totals.subtotal) throw badRequest("The discount is more than the sale amount.");
-  if (input.paidAmount + 0.005 < totals.total) throw badRequest(`The customer has to pay ${totals.total.toFixed(2)}.`);
+  await assertCounterDevice(counter, deviceToken);
 
   const created = await db().$transaction(async (tx) => {
+    // Vouchers and OTPs are spent once: hold them while this sale is priced and saved.
+    if (input.voucherCode || input.redeemPoints) await lockPromotionUsage(tx, counter.businessUnitId);
+    const priced = await priceSale(tx, counter.businessUnitId, input);
+    if (input.paidAmount + 0.005 < priced.amountDue) throw badRequest(`The customer has to pay ${priced.amountDue.toFixed(2)}.`);
     const items = await tx.item.findMany({
       where: { id: { in: [...new Set(input.lines.map((l) => l.itemId))] }, businessUnitId: counter.businessUnitId },
       select: { id: true, name: true },
     });
-    if (items.length !== new Set(input.lines.map((l) => l.itemId)).size) throw badRequest("Some items are not sold in this business unit.");
 
     await lockWarehouse(tx, counter.warehouseId);
     const needs = new Map<string, number>();
@@ -179,23 +206,36 @@ export async function createSale(actor: Actor, raw: unknown): Promise<PosSale> {
         customerName: input.customerName ?? null,
         customerMobile: input.customerMobile ?? null,
         tableRef: input.tableRef ?? null,
-        subtotal: totals.subtotal,
-        discount: input.discount,
-        vatPercent: input.vatPercent,
-        vatAmount: totals.vatAmount,
-        total: totals.total,
+        subtotal: priced.subtotal,
+        discount: priced.discount,
+        vatPercent: priced.vatPercent,
+        vatAmount: priced.vatAmount,
+        total: priced.total,
         paidAmount: input.paidAmount,
-        changeAmount: Math.round((input.paidAmount - totals.total) * 100) / 100,
+        changeAmount: Math.round((input.paidAmount - priced.amountDue) * 100) / 100,
         paymentMethod: input.paymentMethod,
+        voucherCode: priced.usage.voucherCode ?? null,
+        promotions: {
+          applied: priced.promotions,
+          specialDiscount: priced.specialDiscount,
+          manualDiscount: priced.manualDiscount,
+          voucherAmount: priced.voucherAmount,
+          pointsRedeemed: priced.pointsRedeemed,
+          pointsAmount: priced.pointsAmount,
+          pointsEarned: priced.pointsEarned,
+          amountDue: priced.amountDue,
+          // Lines sold without VAT (VAT discount), for the VAT reports.
+          exemptItemIds: priced.lines.filter((l) => l.vatExempt).map((l) => l.itemId),
+        } as unknown as Prisma.InputJsonObject,
         createdBy: actorName(actor),
         lines: {
-          create: input.lines.map((l, i) => ({
+          create: priced.lines.map((l, i) => ({
             lineNo: i + 1,
             itemId: l.itemId,
             qty: l.qty,
             rate: l.rate,
             discount: l.discount,
-            amount: Math.round(Math.max(0, l.qty * l.rate - l.discount) * 100) / 100,
+            amount: l.amount,
           })),
         },
       },
@@ -213,9 +253,22 @@ export async function createSale(actor: Actor, raw: unknown): Promise<PosSale> {
         createdBy: actorName(actor),
       })),
     });
+    await commitPromotionUsage(tx, priced, actorName(actor));
     return sale;
   });
   return getSale(actor, created.id);
+}
+
+/** Prices a cart the way the sale will be charged (shown on the terminal before payment). */
+export async function quoteSale(actor: Actor, raw: unknown): Promise<PosQuote> {
+  const input = quoteSchema.parse(raw);
+  const counter = await requireCounter(actor, input.counterId);
+  return db().$transaction(async (tx) => {
+    const priced = await priceSale(tx, counter.businessUnitId, input);
+    const balance = input.customerMobile ? await pointsBalance(tx, counter.businessUnitId, input.customerMobile) : null;
+    const { usage: _usage, taxable: _taxable, ...quote } = priced;
+    return { ...quote, pointsBalance: balance };
+  });
 }
 
 async function getSale(actor: Actor, id: string): Promise<PosSale> {
@@ -230,9 +283,29 @@ export async function voidSale(actor: Actor, id: string, raw: unknown): Promise<
   const { reason } = voidSchema.parse(raw);
   const sale = await getSale(actor, id);
   if (sale.status === "VOIDED") throw badRequest(`${sale.number} is already voided.`);
-  const row = await db().posSale.findUniqueOrThrow({ where: { id }, select: { businessUnitId: true, warehouseId: true } });
+  const row = await db().posSale.findUniqueOrThrow({ where: { id }, select: { businessUnitId: true, warehouseId: true, counterId: true, promotions: true } });
   await db().$transaction(async (tx) => {
-    await tx.posSale.update({ where: { id }, data: { status: "VOIDED", voidReason: reason, voidedBy: actorName(actor), voidedAt: new Date() } });
+    // Only one void wins: the status check and the update happen together.
+    const flipped = await tx.posSale.updateMany({
+      where: { id, status: "COMPLETED" },
+      data: { status: "VOIDED", voidReason: reason, voidedBy: actorName(actor), voidedAt: new Date() },
+    });
+    if (flipped.count === 0) throw badRequest(`${sale.number} is already voided.`);
+    await releasePromotionUsage(tx, row.businessUnitId, row.promotions, actorName(actor));
+    await tx.posActivityLog.create({
+      data: {
+        businessUnitId: row.businessUnitId,
+        counterId: row.counterId,
+        type: "SALE_VOID",
+        qty: sale.lines.reduce((t, l) => t + l.qty, 0),
+        amount: sale.total,
+        customer: sale.customerName || sale.customerMobile || null,
+        reference: sale.number,
+        saleId: id,
+        reason,
+        actor: actorName(actor),
+      },
+    });
     const qty = new Map<string, number>();
     for (const l of sale.lines) qty.set(l.itemId, (qty.get(l.itemId) ?? 0) + l.qty);
     await tx.stockEntry.createMany({
@@ -250,6 +323,27 @@ export async function voidSale(actor: Actor, id: string, raw: unknown): Promise<
     });
   });
   return getSale(actor, id);
+}
+
+/** Active tables of the counter's floors (all floors when the counter names none). */
+export async function counterTables(actor: Actor, counterId: string): Promise<PosTable[]> {
+  const counter = await requireCounter(actor, counterId);
+  const floors = (counter.floorName ?? "")
+    .split(",")
+    .map((f) => f.trim().toLowerCase())
+    .filter(Boolean);
+  const rows = await setupRecordsForUnit(db(), counter.businessUnitId, "TABLE");
+  return rows
+    .filter((t) => t.isActive !== false)
+    .filter((t) => floors.length === 0 || floors.includes(String(t.floorName ?? "").trim().toLowerCase()))
+    .map((t) => ({
+      id: t.id,
+      tableName: String(t.tableName ?? ""),
+      floorName: String(t.floorName ?? ""),
+      capacity: Number(t.capacity) || 0,
+      status: String(t.status ?? "Available"),
+    }))
+    .filter((t) => t.tableName);
 }
 
 /** Items a counter can sell, with their price and the stock in its warehouse. */

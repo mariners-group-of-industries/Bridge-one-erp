@@ -9,6 +9,7 @@ import {
   Flag,
   Heart,
   Keyboard,
+  Loader2,
   LogOut,
   Mic,
   Moon,
@@ -292,40 +293,102 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
   );
 }
 
+/** Cookie the server reads to narrow every module to the chosen business unit (lib/auth/business-unit-scope.ts). */
+const BUSINESS_UNIT_COOKIE = "erp_bu";
+
+const BUSINESS_UNIT_LOGOS: Record<string, string> = {
+  "mariners group": "/business-units/mariners-group.png",
+  "mohs group": "/business-units/mohs-group.png",
+  "marinozz group": "/business-units/marinozz-group.png",
+  marinozz: "/business-units/marinozz-group.png",
+  mohs: "/business-units/mohs-group.png",
+};
+
+function BusinessUnitLogo({ name, className = "h-5 w-7" }: { name?: string | null; className?: string }) {
+  const src = name ? BUSINESS_UNIT_LOGOS[name.trim().toLowerCase()] : undefined;
+  if (!src) return <Building2 className="size-4 shrink-0 text-ink-faint" />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" className={cn("shrink-0 object-contain", className)} />
+  );
+}
+
 function BusinessUnitSwitcher() {
   const [open, setOpen] = useState(false);
-  // TODO: wire to real business units from context
-  const units = [{ id: "1", name: "Mariners Group" }];
-  const [selected, setSelected] = useState(units[0]);
+  const [switching, setSwitching] = useState(false);
+  const { user } = useSession();
+  const list = useResource(user ? "navbar-business-units" : null, () =>
+    apiRequest<{ units: { id: string; name: string }[]; selected: string | null }>("/api/auth/business-units"),
+  );
+  const units = list.data?.units ?? [];
+  const selected = units.find((u) => u.id === list.data?.selected) ?? null;
+
+  // A unit the user can no longer access: drop the stale cookie.
+  useEffect(() => {
+    if (list.data && !list.data.selected && document.cookie.includes(`${BUSINESS_UNIT_COOKIE}=`)) {
+      document.cookie = `${BUSINESS_UNIT_COOKIE}=; path=/; max-age=0; samesite=lax`;
+    }
+  }, [list.data]);
+
+  /** Switches the whole app and lands on the Dashboard for the chosen unit. */
+  const choose = (id: string | null) => {
+    setOpen(false);
+    if (id === (selected?.id ?? null)) return;
+    setSwitching(true);
+    document.cookie = id
+      ? `${BUSINESS_UNIT_COOKIE}=${encodeURIComponent(id)}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`
+      : `${BUSINESS_UNIT_COOKIE}=; path=/; max-age=0; samesite=lax`;
+    // Full reload to Dashboard drops all in-memory stores/caches from the previous Business Unit.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = "/";
+  };
+
+  if (units.length === 0) return null;
+  const label = selected?.name ?? (units.length === 1 ? units[0].name : "All Business Units");
 
   return (
     <div className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label="Business unit"
-        className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 py-1 hover:bg-control focus-visible:outline-2 sm:min-h-0 sm:min-w-0"
+        aria-label={`Business unit: ${label}`}
+        aria-expanded={open}
+        disabled={switching}
+        className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 py-1 hover:bg-control focus-visible:outline-2 disabled:opacity-60 sm:min-h-0 sm:min-w-0"
       >
-        <Building2 className="size-4 text-ink-faint" />
-        <span className="hidden max-w-28 truncate text-sm text-ink sm:inline">{selected.name}</span>
+        {switching ? (
+          <Loader2 className="size-4 animate-spin text-ink-faint" />
+        ) : (
+          <BusinessUnitLogo name={selected?.name ?? (units.length === 1 ? units[0].name : null)} className="h-4.5 w-6" />
+        )}
+        <span className="hidden max-w-36 truncate text-sm text-ink sm:inline">{label}</span>
         <ChevronDown className="hidden size-3 text-ink-faint sm:block" aria-hidden />
       </button>
       {open && (
-        <Popover onClose={() => setOpen(false)} className="right-0 w-56">
+        <Popover onClose={() => setOpen(false)} className="right-0 w-60">
           <p className="px-3 py-2 text-xs font-medium text-ink-faint uppercase border-b border-line">Business Unit</p>
           <div className="p-1">
+            {units.length > 1 && (
+              <button
+                type="button"
+                onClick={() => choose(null)}
+                className={cn("flex min-h-9 w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-ink hover:bg-control", !selected && "bg-control font-medium")}
+              >
+                <span className="flex w-7 shrink-0 items-center justify-center">
+                  <Building2 className="size-4 text-ink-faint" />
+                </span>
+                All Business Units
+              </button>
+            )}
             {units.map((unit) => (
               <button
                 key={unit.id}
                 type="button"
-                onClick={() => { setSelected(unit); setOpen(false); }}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-ink hover:bg-control",
-                  unit.id === selected.id && "bg-control font-medium",
-                )}
+                onClick={() => choose(unit.id)}
+                className={cn("flex min-h-9 w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-ink hover:bg-control", unit.id === selected?.id && "bg-control font-medium")}
               >
-                <Building2 className="size-4 text-ink-faint" />
-                {unit.name}
+                <BusinessUnitLogo name={unit.name} className="h-5 w-7" />
+                <span className="truncate">{unit.name}</span>
               </button>
             ))}
           </div>

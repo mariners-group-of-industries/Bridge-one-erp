@@ -68,6 +68,12 @@ const headerFields = {
   transporterName: optionalText("Transporter", 150),
   /** Registered vehicle; its number is copied into vehicleNo. */
   vehicleId: optionalId,
+  /** "Others" vehicle (no vehicleId): details typed on the delivery. */
+  vehicleSize: optionalText("Vehicle size", 50),
+  vehicleName: optionalText("Vehicle name", 100),
+  chassisNumber: optionalText("Chassis number", 60),
+  serviceProvider: optionalText("Service provider", 150),
+  vehicleContact: optionalPhone("Vehicle contact number"),
   /** Driver (Employee); driverName is for an external driver. */
   driverEmployeeId: optionalId,
   securityCode: optionalText("Security code", 40),
@@ -462,7 +468,7 @@ export interface DeliveryDetail {
   driverEmployeeId: string | null;
   driverEmployeeName: string | null;
   vehicleSize: string | null;
-  /** The registered vehicle's name, chassis, service provider and its contact number. */
+  /** Name, chassis, service provider and contact of the registered vehicle, or as typed for an "Others" vehicle. */
   vehicleName: string | null;
   chassisNumber: string | null;
   serviceProvider: string | null;

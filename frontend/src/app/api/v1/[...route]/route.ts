@@ -62,7 +62,7 @@ async function handleGET(
   const { route } = await params;
   const path = route.join("/");
   const searchParams = new URL(request.url).searchParams;
-  const pActor = { id: actor.id, name: actor.name ?? actor.id, isMaster: actor.isMaster, via: actor.via };
+  const pActor = { id: actor.id, name: actor.name ?? actor.id, isMaster: actor.isMaster, via: actor.via, businessUnitScope: actor.businessUnitScope };
 
   try {
     // 1. MASTER DATA
@@ -76,11 +76,11 @@ async function handleGET(
       return NextResponse.json({ success: true, data });
     }
     if (path === "master/suppliers") {
-      const data = await purchaseStore.getSuppliers();
+      const data = await purchaseStore.getSuppliers(pActor);
       return NextResponse.json({ success: true, data });
     }
     if (path === "master/items") {
-      const data = await purchaseStore.getItems();
+      const data = await purchaseStore.getItems(pActor);
       return NextResponse.json({ success: true, data });
     }
     if (path === "master/purchase-form-options") {
@@ -380,15 +380,15 @@ async function handlePOST(
     const body = await request.json().catch(() => ({}));
     // Recorded as "prepared by" / "received by": the signed-in user.
     const actorName = actor.name ?? actor.id;
-    const pActor = { id: actor.id, name: actorName, isMaster: actor.isMaster, via: actor.via };
+    const pActor = { id: actor.id, name: actorName, isMaster: actor.isMaster, via: actor.via, businessUnitScope: actor.businessUnitScope };
 
     // Quick-create Master Data (Supplier & Item) from Purchase forms
     if (path === "master/suppliers") {
-      const created = await purchaseStore.quickCreateSupplier(body);
+      const created = await purchaseStore.quickCreateSupplier(body, pActor);
       return NextResponse.json({ success: true, data: created }, { status: 201 });
     }
     if (path === "master/items") {
-      const created = await purchaseStore.quickCreateItem(body);
+      const created = await purchaseStore.quickCreateItem(body, pActor);
       return NextResponse.json({ success: true, data: created }, { status: 201 });
     }
 
@@ -627,7 +627,7 @@ async function handlePUT(
     const body = await request.json().catch(() => ({}));
     // Recorded as "prepared by" / "received by": the signed-in user.
     const actorName = actor.name ?? actor.id;
-    const pActor = { id: actor.id, name: actorName, isMaster: actor.isMaster, via: actor.via };
+    const pActor = { id: actor.id, name: actorName, isMaster: actor.isMaster, via: actor.via, businessUnitScope: actor.businessUnitScope };
 
     // Update Requisition
     if (

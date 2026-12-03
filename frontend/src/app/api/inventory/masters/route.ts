@@ -37,6 +37,7 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
         altUom: true,
         altUomFactor: true,
         barcode: true,
+        allowedWarehouseIds: true,
         category: { select: { name: true } },
       },
       orderBy: { name: "asc" },
@@ -49,7 +50,13 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
     }),
     prisma.salesOrder.findMany({ where: { businessUnitId: { in: unitIds } }, select: { id: true, number: true }, orderBy: { createdAt: "desc" }, take: 200 }),
     prisma.supplier.findMany({ where: { businessUnitId: { in: unitIds }, isActive: true }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } }),
-    prisma.costCenter.findMany({ where: { status: "ACTIVE" }, select: { id: true, code: true, name: true }, orderBy: { code: "asc" } }),
+    prisma.costCenter.findMany({
+      where: actor.businessUnitScope
+        ? { status: "ACTIVE", officeId: { in: (await prisma.office.findMany({ where: { businessUnitId: actor.businessUnitScope }, select: { id: true } })).map((o) => o.id) } }
+        : { status: "ACTIVE" },
+      select: { id: true, code: true, name: true },
+      orderBy: { code: "asc" },
+    }),
     prisma.account.findMany({ where: { accountType: "EXPENSE", isGroup: false, status: "ACTIVE" }, select: { id: true, code: true, name: true }, orderBy: { code: "asc" } }),
     // Report headers: the user's company name and address.
     prisma.businessUnit.findFirst({ where: { id: { in: unitIds } }, select: { company: { select: { name: true, address: true } } }, orderBy: { name: "asc" } }),
@@ -112,6 +119,7 @@ export const GET = apiHandler("purchase:read", async (_request, _context, actor)
       altUomFactor: num(i.altUomFactor),
       supplierIds: [...(suppliersOf.get(i.id) ?? [])],
       barcode: i.barcode ?? null,
+      allowedWarehouseIds: i.allowedWarehouseIds ?? [],
     })),
     employees: employees.map((e) => ({ id: e.id, code: e.employeeCode, name: e.name, department: e.department ?? null, phone: e.mobile ?? null })),
     salesOrders: salesOrders.map((s) => ({ id: s.id, number: s.number })),

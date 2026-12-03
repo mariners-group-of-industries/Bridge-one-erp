@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
+  ArrowRight,
   Calendar,
   CalendarDays,
   Check,
@@ -14,11 +17,15 @@ import {
   Circle,
   Clock,
   Download,
+  GripVertical,
   History,
   Kanban,
   ListTodo,
+  Loader2,
+  OctagonAlert,
   Paperclip,
   Plus,
+  RefreshCw,
   Repeat,
   Search,
   Trash2,
@@ -42,6 +49,7 @@ import { Slider } from "@/components/ui/shadcn/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/shadcn/tabs";
 import { Textarea } from "@/components/ui/shadcn/textarea";
 import { useToast } from "@/components/ui/toast";
+import { connectPaths } from "@/features/connect/paths";
 import type {
   ConnectTaskRecord,
   RecurringType,
@@ -50,6 +58,7 @@ import type {
   TaskStatus,
 } from "@/lib/connect/tasks-db";
 import { cn } from "@/lib/utils";
+import { announceTasksChanged, useTasksLiveSync } from "./task-sync";
 
 interface DirectoryMember {
   id: string;
@@ -90,12 +99,45 @@ function projectPillClass(project: string): string {
   return "bg-control text-ink-muted border-line";
 }
 
-const STATUS_COLUMNS: Array<{ status: TaskStatus; label: string; dot: string }> = [
-  { status: "NOT_STARTED", label: "To Do", dot: "bg-slate-400" },
-  { status: "IN_PROGRESS", label: "In Progress", dot: "bg-blue-500" },
-  { status: "SUBMITTED_FOR_APPROVAL", label: "In Review", dot: "bg-amber-500" },
-  { status: "VERIFIED_COMPLETED", label: "Done", dot: "bg-emerald-500" },
+/**
+ * Board columns / list groups. Every open status has a home: a task the
+ * supervisor sent back (REJECTED) waits in To Do with a "Returned" flag, and
+ * BLOCKED gets its own lane so stuck work is never hidden.
+ */
+const STATUS_COLUMNS: Array<{ status: TaskStatus; label: string; dot: string; hint: string; also?: TaskStatus[] }> = [
+  { status: "NOT_STARTED", label: "To Do", dot: "bg-slate-400", hint: "Not started or returned for rework", also: ["REJECTED"] },
+  { status: "IN_PROGRESS", label: "In Progress", dot: "bg-blue-500", hint: "Being worked on" },
+  { status: "BLOCKED", label: "Blocked", dot: "bg-rose-500", hint: "Waiting on someone else" },
+  { status: "SUBMITTED_FOR_APPROVAL", label: "In Review", dot: "bg-amber-500", hint: "Waiting for supervisor check" },
+  { status: "VERIFIED_COMPLETED", label: "Done", dot: "bg-emerald-500", hint: "Verified complete" },
 ];
+
+/** The board column / list group a task sits in (REJECTED → To Do). */
+function columnOf(status: TaskStatus): TaskStatus {
+  return STATUS_COLUMNS.find((c) => c.status === status || c.also?.includes(status))?.status ?? "NOT_STARTED";
+}
+
+/** Progress that goes with a manual status change. */
+function progressFor(target: TaskStatus, current: number): number {
+  if (target === "VERIFIED_COMPLETED" || target === "SUBMITTED_FOR_APPROVAL") return 100;
+  if (target === "NOT_STARTED") return 0;
+  if (target === "BLOCKED") return current;
+  return Math.min(Math.max(current, 25), 95);
+}
+
+const PRIORITY_STRIPE: Record<TaskPriority, string> = {
+  CRITICAL: "before:bg-rose-500",
+  HIGH: "before:bg-amber-500",
+  MEDIUM: "before:bg-blue-500",
+  LOW: "before:bg-slate-300 dark:before:bg-slate-600",
+};
+
+type PatchPayload = {
+  status?: TaskStatus;
+  progressPercent?: number;
+  checklist?: TaskChecklistItem[];
+  staffRemarks?: string;
+};
 
 const PRIORITY_BADGE: Record<TaskPriority, { label: string; variant: "destructive" | "warning" | "info" | "secondary" }> = {
   CRITICAL: { label: "Critical", variant: "destructive" },
@@ -114,11 +156,60 @@ const STATUS_LABEL: Record<TaskStatus, string> = {
   CANCELLED: "Cancelled",
 };
 
+interface LoadedTaskData {
+  tasks?: ConnectTaskRecord[];
+  currentUser?: CurrentUserInfo;
+  members?: DirectoryMember[];
+  error?: string;
+}
+
+/** Tasks the user may see + the member directory. Never throws. */
+async function fetchTaskData(): Promise<LoadedTaskData> {
+  try {
+    const [tasksRes, dirRes] = await Promise.all([
+      fetch("/api/connect/tasks", { cache: "no-store" }),
+      fetch("/api/connect/directory?limit=500", { cache: "no-store" }),
+    ]);
+    const tasksJson = await tasksRes.json().catch(() => null);
+    const dirJson = dirRes.ok ? await dirRes.json().catch(() => null) : null;
+    const members: DirectoryMember[] | undefined = dirJson?.success && Array.isArray(dirJson.employees) ? dirJson.employees : undefined;
+    if (!tasksRes.ok || !tasksJson?.success || !Array.isArray(tasksJson.tasks)) {
+      return { members, error: tasksJson?.error || "Could not load tasks." };
+    }
+    return { tasks: tasksJson.tasks, currentUser: tasksJson.currentUser ?? undefined, members };
+  } catch {
+    return { error: "Could not reach the server." };
+  }
+}
+
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+/** Soft tinted avatar per person (stable by name), so owners are easy to spot on the board. */
+const AVATAR_TONES = [
+  "bg-blue-500/10 text-blue-700 dark:text-blue-300",
+  "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300",
+  "bg-violet-500/10 text-violet-700 dark:text-violet-300",
+  "bg-slate-500/10 text-slate-700 dark:text-slate-300",
+] as const;
+
+function avatarTone(name: string): string {
+  let h = 0;
+  for (let i = 0; i < name.length; i += 1) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return AVATAR_TONES[h % AVATAR_TONES.length];
+}
+
+/** Progress bar colour follows the lane the task is in (blue, red, amber, green). */
+function progressTone(status: TaskStatus): string {
+  const lane = columnOf(status);
+  return STATUS_COLUMNS.find((c) => c.status === lane)?.dot ?? "bg-blue-500";
 }
 
 function formatDueDate(iso: string): string {
@@ -127,20 +218,105 @@ function formatDueDate(iso: string): string {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 
-export function TaskAllocationView() {
+type DueFilter = "ALL" | "OVERDUE" | "WEEK" | "BLOCKED";
+type SortKey = "smart" | "due" | "priority" | "newest";
+
+const PRIORITY_RANK: Record<TaskPriority, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+
+/** Whole days from today to the due date (negative = late), by local calendar day. */
+function daysUntil(iso: string): number | null {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const today = new Date();
+  const a = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const b = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.round((b - a) / 86_400_000);
+}
+
+/** "3d late" / "Today" / "Tomorrow" / "2d left" / "12 Dec" — finished tasks just show the date. */
+function dueInfo(task: ConnectTaskRecord): { label: string; tone: "late" | "soon" | "normal" } {
+  const closed = task.status === "VERIFIED_COMPLETED" || task.status === "SUBMITTED_FOR_APPROVAL";
+  const days = daysUntil(task.deadline);
+  if (closed || days === null) return { label: formatDueDate(task.deadline), tone: "normal" };
+  if (days < 0) return { label: `${-days}d late`, tone: "late" };
+  if (days === 0) return { label: "Today", tone: "soon" };
+  if (days === 1) return { label: "Tomorrow", tone: "soon" };
+  if (days <= 3) return { label: `${days}d left`, tone: "soon" };
+  return { label: formatDueDate(task.deadline), tone: "normal" };
+}
+
+const DUE_TONE: Record<"late" | "soon" | "normal", string> = {
+  late: "font-medium text-danger",
+  soon: "font-medium text-amber-700 dark:text-amber-300",
+  normal: "text-ink-muted",
+};
+
+/** Smart = overdue first, then priority, then nearest due date. */
+function sortTasks(list: ConnectTaskRecord[], key: SortKey): ConnectTaskRecord[] {
+  const due = (t: ConnectTaskRecord) => new Date(t.deadline).getTime() || 0;
+  const created = (t: ConnectTaskRecord) => new Date(t.createdAt).getTime() || 0;
+  const out = [...list];
+  if (key === "newest") return out.sort((a, b) => created(b) - created(a));
+  if (key === "due") return out.sort((a, b) => due(a) - due(b));
+  if (key === "priority") return out.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || due(a) - due(b));
+  return out.sort(
+    (a, b) => Number(b.isOverdue) - Number(a.isOverdue) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || due(a) - due(b)
+  );
+}
+
+/** Coloured top edge per lane, matching its status dot. */
+const LANE_ACCENT: Partial<Record<TaskStatus, string>> = {
+  NOT_STARTED: "border-t-slate-400",
+  IN_PROGRESS: "border-t-blue-500",
+  BLOCKED: "border-t-rose-500",
+  SUBMITTED_FOR_APPROVAL: "border-t-amber-500",
+  VERIFIED_COMPLETED: "border-t-emerald-500",
+};
+
+/** Slim scrollbars for the board, its lanes and the list (Firefox + Chromium). */
+const THIN_SCROLL =
+  "[scrollbar-width:thin] [scrollbar-color:var(--color-line-strong,#cbd5e1)_transparent] [&::-webkit-scrollbar]:size-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-track]:bg-transparent";
+
+/** The Done lane shows this many cards until "Show all" is pressed, so the board stays light. */
+const DONE_LANE_LIMIT = 15;
+
+export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation" | "kanban" } = {}) {
+  const isKanbanMode = mode === "kanban";
+  const searchParams = useSearchParams();
+  const initialScopeParam = searchParams.get("scope");
+  const initialTaskParam = searchParams.get("task");
+  const laneParam = searchParams.get("lane");
   const toast = useToast();
   const [tasks, setTasks] = useState<ConnectTaskRecord[]>([]);
   const [members, setMembers] = useState<DirectoryMember[]>([]);
   const [currentUser, setCurrentUser] = useState<CurrentUserInfo | null>(null);
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<ViewTab>("list");
+  const [view, setView] = useState<ViewTab>(isKanbanMode ? "board" : "list");
 
-  // Filters
-  const [scope, setScope] = useState<ScopeFilter>("all");
-  const [search, setSearch] = useState("");
-  const [memberFilter, setMemberFilter] = useState<string>("ALL");
+  // Filters (initialized from URL so switching between Task Allocation and Kanban Flow keeps filters)
+  const [scope, setScope] = useState<ScopeFilter>(
+    initialScopeParam === "mine" || initialScopeParam === "created" ? initialScopeParam : "all"
+  );
+  const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
+  const [memberFilter, setMemberFilter] = useState<string>(() => searchParams.get("member") ?? "ALL");
   const [memberFilterOpen, setMemberFilterOpen] = useState(false);
-  const [priorityFilter, setPriorityFilter] = useState<string>("ALL");
+  const [priorityFilter, setPriorityFilter] = useState<string>(() => searchParams.get("priority") ?? "ALL");
+  const [dueFilter, setDueFilter] = useState<DueFilter>(() => {
+    const v = searchParams.get("due");
+    return v === "OVERDUE" || v === "WEEK" || v === "BLOCKED" ? v : "ALL";
+  });
+  const [sortKey, setSortKey] = useState<SortKey>(() => {
+    const v = searchParams.get("sort");
+    return v === "due" || v === "priority" || v === "newest" ? v : "smart";
+  });
+  const [showAllDone, setShowAllDone] = useState(false);
+  /** The board's horizontal scroller, and whether there are lanes hidden to either side. */
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [boardEdges, setBoardEdges] = useState({ left: false, right: false });
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+
+  // Recently allocated tasks banner (links directly to Kanban Flow)
+  const [lastAllocated, setLastAllocated] = useState<ConnectTaskRecord[]>([]);
 
   // Collapsed groups in List View
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -162,57 +338,63 @@ export function TaskAllocationView() {
   const [teamPickedIds, setTeamPickedIds] = useState<string[]>([]);
 
   // Task Detail Sheet
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(() => (isKanbanMode ? null : initialTaskParam));
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
+  const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
+  /** Tasks with a save in flight (card shows a spinner, move buttons are locked). */
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
-    try {
-      const [tasksRes, dirRes] = await Promise.all([
-        fetch("/api/connect/tasks", { cache: "no-store" }),
-        fetch("/api/connect/directory?limit=500", { cache: "no-store" }),
-      ]);
-      const tasksJson = await tasksRes.json();
-      if (tasksJson.success && Array.isArray(tasksJson.tasks)) {
-        setTasks(tasksJson.tasks);
-        if (tasksJson.currentUser) setCurrentUser(tasksJson.currentUser);
-      }
-      if (dirRes.ok) {
-        const dirJson = await dirRes.json();
-        if (dirJson.success && Array.isArray(dirJson.employees)) {
-          setMembers(dirJson.employees);
-        }
-      }
-    } catch {
-      toast.error("Failed to load task allocation data.");
-    } finally {
-      setLoading(false);
+  const buildLinkedHref = useCallback(
+    (targetPath: string, taskId?: string, lane?: TaskStatus) => {
+      const qs = new URLSearchParams();
+      if (dueFilter !== "ALL") qs.set("due", dueFilter);
+      if (sortKey !== "smart") qs.set("sort", sortKey);
+      if (lane) qs.set("lane", lane);
+      if (scope !== "all") qs.set("scope", scope);
+      if (search.trim()) qs.set("search", search.trim());
+      if (memberFilter !== "ALL") qs.set("member", memberFilter);
+      if (priorityFilter !== "ALL") qs.set("priority", priorityFilter);
+      if (taskId) qs.set("task", taskId);
+      const query = qs.toString();
+      return query ? `${targetPath}?${query}` : targetPath;
+    },
+    [scope, search, memberFilter, priorityFilter, dueFilter, sortKey]
+  );
+
+  const applyLoaded = useCallback((data: LoadedTaskData) => {
+    if (data.error) setLoadError(data.error);
+    else {
+      setTasks(data.tasks ?? []);
+      setLoadError(null);
+      setLastSyncedAt(new Date());
+      if (data.currentUser) setCurrentUser(data.currentUser);
     }
-  }, [toast]);
+    if (data.members) setMembers(data.members);
+    setLoading(false);
+  }, []);
+
+  /** Reloads tasks + the member directory (Refresh, after creating tasks). */
+  const loadData = useCallback(async () => applyLoaded(await fetchTaskData()), [applyLoaded]);
+
+  useTasksLiveSync(loadData);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      fetch("/api/connect/tasks", { cache: "no-store" }).then((r) => r.json()),
-      fetch("/api/connect/directory?limit=500", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
-    ])
-      .then(([tasksJson, dirJson]) => {
-        if (!active) return;
-        if (tasksJson?.success && Array.isArray(tasksJson.tasks)) {
-          setTasks(tasksJson.tasks);
-          if (tasksJson.currentUser) setCurrentUser(tasksJson.currentUser);
-        }
-        if (dirJson?.success && Array.isArray(dirJson.employees)) setMembers(dirJson.employees);
-      })
-      .catch(() => {
-        if (active) toast.error("Failed to load task allocation data.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    fetchTaskData().then((data) => {
+      if (active) applyLoaded(data);
+    });
     return () => {
       active = false;
     };
-  }, [toast]);
+  }, [applyLoaded]);
+
+  async function refresh() {
+    setRefreshing(true);
+    await loadData();
+    setRefreshing(false);
+  }
 
   // Merge directory members + any task assignees not in directory
   const allMembers = useMemo<DirectoryMember[]>(() => {
@@ -258,6 +440,12 @@ export function TaskAllocationView() {
       if (priorityFilter !== "ALL" && t.priority !== priorityFilter) {
         return false;
       }
+      if (dueFilter === "BLOCKED" && t.status !== "BLOCKED") return false;
+      if (dueFilter === "OVERDUE" && !(t.isOverdue && t.status !== "VERIFIED_COMPLETED")) return false;
+      if (dueFilter === "WEEK") {
+        const d = daysUntil(t.deadline);
+        if (t.status === "VERIFIED_COMPLETED" || d === null || d > 7) return false;
+      }
       if (q) {
         const hit =
           t.title.toLowerCase().includes(q) ||
@@ -269,16 +457,43 @@ export function TaskAllocationView() {
       }
       return true;
     });
-  }, [activeTasks, scope, currentUser, memberFilter, priorityFilter, search]);
+  }, [activeTasks, scope, currentUser, memberFilter, priorityFilter, dueFilter, search]);
+
+  /** Counts for the quick filter chips (before the chip itself is applied). */
+  const quickCounts = useMemo(() => {
+    let overdue = 0;
+    let week = 0;
+    let blocked = 0;
+    for (const t of activeTasks) {
+      if (t.status === "VERIFIED_COMPLETED") continue;
+      if (t.isOverdue) overdue += 1;
+      const d = daysUntil(t.deadline);
+      if (d !== null && d <= 7) week += 1;
+      if (t.status === "BLOCKED") blocked += 1;
+    }
+    return { OVERDUE: overdue, WEEK: week, BLOCKED: blocked };
+  }, [activeTasks]);
+
+  const filtersActive =
+    scope !== "all" || search.trim() !== "" || memberFilter !== "ALL" || priorityFilter !== "ALL" || dueFilter !== "ALL";
+
+  function clearFilters() {
+    setScope("all");
+    setSearch("");
+    setMemberFilter("ALL");
+    setPriorityFilter("ALL");
+    setDueFilter("ALL");
+  }
 
   const kpis = useMemo(() => {
     const total = filteredTasks.length;
     const inProgress = filteredTasks.filter((t) => t.status === "IN_PROGRESS" || t.status === "SUBMITTED_FOR_APPROVAL").length;
     const done = filteredTasks.filter((t) => t.status === "VERIFIED_COMPLETED").length;
-    const overdue = filteredTasks.filter((t) => t.isOverdue).length;
+    const overdue = filteredTasks.filter((t) => t.isOverdue && t.status !== "VERIFIED_COMPLETED").length;
+    const blocked = filteredTasks.filter((t) => t.status === "BLOCKED").length;
     const avgProgress =
       total > 0 ? Math.round(filteredTasks.reduce((sum, t) => sum + t.progressPercent, 0) / total) : 0;
-    return { total, inProgress, done, overdue, avgProgress };
+    return { total, inProgress, done, overdue, blocked, avgProgress };
   }, [filteredTasks]);
 
   const activeTask = useMemo(
@@ -286,29 +501,50 @@ export function TaskAllocationView() {
     [tasks, activeTaskId]
   );
 
-  async function patchTask(
-    taskId: string,
-    payload: {
-      status?: TaskStatus;
-      progressPercent?: number;
-      checklist?: TaskChecklistItem[];
-      staffRemarks?: string;
+  function setPending(taskId: string, on: boolean) {
+    setPendingIds((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(taskId);
+      else next.delete(taskId);
+      return next;
+    });
+  }
+
+  /**
+   * Saves a staff update. The change shows at once (optimistic) and is rolled
+   * back if the server refuses it. Returns whether it was saved.
+   */
+  async function patchTask(taskId: string, payload: PatchPayload): Promise<boolean> {
+    const before = tasks.find((t) => t.id === taskId);
+    if (before) {
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, ...payload } : t)));
     }
-  ) {
+    setPending(taskId, true);
     try {
       const res = await fetch(`/api/connect/tasks/${taskId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mutationType: "STAFF_UPDATE", ...payload }),
       });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        toast.error(json.error || "Could not update task.");
-        return;
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        if (before) setTasks((prev) => prev.map((t) => (t.id === taskId ? before : t)));
+        toast.error(json?.error || "Could not update task.");
+        return false;
       }
-      setTasks((prev) => prev.map((t) => (t.id === taskId ? json.task : t)));
+      const saved = json.task as ConnectTaskRecord;
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? saved : t)));
+      announceTasksChanged();
+      if (payload.status === "VERIFIED_COMPLETED" && saved.status === "SUBMITTED_FOR_APPROVAL") {
+        toast.success("This task needs supervisor review, so it was sent to In Review.");
+      }
+      return true;
     } catch {
-      toast.error("Failed to update task.");
+      if (before) setTasks((prev) => prev.map((t) => (t.id === taskId ? before : t)));
+      toast.error("Could not reach the server. The change was not saved.");
+      return false;
+    } finally {
+      setPending(taskId, false);
     }
   }
 
@@ -322,11 +558,17 @@ export function TaskAllocationView() {
       }
       setTasks((prev) => prev.filter((t) => t.id !== taskId));
       setActiveTaskId(null);
+      announceTasksChanged();
       toast.success("Task deleted.");
     } catch {
       toast.error("Failed to delete task.");
     }
   }
+  /** Quick-add assignee: the member picked, else the signed-in user's own employee record. Never a random member. */
+  const quickAssignee =
+    quickAssigneeId ||
+    (currentUser?.employeeId && allMembers.some((m) => m.id === currentUser.employeeId) ? currentUser.employeeId : "");
+
   function openAllocateFor(initial: DirectoryMember[], dueDate?: string) {
     setSelectedAssignees(initial);
     setDefaultDueDate(dueDate ?? null);
@@ -336,9 +578,9 @@ export function TaskAllocationView() {
   async function handleQuickAdd(e: React.FormEvent) {
     e.preventDefault();
     const title = quickTitle.trim();
-    const member = allMembers.find((m) => m.id === quickAssigneeId) ?? allMembers[0];
+    const member = allMembers.find((m) => m.id === quickAssignee);
     if (!title || !member) {
-      toast.error("Enter a task title and pick a member.");
+      toast.error("Enter a task title and pick who does it.");
       return;
     }
     setQuickSaving(true);
@@ -361,8 +603,17 @@ export function TaskAllocationView() {
         toast.error(json.error || "Could not allocate task.");
         return;
       }
+      const createdList: ConnectTaskRecord[] = Array.isArray(json.tasks)
+        ? json.tasks
+        : json.task
+          ? [json.task]
+          : [];
       setQuickTitle("");
-      toast.success(`Allocated to ${member.name}.`);
+      if (createdList.length > 0 && !isKanbanMode) {
+        setLastAllocated(createdList);
+      }
+      announceTasksChanged();
+      toast.success(`Allocated to ${member.name} & added to Kanban Flow.`);
       void loadData();
     } catch {
       toast.error("Failed to create task.");
@@ -423,19 +674,522 @@ export function TaskAllocationView() {
           list.length > 0 ? Math.round(list.reduce((s, t) => s + t.progressPercent, 0) / list.length) : 0;
         return { member, total: list.length, done, active, avgProgress };
       });
-  }, [allMembers, activeTasks, search]);
+  }, [allMembers, activeTasks, search, currentUser]);
+
+  const moveTaskTo = (task: ConnectTaskRecord, targetStatus: TaskStatus) => {
+    if (pendingIds.has(task.id) || columnOf(task.status) === targetStatus) return;
+    void patchTask(task.id, { status: targetStatus, progressPercent: progressFor(targetStatus, task.progressPercent) });
+  };
+
+  const columnTasks = (status: TaskStatus) =>
+    sortTasks(
+      filteredTasks.filter((t) => columnOf(t.status) === status),
+      sortKey
+    );
+
+  // Arriving from a link (?task= or ?lane=): bring that card / lane into view once the board has loaded.
+  useEffect(() => {
+    if (loading || !isKanbanMode) return;
+    const target = initialTaskParam ? `task-card-${initialTaskParam}` : laneParam ? `lane-${laneParam}` : null;
+    if (!target) return;
+    const t = window.setTimeout(() => {
+      document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+    }, 120);
+    return () => window.clearTimeout(t);
+  }, [loading, isKanbanMode, initialTaskParam, laneParam]);
+
+  /** Stage counts. On Task Allocation each stage opens that lane in Kanban Flow; on Kanban it scrolls to the lane. */
+  function updateBoardEdges() {
+    const el = boardRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setBoardEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }
+
+  function scrollBoard(direction: -1 | 1) {
+    const el = boardRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * Math.max(300, el.clientWidth * 0.8), behavior: "smooth" });
+  }
+
+  // Edge state follows the board's size (window resize, data loaded, filters).
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => updateBoardEdges());
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [loading]);
+
+  /** While dragging a card near the board's left/right edge, scroll the board that way. */
+  function autoScrollWhileDragging(e: React.DragEvent<HTMLDivElement>) {
+    const el = boardRef.current;
+    if (!el || !dragTaskId) return;
+    const rect = el.getBoundingClientRect();
+    const zone = 90;
+    if (e.clientX < rect.left + zone) el.scrollLeft -= 18;
+    else if (e.clientX > rect.right - zone) el.scrollLeft += 18;
+  }
+
+  const flowStrip = (
+    <nav aria-label="Flow stages" className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-2xs">
+      {!isKanbanMode && <span className="mr-1 font-medium text-ink-muted">Kanban stages</span>}
+      {STATUS_COLUMNS.map((stage, idx) => {
+        const count = columnTasks(stage.status).length;
+        const chip = (
+          <>
+            <span className={cn("size-2 rounded-full", stage.dot)} aria-hidden="true" />
+            <span className="font-medium text-ink">{stage.label}</span>
+            <span className="rounded-full bg-control px-1.5 text-[11px] font-semibold tabular-nums text-ink-muted">{count}</span>
+          </>
+        );
+        const chipClass =
+          "inline-flex h-7 items-center gap-1.5 rounded-md border border-line/70 bg-canvas px-2.5 transition-colors hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 dark:hover:border-blue-800 dark:hover:bg-blue-950/40";
+        return (
+          <span key={stage.status} className="flex items-center gap-1.5">
+            {isKanbanMode ? (
+              <button
+                type="button"
+                className={chipClass}
+                onClick={() => document.getElementById(`lane-${stage.status}`)?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" })}
+                aria-label={`Go to ${stage.label} (${count})`}
+              >
+                {chip}
+              </button>
+            ) : (
+              <Link href={buildLinkedHref(connectPaths.kanbanFlow, undefined, stage.status)} className={chipClass} aria-label={`Open ${stage.label} in Kanban Flow (${count})`}>
+                {chip}
+              </Link>
+            )}
+            {idx < STATUS_COLUMNS.length - 1 && <ChevronRight className="size-3.5 shrink-0 text-ink-faint" aria-hidden="true" />}
+          </span>
+        );
+      })}
+      {isKanbanMode && (
+        <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 pl-2 text-xs text-ink-muted">
+          <span>
+            Total <strong className="font-semibold tabular-nums text-ink">{kpis.total}</strong>
+          </span>
+          <span>
+            Overdue <strong className={cn("font-semibold tabular-nums", kpis.overdue > 0 ? "text-danger" : "text-ink")}>{kpis.overdue}</strong>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            Progress
+            <span className="h-1.5 w-16 overflow-hidden rounded-full bg-control" aria-hidden="true">
+              <span className="block h-full rounded-full bg-blue-500" style={{ width: `${kpis.avgProgress}%` }} />
+            </span>
+            <strong className="font-semibold tabular-nums text-ink">{kpis.avgProgress}%</strong>
+          </span>
+          <span className="hidden items-center gap-1 sm:inline-flex">
+            <button
+              type="button"
+              onClick={() => scrollBoard(-1)}
+              disabled={!boardEdges.left}
+              aria-label="Scroll lanes left"
+              className="inline-flex size-7 items-center justify-center rounded-md border border-line bg-canvas text-ink-muted transition-colors hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-40"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollBoard(1)}
+              disabled={!boardEdges.right}
+              aria-label="Scroll lanes right"
+              className="inline-flex size-7 items-center justify-center rounded-md border border-line bg-canvas text-ink-muted transition-colors hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-40"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          </span>
+        </span>
+      )}
+    </nav>
+  );
+
+  /** Inline "add to To Do" form, shared by the List footer and the board's To Do lane. */
+  const quickAddForm = (variant: "list" | "board") => (
+    <form
+      onSubmit={handleQuickAdd}
+      className={cn(
+        "flex gap-2",
+        variant === "list"
+          ? "flex-wrap items-center border-t border-line bg-canvas/60 px-4 py-2.5"
+          : "flex-col rounded-lg border border-dashed border-line-strong bg-surface p-2"
+      )}
+    >
+      <label htmlFor={`quick-add-${variant}`} className="sr-only">
+        New task title
+      </label>
+      {variant === "list" && <Plus className="size-3.5 shrink-0 text-ink-faint" aria-hidden="true" />}
+      <Input
+        id={`quick-add-${variant}`}
+        value={quickTitle}
+        onChange={(e) => setQuickTitle(e.target.value)}
+        placeholder={variant === "list" ? "Quick allocate: type a task title…" : "Add a task…"}
+        className={cn("bg-canvas", variant === "list" ? "h-8 min-w-48 flex-1" : "h-8 text-xs")}
+        autoComplete="off"
+      />
+      <div className={cn("flex items-center gap-2", variant === "board" && "w-full")}>
+        <Select value={quickAssignee} onValueChange={setQuickAssigneeId}>
+          <SelectTrigger aria-label="Assign to" className={cn("h-8 text-xs", variant === "list" ? "w-48" : "min-w-0 flex-1")}>
+            <SelectValue placeholder="Assign to…" />
+          </SelectTrigger>
+          <SelectContent>
+            {allMembers.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                {m.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button type="submit" size="sm" variant="outline" className="h-8" disabled={quickSaving || !quickTitle.trim() || !quickAssignee}>
+          {quickSaving ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Plus className="size-3.5" aria-hidden="true" />}
+          {quickSaving ? "Adding…" : "Add"}
+        </Button>
+      </div>
+    </form>
+  );
+
+  const kanbanFlowBoard = (
+    <div className="relative">
+      {/* Fades hint that more lanes are off-screen */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-linear-to-r from-canvas to-transparent transition-opacity",
+          boardEdges.left ? "opacity-100" : "opacity-0"
+        )}
+      />
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-linear-to-l from-canvas to-transparent transition-opacity",
+          boardEdges.right ? "opacity-100" : "opacity-0"
+        )}
+      />
+      <div
+        ref={boardRef}
+        onScroll={updateBoardEdges}
+        onDragOver={autoScrollWhileDragging}
+        tabIndex={0}
+        aria-label="Kanban lanes — scroll sideways for more"
+        className={cn(
+          "-mx-4 snap-x snap-mandatory overflow-x-auto scroll-px-4 px-4 pb-3 focus-visible:outline-none sm:snap-none md:-mx-6 md:scroll-px-6 md:px-6",
+          THIN_SCROLL
+        )}
+      >
+        <div className="flex min-w-max items-start gap-3">
+          {STATUS_COLUMNS.map((col, colIdx) => {
+            const colTasks = columnTasks(col.status);
+            const prevCol = colIdx > 0 ? STATUS_COLUMNS[colIdx - 1] : null;
+            const nextCol = colIdx < STATUS_COLUMNS.length - 1 ? STATUS_COLUMNS[colIdx + 1] : null;
+            const isDropTarget = dragOverStatus === col.status;
+
+            return (
+              <section
+                key={col.status}
+                id={`lane-${col.status}`}
+                aria-label={`${col.label} (${colTasks.length})`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  if (dragOverStatus !== col.status) setDragOverStatus(col.status);
+                }}
+                onDragLeave={(e) => {
+                  // Ignore leaving into a child element; only clear when the pointer leaves the lane.
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOverStatus(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOverStatus(null);
+                  const id = e.dataTransfer.getData("text/plain") || dragTaskId;
+                  setDragTaskId(null);
+                  const dragged = id ? tasks.find((t) => t.id === id) : undefined;
+                  if (dragged) moveTaskTo(dragged, col.status);
+                }}
+                className={cn(
+                  "flex w-[85vw] max-w-[20rem] shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-t-[3px] transition-colors sm:w-[18.5rem]",
+                  LANE_ACCENT[col.status],
+                  isDropTarget
+                    ? "border-blue-400 bg-blue-50/70 ring-2 ring-blue-500/20 dark:border-blue-700 dark:bg-blue-950/30"
+                    : laneParam === col.status
+                      ? "scroll-mx-6 border-blue-300 bg-canvas/70 dark:border-blue-800"
+                      : "scroll-mx-6 border-line bg-canvas/70"
+                )}
+              >
+                <header className="flex items-center justify-between gap-2 border-b border-line bg-surface/80 px-3 py-2.5 backdrop-blur-sm">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className={cn("size-2 rounded-full", col.dot)} aria-hidden="true" />
+                      <h2 className="text-sm font-semibold text-ink">{col.label}</h2>
+                      <span className="rounded-full bg-control px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink">
+                        {colTasks.length}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-ink-faint">{col.hint}</p>
+                  </div>
+                  {col.status === "NOT_STARTED" && (
+                    <Button variant="ghost" size="icon-sm" onClick={() => openAllocateFor([])} aria-label="Allocate a detailed task" title="Allocate a detailed task">
+                      <Plus className="size-4" />
+                    </Button>
+                  )}
+                </header>
+
+                <div
+                  className={cn(
+                    "flex max-h-[calc(100dvh-17rem)] min-h-72 flex-col gap-2 overflow-y-auto overscroll-contain p-2.5",
+                    THIN_SCROLL
+                  )}
+                >
+                  {col.status === "NOT_STARTED" && quickAddForm("board")}
+
+                  {loading &&
+                    [0, 1].map((i) => <div key={i} className="h-28 animate-pulse rounded-lg border border-line bg-surface" aria-hidden="true" />)}
+
+                  {!loading &&
+                    (col.status === "VERIFIED_COMPLETED" && !showAllDone ? colTasks.slice(0, DONE_LANE_LIMIT) : colTasks).map((task) => {
+                      const pri = PRIORITY_BADGE[task.priority] ?? PRIORITY_BADGE.MEDIUM;
+                      const pending = pendingIds.has(task.id);
+                      const doneChecks = task.checklist.filter((c) => c.done).length;
+                      return (
+                        <article
+                          key={task.id}
+                          id={`task-card-${task.id}`}
+                          draggable={!pending}
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData("text/plain", task.id);
+                            e.dataTransfer.effectAllowed = "move";
+                            setDragTaskId(task.id);
+                          }}
+                          onDragEnd={() => {
+                            setDragTaskId(null);
+                            setDragOverStatus(null);
+                          }}
+                          onClick={() => setActiveTaskId(task.id)}
+                          aria-busy={pending || undefined}
+                          className={cn(
+                            "group relative flex shrink-0 cursor-pointer flex-col gap-2 overflow-hidden rounded-lg border border-line bg-surface py-2.5 pr-2.5 pl-3.5 shadow-2xs transition hover:-translate-y-px motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+                            "before:absolute before:inset-y-0 before:left-0 before:w-1 hover:border-line-strong hover:shadow-xs",
+                            PRIORITY_STRIPE[task.priority] ?? PRIORITY_STRIPE.MEDIUM,
+                            initialTaskParam === task.id && "border-blue-400 ring-2 ring-blue-500/30 dark:border-blue-600",
+                            dragTaskId === task.id && "opacity-50",
+                            pending && "cursor-progress"
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="font-mono text-[11px] font-semibold text-ink-faint">{task.taskCode}</span>
+                              {task.status === "REJECTED" && (
+                                <Badge variant="destructive" className="text-[11px]">
+                                  Returned
+                                </Badge>
+                              )}
+                              {task.isOverdue && col.status !== "VERIFIED_COMPLETED" && (
+                                <Badge variant="destructive" className="text-[11px]">
+                                  Overdue
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {pending ? (
+                                <Loader2 className="size-3.5 animate-spin text-ink-muted" aria-label="Saving" />
+                              ) : (
+                                <GripVertical className="size-3.5 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+                              )}
+                              <Badge variant={pri.variant} className="text-[11px]">
+                                {pri.label}
+                              </Badge>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveTaskId(task.id);
+                            }}
+                            className="rounded text-left text-sm font-medium leading-snug text-ink line-clamp-2 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 dark:hover:text-blue-300"
+                          >
+                            {task.title}
+                          </button>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={cn("max-w-40 truncate rounded-full border px-1.5 text-[11px] font-medium", projectPillClass(task.projectName))}>
+                              {task.projectName}
+                            </span>
+                            {task.checklist.length > 0 && (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
+                                <ListTodo className="size-3" aria-hidden="true" />
+                                {doneChecks}/{task.checklist.length}
+                              </span>
+                            )}
+                          </div>
+
+                          {task.status === "BLOCKED" && task.blockerReason && (
+                            <p className="flex items-start gap-1.5 rounded-md bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                              <OctagonAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
+                              <span className="line-clamp-2">{task.blockerReason}</span>
+                            </p>
+                          )}
+
+                          <div className="flex items-center gap-2">
+                            <Progress
+                              value={task.progressPercent}
+                              aria-label={`Progress ${task.progressPercent}%`}
+                              indicatorClassName={progressTone(task.status)}
+                            />
+                            <span className="w-8 text-right text-[11px] font-medium tabular-nums text-ink-muted">{task.progressPercent}%</span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={cn("inline-flex items-center gap-1 text-xs", DUE_TONE[dueInfo(task).tone])} title={`Due ${formatDueDate(task.deadline)}`}>
+                              <Calendar className="size-3" aria-hidden="true" />
+                              {dueInfo(task).label}
+                            </span>
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="truncate text-xs text-ink-muted">{task.assignedToName}</span>
+                              <Avatar className="size-6">
+                                <AvatarFallback className={cn("text-[11px]", avatarTone(task.assignedToName))}>{initials(task.assignedToName)}</AvatarFallback>
+                              </Avatar>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 border-t border-line/60 pt-2" onClick={(e) => e.stopPropagation()}>
+                            {prevCol ? (
+                              <button
+                                type="button"
+                                disabled={pending}
+                                onClick={() => moveTaskTo(task, prevCol.status)}
+                                aria-label={`Move back to ${prevCol.label}`}
+                                title={`Move back to ${prevCol.label}`}
+                                className="inline-flex size-7 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-40"
+                              >
+                                <ChevronLeft className="size-4" />
+                              </button>
+                            ) : (
+                              <span />
+                            )}
+                            {nextCol ? (
+                              <button
+                                type="button"
+                                disabled={pending}
+                                onClick={() => moveTaskTo(task, nextCol.status)}
+                                className="inline-flex h-7 items-center gap-1 rounded-md bg-blue-50 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-40 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-950/70"
+                              >
+                                {nextCol.label}
+                                <ChevronRight className="size-3.5" aria-hidden="true" />
+                              </button>
+                            ) : (
+                              <span className="inline-flex h-7 items-center gap-1 text-xs font-medium text-success">
+                                <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                                Completed
+                              </span>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+
+                  {!loading && col.status === "VERIFIED_COMPLETED" && colTasks.length > DONE_LANE_LIMIT && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllDone((v) => !v)}
+                      className="h-8 rounded-md text-xs font-medium text-ink-muted hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                    >
+                      {showAllDone ? "Show fewer" : `Show all ${colTasks.length} done`}
+                    </button>
+                  )}
+
+                  {!loading && colTasks.length === 0 && (
+                    <div
+                      className={cn(
+                        "flex flex-col items-center gap-1.5 rounded-lg border border-dashed py-8 text-center text-xs",
+                        isDropTarget ? "border-blue-400 text-blue-700 dark:text-blue-300" : "border-line text-ink-faint"
+                      )}
+                    >
+                      <Circle className="size-5 opacity-60" aria-hidden="true" />
+                      {isDropTarget ? `Drop to move to ${col.label}` : "No tasks here"}
+                      {!isDropTarget && <span className="text-[11px]">Drag a card here</span>}
+                    </div>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 md:p-6">
+      {/* Task Allocation ⇄ Kanban Flow: two views of the same tasks */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav aria-label="Task views" className="inline-flex rounded-lg border border-line bg-control p-0.5">
+          {(
+            [
+              { href: connectPaths.tasks, label: "Task Allocation", icon: ListTodo, active: !isKanbanMode, count: filteredTasks.length },
+              {
+                href: connectPaths.kanbanFlow,
+                label: "Kanban Flow",
+                icon: Kanban,
+                active: isKanbanMode,
+                count: filteredTasks.filter((t) => t.status !== "VERIFIED_COMPLETED").length,
+              },
+            ] as const
+          ).map((v) => (
+            <Link
+              key={v.href}
+              href={buildLinkedHref(v.href)}
+              aria-current={v.active ? "page" : undefined}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20",
+                v.active ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink"
+              )}
+            >
+              <v.icon className={cn("size-3.5", v.active && "text-blue-600")} aria-hidden="true" />
+              {v.label}
+              {!loading && (
+                <span className={cn("rounded-full px-1.5 text-[11px] font-semibold tabular-nums", v.active ? "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300" : "bg-surface text-ink-muted")}>
+                  {v.count}
+                </span>
+              )}
+            </Link>
+          ))}
+        </nav>
+        <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted" title="Both views update together; other people's changes arrive within 30 seconds.">
+          <span className="relative flex size-2" aria-hidden="true">
+            {!loadError && <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" />}
+            <span className={cn("relative inline-flex size-2 rounded-full", loadError ? "bg-rose-500" : "bg-emerald-500")} />
+          </span>
+          {loadError ? "Offline" : "Live"}
+          {lastSyncedAt && !loadError && (
+            <span className="text-ink-faint">· synced {lastSyncedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</span>
+          )}
+        </span>
+      </div>
+
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-ink">Task Allocation</h1>
-          <p className="text-xs text-ink-muted">
-            Select team members, allocate tasks, and track live completion progress.
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-ink sm:text-2xl">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-blue-500/15 bg-blue-500/10 text-blue-600 dark:text-blue-400" aria-hidden="true">
+              {isKanbanMode ? <Kanban className="size-4" /> : <ListTodo className="size-4" />}
+            </span>
+            {isKanbanMode ? "Kanban Flow" : "Task Allocation"}
+          </h1>
+          <p className="mt-0.5 text-sm text-ink-muted">
+            {isKanbanMode
+              ? "Drag a card, or use its arrows, to move work from To Do through Review to Done."
+              : "Pick team members, allocate tasks and follow their progress live."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => void refresh()} disabled={refreshing || loading} aria-label="Refresh tasks">
+            {refreshing ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-3.5" aria-hidden="true" />}
+            Refresh
+          </Button>
           {teamPickedIds.length > 0 && (
             <Button
               size="sm"
@@ -457,25 +1211,89 @@ export function TaskAllocationView() {
         </div>
       </div>
 
-      {/* Minimal 4-KPI Strip */}
+      {!isKanbanMode && lastAllocated.length > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <span className="truncate">
+              <strong>
+                {lastAllocated.length === 1
+                  ? `${lastAllocated[0].taskCode} · ${lastAllocated[0].title}`
+                  : `${lastAllocated.length} tasks allocated`}
+              </strong>{" "}
+              — automatically synced to Kanban Flow (To Do).
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button size="sm" variant="outline" className="h-7 border-emerald-300 bg-surface text-xs dark:border-emerald-800" asChild>
+              <Link href={buildLinkedHref(connectPaths.kanbanFlow, lastAllocated[0]?.id)}>
+                <Kanban className="size-3.5" aria-hidden="true" />
+                Open in Kanban Flow
+                <ArrowRight className="size-3" aria-hidden="true" />
+              </Link>
+            </Button>
+            <button
+              type="button"
+              onClick={() => setLastAllocated([])}
+              aria-label="Dismiss notification"
+              className="inline-flex size-6 items-center justify-center rounded-md text-emerald-700 hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+            {loadError}
+          </span>
+          <Button size="sm" variant="outline" onClick={() => void refresh()} disabled={refreshing}>
+            {refreshing && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+            Try again
+          </Button>
+        </div>
+      )}
+
+      {/* KPI strip (Kanban shows these compactly in the stage bar to leave room for the board) */}
+      {!isKanbanMode && (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card>
           <CardContent className="flex items-center justify-between pt-4">
             <div>
               <p className="text-[12px] font-medium text-ink-muted">Total Allocated</p>
-              <p className="mt-1 text-xl font-semibold text-ink">{kpis.total}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-ink">{kpis.total}</p>
             </div>
             <div className="flex size-8 items-center justify-center rounded-md bg-control text-ink-muted">
               <ListTodo className="size-4" />
             </div>
           </CardContent>
+          {kpis.total > 0 && (
+            <div className="px-4 pb-4">
+              <div className="flex h-1.5 overflow-hidden rounded-full bg-control" role="img" aria-label={STATUS_COLUMNS.map((c) => `${c.label} ${columnTasks(c.status).length}`).join(", ")}>
+                {STATUS_COLUMNS.map((c) => {
+                  const n = columnTasks(c.status).length;
+                  return n > 0 ? <span key={c.status} className={cn("h-full", c.dot)} style={{ width: `${(n / kpis.total) * 100}%` }} title={`${c.label}: ${n}`} /> : null;
+                })}
+              </div>
+            </div>
+          )}
         </Card>
 
         <Card>
           <CardContent className="flex items-center justify-between pt-4">
             <div>
               <p className="text-[12px] font-medium text-ink-muted">In Progress</p>
-              <p className="mt-1 text-xl font-semibold text-ink">{kpis.inProgress}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-ink">{kpis.inProgress}</p>
+              <p className={cn("mt-0.5 text-[12px]", kpis.blocked > 0 ? "font-medium text-danger" : "text-ink-faint")}>
+                {kpis.blocked} blocked
+              </p>
             </div>
             <div className="flex size-8 items-center justify-center rounded-md bg-accent-soft text-accent-strong dark:text-accent">
               <Clock className="size-4" />
@@ -498,7 +1316,7 @@ export function TaskAllocationView() {
           <CardContent className="flex items-center justify-between pt-4">
             <div>
               <p className="text-[12px] font-medium text-ink-muted">Overdue</p>
-              <p className={cn("mt-1 text-xl font-semibold", kpis.overdue > 0 ? "text-danger" : "text-ink")}>
+              <p className={cn("mt-1 text-2xl font-bold tabular-nums tracking-tight", kpis.overdue > 0 ? "text-danger" : "text-ink")}>
                 {kpis.overdue}
               </p>
             </div>
@@ -513,29 +1331,30 @@ export function TaskAllocationView() {
           </CardContent>
         </Card>
       </div>
+      )}
+
+      {flowStrip}
 
       {/* View Switcher & Filters */}
-      <Tabs value={view} onValueChange={(v) => setView(v as ViewTab)}>
+      <Tabs value={isKanbanMode ? "board" : view} onValueChange={(v) => setView(v as ViewTab)}>
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <TabsList>
-              <TabsTrigger value="list">
-                <ListTodo />
-                List
-              </TabsTrigger>
-              <TabsTrigger value="board">
-                <Kanban />
-                Board
-              </TabsTrigger>
-              <TabsTrigger value="calendar">
-                <CalendarDays />
-                Calendar
-              </TabsTrigger>
-              <TabsTrigger value="team">
-                <Users />
-                Team Progress
-              </TabsTrigger>
-            </TabsList>
+            {!isKanbanMode && (
+              <TabsList>
+                <TabsTrigger value="list">
+                  <ListTodo />
+                  List
+                </TabsTrigger>
+                <TabsTrigger value="calendar">
+                  <CalendarDays />
+                  Calendar
+                </TabsTrigger>
+                <TabsTrigger value="team">
+                  <Users />
+                  Team Progress
+                </TabsTrigger>
+              </TabsList>
+            )}
 
             <div className="inline-flex h-8 items-center rounded-md border border-line bg-control p-0.5 text-[12px]">
               {(
@@ -638,12 +1457,68 @@ export function TaskAllocationView() {
           </div>
         </div>
 
+        {view !== "team" && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "OVERDUE", label: "Overdue", icon: AlertCircle, on: "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300" },
+                { id: "WEEK", label: "Due in 7 days", icon: CalendarDays, on: "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300" },
+                { id: "BLOCKED", label: "Blocked", icon: OctagonAlert, on: "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300" },
+              ] as const
+            ).map((chip) => {
+              const active = dueFilter === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setDueFilter(active ? "ALL" : chip.id)}
+                  className={cn(
+                    "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20",
+                    active ? chip.on : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"
+                  )}
+                >
+                  <chip.icon className="size-3.5" aria-hidden="true" />
+                  {chip.label}
+                  <span className="tabular-nums opacity-80">{quickCounts[chip.id]}</span>
+                </button>
+              );
+            })}
+            {filtersActive && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-ink-muted hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+                Clear filters
+              </button>
+            )}
+            {view !== "calendar" && (
+              <div className="ml-auto flex items-center gap-1.5">
+                <span className="text-xs text-ink-muted">Sort</span>
+                <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
+                  <SelectTrigger aria-label="Sort tasks" className="h-7 w-36 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="smart">Most urgent</SelectItem>
+                    <SelectItem value="due">Due date</SelectItem>
+                    <SelectItem value="priority">Priority</SelectItem>
+                    <SelectItem value="newest">Newest first</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* VIEW 1: LIST VIEW (Asana-inspired) */}
         <TabsContent value="list" className="mt-1">
           <Card>
-            <div className="overflow-x-auto">
+            <div className={cn("max-h-[calc(100dvh-19rem)] min-h-64 overflow-auto overscroll-contain", THIN_SCROLL)}>
               <table className="w-full border-collapse text-left text-xs">
-                <thead>
+                <thead className="sticky top-0 z-10 shadow-[0_1px_0_var(--color-line,#e2e8f0)]">
                   <tr className="border-b border-line bg-canvas text-[12px] font-medium text-ink-muted">
                     <th className="px-4 py-2.5">Task</th>
                     <th className="px-3 py-2.5">Allocated To</th>
@@ -657,7 +1532,10 @@ export function TaskAllocationView() {
                   {loading ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-10 text-center text-ink-muted">
-                        Loading tasks...
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          Loading tasks…
+                        </span>
                       </td>
                     </tr>
                   ) : filteredTasks.length === 0 ? (
@@ -668,19 +1546,19 @@ export function TaskAllocationView() {
                     </tr>
                   ) : (
                     STATUS_COLUMNS.map((group) => {
-                      const items = filteredTasks.filter((t) => t.status === group.status);
+                      const items = columnTasks(group.status);
                       if (items.length === 0) return null;
                       const isCollapsed = !!collapsed[group.status];
                       return (
                         <React.Fragment key={group.status}>
-                          <tr
-                            onClick={() =>
-                              setCollapsed((prev) => ({ ...prev, [group.status]: !prev[group.status] }))
-                            }
-                            className="cursor-pointer border-b border-line bg-control/50 hover:bg-control"
-                          >
-                            <td colSpan={6} className="px-4 py-2 font-semibold text-ink">
-                              <div className="flex items-center gap-2">
+                          <tr className="border-b border-line bg-control/50">
+                            <td colSpan={6} className="p-0 font-semibold text-ink">
+                              <button
+                                type="button"
+                                aria-expanded={!isCollapsed}
+                                onClick={() => setCollapsed((prev) => ({ ...prev, [group.status]: !prev[group.status] }))}
+                                className="flex w-full items-center gap-2 px-4 py-2 text-left hover:bg-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500/20"
+                              >
                                 {isCollapsed ? (
                                   <ChevronRight className="size-3.5 text-ink-muted" />
                                 ) : (
@@ -689,7 +1567,7 @@ export function TaskAllocationView() {
                                 <span className={cn("size-2 rounded-full", group.dot)} />
                                 <span>{group.label}</span>
                                 <span className="text-[12px] font-normal text-ink-faint">({items.length})</span>
-                              </div>
+                              </button>
                             </td>
                           </tr>
                           {!isCollapsed &&
@@ -719,7 +1597,7 @@ export function TaskAllocationView() {
                                           {task.title}
                                         </p>
                                         <div className="flex items-center gap-1.5 text-[12px] text-ink-faint">
-                                          <span>{task.taskCode}</span>
+                                          <span className="font-mono font-semibold">{task.taskCode}</span>
                                           <span className={cn("rounded-full border px-1.5 py-0 text-[11px] font-medium", projectPillClass(task.projectName))}>
                                             {task.projectName}
                                           </span>
@@ -731,7 +1609,7 @@ export function TaskAllocationView() {
                                   <td className="px-3 py-2.5">
                                     <div className="flex items-center gap-2">
                                       <Avatar className="size-6">
-                                        <AvatarFallback>{initials(task.assignedToName)}</AvatarFallback>
+                                        <AvatarFallback className={avatarTone(task.assignedToName)}>{initials(task.assignedToName)}</AvatarFallback>
                                       </Avatar>
                                       <span className="truncate text-ink">{task.assignedToName}</span>
                                     </div>
@@ -741,20 +1619,18 @@ export function TaskAllocationView() {
                                   </td>
                                   <td className="px-3 py-2.5">
                                     <span
-                                      className={cn(
-                                        "inline-flex items-center gap-1 whitespace-nowrap",
-                                        task.isOverdue ? "font-medium text-danger" : "text-ink-muted"
-                                      )}
+                                      className={cn("inline-flex items-center gap-1 whitespace-nowrap", DUE_TONE[dueInfo(task).tone])}
+                                      title={`Due ${formatDueDate(task.deadline)}`}
                                     >
-                                      <Calendar className="size-3" />
-                                      {formatDueDate(task.deadline)}
+                                      <Calendar className="size-3" aria-hidden="true" />
+                                      {dueInfo(task).label}
                                     </span>
                                   </td>
                                   <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                                     <div className="flex items-center gap-2">
                                       <Progress
                                         value={task.progressPercent}
-                                        indicatorClassName={task.progressPercent === 100 ? "bg-success" : undefined}
+                                        indicatorClassName={progressTone(task.status)}
                                       />
                                       <span className="w-8 text-right text-[12px] font-medium text-ink-muted">
                                         {task.progressPercent}%
@@ -764,22 +1640,19 @@ export function TaskAllocationView() {
                                   <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
                                     <Select
                                       value={task.status}
-                                      onValueChange={(next) =>
-                                        void patchTask(task.id, {
-                                          status: next as TaskStatus,
-                                          progressPercent:
-                                            next === "VERIFIED_COMPLETED" || next === "SUBMITTED_FOR_APPROVAL"
-                                              ? 100
-                                              : next === "NOT_STARTED"
-                                                ? 0
-                                                : Math.max(task.progressPercent, 25),
-                                        })
-                                      }
+                                      disabled={pendingIds.has(task.id)}
+                                      onValueChange={(next) => moveTaskTo(task, next as TaskStatus)}
                                     >
-                                      <SelectTrigger className="h-7 text-[12px]">
+                                      <SelectTrigger className="h-7 text-[12px]" aria-label={`Status of ${task.title}`}>
+                                        {pendingIds.has(task.id) && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}
                                         <SelectValue />
                                       </SelectTrigger>
                                       <SelectContent>
+                                        {task.status === "REJECTED" && (
+                                          <SelectItem value="REJECTED" disabled>
+                                            Returned
+                                          </SelectItem>
+                                        )}
                                         {STATUS_COLUMNS.map((c) => (
                                           <SelectItem key={c.status} value={c.status}>
                                             {c.label}
@@ -799,139 +1672,16 @@ export function TaskAllocationView() {
               </table>
             </div>
             {/* Inline Quick-Add */}
-            <form
-              onSubmit={handleQuickAdd}
-              className="flex flex-wrap items-center gap-2 border-t border-line bg-canvas/60 px-4 py-2.5"
-            >
-              <Plus className="size-3.5 text-ink-faint shrink-0" />
-              <Input
-                value={quickTitle}
-                onChange={(e) => setQuickTitle(e.target.value)}
-                placeholder="Quick allocate: type task title and press Enter..."
-                className="h-7 flex-1 min-w-48 bg-surface"
-              />
-              <Select
-                value={quickAssigneeId || allMembers[0]?.id || ""}
-                onValueChange={setQuickAssigneeId}
-              >
-                <SelectTrigger className="h-7 w-44 text-[12px]">
-                  <SelectValue placeholder="Select member" />
-                </SelectTrigger>
-                <SelectContent>
-                  {allMembers.slice(0, 80).map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button type="submit" size="sm" variant="outline" disabled={quickSaving || !quickTitle.trim()}>
-                {quickSaving ? "Adding..." : "Quick Add"}
-              </Button>
-            </form>
+            {quickAddForm("list")}
           </Card>
         </TabsContent>
 
-        {/* VIEW 2: KANBAN BOARD VIEW (Trello + ClickUp-inspired) */}
-        <TabsContent value="board" className="mt-1">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {STATUS_COLUMNS.map((col) => {
-              const colTasks = filteredTasks.filter((t) => t.status === col.status);
-              return (
-                <div
-                  key={col.status}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => {
-                    if (!dragTaskId) return;
-                    void patchTask(dragTaskId, {
-                      status: col.status,
-                      progressPercent:
-                        col.status === "VERIFIED_COMPLETED" || col.status === "SUBMITTED_FOR_APPROVAL"
-                          ? 100
-                          : col.status === "NOT_STARTED"
-                            ? 0
-                            : undefined,
-                    });
-                    setDragTaskId(null);
-                  }}
-                  className="flex min-h-[380px] flex-col gap-2.5 rounded-lg border border-line bg-canvas p-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className={cn("size-2 rounded-full", col.dot)} />
-                      <h3 className="text-xs font-semibold text-ink">{col.label}</h3>
-                      <span className="rounded-full bg-control px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
-                        {colTasks.length}
-                      </span>
-                    </div>
-                    <Button variant="ghost" size="icon-sm" onClick={() => openAllocateFor([])} title="Allocate task">
-                      <Plus className="size-3.5" />
-                    </Button>
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    {colTasks.map((task) => {
-                      const pri = PRIORITY_BADGE[task.priority] ?? PRIORITY_BADGE.MEDIUM;
-                      return (
-                        <Card
-                          key={task.id}
-                          draggable
-                          onDragStart={() => setDragTaskId(task.id)}
-                          onClick={() => setActiveTaskId(task.id)}
-                          className="cursor-pointer transition-shadow hover:shadow-sm"
-                        >
-                          <CardContent className="flex flex-col gap-2.5 p-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5">
-                                <Badge variant={pri.variant}>{pri.label}</Badge>
-                                <span className={cn("rounded-full border px-1.5 py-0 text-[11px] font-medium", projectPillClass(task.projectName))}>
-                                  {task.projectName}
-                                </span>
-                              </div>
-                              <span className="text-[11px] font-medium text-ink-faint">{task.taskCode}</span>
-                            </div>
-                            <p className="text-xs font-medium leading-snug text-ink line-clamp-2">{task.title}</p>
-                            <div className="flex items-center gap-2">
-                              <Progress
-                                value={task.progressPercent}
-                                indicatorClassName={task.progressPercent === 100 ? "bg-success" : undefined}
-                              />
-                              <span className="text-[11px] font-medium text-ink-muted">{task.progressPercent}%</span>
-                            </div>
-                            <div className="flex items-center justify-between pt-0.5">
-                              <span
-                                className={cn(
-                                  "inline-flex items-center gap-1 text-[12px]",
-                                  task.isOverdue ? "font-medium text-danger" : "text-ink-faint"
-                                )}
-                              >
-                                <Calendar className="size-3" />
-                                {formatDueDate(task.deadline)}
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <span className="max-w-24 truncate text-[12px] text-ink-muted">
-                                  {task.assignedToName}
-                                </span>
-                                <Avatar className="size-6">
-                                  <AvatarFallback>{initials(task.assignedToName)}</AvatarFallback>
-                                </Avatar>
-                              </div>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      );
-                    })}
-                    {colTasks.length === 0 && (
-                      <div className="rounded-md border border-dashed border-line py-8 text-center text-[12px] text-ink-faint">
-                        Drop tasks here
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </TabsContent>
+        {/* VIEW 2: KANBAN FLOW (only on /connect/kanban-flow) */}
+        {isKanbanMode && (
+          <TabsContent value="board" className="mt-1">
+            {kanbanFlowBoard}
+          </TabsContent>
+        )}
 
         {/* VIEW 3: CALENDAR DEADLINE VIEW */}
         <TabsContent value="calendar" className="mt-1">
@@ -995,7 +1745,7 @@ export function TaskAllocationView() {
                           aria-label={`Select ${member.name}`}
                         />
                         <Avatar className="size-8">
-                          <AvatarFallback>{initials(member.name)}</AvatarFallback>
+                          <AvatarFallback className={avatarTone(member.name)}>{initials(member.name)}</AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
                           <p className="truncate text-xs font-semibold text-ink">{member.name}</p>
@@ -1042,8 +1792,12 @@ export function TaskAllocationView() {
         members={allMembers}
         initialAssignees={selectedAssignees}
         initialDueDate={defaultDueDate}
-        onCreated={() => {
+        onCreated={(created) => {
           setTeamPickedIds([]);
+          if (created.length > 0 && !isKanbanMode) {
+            setLastAllocated(created);
+          }
+          announceTasksChanged();
           void loadData();
         }}
       />
@@ -1055,6 +1809,12 @@ export function TaskAllocationView() {
         onClose={() => setActiveTaskId(null)}
         onSave={patchTask}
         onDelete={deleteTask}
+        otherViewHref={
+          activeTask
+            ? buildLinkedHref(isKanbanMode ? connectPaths.tasks : connectPaths.kanbanFlow, activeTask.id)
+            : null
+        }
+        otherViewLabel={isKanbanMode ? "View in Task Allocation" : "View in Kanban Flow"}
       />
     </div>
   );
@@ -1084,7 +1844,7 @@ function AllocateTaskDialog({
   members: DirectoryMember[];
   initialAssignees: DirectoryMember[];
   initialDueDate?: string | null;
-  onCreated: () => void;
+  onCreated: (created: ConnectTaskRecord[]) => void;
 }) {
   const toast = useToast();
   const [assignees, setAssignees] = useState<DirectoryMember[]>(initialAssignees);
@@ -1236,14 +1996,21 @@ function AllocateTaskDialog({
         toast.error(json.error || "Failed to allocate task.");
         return;
       }
-      toast.success(`Task allocated to ${assignees.length} member${assignees.length > 1 ? "s" : ""}.`);
+      const createdList: ConnectTaskRecord[] = Array.isArray(json.tasks)
+        ? json.tasks
+        : json.task
+          ? [json.task]
+          : [];
+      toast.success(
+        `Task allocated to ${assignees.length} member${assignees.length > 1 ? "s" : ""} & synced to Kanban Flow.`
+      );
       setTitle("");
       setDescription("");
       setChecklist([]);
       setCollaborators([]);
       setAttachment(null);
       onOpenChange(false);
-      onCreated();
+      onCreated(createdList);
     } catch {
       toast.error("Network error while allocating task.");
     } finally {
@@ -1580,7 +2347,8 @@ function AllocateTaskDialog({
                 <div className="flex items-center justify-between gap-2">
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-control">
                     <Paperclip className="size-3.5 text-ink-muted" />
-                    <span>{uploading ? "Uploading..." : attachment ? attachment.name : "Attach File"}</span>
+                    {uploading && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+                    <span>{uploading ? "Uploading…" : attachment ? attachment.name : "Attach File"}</span>
                     <input type="file" className="hidden" onChange={(e) => void handleFileUpload(e)} disabled={uploading} />
                   </label>
                   {attachment && (
@@ -1607,7 +2375,8 @@ function AllocateTaskDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={submitting || uploading}>
-              {submitting ? "Allocating..." : "Allocate Task"}
+              {submitting && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+              {submitting ? "Allocating…" : "Allocate Task"}
             </Button>
           </DialogFooter>
         </form>
@@ -1621,14 +2390,15 @@ function TaskDetailSheet({
   onClose,
   onSave,
   onDelete,
+  otherViewHref,
+  otherViewLabel,
 }: {
   task: ConnectTaskRecord | null;
   onClose: () => void;
-  onSave: (
-    taskId: string,
-    payload: { status?: TaskStatus; progressPercent?: number; checklist?: TaskChecklistItem[]; staffRemarks?: string }
-  ) => Promise<void>;
+  onSave: (taskId: string, payload: PatchPayload) => Promise<boolean>;
   onDelete: (taskId: string) => Promise<void>;
+  otherViewHref?: string | null;
+  otherViewLabel?: string;
 }) {
   const [progress, setProgress] = useState(task?.progressPercent ?? 0);
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? "NOT_STARTED");
@@ -1636,6 +2406,7 @@ function TaskDetailSheet({
   const [checklist, setChecklist] = useState<TaskChecklistItem[]>(task?.checklist ?? []);
   const [newItem, setNewItem] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [logs, setLogs] = useState<TaskActivityLog[]>([]);
 
   useEffect(() => {
@@ -1682,18 +2453,36 @@ function TaskDetailSheet({
   async function handleSave() {
     if (!task) return;
     setSaving(true);
-    await onSave(task.id, { status, progressPercent: progress, checklist, staffRemarks: remarks });
+    const ok = await onSave(task.id, { status, progressPercent: progress, checklist, staffRemarks: remarks });
     setSaving(false);
-    onClose();
+    if (ok) onClose();
+  }
+
+  async function handleDelete() {
+    if (!task || !window.confirm(`Delete task ${task.taskCode} "${task.title}"? This cannot be undone.`)) return;
+    setDeleting(true);
+    await onDelete(task.id);
+    setDeleting(false);
   }
 
   return (
     <Sheet open={!!task} onOpenChange={(open) => !open && onClose()}>
       <SheetContent>
         <SheetHeader>
-          <div className="flex items-center gap-2">
-            <Badge variant={pri.variant}>{pri.label}</Badge>
-            <span className="text-[12px] font-medium text-ink-faint">{task.taskCode}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+            <div className="flex items-center gap-2">
+              <Badge variant={pri.variant}>{pri.label}</Badge>
+              <span className="font-mono text-xs font-semibold text-ink-faint">{task.taskCode}</span>
+            </div>
+            {otherViewHref && otherViewLabel && (
+              <Link
+                href={otherViewHref}
+                className="inline-flex items-center gap-1 rounded-md border border-line bg-canvas px-2 py-1 text-[11px] font-medium text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+              >
+                <Kanban className="size-3" aria-hidden="true" />
+                {otherViewLabel}
+              </Link>
+            )}
           </div>
           <SheetTitle className="mt-1">{task.title}</SheetTitle>
           <SheetDescription>
@@ -1753,6 +2542,11 @@ function TaskDetailSheet({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                {task.status === "REJECTED" && (
+                  <SelectItem value="REJECTED" disabled>
+                    Returned for rework
+                  </SelectItem>
+                )}
                 {STATUS_COLUMNS.map((c) => (
                   <SelectItem key={c.status} value={c.status}>
                     {STATUS_LABEL[c.status]}
@@ -1854,17 +2648,19 @@ function TaskDetailSheet({
           <Button
             variant="ghost"
             className="text-danger hover:bg-rose-50 hover:text-danger dark:hover:bg-rose-950/50"
-            onClick={() => void onDelete(task.id)}
+            onClick={() => void handleDelete()}
+            disabled={deleting || saving}
           >
-            <Trash2 className="size-3.5" />
-            Delete
+            {deleting ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Trash2 className="size-3.5" aria-hidden="true" />}
+            {deleting ? "Deleting…" : "Delete"}
           </Button>
           <div className="flex items-center gap-2">
             <Button variant="outline" onClick={onClose}>
               Close
             </Button>
-            <Button onClick={handleSave} disabled={saving}>
-              {saving ? "Saving..." : "Save Progress"}
+            <Button onClick={() => void handleSave()} disabled={saving || deleting}>
+              {saving && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+              {saving ? "Saving…" : "Save Progress"}
             </Button>
           </div>
         </div>

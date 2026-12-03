@@ -52,6 +52,13 @@ export const payrollLink: NavLink = {
   keywords: ["payroll", "salary", "pay run", "payslip", "structure", "deductions", "disbursement"],
 };
 
+export const payrollReportLink: NavLink = {
+  label: "Payroll Report",
+  href: hrmPaths.payrollReport,
+  description: "HR reports: attendance, leave, overtime, salary sheet, PF, bonus, increments, certificates and appointment letters.",
+  keywords: ["payroll report", "hr report", "salary sheet", "job card", "attendance register", "pf statement", "salary certificate", "appointment letter"],
+};
+
 // ─── Compensation Adjustments ───────────────────────────────────────────────
 
 export const salaryDisbursementLink: NavLink = {
@@ -142,6 +149,7 @@ export const hrmWorkspace: Workspace = {
       label: "Payroll Administration",
       links: [
         payrollLink,
+        payrollReportLink,
       ],
     },
     {

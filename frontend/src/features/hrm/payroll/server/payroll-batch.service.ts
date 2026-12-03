@@ -48,7 +48,8 @@ const json = (value: unknown) => value as Prisma.InputJsonValue;
 const canApprove = (actor: Actor) => canOn(actor, PAGE, "approve", "employees:read");
 const canEdit = (actor: Actor) => canOn(actor, PAGE, "edit", "employees:read") || canOn(actor, PAGE, "create", "employees:read");
 
-const batchScope = (actor: Actor): Prisma.PayrollBatchWhereInput => (actor.companyScope === "ALL" ? {} : { office: officeScope(actor) });
+const batchScope = (actor: Actor): Prisma.PayrollBatchWhereInput =>
+  actor.companyScope === "ALL" && !actor.businessUnitScope ? {} : { office: officeScope(actor) };
 
 // ─── Calculation ──────────────────────────────────────────────────────────────
 

@@ -85,3 +85,16 @@ export function BatchItemMark({ itemId, className, withLabel }: { itemId: string
   if (!itemId || !batchItems.has(itemId)) return null;
   return <BatchMark className={className} withLabel={withLabel} />;
 }
+
+/**
+ * Generates an editable default Batch Code when a batch-tracked item is selected:
+ * `BAT-<ITEM_CODE>-<YYMMDD>-<01>`
+ */
+export function generateBatchCode(itemCode?: string | null, dateStr?: string | null, seq = 1): string {
+  const cleanCode = (itemCode || "ITEM").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 14) || "ITEM";
+  const d =
+    dateStr && /^\d{4}-\d{2}-\d{2}/.test(dateStr)
+      ? dateStr.slice(2, 10).replace(/-/g, "")
+      : new Date().toISOString().slice(2, 10).replace(/-/g, "");
+  return `BAT-${cleanCode}-${d}-${String(Math.max(1, seq)).padStart(2, "0")}`;
+}

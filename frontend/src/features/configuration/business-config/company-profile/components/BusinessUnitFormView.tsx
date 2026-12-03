@@ -18,7 +18,7 @@ import { useSaveShortcut } from "@/hooks/use-save-shortcut";
 import { useValidatedForm } from "@/hooks/use-validated-form";
 import { errorMessage } from "@/lib/api/client";
 import { paths } from "../paths";
-import { businessUnitInputSchema } from "../schemas/business-unit.schema";
+import { businessUnitFormSchema } from "../schemas/business-unit.schema";
 import { businessUnitApi } from "../services/company-profile.api";
 import type { BusinessUnitDto } from "../types";
 import { BusinessUnitFields, businessUnitValues } from "./BusinessUnitFields";
@@ -82,7 +82,7 @@ function BusinessUnitForm({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const inFlight = useRef(false);
-  const form = useValidatedForm(businessUnitInputSchema, businessUnitValues(unit));
+  const form = useValidatedForm(businessUnitFormSchema, businessUnitValues(unit));
 
   async function save() {
     if (inFlight.current || !form.dirty) return;

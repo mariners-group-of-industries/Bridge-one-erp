@@ -134,7 +134,7 @@ describe("purchase workspace", () => {
 
 
 describe("pos workspace", () => {
-  it("lists POS Dashboard, Terminal, Setup, R&C and Reports under POS", () => {
+  it("lists POS Dashboard, Terminal, Setup, R&C, Reports, Purchase Report and Delete History under POS", () => {
     const pos = workspaces.find((workspace) => workspace.id === "pos");
     expect(pos?.status).toBe("active");
     expect(pos?.cards?.[0]?.links.map((link) => link.label)).toEqual([
@@ -143,6 +143,8 @@ describe("pos workspace", () => {
       "Setup",
       "R&C",
       "Reports",
+      "POS Purchase Report",
+      "Transaction Delete History",
     ]);
   });
 });

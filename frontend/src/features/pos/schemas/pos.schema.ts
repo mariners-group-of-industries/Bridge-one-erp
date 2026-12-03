@@ -19,6 +19,7 @@ export const counterSchema = z.object({
   userName: text(150),
   receiptMessage: text(300),
   isEcommerce: z.boolean().default(false),
+  mode: z.enum(["LEGACY", "SECURE"]).default("LEGACY"),
 });
 export type CounterInput = z.infer<typeof counterSchema>;
 
@@ -33,6 +34,9 @@ export const saleSchema = z.object({
   vatPercent: z.number().finite().min(0).max(100).default(0),
   paymentMethod: z.enum(POS_PAYMENT_METHODS),
   paidAmount: z.number().finite().min(0),
+  voucherCode: text(60),
+  redeemPoints: z.number().int().min(0).max(10_000_000).optional(),
+  redeemOtp: text(12),
   lines: z
     .array(
       z.object({
@@ -47,6 +51,38 @@ export const saleSchema = z.object({
 });
 export type SaleInput = z.infer<typeof saleSchema>;
 
+/** A price check before payment: the sale without the payment. */
+export const quoteSchema = saleSchema.omit({ paymentMethod: true, paidAmount: true });
+
+export interface PosAppliedPromotion {
+  kind: "PRODUCT_DISCOUNT" | "SPECIAL_DISCOUNT" | "VAT_DISCOUNT" | "VOUCHER" | "POINTS_REDEEMED" | "POINTS_EARNED";
+  recordId: string;
+  name: string;
+  amount: number;
+  points?: number;
+}
+
+/** What the server charges for a cart (prices from the item master, offers from POS setup). */
+export interface PosQuote {
+  lines: { itemId: string; qty: number; rate: number; discount: number; productDiscount: number; amount: number; vatExempt: boolean }[];
+  subtotal: number;
+  specialDiscount: number;
+  manualDiscount: number;
+  discount: number;
+  vatPercent: number;
+  vatFromSetup: boolean;
+  vatAmount: number;
+  total: number;
+  voucherAmount: number;
+  pointsRedeemed: number;
+  pointsAmount: number;
+  amountDue: number;
+  pointsEarned: number;
+  /** Points the customer had before this sale (when a mobile number was given). */
+  pointsBalance: number | null;
+  promotions: PosAppliedPromotion[];
+}
+
 export const voidSchema = z.object({ reason: z.string().trim().min(1, "Enter why the sale is voided.").max(300) });
 
 export interface PosCounter {
@@ -60,7 +96,20 @@ export interface PosCounter {
   userName: string | null;
   receiptMessage: string | null;
   isEcommerce: boolean;
+  /** LEGACY: any cashier; SECURE: activated PCs only. */
+  mode: "LEGACY" | "SECURE";
+  /** PCs activated for this counter. */
+  devices: number;
   isActive: boolean;
+}
+
+/** A table the terminal can seat a sale at (POS Setup › Floor & Table). */
+export interface PosTable {
+  id: string;
+  tableName: string;
+  floorName: string;
+  capacity: number;
+  status: string;
 }
 
 export interface PosSaleLine {
@@ -94,6 +143,14 @@ export interface PosSale {
   paidAmount: number;
   changeAmount: number;
   paymentMethod: PosPaymentMethod;
+  voucherCode: string | null;
+  promotions: PosAppliedPromotion[];
+  voucherAmount: number;
+  pointsAmount: number;
+  pointsRedeemed: number;
+  pointsEarned: number;
+  /** Total less voucher and points: what was paid in cash / card / MFS. */
+  amountDue: number;
   status: "COMPLETED" | "VOIDED";
   voidReason: string | null;
   createdBy: string;

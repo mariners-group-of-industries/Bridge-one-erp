@@ -20,6 +20,8 @@ export const workCenterInputSchema = z
     remarks: z.string().trim().max(500, { error: "Remarks is too long." }).nullish(),
     departmentId: z.guid().nullish(),
     departmentSectionId: z.guid().nullish(),
+    /** The office the work center runs in; its warehouses must be of that office. */
+    officeId: z.guid({ error: "Office is required." }).optional(),
     warehouseIds: z.array(z.guid()).max(100).default([]),
     operatorIds: z.array(z.guid()).max(200).default([]),
   })
@@ -41,6 +43,9 @@ export const workCenterStatusSchema = z.object({ version: z.iso.datetime(), isAc
 
 /** Filters of GET /api/production/work-centers. */
 export const workCenterListQuerySchema = z.object({
+  /** List filter: one business unit and / or one office. */
+  businessUnitId: z.guid().optional(),
+  officeId: z.guid().optional(),
   typeId: z.guid().optional(),
   departmentId: z.guid().optional(),
   departmentSectionId: z.guid().optional(),
@@ -69,7 +74,9 @@ export interface WorkCenterLookups {
   types: (Option & { businessUnitId: string })[];
   departments: (Option & { businessUnitId: string })[];
   sections: (Option & { departmentId: string })[];
-  warehouses: (Option & { officeName: string; businessUnitId: string })[];
+  warehouses: (Option & { officeId: string; officeName: string; businessUnitId: string })[];
+  /** Offices a work center can run in. */
+  offices: (Option & { businessUnitId: string })[];
 }
 
 /**
@@ -101,6 +108,8 @@ export type WorkCenterOperator = OperatorOption;
 export interface WorkCenterRow {
   id: string;
   businessUnitId: string;
+  officeId: string | null;
+  officeName: string | null;
   code: string;
   name: string;
   typeId: string;

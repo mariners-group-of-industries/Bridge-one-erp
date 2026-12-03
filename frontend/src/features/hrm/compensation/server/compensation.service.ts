@@ -19,7 +19,12 @@ export function serviceMonths(joining: Date, at: Date) {
 
 // ─── Bonus ────────────────────────────────────────────────────────────────────
 
-const bonusScope = (actor: Actor): Prisma.BonusRunWhereInput => (actor.companyScope === "ALL" ? {} : { OR: [{ officeId: null }, { office: officeScope(actor) }] });
+const bonusScope = (actor: Actor): Prisma.BonusRunWhereInput =>
+  actor.businessUnitScope
+    ? { office: officeScope(actor) }
+    : actor.companyScope === "ALL"
+      ? {}
+      : { OR: [{ officeId: null }, { office: officeScope(actor) }] };
 
 export async function listBonusRuns(actor: Actor, status?: string): Promise<BonusRunRow[]> {
   requireHr(actor);

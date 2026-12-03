@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
+import { AppError } from "@/lib/api/errors";
 import { createVoucherInTx } from "@/lib/accounting/accounts-service";
 import type { Actor } from "@/lib/auth/actor";
 import { denyUnless } from "@/lib/permissions/require";
-import { approvalNote, approvalTrail, recordApproval, recordRejection } from "@/lib/approval/engine";
+import { approvalNote, approvalTrail, hasApprovalPipeline, recordApproval, recordRejection } from "@/lib/approval/engine";
 
 async function handlePATCH(
   request: Request,
@@ -15,8 +16,14 @@ async function handlePATCH(
     const { id } = await params;
     const body = await request.json();
     const action = String(body?.action || "").toUpperCase();
+    const requestedStatus = String(body?.status || "").toUpperCase();
     // Approving or rejecting an expense / advance is a decision, not an edit.
-    if (["APPROVED", "REJECTED"].includes(String(body?.status || "").toUpperCase())) {
+    if (
+      action === "APPROVE" ||
+      action === "REJECT" ||
+      requestedStatus === "APPROVED" ||
+      requestedStatus === "REJECTED"
+    ) {
       const denied = denyUnless(actor, "/accounts/expenses", "approve");
       if (denied) return denied;
     }
@@ -28,8 +35,11 @@ async function handlePATCH(
     }
 
     const updated = await prisma.$transaction(async (tx) => {
-      if (action === "PAY" || action === "DISBURSE" || body.status === "PAID") {
-        if (existing.status === "PAID") return existing;
+      if (action === "PAY" || action === "DISBURSE" || requestedStatus === "PAID") {
+        if (existing.status === "PAID" || existing.status === "DISBURSED") return existing;
+        if (existing.status.toUpperCase() !== "APPROVED") {
+          throw new AppError(409, "CONFLICT", "Record must be approved in Multilayer Approval before payment or disbursement.");
+        }
 
         const targetStatus = existing.recordKind === "ADVANCE" ? "DISBURSED" : "PAID";
         const res = await tx.expenseRecord.update({
@@ -79,6 +89,9 @@ async function handlePATCH(
       }
 
       if (action === "SETTLE") {
+        if (!["APPROVED", "DISBURSED", "PAID"].includes(existing.status.toUpperCase())) {
+          throw new AppError(409, "CONFLICT", "Record must be approved before settlement.");
+        }
         const settleAmt = Number(body.settledAmount ?? existing.amount);
         return tx.expenseRecord.update({
           where: { id },
@@ -89,10 +102,15 @@ async function handlePATCH(
         });
       }
 
-      if (action === "APPROVE" || body.status === "APPROVED") {
+      if (action === "APPROVE" || requestedStatus === "APPROVED") {
         const office = existing.officeId ? await tx.office.findUnique({ where: { id: existing.officeId }, select: { businessUnitId: true } }) : null;
+        const docScope = { businessUnitId: office?.businessUnitId ?? null, amount: Number(existing.amount) };
+        const feature =
+          existing.recordKind === "ADVANCE" && (await hasApprovalPipeline(tx, "Advance", docScope))
+            ? "Advance"
+            : "Expense";
         const gate = await recordApproval(tx, actor, {
-          feature: "Expense",
+          feature,
           documentId: id,
           businessUnitId: office?.businessUnitId ?? null,
           amount: Number(existing.amount),
@@ -114,10 +132,15 @@ async function handlePATCH(
         });
       }
 
-      if (action === "REJECT" || body.status === "REJECTED") {
+      if (action === "REJECT" || requestedStatus === "REJECTED") {
         const office = existing.officeId ? await tx.office.findUnique({ where: { id: existing.officeId }, select: { businessUnitId: true } }) : null;
+        const docScope = { businessUnitId: office?.businessUnitId ?? null, amount: Number(existing.amount) };
+        const feature =
+          existing.recordKind === "ADVANCE" && (await hasApprovalPipeline(tx, "Advance", docScope))
+            ? "Advance"
+            : "Expense";
         await recordRejection(tx, actor, {
-          feature: "Expense",
+          feature,
           documentId: id,
           businessUnitId: office?.businessUnitId ?? null,
           comment: body.comments || body.comment || null,
@@ -130,17 +153,24 @@ async function handlePATCH(
         });
       }
 
+      if (requestedStatus && ["APPROVED", "PAID", "DISBURSED", "SETTLED"].includes(requestedStatus)) {
+        throw new AppError(409, "CONFLICT", "Approval decisions must go through Multilayer Approval.");
+      }
+
       return tx.expenseRecord.update({
         where: { id },
         data: {
           status: body.status ?? existing.status,
-          approvedBy: body.status === "APPROVED" ? actor.name : existing.approvedBy,
+          approvedBy: existing.approvedBy,
         },
       });
     });
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
+    if (error instanceof AppError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error("Failed to update expense record:", error);
     return NextResponse.json({ success: false, error: "Failed to update expense record" }, { status: 500 });
   }

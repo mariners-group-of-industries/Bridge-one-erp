@@ -32,8 +32,12 @@ type Client = Tx | ReturnType<typeof db>;
 
 // ─── Scoping ──────────────────────────────────────────────────────────────────
 
+/** Units the actor may see; only the top bar business unit when one is picked. */
 function unitScope(actor: Actor): Prisma.BusinessUnitWhereInput {
-  return actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } };
+  return {
+    ...(actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } }),
+    ...(actor.businessUnitScope ? { id: actor.businessUnitScope } : {}),
+  };
 }
 
 function itemScope(actor: Actor): Prisma.ItemWhereInput {
@@ -44,6 +48,7 @@ async function loadUnit(actor: Actor, businessUnitId: string, client: Client = d
   const unit = await client.businessUnit.findUnique({ where: { id: businessUnitId }, select: { id: true, companyId: true } });
   if (!unit) throw notFound("Business unit");
   assertCompanyAccess(actor, unit.companyId, "Business unit");
+  if (actor.businessUnitScope && unit.id !== actor.businessUnitScope) throw notFound("Business unit");
   return unit;
 }
 
@@ -314,6 +319,7 @@ export async function listItems(actor: Actor, query: ItemListQuery): Promise<Ite
       barcode: record.barcode,
       printedCode: record.printedCode,
       name: record.name,
+      tracking: record.tracking === "BATCH" ? "BATCH" : "NONE",
       itemType: record.itemType,
       divisionName: record.division?.name ?? null,
       categoryName: chain[1]?.name ?? null,
@@ -504,11 +510,16 @@ export async function getOpeningStockOptions(actor: Actor): Promise<OpeningStock
     db().item.findMany({
       where: { ...unit, isActive: true },
       orderBy: { name: "asc" },
-      select: { id: true, code: true, name: true, uom: true, itemType: true, noDecimal: true, businessUnitId: true },
+      select: { id: true, code: true, name: true, uom: true, itemType: true, tracking: true, allowedWarehouseIds: true, noDecimal: true, businessUnitId: true },
     }),
     listGlAccounts(),
   ]);
-  return { offices, warehouses, items, accounts };
+  return {
+    offices,
+    warehouses,
+    items: items.map((item) => ({ ...item, tracking: item.tracking === "BATCH" ? ("BATCH" as const) : ("NONE" as const) })),
+    accounts,
+  };
 }
 
 export async function createOpeningStock(actor: Actor, input: OpeningStockInput): Promise<OpeningStockResult> {
@@ -528,6 +539,9 @@ export async function createOpeningStock(actor: Actor, input: OpeningStockInput)
     const item = byId.get(line.itemId);
     const where = `Row ${index + 1}`;
     if (!item || item.businessUnitId !== office.businessUnitId) throw badRequest(`${where}: select an item of this business unit.`);
+    if (item.allowedWarehouseIds.length > 0 && !item.allowedWarehouseIds.includes(warehouse.id)) {
+      throw badRequest(`${where}: ${item.code} (${item.name}) is not allowed in warehouse "${warehouse.name}".`);
+    }
     if (data.itemType === "ASSET" ? !isAsset(item.itemType) : !isInventory(item.itemType)) {
       throw badRequest(`${where}: ${item.name} is not ${data.itemType === "ASSET" ? "an asset" : "an inventory"} item.`);
     }
@@ -567,17 +581,20 @@ export async function createOpeningStock(actor: Actor, input: OpeningStockInput)
     });
     // Opening stock goes into the stock ledger, so it is on hand everywhere (Item Profile, Inventory, Sales).
     await tx.stockEntry.createMany({
-      data: lines.map((line) => ({
-        businessUnitId: office.businessUnitId,
-        warehouseId: warehouse.id,
-        itemId: line.itemId,
-        qty: line.quantity,
-        source: "OPENING" as const,
-        sourceId: created.id,
-        postingDate: new Date(`${data.receiptDate}T00:00:00.000Z`),
-        remarks: `Opening stock ${number}`,
-        createdBy: actor.id,
-      })),
+      data: lines.map((line, index) => {
+        const batchNo = data.lines[index]?.batchNo?.trim();
+        return {
+          businessUnitId: office.businessUnitId,
+          warehouseId: warehouse.id,
+          itemId: line.itemId,
+          qty: line.quantity,
+          source: "OPENING" as const,
+          sourceId: created.id,
+          postingDate: new Date(`${data.receiptDate}T00:00:00.000Z`),
+          remarks: batchNo ? `Opening stock ${number} | Batch: ${batchNo}` : `Opening stock ${number}`,
+          createdBy: actor.id,
+        };
+      }),
     });
     return created;
   });

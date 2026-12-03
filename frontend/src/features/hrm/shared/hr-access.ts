@@ -9,6 +9,7 @@ export const HR_ADMIN_PAGES = [
   "/hrm/calendar-assign",
   "/hrm/overtime",
   "/hrm/payroll",
+  "/hrm/payroll-report",
   "/hrm/compensation/salary-disbursement",
   "/hrm/compensation/bonus",
   "/hrm/talent/increment",
@@ -24,9 +25,13 @@ export function requireHr(actor: Actor) {
   if (!actor.isMaster && !HR_ADMIN_PAGES.some((page) => can(actor, page))) throw new AppError(403, "FORBIDDEN", "Only HR can open payroll and HR administration.");
 }
 
-export const officeScope = (actor: Actor): Prisma.OfficeWhereInput => (actor.companyScope === "ALL" ? {} : { businessUnit: { companyId: { in: [...actor.companyScope] } } });
+/** Offices the actor may see: their companies, and only the top bar’s business unit when one is picked. */
+export const officeScope = (actor: Actor): Prisma.OfficeWhereInput => ({
+  ...(actor.companyScope === "ALL" ? {} : { businessUnit: { companyId: { in: [...actor.companyScope] } } }),
+  ...(actor.businessUnitScope ? { businessUnitId: actor.businessUnitScope } : {}),
+});
 
-export const employeeScope = (actor: Actor): Prisma.EmployeeWhereInput => (actor.companyScope === "ALL" ? {} : { office: officeScope(actor) });
+export const employeeScope = (actor: Actor): Prisma.EmployeeWhereInput => (actor.companyScope === "ALL" && !actor.businessUnitScope ? {} : { office: officeScope(actor) });
 
 export interface HrOptions {
   offices: { id: string; name: string; businessUnit: string; businessUnitId: string }[];

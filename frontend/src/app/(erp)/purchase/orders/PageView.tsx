@@ -23,6 +23,8 @@ import { PurchaseOrderDetails } from "@/features/purchase/components/PurchaseOrd
 import { ClosePurchaseOrderDialog } from "@/features/purchase/components/ClosePurchaseOrderDialog";
 import { ConfirmPrompt } from "@/components/purchase/ConfirmPrompt";
 import { usePurchasePermissions } from "@/features/purchase/lib/usePurchasePermissions";
+import { useMultilayerFeature } from "@/features/approvals/hooks/use-active-approval-features";
+import { MultilayerApprovalLink } from "@/features/approvals/components/MultilayerApprovalLink";
 import type { Item, Office, PurchaseOrder, PurchaseRequisition, Supplier, Warehouse } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { InfiniteScrollFooter, useGrowingList } from "@/components/ui/infinite-scroll";
@@ -182,6 +184,7 @@ export default function PurchaseOrdersPage() {
 
   // Master data & permissions
   const perms = usePurchasePermissions();
+  const isMultilayerPO = useMultilayerFeature("Purchase Order");
   const { data: offices = [] } = useQuery<Office[]>({ queryKey: ["offices"], queryFn: () => fetchApi("/master/offices") });
   const { data: warehouses = [] } = useQuery<Warehouse[]>({ queryKey: ["warehouses", "ALL"], queryFn: () => fetchApi("/master/warehouses") });
   const { data: suppliers = [] } = useQuery<Supplier[]>({ queryKey: ["suppliers"], queryFn: () => fetchApi("/master/suppliers") });
@@ -677,21 +680,24 @@ export default function PurchaseOrdersPage() {
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
-                              {row.status === "PENDING_APPROVAL" && (
-                                <button
-                                  type="button"
-                                  disabled={!perms.canApproveOrder(row.officeId, row.totalAmount)}
-                                  onClick={() => {
-                                    setActionPO({ po: row, action: "approve" });
-                                    setActionComment("");
-                                  }}
-                                  className={`${iconBtn} hover:bg-emerald-100 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300`}
-                                  title={!perms.canApproveOrder(row.officeId, row.totalAmount) ? "Requires Approve permission & Approval Setup eligibility in Configuration" : "Approve"}
-                                  aria-label="Approve purchase order"
-                                >
-                                  <Check className="w-3.5 h-3.5" />
-                                </button>
-                              )}
+                              {row.status === "PENDING_APPROVAL" &&
+                                (isMultilayerPO ? (
+                                  <MultilayerApprovalLink />
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={!perms.canApproveOrder(row.officeId, row.totalAmount)}
+                                    onClick={() => {
+                                      setActionPO({ po: row, action: "approve" });
+                                      setActionComment("");
+                                    }}
+                                    className={`${iconBtn} hover:bg-emerald-100 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300`}
+                                    title={!perms.canApproveOrder(row.officeId, row.totalAmount) ? "Requires Approve permission & Approval Setup eligibility in Configuration" : "Approve"}
+                                    aria-label="Approve purchase order"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                  </button>
+                                ))}
                             </div>
                           </td>
                           <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(row.orderDate)}</td>
