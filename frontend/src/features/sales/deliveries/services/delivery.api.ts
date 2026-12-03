@@ -16,7 +16,7 @@ import type {
   StockSummary,
   WarehouseOption,
 } from "../schemas/delivery.schema";
-import type { DriverOption, VehicleInput, VehicleOption, VehicleRow } from "../schemas/vehicle.schema";
+import type { DriverOption, VehicleInput, VehicleOption } from "../schemas/vehicle.schema";
 
 const BASE = "/api/sales/deliveries";
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
@@ -77,10 +77,7 @@ export const addPendingNote = (orderId: string, reason: string) =>
 /** Active vehicles of one business unit, or of every unit in scope when none is given. */
 export const fetchVehicles = (businessUnitId?: string) => apiRequest<VehicleOption[]>(`/api/sales/vehicles${query({ businessUnitId })}`);
 export const createVehicle = (input: VehicleInput) => apiRequest<VehicleOption>("/api/sales/vehicles", json("POST", input));
-/** The Vehicles tab: active vehicles with who added them. */
-export const fetchVehicleRows = (businessUnitId?: string) => apiRequest<VehicleRow[]>(`/api/sales/vehicles/list${query({ businessUnitId })}`);
 export const updateVehicle = (id: string, input: VehicleInput) => apiRequest<VehicleOption>(`/api/sales/vehicles/${id}`, json("PUT", input));
-export const deleteVehicle = (id: string) => apiRequest<{ vehicleNumber: string }>(`/api/sales/vehicles/${id}`, { method: "DELETE" });
 export const searchDrivers = (businessUnitId: string, search: string) =>
   apiRequest<DriverOption[]>(`/api/sales/drivers${query({ businessUnitId, search })}`);
 

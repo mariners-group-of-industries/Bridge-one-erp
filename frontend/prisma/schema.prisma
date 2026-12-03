@@ -1125,6 +1125,12 @@ model SalesDelivery {
   transporterName    String?              @db.VarChar(150)
   /// Registered vehicle (vehicleNo keeps its number as it was).
   vehicleId          String?              @db.Uuid
+  /// "Others" vehicle (not in the vehicle list): its details typed on the delivery. Empty with vehicleId.
+  vehicleSize        String?              @db.VarChar(50)
+  vehicleName        String?              @db.VarChar(100)
+  chassisNumber      String?              @db.VarChar(60)
+  serviceProvider    String?              @db.VarChar(150)
+  vehicleContact     String?              @db.VarChar(30)
   /// Driver (Employee); driverName is the external driver's name.
   driverEmployeeId   String?              @db.Uuid
   securityCode       String?              @db.VarChar(40)

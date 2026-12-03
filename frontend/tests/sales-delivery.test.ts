@@ -377,6 +377,30 @@ describe("sales delivery", () => {
     expect([await rtm(noodlesId), await rtm(muriId)]).toEqual([0, 0]);
   });
 
+  it("keeps the details typed for an \"Others\" vehicle (not in the vehicle list)", async () => {
+    await opening(noodlesId, 1000);
+    const delivery = await createDelivery(
+      adminActor,
+      forOrder([{ orderLineId: noodlesLine, qty: 10 }], {
+        vehicleNo: "RANGPUR TA-11-0001",
+        vehicleSize: "3 Ton",
+        vehicleName: "Tata Covered Van",
+        chassisNumber: "CH-778",
+        serviceProvider: "Hasan Transport",
+        vehicleContact: "01711000000",
+      }),
+    );
+    expect(await getDelivery(adminActor, delivery.id)).toMatchObject({
+      vehicleId: null,
+      vehicleNo: "RANGPUR TA-11-0001",
+      vehicleSize: "3 Ton",
+      vehicleName: "Tata Covered Van",
+      chassisNumber: "CH-778",
+      serviceProvider: "Hasan Transport",
+      vehicleContact: "01711000000",
+    });
+  });
+
   it("filters the delivery list and tracks pending reasons", async () => {
     await opening(noodlesId, 1000);
     await createDelivery(adminActor, forOrder([{ orderLineId: noodlesLine, qty: 10 }], { vehicleNo: "DHAKA METRO DA-12-0407", contactPerson: "Uzzal Miah" }));

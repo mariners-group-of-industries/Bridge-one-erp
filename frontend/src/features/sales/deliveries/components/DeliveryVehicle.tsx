@@ -4,7 +4,8 @@ import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { CheckboxField, SelectField, TextField } from "@/components/ui/form-field";
+import { CONTROL, CheckboxField, SelectField, TextField } from "@/components/ui/form-field";
+import { cn } from "@/lib/cn";
 import { EmptyState } from "@/features/sales/components/EmptyState";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
@@ -87,9 +88,31 @@ export function DriverPick({
   );
 }
 
-type VehicleValues = Pick<HeaderValues, "vehicleId" | "vehicleNo" | "driverEmployeeId" | "driverEmployeeName" | "driverName" | "driverPhone" | "securityCode" | "transporterName">;
+type VehicleValues = Pick<
+  HeaderValues,
+  | "vehicleId"
+  | "vehicleNo"
+  | "otherVehicle"
+  | "vehicleSize"
+  | "vehicleName"
+  | "chassisNumber"
+  | "serviceProvider"
+  | "vehicleContact"
+  | "driverEmployeeId"
+  | "driverEmployeeName"
+  | "driverName"
+  | "driverPhone"
+  | "securityCode"
+  | "transporterName"
+>;
 
-/** Delivery "Vehicle" card: registered vehicle (or a typed number), driver and security code. */
+/** The last choice of the Vehicle Number list: a vehicle that is not in the list, its details typed here. */
+const OTHERS = "Others";
+
+/**
+ * Delivery "Vehicle" card: a registered vehicle (or a typed number), or "Others" to type every
+ * detail of a vehicle that is not in the list; then driver and security code.
+ */
 export function VehicleSection({
   values,
   errors,
@@ -110,6 +133,7 @@ export function VehicleSection({
   const vehicle = vehicles.find((candidate) => candidate.id === values.vehicleId);
 
   function pickVehicle(next: VehicleOption | undefined) {
+    if (next && values.otherVehicle) set("otherVehicle", false);
     set("vehicleId", next?.id ?? "");
     set("vehicleNo", next?.vehicleNumber ?? "");
     if (!next) return;
@@ -123,9 +147,38 @@ export function VehicleSection({
     if (next.securityCode && !values.securityCode) set("securityCode", next.securityCode);
   }
 
+  function chooseOthers(on: boolean) {
+    set("otherVehicle", on);
+    set("vehicleId", "");
+    set("vehicleNo", "");
+    if (!on) for (const key of ["vehicleSize", "vehicleName", "chassisNumber", "serviceProvider", "vehicleContact"] as const) set(key, "");
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.2fr]">
+        {values.otherVehicle ? (
+          <div className="flex flex-col gap-1">
+            <div className="flex min-h-6 items-center justify-between">
+              <span aria-hidden="true" className="text-xs text-ink-muted">
+                Vehicle Number (Others)
+              </span>
+              <button type="button" className="inline-flex min-h-6 items-center px-1 text-xs font-medium text-accent-strong hover:underline" onClick={() => chooseOthers(false)}>
+                PICK FROM LIST
+              </button>
+            </div>
+            <input
+              aria-label="Vehicle Number (Others)"
+              placeholder="Type the vehicle number"
+              value={values.vehicleNo}
+              maxLength={40}
+              aria-invalid={errors.vehicleNo ? true : undefined}
+              onChange={(event) => set("vehicleNo", event.target.value)}
+              className={cn(CONTROL, "h-7 w-full", errors.vehicleNo && "ring-1 ring-danger")}
+            />
+            {errors.vehicleNo && <p className="text-xs text-danger">{errors.vehicleNo}</p>}
+          </div>
+        ) : (
         <div className="flex flex-col gap-1">
           <div className="flex min-h-6 items-center justify-between">
             <span aria-hidden="true" className="text-xs text-ink-muted">
@@ -147,10 +200,16 @@ export function VehicleSection({
             hideLabel
             freeText
             placeholder={vehicles.length ? "Select/Search Vehicle Number" : "Vehicle number (or + ADD NEW)"}
-            options={vehicles.map((candidate) => ({ id: candidate.id, label: candidate.vehicleNumber }))}
+            // "Others" stays last, for a vehicle that is not in the list.
+            options={[...vehicles.map((candidate) => ({ id: candidate.id, label: candidate.vehicleNumber })), { id: OTHERS, label: OTHERS }]}
+            maxOptions={Infinity}
             text={values.vehicleNo}
             error={errors.vehicleNo}
             onText={(text) => {
+              if (text === OTHERS) {
+                chooseOthers(true);
+                return;
+              }
               const match = vehicles.find((candidate) => candidate.vehicleNumber.toLowerCase() === text.trim().toLowerCase());
               if (match) pickVehicle(match);
               else {
@@ -160,6 +219,7 @@ export function VehicleSection({
             }}
           />
         </div>
+        )}
         <DriverPick
           businessUnitId={businessUnitId}
           selected={values.driverEmployeeId ? { id: values.driverEmployeeId, name: values.driverEmployeeName } : null}
@@ -171,6 +231,9 @@ export function VehicleSection({
           }}
         />
         <TextField label="Driver Name(External)" value={values.driverName} error={errors.driverName} onChange={(event) => set("driverName", event.target.value)} />
+        {values.otherVehicle ? (
+          <TextField label="Vehicle Size" value={values.vehicleSize} error={errors.vehicleSize} onChange={(event) => set("vehicleSize", event.target.value)} />
+        ) : (
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1 self-center text-xs">
           <Info label="Vehicle Size" value={vehicle?.vehicleSize} />
           <Info label="Chassis No" value={vehicle?.chassisNumber} />
@@ -181,8 +244,17 @@ export function VehicleSection({
             <Info label="Compartments" value={vehicle.compartments.map((compartment) => `${compartment.compartmentName} ${formatQty(compartment.capacity)} ${compartment.uom}`).join(", ")} />
           )}
         </dl>
+        )}
         <TextField label="Contact No" type="tel" value={values.driverPhone} error={errors.driverPhone} onChange={(event) => set("driverPhone", event.target.value)} />
         <TextField label="Security Code" value={values.securityCode} error={errors.securityCode} onChange={(event) => set("securityCode", event.target.value)} />
+        {values.otherVehicle && (
+          <>
+            <TextField label="Vehicle Name" value={values.vehicleName} error={errors.vehicleName} onChange={(event) => set("vehicleName", event.target.value)} />
+            <TextField label="Chassis No" value={values.chassisNumber} error={errors.chassisNumber} onChange={(event) => set("chassisNumber", event.target.value)} />
+            <TextField label="Service Provider" value={values.serviceProvider} error={errors.serviceProvider} onChange={(event) => set("serviceProvider", event.target.value)} />
+            <TextField label="Service Provider Contact No" type="tel" value={values.vehicleContact} error={errors.vehicleContact} onChange={(event) => set("vehicleContact", event.target.value)} />
+          </>
+        )}
       </div>
       <div className="flex justify-end">
         <button type="button" className="flex items-center gap-1 text-xs text-ink-muted hover:text-ink" aria-expanded={details} onClick={() => setDetails((value) => !value)}>

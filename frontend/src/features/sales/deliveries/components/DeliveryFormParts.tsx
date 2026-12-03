@@ -33,6 +33,13 @@ export interface HeaderValues {
   driverPhone: string;
   transporterName: string;
   vehicleId: string;
+  /** "Others" vehicle (not in the list): its details are typed on the delivery. */
+  otherVehicle: boolean;
+  vehicleSize: string;
+  vehicleName: string;
+  chassisNumber: string;
+  serviceProvider: string;
+  vehicleContact: string;
   driverEmployeeId: string;
   /** Display only: the chosen driver's name. */
   driverEmployeeName: string;
@@ -71,6 +78,12 @@ export function blankHeader(today: string, nowTime: string): HeaderValues {
     driverPhone: "",
     transporterName: "",
     vehicleId: "",
+    otherVehicle: false,
+    vehicleSize: "",
+    vehicleName: "",
+    chassisNumber: "",
+    serviceProvider: "",
+    vehicleContact: "",
     driverEmployeeId: "",
     driverEmployeeName: "",
     securityCode: "",
@@ -109,6 +122,13 @@ export function headerFromDelivery(delivery: DeliveryDetail): HeaderValues {
     driverPhone: delivery.driverPhone ?? "",
     transporterName: delivery.transporterName ?? "",
     vehicleId: delivery.vehicleId ?? "",
+    // Saved with a typed vehicle that has details: reopen it as "Others".
+    otherVehicle: !delivery.vehicleId && [delivery.vehicleSize, delivery.vehicleName, delivery.chassisNumber, delivery.serviceProvider, delivery.vehicleContact].some(Boolean),
+    vehicleSize: delivery.vehicleId ? "" : (delivery.vehicleSize ?? ""),
+    vehicleName: delivery.vehicleId ? "" : (delivery.vehicleName ?? ""),
+    chassisNumber: delivery.vehicleId ? "" : (delivery.chassisNumber ?? ""),
+    serviceProvider: delivery.vehicleId ? "" : (delivery.serviceProvider ?? ""),
+    vehicleContact: delivery.vehicleId ? "" : (delivery.vehicleContact ?? ""),
     driverEmployeeId: delivery.driverEmployeeId ?? "",
     driverEmployeeName: delivery.driverEmployeeName ?? "",
     securityCode: delivery.securityCode ?? "",
@@ -148,6 +168,9 @@ export function headerInput(values: HeaderValues) {
     driverPhone: values.driverPhone,
     transporterName: values.transporterName,
     vehicleId: values.vehicleId || null,
+    ...(values.otherVehicle
+      ? { vehicleSize: values.vehicleSize, vehicleName: values.vehicleName, chassisNumber: values.chassisNumber, serviceProvider: values.serviceProvider, vehicleContact: values.vehicleContact }
+      : {}),
     driverEmployeeId: values.driverEmployeeId || null,
     securityCode: values.securityCode,
     referredBy: values.referredBy,
