@@ -118,7 +118,43 @@ async function loadTree(actor: Actor) {
     if (field.has(kindOfLayer.get(byId.get(a.nodeId)?.layerId ?? "") ?? null)) for (const id of descendants(a.nodeId)) entry.nodes.add(id);
     scope.set(a.employee.id, entry);
   }
-  return { layers, nodes, byId, kindOfLayer, ancestors, scope };
+  return { layers, nodes, byId, kindOfLayer, ancestors, scope, assignments };
+}
+
+/**
+ * Where each employee works in Sales Setup: the nodes they are assigned to (with
+ * the layer), and their supervisors — the people assigned on the nearest node
+ * above (an SR on a Base Point reports to the TSM on its Territory, and so on).
+ */
+export async function fieldPlacement(actor: Actor) {
+  const { layers, byId, ancestors, assignments } = await loadTree(actor);
+  const layerName = new Map(layers.map((l) => [l.id, l.name]));
+  const onNode = new Map<string, { id: string; name: string }[]>();
+  const direct = new Map<string, string[]>();
+  for (const a of assignments) {
+    onNode.set(a.nodeId, [...(onNode.get(a.nodeId) ?? []), { id: a.employee.id, name: a.employee.name }]);
+    direct.set(a.employee.id, [...(direct.get(a.employee.id) ?? []), a.nodeId]);
+  }
+  const placement = new Map<string, { areas: { id: string; name: string; layer: string; level: number }[]; supervisors: string[] }>();
+  const levelOf = new Map(layers.map((l) => [l.id, l.level]));
+  for (const [employeeId, nodeIds] of direct) {
+    const areas = nodeIds
+      .map((id) => byId.get(id))
+      .filter((n) => !!n)
+      .map((n) => ({ id: n.id, name: n.name, layer: layerName.get(n.layerId) ?? "", level: levelOf.get(n.layerId) ?? 0 }));
+    const supervisors = new Set<string>();
+    for (const id of nodeIds) {
+      for (const above of ancestors(id).slice(1)) {
+        const people = (onNode.get(above) ?? []).filter((p) => p.id !== employeeId);
+        if (people.length) {
+          for (const p of people) supervisors.add(p.name);
+          break;
+        }
+      }
+    }
+    placement.set(employeeId, { areas, supervisors: [...supervisors] });
+  }
+  return placement;
 }
 
 export async function territoryFilters(actor: Actor): Promise<TerritoryFilters> {

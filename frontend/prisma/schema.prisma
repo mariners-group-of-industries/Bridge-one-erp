@@ -5775,9 +5775,13 @@ model RtmTourPlan {
 
 /// A field visit: check-in / check-out of the day, or an outlet visit (with location).
 enum RtmLayerTransferType {
-  /// One sales person moves from the source node to the destination node.
+  /// Transfer: everything under the source node (child nodes, or its outlets on the last layer) moves to the destination node; the source stays.
+  TRANSFER
+  /// Merge: the source node folds into the destination (children, outlets, people, customers, sales reps, future plans) and is closed.
+  MERGE
+  /// Older transfers: one sales person moved from the source node to the destination node.
   EMPLOYEE
-  /// Everything under the source node (child nodes and their people) moves to the destination node.
+  /// Older transfers: everything under the source node moved to the destination node (now TRANSFER).
   AREA
 }
 

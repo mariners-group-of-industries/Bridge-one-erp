@@ -25,6 +25,9 @@ export interface MapOutlet {
   latitude: number | null;
   longitude: number | null;
   status: OutletDayStatus;
+  /** The day's order value (Order) or why nothing was ordered (No Order). */
+  orderValue?: number;
+  noOrderReason?: string | null;
 }
 
 /** Marker colours (DESIGN.md semantic accents). */
@@ -38,6 +41,8 @@ export const STATUS_COLORS = {
 export const STATUS_LABELS: Record<OutletDayStatus, string> = { ORDER: "Order", NO_ORDER: "No Order", PENDING: "Pending Visit" };
 
 const SPEEDS = [0.5, 1, 2, 5, 10, 20, 500] as const;
+/** 1X replays one minute of the day per second (a working day in a few minutes); 500X in about a second. */
+const BASE_RATE = 60;
 /** Dhaka (no data yet): the map's resting view. */
 const DEFAULT_CENTER: [number, number] = [23.8103, 90.4125];
 
@@ -117,7 +122,7 @@ export function RouteMap({ path, outlets, className }: { path: RoutePoint[]; out
       if (o.latitude === null || o.longitude === null) continue;
       bounds.push([o.latitude, o.longitude]);
       L.circleMarker([o.latitude, o.longitude], { radius: 7, color: "#ffffff", weight: 2, fillColor: STATUS_COLORS[o.status], fillOpacity: 1 })
-        .bindPopup(`<strong>${escapeHtml(`${o.code} · ${o.name}`)}</strong><br/>${escapeHtml(STATUS_LABELS[o.status])}${o.address ? `<br/><span style="color:#64748b">${escapeHtml(o.address)}</span>` : ""}`)
+        .bindPopup(`<strong>${escapeHtml(`${o.code} · ${o.name}`)}</strong><br/>${escapeHtml(STATUS_LABELS[o.status])}${o.status === "ORDER" && o.orderValue ? escapeHtml(` · Tk ${o.orderValue.toLocaleString("en-US", { maximumFractionDigits: 2 })}`) : ""}${o.status === "NO_ORDER" && o.noOrderReason ? escapeHtml(` · ${o.noOrderReason}`) : ""}${o.address ? `<br/><span style="color:#64748b">${escapeHtml(o.address)}</span>` : ""}`)
         .addTo(layer.current);
     }
     if (path.length) {
@@ -145,7 +150,7 @@ export function RouteMap({ path, outlets, className }: { path: RoutePoint[]; out
       const dt = t - last;
       last = t;
       setNow((n) => {
-        const next = Math.min(endMs, n + dt * speed);
+        const next = Math.min(endMs, n + dt * speed * BASE_RATE);
         if (next >= endMs) setPlaying(false);
         return next;
       });
@@ -194,7 +199,7 @@ export function RouteMap({ path, outlets, className }: { path: RoutePoint[]; out
         >
           <RotateCcw className="size-4" />
         </button>
-        <div role="radiogroup" aria-label="Playback speed" className="flex overflow-hidden rounded bg-white/95 p-0.5">
+        <div role="radiogroup" aria-label="Playback speed" title="1X plays one minute of the day per second" className="flex overflow-hidden rounded bg-white/95 p-0.5">
           {SPEEDS.map((s) => (
             <button
               key={s}

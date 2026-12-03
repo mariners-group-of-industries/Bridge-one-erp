@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Dialog } from "@/components/ui/dialog";
-import { CONTROL, CheckboxField, SelectField, TextField } from "@/components/ui/form-field";
+import { CONTROL, CheckboxField, SelectField, TextAreaField, TextField } from "@/components/ui/form-field";
 import { Card, EmptyState, ErrorState, LoadingState } from "@/components/ui/section";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
@@ -20,6 +20,8 @@ import { employeeTracking, outletTracking, salesLayerTransfer, srCalendarSetup, 
 import { monthStart, rtmApi, today, type Lookups, type TerritoryFilters } from "../services/rtm.api";
 import { DateRange, FilterBar, RtmPage, SimpleTable, StatusBadge, options, useAction, useLookups } from "../components/kit";
 import { LayerFields, deepestNode, useTerritory } from "../components/sales-filters";
+import { MyFieldDay } from "../components/my-field-day";
+import { TeamMap } from "../components/team-map";
 import { RouteMap, STATUS_COLORS, STATUS_LABELS, formatClock, type MapOutlet, type OutletDayStatus, type RoutePoint } from "../components/route-map";
 
 // ── SR Calendar Setup ────────────────────────────────────────────────────────
@@ -798,14 +800,17 @@ interface LayerNode {
   parentId: string | null;
   parent: string | null;
   children: number;
+  outlets: number;
   employees: { id: string; code: string; name: string; channel: string | null }[];
 }
+
+type LayerTransferType = "TRANSFER" | "MERGE" | "EMPLOYEE" | "AREA";
 
 interface LayerTransfer {
   id: string;
   number: string;
   transferDate: string;
-  type: "EMPLOYEE" | "AREA";
+  type: LayerTransferType;
   layer: string;
   source: { code: string; name: string; parent: string | null };
   destination: { code: string; name: string; parent: string | null };
@@ -818,30 +823,42 @@ interface LayerTransfer {
   updatedAt: string;
 }
 
+/** Managerium's two transfer types (EMPLOYEE / AREA are transfers raised before). */
 const LAYER_TRANSFER_TYPES = [
-  { value: "EMPLOYEE", label: "Employee transfer" },
-  { value: "AREA", label: "Area transfer" },
+  { value: "TRANSFER", label: "Transfer" },
+  { value: "MERGE", label: "Merge" },
 ];
-const typeLabel = (t: string) => LAYER_TRANSFER_TYPES.find((x) => x.value === t)?.label ?? t;
-const LAYER_STATUS_LABELS = { PENDING: "Pending approval", COMPLETED: "Applied", REJECTED: "Rejected" };
+const TYPE_LABELS: Record<LayerTransferType, string> = { TRANSFER: "Transfer", MERGE: "Merge", AREA: "Transfer", EMPLOYEE: "Employee transfer" };
+const LAYER_STATUS_LABELS = { PENDING: "Pending", COMPLETED: "Approved", REJECTED: "Rejected" };
 const LAYER_STATUSES = [
-  { value: "", label: "All statuses" },
-  { value: "PENDING", label: "Pending approval" },
-  { value: "COMPLETED", label: "Applied" },
+  { value: "", label: "Select Status" },
+  { value: "PENDING", label: "Pending" },
+  { value: "COMPLETED", label: "Approved" },
   { value: "REJECTED", label: "Rejected" },
 ];
+const TYPE_HINTS = {
+  TRANSFER: "Everything under the From layer (its areas with all below them, or its outlets) moves under the To layer. The From layer stays.",
+  MERGE: "The From layer joins the To layer: its areas, outlets, people, sales reps, customers and future plans move to the To layer, and the From layer is closed.",
+};
 
 /** Layers present in the tree, by level (several business units' layers of a level show once). */
 const layersOf = (nodes: LayerNode[]) => [...new Map(nodes.map((n) => [n.level, { level: n.level, name: n.layer }])).values()].sort((a, b) => a.level - b.level);
-const nodeText = (n: { code?: string; name: string; parent: string | null }) => (n.parent ? `${n.name} (${n.parent})` : n.name);
+const nodeText = (n: { name: string; parent: string | null }) => (n.parent ? `${n.name} (${n.parent})` : n.name);
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+/** What sits under a node: its areas (named after the next layer) and outlets. */
+const underText = (n: LayerNode, childLayer: string | undefined) =>
+  [n.children ? plural(n.children, childLayer ?? "area") : "", n.outlets ? plural(n.outlets, "outlet") : ""].filter(Boolean).join(", ") || "nothing under it";
 
+/** Sales Layer Transfer (Managerium): list with Status, Dynamic Layers, Transfer Type and dates; Create opens the form. */
 export function SalesLayerTransferView() {
   const nodes = useResource("rtm-sales-layer-nodes", () => rtmApi.get<LayerNode[]>("sales-layer-transfer/nodes"));
   const can = useFeaturePermissions(rtmPaths.salesLayerTransfer);
+  const toast = useToast();
   const [draft, setDraft] = useState({ status: "", layerLevel: "", type: "", from: monthStart(), to: today() });
-  const [applied, setApplied] = useState(draft);
-  const key = JSON.stringify(applied);
-  const list = useResource(`rtm-layer-transfers-${key}`, () => rtmApi.get<LayerTransfer[]>("sales-layer-transfer", applied));
+  // Nothing is listed until Dynamic Layers and Transfer Type are chosen and View is pressed.
+  const [applied, setApplied] = useState<typeof draft | null>(null);
+  const key = applied ? JSON.stringify(applied) : null;
+  const list = useResource(key ? `rtm-layer-transfers-${key}` : null, () => rtmApi.get<LayerTransfer[]>("sales-layer-transfer", applied!));
   const [creating, setCreating] = useState(false);
   const [viewing, setViewing] = useState<LayerTransfer | null>(null);
   const { busy, run } = useAction(() => {
@@ -850,9 +867,61 @@ export function SalesLayerTransferView() {
   });
   const layers = layersOf(nodes.data ?? []);
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
-  const view = () => (JSON.stringify(draft) === key ? list.reload() : setApplied(draft));
+  const view = () => {
+    const problem = !draft.layerLevel ? "Choose the Dynamic Layers." : !draft.type ? "Choose the Transfer Type." : !draft.from || !draft.to ? "Choose the From and To dates." : null;
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    if (JSON.stringify(draft) === key) list.reload();
+    else setApplied(draft);
+  };
   const columns: Column<LayerTransfer>[] = [
     { id: "sl", header: "SL", cell: (_t, i) => i + 1, className: "w-12 text-right tabular-nums" },
+    { id: "number", header: "Transfer ID", cell: (t) => <span className="font-mono text-xs font-semibold">{t.number}</span>, sortValue: (t) => t.number },
+    {
+      id: "type",
+      header: "Transfer Type",
+      cell: (t) =>
+        t.employee ? (
+          <span className="flex flex-col">
+            <span>{TYPE_LABELS[t.type]}</span>
+            <span className="text-[12px] text-ink-faint">{t.employee}</span>
+          </span>
+        ) : (
+          TYPE_LABELS[t.type]
+        ),
+      sortValue: (t) => TYPE_LABELS[t.type],
+    },
+    {
+      id: "source",
+      header: "Source",
+      cell: (t) => (
+        <span className="flex flex-col">
+          <span>{t.source.name}</span>
+          <span className="text-[12px] text-ink-faint">
+            {t.layer}
+            {t.source.parent ? ` · ${t.source.parent}` : ""}
+          </span>
+        </span>
+      ),
+      sortValue: (t) => t.source.name,
+    },
+    {
+      id: "destination",
+      header: "Destination",
+      cell: (t) => (
+        <span className="flex flex-col">
+          <span>{t.destination.name}</span>
+          <span className="text-[12px] text-ink-faint">
+            {t.layer}
+            {t.destination.parent ? ` · ${t.destination.parent}` : ""}
+          </span>
+        </span>
+      ),
+      sortValue: (t) => t.destination.name,
+    },
+    { id: "status", header: "Status", cell: (t) => <StatusBadge status={t.status} labels={LAYER_STATUS_LABELS} />, sortValue: (t) => t.status },
     {
       id: "action",
       header: "Action",
@@ -863,7 +932,7 @@ export function SalesLayerTransferView() {
           </Button>
           {can.approve && t.status === "PENDING" && (
             <>
-              <Button variant="ghost" size="icon" aria-label={`Approve ${t.number}`} title="Approve" className="hover:text-success" loading={busy === `a-${t.id}`} onClick={() => run(`a-${t.id}`, () => rtmApi.post(`sales-layer-transfer/${t.id}/approve`), `${t.number} approved.`)}>
+              <Button variant="ghost" size="icon" aria-label={`Approve ${t.number}`} title="Approve" className="hover:text-success" loading={busy === `a-${t.id}`} onClick={() => run(`a-${t.id}`, () => rtmApi.post(`sales-layer-transfer/${t.id}/approve`), `${t.number} approved and applied.`)}>
                 {busy !== `a-${t.id}` && <Check />}
               </Button>
               <Button variant="ghost" size="icon" aria-label={`Reject ${t.number}`} title="Reject" className="hover:text-danger" loading={busy === `r-${t.id}`} onClick={() => run(`r-${t.id}`, () => rtmApi.post(`sales-layer-transfer/${t.id}/reject`), `${t.number} rejected.`)}>
@@ -875,42 +944,72 @@ export function SalesLayerTransferView() {
       ),
       className: "w-28",
     },
-    { id: "number", header: "Transfer ID", cell: (t) => <span className="font-mono text-xs font-semibold">{t.number}</span>, sortValue: (t) => t.number },
-    { id: "type", header: "Transfer Type", cell: (t) => (t.employee ? <span className="flex flex-col"><span>{typeLabel(t.type)}</span><span className="text-[12px] text-ink-faint">{t.employee}</span></span> : typeLabel(t.type)) },
-    { id: "source", header: "Source", cell: (t) => <span className="flex flex-col"><span>{t.source.name}</span><span className="text-[12px] text-ink-faint">{t.layer}{t.source.parent ? ` · ${t.source.parent}` : ""}</span></span> },
-    { id: "destination", header: "Destination", cell: (t) => <span className="flex flex-col"><span>{t.destination.name}</span><span className="text-[12px] text-ink-faint">{t.layer}{t.destination.parent ? ` · ${t.destination.parent}` : ""}</span></span> },
-    { id: "status", header: "Status", cell: (t) => <StatusBadge status={t.status} labels={LAYER_STATUS_LABELS} /> },
   ];
+
+  if (creating) {
+    return (
+      <RtmPage page={salesLayerTransfer}>
+        <LayerTransferForm
+          nodes={nodes.data ?? []}
+          loading={nodes.loading}
+          onBack={(saved) => {
+            setCreating(false);
+            if (saved) list.reload();
+          }}
+        />
+      </RtmPage>
+    );
+  }
+
   return (
-    <RtmPage page={salesLayerTransfer} actions={can.create && <Button variant="primary" onClick={() => setCreating(true)}><Plus /> Sales Layer Transfer</Button>}>
+    <RtmPage
+      page={salesLayerTransfer}
+      actions={
+        can.create && (
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" /> Sales Layer Transfer
+          </Button>
+        )
+      }
+    >
       <FilterBar>
-        <SelectField label="Status" className="w-40" value={draft.status} onChange={(e) => set({ status: e.target.value })} options={LAYER_STATUSES} />
-        <SelectField label="Layer" className="w-44" value={draft.layerLevel} onChange={(e) => set({ layerLevel: e.target.value })} options={[{ value: "", label: "All layers" }, ...layers.map((l) => ({ value: String(l.level), label: l.name }))]} />
-        <SelectField label="Transfer Type" className="w-44" value={draft.type} onChange={(e) => set({ type: e.target.value })} options={[{ value: "", label: "All types" }, ...LAYER_TRANSFER_TYPES]} />
+        <SelectField label="Status" className="w-44" value={draft.status} onChange={(e) => set({ status: e.target.value })} options={LAYER_STATUSES} />
+        <SelectField
+          label="Dynamic Layers"
+          required
+          className="w-48"
+          value={draft.layerLevel}
+          onChange={(e) => set({ layerLevel: e.target.value })}
+          options={[{ value: "", label: nodes.loading ? "Loading layers…" : "Select Dynamic Layers" }, ...layers.map((l) => ({ value: String(l.level), label: l.name }))]}
+        />
+        <SelectField label="Transfer Type" required className="w-48" value={draft.type} onChange={(e) => set({ type: e.target.value })} options={[{ value: "", label: "Select Transfer Type" }, ...LAYER_TRANSFER_TYPES]} />
         <DateRange from={draft.from} to={draft.to} onChange={(from, to) => set({ from, to })} />
         <Button variant="primary" loading={list.loading} onClick={view} className="mb-px">
           {!list.loading && <Eye />} View
         </Button>
       </FilterBar>
-      {list.error ? (
+      {!applied ? (
+        <Card>
+          <EmptyState title="No Data Found">Choose the Dynamic Layers and Transfer Type, then press View.</EmptyState>
+        </Card>
+      ) : list.error ? (
         <ErrorState message={list.error.message} onRetry={list.reload} />
       ) : !list.data ? (
         <LoadingState />
       ) : (
         <Card>
-          <DataTable sheet rows={list.data} columns={columns} getRowId={(t) => t.id} getRowLabel={(t) => t.number} emptyState={<EmptyState title="No transfers">Nothing was transferred for these filters.</EmptyState>} />
+          <DataTable sheet rows={list.data} columns={columns} getRowId={(t) => t.id} getRowLabel={(t) => t.number} emptyState={<EmptyState title="No Data Found">Try changing the filters.</EmptyState>} />
         </Card>
       )}
-      {creating && <LayerTransferDialog nodes={nodes.data ?? []} onClose={() => setCreating(false)} onDone={list.reload} />}
       {viewing && (
-        <Dialog open size="lg" title={`Sales Layer Transfer ${viewing.number}`} description={`${typeLabel(viewing.type)} · ${viewing.layer}`} onClose={() => setViewing(null)} footer={<Button onClick={() => setViewing(null)}>Close</Button>}>
+        <Dialog open size="lg" title={`Sales Layer Transfer ${viewing.number}`} description={`${TYPE_LABELS[viewing.type]} · ${viewing.layer}`} onClose={() => setViewing(null)} footer={<Button onClick={() => setViewing(null)}>Close</Button>}>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[13px]">
             {(
               [
                 ["Date", viewing.transferDate],
                 ["Status", <StatusBadge key="s" status={viewing.status} labels={LAYER_STATUS_LABELS} />],
-                ["Source", nodeText(viewing.source)],
-                ["Destination", nodeText(viewing.destination)],
+                ["From Source Layer", nodeText(viewing.source)],
+                ["To Source Layer", nodeText(viewing.destination)],
                 ["Employee", viewing.employee],
                 ["Requested by", viewing.requestedBy],
                 ["Approved by", viewing.approvedBy],
@@ -930,108 +1029,127 @@ export function SalesLayerTransferView() {
   );
 }
 
-function LayerTransferDialog({ nodes, onClose, onDone }: { nodes: LayerNode[]; onClose: () => void; onDone: () => void }) {
+/** Managerium's Sales Layer Transfer form: Effective Portion (layer, type), Layer Portion (from, to, remarks), Save. */
+function LayerTransferForm({ nodes, loading, onBack }: { nodes: LayerNode[]; loading: boolean; onBack: (saved: boolean) => void }) {
   const toast = useToast();
   const layers = layersOf(nodes);
   const [level, setLevel] = useState("");
-  const [type, setType] = useState<"EMPLOYEE" | "AREA">("EMPLOYEE");
+  const [type, setType] = useState<"" | "TRANSFER" | "MERGE">("");
   const [sourceId, setSourceId] = useState("");
   const [destinationId, setDestinationId] = useState("");
-  const [employeeId, setEmployeeId] = useState("");
   const [remarks, setRemarks] = useState("");
   const [saving, setSaving] = useState(false);
   const onLayer = nodes.filter((n) => String(n.level) === level);
+  const childLayer = layers.find((l) => String(l.level - 1) === level)?.name;
   const source = nodes.find((n) => n.id === sourceId);
+  const destination = nodes.find((n) => n.id === destinationId);
+  // A transfer needs something under the From layer; a merge can fold any node.
+  const sources = type === "TRANSFER" ? onLayer.filter((n) => n.children > 0 || n.outlets > 0) : onLayer;
   // Same layer and business unit (the layer id is per business unit).
   const destinations = onLayer.filter((n) => n.id !== sourceId && (!source || n.layerId === source.layerId));
-  const sources = onLayer.filter((n) => (type === "EMPLOYEE" ? n.employees.length > 0 : n.children > 0));
-  const nodeOptions = (list: LayerNode[], placeholder: string) => [{ value: "", label: placeholder }, ...list.map((n) => ({ value: n.id, label: `${nodeText(n)}${type === "AREA" ? ` · ${n.children} under it` : ""}` }))];
+  const ready = !!level && !!type;
   const submit = async () => {
-    const problem = !level ? "Choose the layer." : !sourceId ? "Choose the source." : !destinationId ? "Choose the destination." : type === "EMPLOYEE" && !employeeId ? "Choose the employee to move." : null;
+    const problem = !level ? "Choose the Dynamic Layers." : !type ? "Choose the Transfer Type." : !sourceId ? "Choose the From Source Layer." : !destinationId ? "Choose the To Source Layer." : null;
     if (problem) {
       toast.error(problem);
       return;
     }
     setSaving(true);
     try {
-      await rtmApi.post("sales-layer-transfer", { type, sourceNodeId: sourceId, destinationNodeId: destinationId, employeeId: type === "EMPLOYEE" ? employeeId : undefined, remarks });
-      toast.success("Transfer sent for approval. It applies once approved.");
-      onDone();
-      onClose();
+      await rtmApi.post("sales-layer-transfer", { type, sourceNodeId: sourceId, destinationNodeId: destinationId, remarks });
+      toast.success(`${type === "MERGE" ? "Merge" : "Transfer"} sent for approval. It is applied once approved.`);
+      onBack(true);
     } catch (error) {
       toast.error(errorMessage(error));
-    } finally {
       setSaving(false);
     }
   };
+  const portion = (title: string) => (
+    <div className="flex items-center gap-3">
+      <span aria-hidden="true" className="h-px w-16 bg-line" />
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      <span aria-hidden="true" className="h-px flex-1 bg-line" />
+    </div>
+  );
+
   return (
-    <Dialog
-      open
-      size="xl"
-      title="Sales Layer Transfer"
-      onClose={onClose}
-      onSubmit={submit}
-      footer={
-        <>
-          <Button onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={saving}>Save</Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-5">
-        <section className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold text-ink">Effective</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className="flex flex-col gap-3">
+      <Card>
+        <div className="flex items-center gap-2 px-4 py-3">
+          <Button variant="ghost" size="icon" aria-label="Back to Sales Layer Transfer" onClick={() => onBack(false)} disabled={saving}>
+            <ArrowLeft />
+          </Button>
+          <h2 className="text-base font-semibold text-ink">Sales Layer Transfer</h2>
+          <Button variant="primary" className="ml-auto" onClick={submit} loading={saving}>
+            Save
+          </Button>
+        </div>
+      </Card>
+      <Card>
+        <div className="flex flex-col gap-4 p-4">
+          {portion("Effective Portion")}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <SelectField
-              label="Layer"
+              label="Dynamic Layers"
               required
               value={level}
               onChange={(e) => {
                 setLevel(e.target.value);
                 setSourceId("");
                 setDestinationId("");
-                setEmployeeId("");
               }}
-              options={[{ value: "", label: "Select layer" }, ...layers.map((l) => ({ value: String(l.level), label: l.name }))]}
+              options={[{ value: "", label: loading ? "Loading layers…" : "Select Dynamic Layers" }, ...layers.map((l) => ({ value: String(l.level), label: l.name }))]}
             />
             <SelectField
-              label="Transfer type"
+              label="Transfer Type"
               required
               value={type}
               onChange={(e) => {
-                setType(e.target.value as "EMPLOYEE" | "AREA");
+                setType(e.target.value as "" | "TRANSFER" | "MERGE");
                 setSourceId("");
-                setEmployeeId("");
+                setDestinationId("");
               }}
-              options={LAYER_TRANSFER_TYPES}
-              hint={type === "EMPLOYEE" ? "One sales person moves to another node of this layer." : "Everything under the source (child areas and their people) moves to the destination."}
+              options={[{ value: "", label: "Select Transfer Type" }, ...LAYER_TRANSFER_TYPES]}
             />
+            {type && <p className="self-end pb-1 text-xs text-ink-muted sm:col-span-2">{TYPE_HINTS[type]}</p>}
           </div>
-        </section>
-        <section className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold text-ink">Layer</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {portion("Layer Portion")}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <SelectField
-              label="From source layer"
+              label="From Source Layer"
               required
-              disabled={!level}
+              disabled={!ready}
               value={sourceId}
               onChange={(e) => {
                 setSourceId(e.target.value);
-                setEmployeeId("");
                 if (e.target.value === destinationId) setDestinationId("");
               }}
-              options={nodeOptions(sources, level && !sources.length ? (type === "EMPLOYEE" ? "No node has employees" : "No node has areas under it") : "Select source")}
+              options={[
+                { value: "", label: ready && !sources.length ? "Nothing on this layer to transfer" : "Select Source Layer" },
+                ...sources.map((n) => ({ value: n.id, label: `${nodeText(n)} · ${underText(n, childLayer)}` })),
+              ]}
             />
-            <SelectField label="To destination layer" required disabled={!sourceId} value={destinationId} onChange={(e) => setDestinationId(e.target.value)} options={nodeOptions(destinations, "Select destination")} />
-            {type === "EMPLOYEE" && (
-              <SelectField label="Employee" required disabled={!source} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} options={[{ value: "", label: "Select employee" }, ...(source?.employees ?? []).map((e) => ({ value: e.id, label: `${e.code} · ${e.name}` }))]} />
-            )}
-            <TextField label="Remarks" value={remarks} maxLength={500} onChange={(e) => setRemarks(e.target.value)} className={type === "EMPLOYEE" ? undefined : "sm:col-span-2"} />
+            <SelectField
+              label="To Source Layer"
+              required
+              disabled={!ready || !sourceId}
+              value={destinationId}
+              onChange={(e) => setDestinationId(e.target.value)}
+              options={[{ value: "", label: "Select Source Layer" }, ...destinations.map((n) => ({ value: n.id, label: nodeText(n) }))]}
+            />
+            <TextAreaField label="Remarks" className="sm:col-span-2" rows={2} maxLength={500} placeholder="Remarks" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
           </div>
-        </section>
-      </div>
-    </Dialog>
+          {source && destination && (
+            <p role="status" className="rounded-md border border-line bg-accent-soft px-3 py-2 text-[13px] text-ink">
+              {type === "MERGE"
+                ? `${source.name} joins ${destination.name}: ${underText(source, childLayer)}${source.employees.length ? `, ${plural(source.employees.length, "assigned person")}` : ""} move to ${destination.name}, and ${source.name} is closed.`
+                : `${underText(source, childLayer)} under ${source.name} move under ${destination.name}. ${source.name} stays.`}{" "}
+              Nothing changes until it is approved.
+            </p>
+          )}
+        </div>
+      </Card>
+    </div>
   );
 }
 
@@ -1075,214 +1193,178 @@ interface EmployeeActivityRow {
   code: string;
   name: string;
   designation: string | null;
+  area: string | null;
+  layer: string | null;
+  supervisor: string | null;
+  activeToday: boolean;
   lastActivityAt: string | null;
   lastActivity: string | null;
-  location: { latitude: number; longitude: number; at: string; outlet: string | null } | null;
-}
-
-interface AreaActivityRow {
-  nodeId: string;
-  code: string;
-  name: string;
-  layer: string;
-  parent: string | null;
-  salesForce: number;
-  activeToday: number;
-  lastActivityAt: string | null;
-  lastBy: string | null;
-  location: { latitude: number; longitude: number; outlet: string | null } | null;
+  location: { latitude: number; longitude: number; at: string; place: string | null } | null;
 }
 
 const mapUrl = (l: { latitude: number; longitude: number }) => `https://www.google.com/maps?q=${l.latitude},${l.longitude}`;
+/** The Dhaka calendar day of a moment (YYYY-MM-DD). */
+const dhakaDate = (iso: string) => new Date(new Date(iso).getTime() + 6 * 3_600_000).toISOString().slice(0, 10);
 
+/**
+ * Employee Tracking (Managerium): where the sales force is. Filter by the Sales
+ * Setup layers and Sales Rep; Employee Wise lists each person's last activity and
+ * place, Area Wise adds their area, layer and supervisor with everyone on a map.
+ * Activity comes from My Field Day (Check In / Visit / Check Out) and the retail
+ * orders and No Orders a sales rep saves in the field.
+ */
 export function EmployeeTrackingView() {
   const territory = useTerritory();
   const [layers, setLayers] = useState<Record<string, string>>({});
   const [srId, setSrId] = useState("");
   const [applied, setApplied] = useState({ nodeId: "", srId: "" });
   const [tab, setTab] = useState<"employee" | "area">("employee");
-  const appliedKey = `${applied.nodeId}-${applied.srId}`;
-  const list = useResource(tab === "employee" ? `rtm-emp-activity-${appliedKey}` : null, () => rtmApi.get<EmployeeActivityRow[]>("employee-tracking/employees", applied));
-  const areas = useResource(tab === "area" ? `rtm-area-activity-${appliedKey}` : null, () => rtmApi.get<AreaActivityRow[]>("employee-tracking/areas", applied));
-  const active = tab === "employee" ? list : areas;
+  const list = useResource(`rtm-emp-activity-${applied.nodeId}-${applied.srId}`, () => rtmApi.get<EmployeeActivityRow[]>("employee-tracking/employees", applied), { refreshInterval: 60_000 });
   const [query, setQuery] = useState("");
   const [viewing, setViewing] = useState<EmployeeActivityRow | null>(null);
+  const [pinned, setPinned] = useState<string | null>(null);
   const filter = () => {
     const next = { nodeId: deepestNode(territory.data, layers), srId };
-    if (next.nodeId === applied.nodeId && next.srId === applied.srId) active.reload();
+    if (next.nodeId === applied.nodeId && next.srId === applied.srId) list.reload();
     else setApplied(next);
   };
-  /** Area wise › View: the area's people, with the filters set to that area. */
-  const drill = (nodeId: string) => {
-    const all = territory.data?.layers ?? [];
-    const node = all.flatMap((l) => l.nodes).find((n) => n.id === nodeId);
-    const next: Record<string, string> = {};
-    for (const id of node?.path ?? []) {
-      const layer = all.find((l) => l.nodes.some((n) => n.id === id));
-      if (layer) next[layer.id] = id;
-    }
-    setLayers(next);
-    setApplied({ nodeId, srId });
-    setTab("employee");
-  };
-  const areaColumns: Column<AreaActivityRow>[] = [
-    { id: "sl", header: "SL", cell: (_r, i) => i + 1, className: "w-12 text-right tabular-nums" },
-    {
-      id: "area",
-      header: "Area",
-      cell: (a) => (
-        <span className="flex flex-col">
-          <span className="font-semibold text-ink">{a.name}</span>
-          <span className="text-[12px] text-ink-faint">{a.layer}{a.parent ? ` · ${a.parent}` : ""}</span>
-        </span>
-      ),
-      sortValue: (a) => a.name,
-    },
-    { id: "force", header: "Sales Force", cell: (a) => a.salesForce, sortValue: (a) => a.salesForce, className: "text-right tabular-nums" },
-    {
-      id: "active",
-      header: "Active Today",
-      cell: (a) => <span className={cn(a.salesForce > 0 && a.activeToday < a.salesForce && "text-warning")}>{a.activeToday} / {a.salesForce}</span>,
-      sortValue: (a) => a.activeToday,
-      className: "text-right tabular-nums",
-    },
-    {
-      id: "last",
-      header: "Last Activity Date Time",
-      cell: (a) =>
-        a.lastActivityAt ? (
-          <span className="flex flex-col">
-            <span className="tabular-nums">{formatDateTime(a.lastActivityAt)}</span>
-            <span className="text-[12px] text-ink-faint">{a.lastBy}</span>
-          </span>
-        ) : (
-          <span className="text-ink-faint">No activity yet</span>
-        ),
-      sortValue: (a) => a.lastActivityAt ?? "",
-    },
-    {
-      id: "location",
-      header: "Last Update Location",
-      cell: (a) =>
-        a.location ? (
-          <a href={mapUrl(a.location)} target="_blank" rel="noreferrer" className="inline-flex flex-col hover:underline" title="Open in Google Maps">
-            <span className="inline-flex items-center gap-1 text-xs tabular-nums">
-              <MapPin aria-hidden="true" className="size-3.5 text-ink-faint" />
-              {a.location.latitude.toFixed(5)}, {a.location.longitude.toFixed(5)}
-            </span>
-            {a.location.outlet && <span className="text-[12px] text-ink-faint">{a.location.outlet}</span>}
-          </a>
-        ) : (
-          <span className="text-ink-faint">—</span>
-        ),
-    },
-    {
-      id: "action",
-      header: "Action",
-      cell: (a) => (
-        <Button variant="ghost" size="icon" aria-label={`View the sales force of ${a.name}`} title="View its sales force" onClick={() => drill(a.nodeId)}>
-          <Eye />
-        </Button>
-      ),
-      className: "w-16",
-    },
-  ];
   const q = query.trim().toLowerCase();
-  const rows = (list.data ?? []).filter((r) => !q || `${r.code} ${r.name} ${r.designation ?? ""}`.toLowerCase().includes(q));
-  const columns: Column<EmployeeActivityRow>[] = [
-    { id: "sl", header: "SL", cell: (_r, i) => i + 1, className: "w-12 text-right tabular-nums" },
-    { id: "code", header: "Code", cell: (r) => <span className="font-mono text-xs font-semibold">{r.code}</span>, sortValue: (r) => r.code },
-    { id: "name", header: "Name", cell: (r) => <span className="font-semibold text-ink">{r.name}</span>, sortValue: (r) => r.name },
-    { id: "designation", header: "Designation", cell: (r) => r.designation ?? "—" },
-    {
-      id: "last",
-      header: "Last Activity Date Time",
-      cell: (r) =>
-        r.lastActivityAt ? (
-          <span className="flex flex-col">
-            <span className="tabular-nums">{formatDateTime(r.lastActivityAt)}</span>
-            <span className="text-[12px] text-ink-faint">{KIND_LABELS[r.lastActivity ?? ""] ?? r.lastActivity}</span>
+  const rows = (list.data ?? []).filter((r) => !q || `${r.code} ${r.name} ${r.designation ?? ""} ${r.area ?? ""} ${r.supervisor ?? ""}`.toLowerCase().includes(q));
+  const markers = rows
+    .filter((r) => r.location)
+    .map((r) => ({
+      id: r.employeeId,
+      name: `${r.name} (${r.code})`,
+      detail: `${formatDateTime(r.location!.at)}${r.location!.place ? ` · ${r.location!.place}` : ""}`,
+      latitude: r.location!.latitude,
+      longitude: r.location!.longitude,
+      activeToday: r.activeToday,
+    }));
+
+  const lastActivityColumn: Column<EmployeeActivityRow> = {
+    id: "last",
+    header: "Last Activity Date Time",
+    cell: (r) =>
+      r.lastActivityAt ? (
+        <span className="flex flex-col">
+          <span className="tabular-nums">{formatDateTime(r.lastActivityAt)}</span>
+          <span className={cn("text-[12px]", r.activeToday ? "text-success" : "text-ink-faint")}>
+            {KIND_LABELS[r.lastActivity ?? ""] ?? r.lastActivity}
+            {r.activeToday ? " · active today" : ""}
           </span>
-        ) : (
-          <span className="text-ink-faint">No activity yet</span>
-        ),
-      sortValue: (r) => r.lastActivityAt ?? "",
-    },
-    {
-      id: "location",
-      header: "Last Update Location",
-      cell: (r) =>
-        r.location ? (
-          <a href={mapUrl(r.location)} target="_blank" rel="noreferrer" className="inline-flex flex-col hover:underline" title="Open in Google Maps">
-            <span className="inline-flex items-center gap-1 text-xs tabular-nums">
-              <MapPin aria-hidden="true" className="size-3.5 text-ink-faint" />
-              {r.location.latitude.toFixed(5)}, {r.location.longitude.toFixed(5)}
-            </span>
-            <span className="text-[12px] text-ink-faint">{r.location.outlet ?? formatDateTime(r.location.at)}</span>
-          </a>
-        ) : (
-          <span className="text-ink-faint">—</span>
-        ),
-    },
-    {
-      id: "action",
-      header: "Action",
-      cell: (r) => (
+        </span>
+      ) : (
+        <span className="text-ink-faint">No activity yet</span>
+      ),
+    sortValue: (r) => r.lastActivityAt ?? "",
+  };
+  const locationColumn: Column<EmployeeActivityRow> = {
+    id: "location",
+    header: "Last Update Location",
+    cell: (r) =>
+      r.location ? (
+        <a href={mapUrl(r.location)} target="_blank" rel="noreferrer" className="inline-flex flex-col hover:underline" title="Open in Google Maps">
+          <span className="inline-flex items-center gap-1 text-[13px]">
+            <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-ink-faint" />
+            {r.location.place ?? `${r.location.latitude.toFixed(5)}, ${r.location.longitude.toFixed(5)}`}
+          </span>
+          <span className="text-[12px] text-ink-faint tabular-nums">{formatDateTime(r.location.at)}</span>
+        </a>
+      ) : (
+        <span className="text-ink-faint">—</span>
+      ),
+  };
+  const actionColumn = (onMap: boolean): Column<EmployeeActivityRow> => ({
+    id: "action",
+    header: "Action",
+    cell: (r) => (
+      <div className="flex items-center gap-0.5">
         <Button variant="ghost" size="icon" aria-label={`View ${r.name}'s day`} title="View the day's trail" disabled={!r.lastActivityAt} onClick={() => setViewing(r)}>
           <Eye />
         </Button>
-      ),
-      className: "w-16",
-    },
+        {onMap && (
+          <Button variant="ghost" size="icon" aria-label={`Show ${r.name} on the map`} title="Show on the map" disabled={!r.location} onClick={() => setPinned(r.employeeId)}>
+            <MapPin />
+          </Button>
+        )}
+      </div>
+    ),
+    className: onMap ? "w-24" : "w-16",
+  });
+  const base: Column<EmployeeActivityRow>[] = [
+    { id: "sl", header: "SL", cell: (_r, i) => i + 1, className: "w-12 text-right tabular-nums" },
+    { id: "code", header: "Code", cell: (r) => <span className="font-mono text-xs font-semibold">{r.code}</span>, sortValue: (r) => r.code },
+    { id: "name", header: "Name", cell: (r) => <span className="font-semibold text-ink">{r.name}</span>, sortValue: (r) => r.name },
+    { id: "designation", header: "Designation", cell: (r) => r.designation ?? "—", sortValue: (r) => r.designation ?? "" },
   ];
+  const employeeColumns = [...base, lastActivityColumn, locationColumn, actionColumn(false)];
+  const areaColumns = [
+    ...base,
+    { id: "area", header: "Area", cell: (r: EmployeeActivityRow) => r.area ?? "—", sortValue: (r: EmployeeActivityRow) => r.area ?? "" },
+    { id: "layer", header: "Layer", cell: (r: EmployeeActivityRow) => r.layer ?? "—", sortValue: (r: EmployeeActivityRow) => r.layer ?? "" },
+    { id: "supervisor", header: "Supervisor", cell: (r: EmployeeActivityRow) => r.supervisor ?? "—", sortValue: (r: EmployeeActivityRow) => r.supervisor ?? "" },
+    lastActivityColumn,
+    actionColumn(true),
+  ];
+  const activeCount = rows.filter((r) => r.activeToday).length;
+
+  const table = (columns: Column<EmployeeActivityRow>[]) => (
+    <Card className="min-w-0">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
+        <h2 className="mr-auto text-sm font-semibold text-ink">
+          Sales force <span className="ml-1 text-xs font-medium text-ink-muted tabular-nums">{rows.length}</span>
+          <span className="ml-2 text-xs font-medium text-success tabular-nums">{activeCount} active today</span>
+        </h2>
+        <label className="relative w-full sm:w-64">
+          <span className="sr-only">Search employee</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute top-2 left-2 size-4 text-ink-faint" />
+          <input type="search" value={query} placeholder="Search code, name, area…" onChange={(e) => setQuery(e.target.value)} className={cn(CONTROL, "h-8 pl-7")} />
+        </label>
+      </div>
+      <DataTable sheet rows={rows} columns={columns} getRowId={(r) => r.employeeId} getRowLabel={(r) => r.name} emptyState={<EmptyState title="No Data Found">No one is assigned to this part of the sales base in Configuration › Sales Setup.</EmptyState>} />
+    </Card>
+  );
+
   return (
     <RtmPage page={employeeTracking}>
-      <FilterBar>
-        <LayerFields
-          value={layers}
-          srId={srId}
-          territory={territory.data}
-          onChange={(l, sr) => {
-            setLayers(l);
-            setSrId(sr);
-          }}
-        />
-        <Button variant="primary" loading={active.loading} onClick={filter} className="mb-px">
-          {!active.loading && <Filter />} Filter
-        </Button>
-      </FilterBar>
-      <Tabs label="Employee tracking" value={tab} onChange={setTab} tabs={[{ id: "employee", label: "Employee wise" }, { id: "area", label: "Area wise" }]}>
-      {tab === "area" ? (
-        areas.error ? (
-          <ErrorState message={areas.error.message} onRetry={areas.reload} />
-        ) : !areas.data ? (
+      <MyFieldDay className="mb-3" />
+      <Tabs
+        label="Employee tracking"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "employee", label: "Employee Tracking(Employee Wise)" },
+          { id: "area", label: "Employee Tracking(Area Wise)" },
+        ]}
+      >
+        <FilterBar>
+          <LayerFields
+            value={layers}
+            srId={srId}
+            territory={territory.data}
+            onChange={(l, sr) => {
+              setLayers(l);
+              setSrId(sr);
+            }}
+          />
+          <Button variant="primary" loading={list.loading} onClick={filter} className="mb-px">
+            {!list.loading && <Filter />} Filter
+          </Button>
+        </FilterBar>
+        {list.error ? (
+          <ErrorState message={list.error.message} onRetry={list.reload} />
+        ) : !list.data ? (
           <LoadingState />
+        ) : tab === "employee" ? (
+          table(employeeColumns)
         ) : (
-          <Card>
-            <DataTable sheet rows={areas.data} columns={areaColumns} getRowId={(a) => a.nodeId} getRowLabel={(a) => a.name} emptyState={<EmptyState title="No areas">Set up the Sales Base tree in Configuration › Sales Setup.</EmptyState>} />
-          </Card>
-        )
-      ) : list.error ? (
-        <ErrorState message={list.error.message} onRetry={list.reload} />
-      ) : !list.data ? (
-        <LoadingState />
-      ) : (
-        <Card>
-          <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
-            <h2 className="mr-auto text-sm font-semibold text-ink">
-              Employee wise <span className="ml-1 text-xs font-medium text-ink-muted tabular-nums">{rows.length}</span>
-            </h2>
-            <label className="relative w-full sm:w-64">
-              <span className="sr-only">Search employee</span>
-              <Search aria-hidden="true" className="pointer-events-none absolute top-2 left-2 size-4 text-ink-faint" />
-              <input type="search" value={query} placeholder="Search code, name…" onChange={(e) => setQuery(e.target.value)} className={cn(CONTROL, "h-8 pl-7")} />
-            </label>
+          <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            {table(areaColumns)}
+            <TeamMap markers={markers} selectedId={pinned} className="h-[560px] xl:sticky xl:top-16" />
           </div>
-          <DataTable sheet rows={rows} columns={columns} getRowId={(r) => r.employeeId} getRowLabel={(r) => r.name} emptyState={<EmptyState title="No sales force here">No one is assigned to this part of the sales base.</EmptyState>} />
-        </Card>
-      )}
+        )}
       </Tabs>
-      {viewing?.lastActivityAt && <DayTrail employee={viewing} date={viewing.lastActivityAt.slice(0, 10)} onClose={() => setViewing(null)} />}
+      {viewing?.lastActivityAt && <DayTrail employee={viewing} date={dhakaDate(viewing.lastActivityAt)} onClose={() => setViewing(null)} />}
     </RtmPage>
   );
 }
@@ -1348,7 +1430,7 @@ interface OutletTrackingData {
   counts: { visited: number; order: number; noOrder: number; pending: number; total: number };
   activity: { id: string; kind: string; at: string; outlet: string | null; status: OutletDayStatus | null; latitude: number | null; longitude: number | null; remarks: string | null }[];
   path: RoutePoint[];
-  outlets: (MapOutlet & { orderValue: number })[];
+  outlets: (MapOutlet & { orderValue: number; noOrderReason: string | null })[];
 }
 
 /** A small coloured dot for the legend and lists. */
@@ -1372,7 +1454,8 @@ export function OutletTrackingView() {
   const [applied, setApplied] = useState<{ date: string; srId: string; nodeId: string } | null>(null);
   const [srError, setSrError] = useState<string | undefined>();
   const key = applied ? `rtm-outlet-tracking-${applied.date}-${applied.srId}-${applied.nodeId}` : null;
-  const data = useResource(key, () => rtmApi.get<OutletTrackingData>("outlet-tracking", applied ?? {}));
+  // Today's route is live: it refreshes every minute while the page is open.
+  const data = useResource(key, () => rtmApi.get<OutletTrackingData>("outlet-tracking", applied ?? {}), { refreshInterval: applied?.date === today() ? 60_000 : undefined });
 
   const track = () => {
     if (!srId) {
@@ -1490,6 +1573,7 @@ export function OutletTrackingView() {
                         {a.status ? ` · ${STATUS_LABELS[a.status]}` : ""}
                         {a.latitude === null ? " · no location" : ""}
                       </span>
+                      {a.remarks && <span className="text-[12px] text-ink-muted">{a.remarks}</span>}
                     </span>
                     <span className="shrink-0 text-xs text-ink-muted tabular-nums">{formatClock(new Date(a.at).getTime())}</span>
                   </li>

@@ -3,6 +3,7 @@ import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { DATE, actorName, distributorInOffice, fromDbDate, num, r2, r3, requireEmployee, requireOutlet, toDbDate, unitIds, type Client } from "./common";
+import { logOrderVisit } from "./field-day.service";
 import { territoryFilters } from "./territory.service";
 
 /**
@@ -294,7 +295,12 @@ export async function previewRetailOrder(actor: Actor, raw: unknown) {
   return priceLines(db(), { businessUnitId: outlet.businessUnitId, date: input.orderDate, channelId: outlet.channelId, lines: input.lines, specialOfferId: input.specialOfferId });
 }
 
-const saveSchema = priceSchema.extend({ srId: optUuid, remarks: z.string().trim().max(500).optional().transform((v) => v || undefined) });
+/** The phone's position when the sales rep saves in the field (logged as their visit). */
+const fieldPosition = {
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
+};
+const saveSchema = priceSchema.extend({ srId: optUuid, remarks: z.string().trim().max(500).optional().transform((v) => v || undefined), ...fieldPosition });
 
 /** The outlet's order for the day, if it has one (one order per outlet per day). */
 export async function assertNoOrderYet(client: Client, outletId: string, day: string) {
@@ -309,6 +315,7 @@ const noOrderSchema = z.object({
   orderDate: date,
   srId: optUuid,
   reason: z.string().trim().max(300).optional().transform((v) => v || undefined),
+  ...fieldPosition,
 });
 
 /** "No Order": the outlet was visited on the day and ordered nothing. */
@@ -323,6 +330,7 @@ export async function markNoOrder(actor: Actor, raw: unknown) {
     create: { businessUnitId: outlet.businessUnitId, outletId: outlet.id, orderDate: day, srId: input.srId ?? null, reason: input.reason ?? null, createdBy: actorName(actor) },
     update: { srId: input.srId ?? null, reason: input.reason ?? null },
   });
+  await logOrderVisit(actor, { srId: input.srId, outletId: outlet.id, latitude: input.latitude, longitude: input.longitude, remarks: `No Order${input.reason ? `: ${input.reason}` : ""}` });
   return { outletId: outlet.id, orderDate: input.orderDate };
 }
 

@@ -16,6 +16,7 @@ import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 import { options } from "../components/kit";
 import { directDelivery, retailOrder } from "../navigation";
 import { rtmPaths } from "../paths";
+import { tryPosition } from "../lib/position";
 import { money, qty as fmtQty, rtmApi, today } from "../services/rtm.api";
 
 interface FormItem {
@@ -134,7 +135,9 @@ export function CreateRetailOrderView({ mode = "order" }: { mode?: keyof typeof 
     if (short.length) return toast.error(`Not enough stock with the distributor: ${short.map((i) => i.name).join(", ")}.`);
     setBusy("save");
     try {
-      const saved = await rtmApi.post<{ number?: string } | null>(m.api, body());
+      // In the field, the order is also the sales rep's visit to the outlet: send where the phone is.
+      const position = await tryPosition();
+      const saved = await rtmApi.post<{ number?: string } | null>(m.api, { ...body(), latitude: position?.latitude, longitude: position?.longitude });
       toast.success(direct ? `${saved?.number ?? "Delivery"} saved for ${data?.outlet.name}. Stock left the distributor.` : `Order saved for ${data?.outlet.name}.`);
       router.push(back);
     } catch (error) {
@@ -145,7 +148,8 @@ export function CreateRetailOrderView({ mode = "order" }: { mode?: keyof typeof 
   const noOrder = async () => {
     setBusy("none");
     try {
-      await rtmApi.post("retail-order/no-order", { outletId, orderDate: date, srId: srId || undefined, reason: reason || undefined });
+      const position = await tryPosition();
+      await rtmApi.post("retail-order/no-order", { outletId, orderDate: date, srId: srId || undefined, reason: reason || undefined, latitude: position?.latitude, longitude: position?.longitude });
       toast.success(`${data?.outlet.name} marked No Order.`);
       router.push(back);
     } catch (error) {

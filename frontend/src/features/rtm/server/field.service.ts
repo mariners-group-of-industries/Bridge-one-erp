@@ -2,10 +2,12 @@ import { z } from "zod";
 import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { decideWithPipeline } from "@/lib/approval/engine";
-import { db } from "@/lib/prisma/client";
-import { salesForceScope, territoryFilters } from "./territory.service";
+import { db, type Prisma } from "@/lib/prisma/client";
+import { fieldPlacement, salesForceScope, territoryFilters } from "./territory.service";
+import { dhakaDay, dhakaDayBounds } from "./field-day.service";
 import { DATE, MONTH, actorName, dateRange, documentNumber, fromDbDate, num, requireDistributor, requireEmployee, requireOutlet, toDbDate, unitIds, inOffice, distributorInOffice, employeeInOffice, selectedOffice } from "./common";
 import { getSettings } from "./masters.service";
+import { syncPartnerGroups } from "@/features/configuration/entity-master-data/customer/server/partner-groups";
 
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
 const optUuid = z.preprocess((v) => (v === "" ? undefined : v), z.guid().optional());
@@ -423,7 +425,7 @@ export async function salesLayers(actor: Actor) {
       layer: { select: { name: true, level: true } },
       parent: { select: { name: true } },
       employees: { include: { employee: { select: { id: true, name: true, employeeCode: true } } } },
-      _count: { select: { children: true } },
+      _count: { select: { children: true, rtmOutletAreas: true } },
     },
     orderBy: [{ layer: { level: "asc" } }, { name: "asc" }],
   });
@@ -437,17 +439,25 @@ export async function salesLayers(actor: Actor) {
     parentId: n.parentId,
     parent: n.parent?.name ?? null,
     children: n._count.children,
+    outlets: n._count.rtmOutletAreas,
     employees: n.employees.map((e) => ({ id: e.employee.id, code: e.employee.employeeCode, name: e.employee.name, channel: e.distributionChannel })),
   }));
 }
 
-// ── Sales Layer Transfer (recorded, applied once approved) ───────────────────
+// ── Sales Layer Transfer (Managerium: Transfer / Merge, applied once approved) ──
+//
+// Both nodes are on the layer picked under "Dynamic Layers" (National, Region,
+// Territory, Base Point, Route, Market …).
+// • Transfer: everything under the From node (its child areas with all below them;
+//   on the last layer, its outlets) moves under the To node. The From node stays.
+// • Merge: the From node folds into the To node: child areas, outlets, assigned
+//   people, sales reps, base-point customers, territory customers and future SR
+//   calendar / tour plan days move to the To node, and the From node is closed.
 
 const layerTransferSchema = z.object({
-  type: z.enum(["EMPLOYEE", "AREA"]),
-  sourceNodeId: z.guid("Select the source."),
-  destinationNodeId: z.guid("Select the destination."),
-  employeeId: optUuid,
+  type: z.enum(["TRANSFER", "MERGE"], { error: "Choose the transfer type." }),
+  sourceNodeId: z.guid("Choose the From Source Layer."),
+  destinationNodeId: z.guid("Choose the To Source Layer."),
   remarks: text(500),
 });
 
@@ -459,6 +469,13 @@ function layerTransferInOffice() {
   return officeId ? { OR: [{ employee: { officeId } }, { employeeId: null }] } : {};
 }
 
+/** The list's Transfer Type filter: older area transfers are transfers too. */
+function typeFilter(type: string | undefined): Prisma.RtmLayerTransferWhereInput {
+  if (type === "TRANSFER") return { type: { in: ["TRANSFER", "AREA"] } };
+  if (type === "MERGE" || type === "EMPLOYEE") return { type };
+  return {};
+}
+
 export async function listLayerTransfers(actor: Actor, f: { status?: string; layerLevel?: string; type?: string; from?: string; to?: string } = {}) {
   const units = await unitIds(actor);
   const level = f.layerLevel && /^\d+$/.test(f.layerLevel) ? Number(f.layerLevel) : undefined;
@@ -467,7 +484,7 @@ export async function listLayerTransfers(actor: Actor, f: { status?: string; lay
       businessUnitId: { in: units },
       ...layerTransferInOffice(),
       ...(f.status ? { status: f.status as never } : {}),
-      ...(f.type === "EMPLOYEE" || f.type === "AREA" ? { type: f.type } : {}),
+      ...typeFilter(f.type),
       ...(level !== undefined ? { layer: { level } } : {}),
       ...(f.from || f.to ? { transferDate: dateRange(f.from, f.to) } : {}),
     },
@@ -494,29 +511,30 @@ export async function listLayerTransfers(actor: Actor, f: { status?: string; lay
   }));
 }
 
-/** Raises a transfer (PENDING). Nothing moves until it is approved. */
+/** Raises a Transfer or Merge (PENDING). Nothing moves until it is approved. */
 export async function createLayerTransfer(actor: Actor, raw: unknown) {
   const input = layerTransferSchema.parse(raw);
-  if (input.sourceNodeId === input.destinationNodeId) throw badRequest("Choose a different destination.");
+  if (input.sourceNodeId === input.destinationNodeId) throw badRequest("From and To must be different.");
   const units = await unitIds(actor);
   const [source, destination] = await Promise.all(
     [input.sourceNodeId, input.destinationNodeId].map((id) =>
-      db().salesTerritoryNode.findFirst({ where: { id, businessUnitId: { in: units } }, select: { id: true, name: true, layerId: true, businessUnitId: true, _count: { select: { children: true } } } }),
+      db().salesTerritoryNode.findFirst({
+        where: { id, businessUnitId: { in: units }, isActive: true },
+        select: { id: true, name: true, layerId: true, businessUnitId: true, _count: { select: { children: true, rtmOutletAreas: true } } },
+      }),
     ),
   );
-  if (!source || !destination) throw notFound("Layer node");
-  if (source.layerId !== destination.layerId) throw badRequest("Source and destination must be on the same layer.");
-  if (input.type === "EMPLOYEE") {
-    if (!input.employeeId) throw badRequest("Select the employee to move.");
-    const on = await db().salesTerritoryEmployee.findUnique({ where: { nodeId_employeeId: { nodeId: source.id, employeeId: input.employeeId } } });
-    if (!on) throw badRequest(`The employee is not assigned to ${source.name}.`);
-  } else if (source._count.children === 0) {
-    throw badRequest(`${source.name} has nothing under it to move.`);
+  if (!source || !destination) throw notFound("Layer");
+  if (source.layerId !== destination.layerId) throw badRequest("From and To must be on the same layer.");
+  if (input.type === "TRANSFER" && source._count.children === 0 && source._count.rtmOutletAreas === 0) {
+    throw badRequest(`${source.name} has nothing under it to transfer.`);
   }
-  const open = await db().rtmLayerTransfer.count({
-    where: { sourceNodeId: source.id, status: "PENDING", type: input.type, ...(input.type === "EMPLOYEE" ? { employeeId: input.employeeId } : {}) },
+  // One open change per node at a time: a second one could undo or clash with the first.
+  const open = await db().rtmLayerTransfer.findFirst({
+    where: { status: "PENDING", OR: [{ sourceNodeId: { in: [source.id, destination.id] } }, { destinationNodeId: { in: [source.id, destination.id] } }] },
+    select: { number: true },
   });
-  if (open) throw badRequest("The same transfer is already waiting for approval.");
+  if (open) throw badRequest(`${open.number} for the same layer is still waiting for approval.`);
   const date = new Date().toISOString().slice(0, 10);
   await db().$transaction(async (tx) => {
     await tx.rtmLayerTransfer.create({
@@ -528,7 +546,7 @@ export async function createLayerTransfer(actor: Actor, raw: unknown) {
         layerId: source.layerId,
         sourceNodeId: source.id,
         destinationNodeId: destination.id,
-        employeeId: input.type === "EMPLOYEE" ? (input.employeeId ?? null) : null,
+        employeeId: null,
         remarks: input.remarks ?? null,
         requestedBy: actorName(actor),
       },
@@ -537,10 +555,78 @@ export async function createLayerTransfer(actor: Actor, raw: unknown) {
   return listLayerTransfers(actor);
 }
 
-/** Approve / reject. The last approval applies the move. */
+type Tx = Parameters<Parameters<ReturnType<typeof db>["$transaction"]>[0]>[0];
+
+/** Outlets tagged on `from` are tagged on `to` instead (an outlet already on `to` keeps one tag). */
+async function moveOutletAreas(tx: Tx, from: string, to: string) {
+  const rows = await tx.rtmOutletArea.findMany({ where: { nodeId: from }, select: { id: true, outletId: true } });
+  if (rows.length === 0) return;
+  const onTarget = new Set((await tx.rtmOutletArea.findMany({ where: { nodeId: to, outletId: { in: rows.map((r) => r.outletId) } }, select: { outletId: true } })).map((r) => r.outletId));
+  const twice = rows.filter((r) => onTarget.has(r.outletId)).map((r) => r.id);
+  if (twice.length) await tx.rtmOutletArea.deleteMany({ where: { id: { in: twice } } });
+  await tx.rtmOutletArea.updateMany({ where: { nodeId: from }, data: { nodeId: to } });
+}
+
+/** Transfer: the child areas (with everything below them) and the outlets of `from` move to `to`. */
+async function transferUnder(tx: Tx, from: string, to: string) {
+  await tx.salesTerritoryNode.updateMany({ where: { parentId: from }, data: { parentId: to } });
+  await moveOutletAreas(tx, from, to);
+}
+
+/** Merge: `from` folds into `to` and is closed. */
+async function mergeInto(tx: Tx, from: { id: string; salesAreaId: string | null }, to: { id: string; salesAreaId: string | null }) {
+  await transferUnder(tx, from.id, to.id);
+  // People assigned to the node.
+  const people = await tx.salesTerritoryEmployee.findMany({ where: { nodeId: from.id } });
+  for (const person of people) {
+    await tx.salesTerritoryEmployee.upsert({
+      where: { nodeId_employeeId: { nodeId: to.id, employeeId: person.employeeId } },
+      create: { nodeId: to.id, employeeId: person.employeeId, distributionChannel: person.distributionChannel },
+      update: {},
+    });
+  }
+  await tx.salesTerritoryEmployee.deleteMany({ where: { nodeId: from.id } });
+  await tx.salesPerson.updateMany({ where: { territoryNodeId: from.id }, data: { territoryNodeId: to.id } });
+  await tx.customer.updateMany({ where: { basePointId: from.id }, data: { basePointId: to.id } });
+  if (from.salesAreaId && to.salesAreaId) await tx.customer.updateMany({ where: { territoryId: from.salesAreaId }, data: { territoryId: to.salesAreaId } });
+  // Plans from today on follow the merged area; past days stay as they were.
+  const today = toDbDate(new Date().toISOString().slice(0, 10));
+  await tx.rtmSrCalendarDay.updateMany({ where: { routeNodeId: from.id, day: { gte: today } }, data: { routeNodeId: to.id } });
+  await tx.rtmTourPlan.updateMany({ where: { pointNodeId: from.id, planDate: { gte: today } }, data: { pointNodeId: to.id } });
+  await tx.salesTerritoryNode.update({ where: { id: from.id }, data: { isActive: false } });
+}
+
+/**
+ * Customers' Partner Group (Division) and Sub Group (Base) follow Sales Setup after a
+ * move: the groups are synced, a merged node's customers take the kept node's group,
+ * and each customer's Partner Group is the parent of their Sub Group.
+ */
+async function realignCustomerGroups(businessUnitId: string, merged?: { from: string; to: string }) {
+  await syncPartnerGroups([businessUnitId]);
+  if (merged) {
+    const groups = await db().customerGroup.findMany({ where: { salesTerritoryNodeId: { in: [merged.from, merged.to] } }, select: { id: true, salesTerritoryNodeId: true } });
+    const from = groups.find((g) => g.salesTerritoryNodeId === merged.from)?.id;
+    const to = groups.find((g) => g.salesTerritoryNodeId === merged.to)?.id;
+    if (from && to) {
+      await db().customer.updateMany({ where: { businessUnitId, customerGroupId: from }, data: { customerGroupId: to } });
+      await db().customer.updateMany({ where: { businessUnitId, subGroupId: from }, data: { subGroupId: to } });
+    }
+  }
+  await db().$executeRaw`
+    UPDATE "customers" AS c SET "customerGroupId" = g."parentId"
+    FROM "customer_groups" AS g
+    WHERE c."subGroupId" = g."id" AND g."parentId" IS NOT NULL
+      AND c."businessUnitId" = ${businessUnitId}::uuid
+      AND c."customerGroupId" IS DISTINCT FROM g."parentId"`;
+}
+
+/** Approve / reject. The last approval applies the Transfer or Merge. */
 export async function reviewLayerTransfer(actor: Actor, id: string, decision: "approve" | "reject") {
   const units = await unitIds(actor);
-  const t = await db().rtmLayerTransfer.findFirst({ where: { id, businessUnitId: { in: units } }, include: { sourceNode: { select: { name: true } } } });
+  const t = await db().rtmLayerTransfer.findFirst({
+    where: { id, businessUnitId: { in: units } },
+    include: { sourceNode: { select: { name: true, isActive: true, salesAreaId: true } }, destinationNode: { select: { name: true, isActive: true, salesAreaId: true } } },
+  });
   if (!t) throw notFound("Transfer");
   if (t.status !== "PENDING") throw badRequest(`${t.number} is already ${t.status.toLowerCase()}.`);
   await decideWithPipeline(actor, { feature: "Sales Layer Transfer", documentId: id, businessUnitId: t.businessUnitId }, decision, async (tx) => {
@@ -548,6 +634,8 @@ export async function reviewLayerTransfer(actor: Actor, id: string, decision: "a
       await tx.rtmLayerTransfer.update({ where: { id }, data: { status: "REJECTED", approvedBy: actorName(actor) } });
       return;
     }
+    if (!t.sourceNode.isActive) throw badRequest(`${t.sourceNode.name} is closed; reject this transfer instead.`);
+    if (!t.destinationNode.isActive) throw badRequest(`${t.destinationNode.name} is closed; reject this transfer instead.`);
     if (t.type === "EMPLOYEE") {
       const current = t.employeeId ? await tx.salesTerritoryEmployee.findUnique({ where: { nodeId_employeeId: { nodeId: t.sourceNodeId, employeeId: t.employeeId } } }) : null;
       if (!current) throw badRequest(`The employee is no longer on ${t.sourceNode.name}; reject this transfer instead.`);
@@ -557,11 +645,17 @@ export async function reviewLayerTransfer(actor: Actor, id: string, decision: "a
         create: { nodeId: t.destinationNodeId, employeeId: current.employeeId, distributionChannel: current.distributionChannel },
         update: {},
       });
+    } else if (t.type === "MERGE") {
+      await mergeInto(tx, { id: t.sourceNodeId, salesAreaId: t.sourceNode.salesAreaId }, { id: t.destinationNodeId, salesAreaId: t.destinationNode.salesAreaId });
     } else {
-      await tx.salesTerritoryNode.updateMany({ where: { parentId: t.sourceNodeId }, data: { parentId: t.destinationNodeId } });
+      await transferUnder(tx, t.sourceNodeId, t.destinationNodeId);
     }
     await tx.rtmLayerTransfer.update({ where: { id }, data: { status: "COMPLETED", approvedBy: actorName(actor), appliedAt: new Date() } });
   });
+  const after = await db().rtmLayerTransfer.findUnique({ where: { id }, select: { status: true } });
+  if (after?.status === "COMPLETED" && t.type !== "EMPLOYEE") {
+    await realignCustomerGroups(t.businessUnitId, t.type === "MERGE" ? { from: t.sourceNodeId, to: t.destinationNodeId } : undefined);
+  }
   return listLayerTransfers(actor);
 }
 
@@ -598,14 +692,15 @@ export async function recordVisit(actor: Actor, raw: unknown) {
   });
 }
 
-const dayBounds = (date: string) => ({ gte: new Date(`${date}T00:00:00.000Z`), lt: new Date(new Date(`${date}T00:00:00.000Z`).getTime() + 86_400_000) });
+/** Dhaka clock time (HH:MM) of a moment. */
+const dhakaTime = (d: Date) => new Date(d.getTime() + 6 * 3_600_000).toISOString().slice(11, 16);
 
 /** Each employee's day: check-in / out, visits, last location, late flag. */
 export async function employeeTracking(actor: Actor, date: string, employeeId?: string) {
   if (!DATE.test(date)) throw badRequest("Choose a date.");
   const units = await unitIds(actor);
   const visits = await db().rtmVisit.findMany({
-    where: { businessUnitId: { in: units }, ...employeeInOffice("employee"), visitedAt: dayBounds(date), ...(employeeId ? { employeeId } : {}) },
+    where: { businessUnitId: { in: units }, ...employeeInOffice("employee"), visitedAt: dhakaDayBounds(date), ...(employeeId ? { employeeId } : {}) },
     include: { employee: { select: { name: true, employeeCode: true, office: { select: { businessUnitId: true } } } }, outlet: { select: { name: true, code: true } } },
     orderBy: { visitedAt: "asc" },
   });
@@ -613,7 +708,7 @@ export async function employeeTracking(actor: Actor, date: string, employeeId?: 
   for (const unit of new Set(visits.map((v) => v.employee.office.businessUnitId))) settings.set(unit, (await getSettings(unit)).workStartTime);
   const byEmployee = new Map<string, typeof visits>();
   for (const v of visits) byEmployee.set(v.employeeId, [...(byEmployee.get(v.employeeId) ?? []), v]);
-  const time = (d: Date) => d.toISOString().slice(11, 16);
+  const time = dhakaTime;
   const summary = [...byEmployee.values()].map((list) => {
     const e = list[0].employee;
     const checkIn = list.find((v) => v.kind === "CHECK_IN");
@@ -684,7 +779,7 @@ export async function outletTracking(actor: Actor, q: { date?: string; srId?: st
   const roots = q.nodeId ? [q.nodeId] : covered.filter((id) => !covered.some((other) => other !== id && pathOf.get(other)?.includes(id)));
   const areaNodes = allNodes.filter((n) => roots.some((r) => n.path.includes(r))).map((n) => n.id);
 
-  const [events, orders, areaOutlets] = await Promise.all([
+  const [events, orders, noOrders, areaOutlets] = await Promise.all([
     db().rtmVisit.findMany({
       where: { businessUnitId: { in: units }, employeeId: sr.id, visitedAt: localDayBounds(date) },
       select: { id: true, kind: true, visitedAt: true, latitude: true, longitude: true, remarks: true, outletId: true, outlet: { select: { code: true, name: true } } },
@@ -694,15 +789,20 @@ export async function outletTracking(actor: Actor, q: { date?: string; srId?: st
       where: { businessUnitId: { in: units }, srId: sr.id, status: { not: "CANCELLED" }, orderDate: toDbDate(date) },
       select: { outletId: true, total: true },
     }),
+    // Outlets the rep marked "No Order" that day (Retail Order sheet).
+    db().rtmNoOrder.findMany({ where: { businessUnitId: { in: units }, srId: sr.id, orderDate: toDbDate(date) }, select: { outletId: true, reason: true } }),
+    // The outlets the rep should cover: approved and active, in the area.
     areaNodes.length
-      ? db().rtmOutlet.findMany({ where: { businessUnitId: { in: units }, isActive: true, ...distributorInOffice(), areas: { some: { nodeId: { in: areaNodes } } } }, select: { id: true } })
+      ? db().rtmOutlet.findMany({ where: { businessUnitId: { in: units }, isActive: true, approvalStatus: "APPROVED", ...distributorInOffice(), areas: { some: { nodeId: { in: areaNodes } } } }, select: { id: true } })
       : Promise.resolve([]),
   ]);
 
   const orderValue = new Map<string, number>();
   for (const o of orders) orderValue.set(o.outletId, (orderValue.get(o.outletId) ?? 0) + num(o.total));
-  const visited = new Set(events.filter((e) => e.kind === "VISIT" && e.outletId).map((e) => e.outletId!));
-  const ids = [...new Set([...areaOutlets.map((o) => o.id), ...visited, ...orderValue.keys()])];
+  const noOrderReason = new Map(noOrders.map((n) => [n.outletId, n.reason]));
+  // Visited: an outlet the rep checked in at, ordered from or marked No Order.
+  const visited = new Set([...events.filter((e) => e.kind === "VISIT" && e.outletId).map((e) => e.outletId!), ...orderValue.keys(), ...noOrderReason.keys()]);
+  const ids = [...new Set([...areaOutlets.map((o) => o.id), ...visited])];
   const outletRows = ids.length
     ? await db().rtmOutlet.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true, address: true, latitude: true, longitude: true }, orderBy: { code: "asc" } })
     : [];
@@ -716,6 +816,7 @@ export async function outletTracking(actor: Actor, q: { date?: string; srId?: st
     longitude: o.longitude === null ? null : num(o.longitude),
     status: statusOf(o.id),
     orderValue: orderValue.get(o.id) ?? 0,
+    noOrderReason: noOrderReason.get(o.id) ?? null,
   }));
 
   const activity = events.map((e) => ({
@@ -751,13 +852,18 @@ export async function outletTracking(actor: Actor, q: { date?: string; srId?: st
   };
 }
 
+/** An outlet this close (km) to a position names the place. */
+const NEARBY_KM = 0.3;
+
 /**
- * Employee wise tracking: the sales force covering a territory node (or all of
- * it), each with the time, place and outlet of their latest field activity.
+ * Employee Tracking (Employee wise and Area wise): the sales force covering a
+ * Sales Setup node (or all of it), each with their area, layer and supervisor,
+ * and their latest field activity — when, what, and where: the outlet visited,
+ * else the nearest outlet within 300 m of the phone's position.
  */
 export async function employeeLastActivity(actor: Actor, f: { nodeId?: string; srId?: string } = {}) {
   const units = await unitIds(actor);
-  const [scope, { salesForce }] = await Promise.all([salesForceScope(actor, f), territoryFilters(actor)]);
+  const [scope, { salesForce }, placement] = await Promise.all([salesForceScope(actor, f), territoryFilters(actor), fieldPlacement(actor)]);
   const known = new Map(salesForce.map((s) => [s.id, s]));
   // Without a filter, anyone with field activity shows too.
   const active = scope
@@ -765,88 +871,66 @@ export async function employeeLastActivity(actor: Actor, f: { nodeId?: string; s
     : await db().rtmVisit.findMany({ where: { businessUnitId: { in: units }, ...employeeInOffice("employee"), employeeId: { notIn: [...known.keys()] } }, distinct: ["employeeId"], select: { employeeId: true } });
   const ids = scope ?? [...known.keys(), ...active.map((v) => v.employeeId)];
   if (!ids.length) return [];
-  const [employees, last] = await Promise.all([
-    db().employee.findMany({ where: { id: { in: ids }, ...inOffice(), office: { businessUnitId: { in: units } } }, select: { id: true, employeeCode: true, name: true, designation: true } }),
+  const [employees, last, located, today] = await Promise.all([
+    db().employee.findMany({ where: { id: { in: ids }, ...inOffice(), office: { businessUnitId: { in: units } } }, select: { id: true, employeeCode: true, name: true, designation: true, supervisor: true } }),
     db().rtmVisit.findMany({
       where: { employeeId: { in: ids }, businessUnitId: { in: units } },
       distinct: ["employeeId"],
       orderBy: { visitedAt: "desc" },
-      select: { employeeId: true, kind: true, visitedAt: true, latitude: true, longitude: true, outlet: { select: { code: true, name: true } } },
+      select: { employeeId: true, kind: true, visitedAt: true },
     }),
+    // The latest activity that carried a position (a visit may be logged without one).
+    db().rtmVisit.findMany({
+      where: { employeeId: { in: ids }, businessUnitId: { in: units }, latitude: { not: null }, longitude: { not: null } },
+      distinct: ["employeeId"],
+      orderBy: { visitedAt: "desc" },
+      select: { employeeId: true, visitedAt: true, latitude: true, longitude: true, outlet: { select: { code: true, name: true } } },
+    }),
+    db().rtmVisit.findMany({ where: { employeeId: { in: ids }, businessUnitId: { in: units }, visitedAt: dhakaDayBounds(dhakaDay()) }, distinct: ["employeeId"], select: { employeeId: true } }),
   ]);
+  const placed = located.filter((v) => !v.outlet);
+  const outlets = placed.length
+    ? await db().rtmOutlet.findMany({ where: { businessUnitId: { in: units }, latitude: { not: null }, longitude: { not: null } }, select: { code: true, name: true, latitude: true, longitude: true }, take: 20_000 })
+    : [];
+  const nearestOutlet = (at: { latitude: number; longitude: number }) => {
+    let best: { label: string; km: number } | null = null;
+    for (const o of outlets) {
+      const km = haversineKm(at, { latitude: num(o.latitude), longitude: num(o.longitude) });
+      if (km <= NEARBY_KM && (!best || km < best.km)) best = { label: `${o.code} · ${o.name}`, km };
+    }
+    return best;
+  };
   const lastBy = new Map(last.map((v) => [v.employeeId, v]));
-  // The latest activity that carried a location (a visit may be logged without one).
-  const located = await db().rtmVisit.findMany({
-    where: { employeeId: { in: ids }, businessUnitId: { in: units }, latitude: { not: null }, longitude: { not: null } },
-    distinct: ["employeeId"],
-    orderBy: { visitedAt: "desc" },
-    select: { employeeId: true, visitedAt: true, latitude: true, longitude: true, outlet: { select: { code: true, name: true } } },
-  });
   const placeBy = new Map(located.map((v) => [v.employeeId, v]));
+  const activeToday = new Set(today.map((v) => v.employeeId));
   return employees
     .map((e) => {
       const v = lastBy.get(e.id);
       const p = placeBy.get(e.id);
+      const where = p ? { latitude: num(p.latitude), longitude: num(p.longitude) } : null;
+      const near = where && !p?.outlet ? nearestOutlet(where) : null;
+      const work = placement.get(e.id);
+      const areas = [...(work?.areas ?? [])].sort((a, b) => b.level - a.level);
       return {
         employeeId: e.id,
         code: e.employeeCode,
         name: e.name,
         designation: e.designation,
+        area: areas.map((a) => a.name).join(", ") || null,
+        layer: [...new Set(areas.map((a) => a.layer))].join(", ") || null,
+        supervisor: work?.supervisors.join(", ") || e.supervisor || null,
+        activeToday: activeToday.has(e.id),
         lastActivityAt: v?.visitedAt.toISOString() ?? null,
         lastActivity: v?.kind ?? null,
-        location: p ? { latitude: num(p.latitude), longitude: num(p.longitude), at: p.visitedAt.toISOString(), outlet: p.outlet ? `${p.outlet.code} · ${p.outlet.name}` : null } : null,
+        location:
+          p && where
+            ? {
+                ...where,
+                at: p.visitedAt.toISOString(),
+                place: p.outlet ? `${p.outlet.code} · ${p.outlet.name}` : near ? `Near ${near.label}` : null,
+              }
+            : null,
       };
     })
     .sort((a, b) => (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? "") || a.name.localeCompare(b.name));
-}
-
-/**
- * Area wise tracking: one row per area one layer below `nodeId` (the top layer
- * when nothing is picked; the area itself when it has nothing below), with the
- * sales force covering it, how many were active today and the latest activity.
- */
-export async function areaActivity(actor: Actor, f: { nodeId?: string; srId?: string } = {}) {
-  const units = await unitIds(actor);
-  const { layers, salesForce } = await territoryFilters(actor);
-  const all = layers.flatMap((l) => l.nodes.map((n) => ({ ...n, layer: l.name })));
-  const picked = f.nodeId ? all.find((n) => n.id === f.nodeId) : undefined;
-  if (f.nodeId && !picked) throw badRequest("Unknown area.");
-  let areas = picked ? all.filter((n) => n.path.length === picked.path.length + 1 && n.path[picked.path.length - 1] === picked.id) : (layers[0]?.nodes.map((n) => ({ ...n, layer: layers[0].name })) ?? []);
-  if (picked && !areas.length) areas = [picked];
-  const people = f.srId ? salesForce.filter((s) => s.id === f.srId) : salesForce;
-  const ids = [...new Set(people.map((p) => p.id))];
-  const [last, today] = ids.length
-    ? await Promise.all([
-        db().rtmVisit.findMany({
-          where: { employeeId: { in: ids }, businessUnitId: { in: units } },
-          distinct: ["employeeId"],
-          orderBy: { visitedAt: "desc" },
-          select: { employeeId: true, visitedAt: true, latitude: true, longitude: true, employee: { select: { name: true } }, outlet: { select: { code: true, name: true } } },
-        }),
-        db().rtmVisit.findMany({ where: { employeeId: { in: ids }, businessUnitId: { in: units }, visitedAt: dayBounds(new Date().toISOString().slice(0, 10)) }, distinct: ["employeeId"], select: { employeeId: true } }),
-      ])
-    : [[], []];
-  const lastBy = new Map(last.map((v) => [v.employeeId, v]));
-  const activeToday = new Set(today.map((v) => v.employeeId));
-  const byId = new Map(all.map((n) => [n.id, n]));
-  return areas.map((a) => {
-    const covering = people.filter((p) => p.nodeIds.includes(a.id));
-    const latest = covering.map((p) => lastBy.get(p.id)).filter((v) => !!v).sort((x, y) => y.visitedAt.getTime() - x.visitedAt.getTime())[0];
-    const parentId = a.path.at(-2);
-    return {
-      nodeId: a.id,
-      code: a.code,
-      name: a.name,
-      layer: a.layer,
-      parent: parentId ? (byId.get(parentId)?.name ?? null) : null,
-      salesForce: covering.length,
-      activeToday: covering.filter((p) => activeToday.has(p.id)).length,
-      lastActivityAt: latest?.visitedAt.toISOString() ?? null,
-      lastBy: latest?.employee.name ?? null,
-      location:
-        latest && latest.latitude !== null && latest.longitude !== null
-          ? { latitude: num(latest.latitude), longitude: num(latest.longitude), outlet: latest.outlet ? `${latest.outlet.code} · ${latest.outlet.name}` : null }
-          : null,
-    };
-  });
 }

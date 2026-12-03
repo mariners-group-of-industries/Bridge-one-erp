@@ -23,6 +23,7 @@ import {
 } from "./common";
 import { getSettings } from "./masters.service";
 import { assertNoOrderYet, priceLines, retailOrderInput } from "./retail-order.service";
+import { logOrderVisit } from "./field-day.service";
 import { salesForceScope } from "./territory.service";
 
 const optUuid = z.preprocess((v) => (v === "" ? undefined : v), z.guid().optional());
@@ -175,6 +176,7 @@ export async function createOrder(actor: Actor, raw: unknown) {
     await tx.rtmNoOrder.deleteMany({ where: { outletId: outlet.id, orderDate: toDbDate(input.orderDate) } });
     return order.id;
   });
+  await logOrderVisit(actor, { srId: input.srId, outletId: outlet.id, latitude: input.latitude, longitude: input.longitude, remarks: "Retail order" });
   return (await listOrders(actor, { outletId: outlet.id })).find((o) => o.id === id) ?? null;
 }
 

@@ -13,6 +13,7 @@ import { essApi } from "../api";
 import { essPaths } from "../navigation";
 import type { EssDashboard, EssEmployee } from "../types";
 import { DayStatusBadge, EssPage, StatTile, fmtClock, fmtDate, fmtDateTime, fmtMinutes, fmtMoney, monthTitle } from "./ess-ui";
+import { MyFieldDay } from "@/features/rtm/components/my-field-day";
 import { formatDate } from "@/lib/format";
 
 const greeting = () => {
@@ -33,6 +34,9 @@ function Dashboard({ employee }: { employee: EssEmployee }) {
   return (
     <>
       <Header employee={employee} />
+
+      {/* Sales force only (assigned in Sales Setup): Check In, outlet visits and Check Out with the phone's location. */}
+      <MyFieldDay />
 
       <section aria-labelledby="ess-month-heading" className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-2">
