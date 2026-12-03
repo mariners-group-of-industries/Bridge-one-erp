@@ -101,6 +101,23 @@ describe("production work centers", () => {
     expect(Buffer.from((await workCentersExcel(adminActor, {})).slice(0, 2)).toString()).toBe("PK");
   });
 
+  it("keeps the office picked, holds its warehouses to that office, and lists by office", async () => {
+    const ids = await masters();
+    const unitId = (await prisma.office.findUniqueOrThrow({ where: { id: officeId } })).businessUnitId;
+    const factory = (await prisma.office.create({ data: { ...officeInput, name: "MG Sirajganj Factory", businessUnitId: unitId } })).id;
+    const factoryStore = (await prisma.warehouse.create({ data: { officeId: factory, name: "Factory RM Store" } })).id;
+    // Warehouses of another office are refused.
+    await expect(createWorkCenter(adminActor, input(ids, { officeId: factory }))).rejects.toThrow("work center's office");
+    const created = await createWorkCenter(adminActor, input(ids, { officeId: factory, warehouseIds: [factoryStore] }));
+    expect(created).toMatchObject({ officeId: factory, officeName: "MG Sirajganj Factory" });
+    await createWorkCenter(adminActor, input(ids, { code: "JM-002", name: "Head office line", officeId }));
+    expect((await listWorkCenters(adminActor, { officeId: factory })).map((row) => row.code)).toEqual(["JM-001"]);
+    expect((await listWorkCenters(adminActor, { businessUnitId: unitId })).map((row) => row.code).sort()).toEqual(["JM-001", "JM-002"]);
+    const lookups = await workCenterLookups(adminActor);
+    expect(lookups.offices.map((office) => office.name).sort()).toEqual(["MG Sirajganj Factory", officeInput.name].sort());
+    expect(lookups.warehouses.find((warehouse) => warehouse.id === factoryStore)?.officeId).toBe(factory);
+  });
+
   it("rejects a used code, a section of another department, bad numbers and duplicate masters", async () => {
     const ids = await masters();
     await createWorkCenter(adminActor, input(ids));

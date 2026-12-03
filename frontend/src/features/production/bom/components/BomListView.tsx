@@ -19,6 +19,7 @@ import { paths } from "../../paths";
 import type { BomListQuery, BomRow, BomRowOutput } from "../schemas/bom.schema";
 import { downloadBomList, fetchBomLookups, fetchBoms, setBomActive } from "../services/bom.api";
 import { BomDetailsDialog, CopyBomDialog, TagChildDialog, money, qty } from "./BomDialogs";
+import { UnitOfficeFilter } from "../../components/UnitOfficeFilter";
 
 /** One table row: a BOM, or (with Details) one production item of a BOM. */
 interface ListRow {
@@ -40,7 +41,7 @@ export function BomListView() {
   const toast = useToast();
   const router = useRouter();
   const lookups = useResource("bom-lookups", fetchBomLookups);
-  const [filters, setFilters] = useState({ departmentId: "", departmentSectionId: "", status: "ACTIVE", details: false });
+  const [filters, setFilters] = useState({ businessUnitId: "", officeId: "", departmentId: "", departmentSectionId: "", status: "ACTIVE", details: false });
   const toQuery = (values: typeof filters): BomListQuery =>
     Object.fromEntries(Object.entries(values).filter(([key, value]) => key !== "details" && value)) as BomListQuery;
   const [query, setQuery] = useState<BomListQuery>(toQuery(filters));
@@ -147,6 +148,7 @@ export function BomListView() {
         ),
       sortValue: ({ output }) => output?.name ?? "",
     },
+    { id: "office", header: "Office", cell: ({ bom }) => bom.officeName ?? "—", sortValue: ({ bom }) => bom.officeName ?? "" },
     { id: "department", header: "Department", cell: ({ bom }) => bom.departmentName ?? "—", sortValue: ({ bom }) => bom.departmentName ?? "", hideBelow: "md" },
     { id: "section", header: "Section", cell: ({ bom }) => bom.sectionName ?? "—", sortValue: ({ bom }) => bom.sectionName ?? "", hideBelow: "md" },
     { id: "uom", header: "UoM", cell: ({ output }) => output?.uom ?? "—" },
@@ -193,7 +195,8 @@ export function BomListView() {
         }
       />
       <Card>
-        <form onSubmit={view} className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto_auto]">
+        <form onSubmit={view} className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+          <UnitOfficeFilter value={filters} onChange={(next) => setFilters({ ...filters, ...next })} />
           <SelectField
             label="Department"
             value={filters.departmentId}

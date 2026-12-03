@@ -26,6 +26,7 @@ import { paths } from "../../paths";
 import { entryListQuerySchema, type EntryDetail, type EntryListQuery, type EntryRow, type QueueRow } from "../schemas/entry.schema";
 import { cancelEntry, entryPdfUrl, fetchEntries, fetchEntry, fetchEntryQueue } from "../services/entry.api";
 import { EntryWastageDialog } from "./EntryWastageDialog";
+import { UnitOfficeFilter } from "../../components/UnitOfficeFilter";
 
 type Tab = "queue" | "list";
 const TABS = [
@@ -83,7 +84,8 @@ export function EntryWorkspaceView() {
 // ─── Tab 1: orders waiting for production ────────────────────────────────────
 
 function QueueTab({ search }: { search: string }) {
-  const queue = useResource(`production-entry-queue:${search}`, () => fetchEntryQueue(search || undefined));
+  const [unitOffice, setUnitOffice] = useState({ businessUnitId: "", officeId: "" });
+  const queue = useResource(`production-entry-queue:${search}:${unitOffice.businessUnitId}:${unitOffice.officeId}`, () => fetchEntryQueue({ search: search || undefined, businessUnitId: unitOffice.businessUnitId || undefined, officeId: unitOffice.officeId || undefined }));
   const columns: Column<QueueRow>[] = [
     { id: "sl", header: "SL", cell: (_row, index) => index + 1, className: `w-10 tabular-nums` },
     {
@@ -97,6 +99,7 @@ function QueueTab({ search }: { search: string }) {
       sortValue: (row) => row.number,
     },
     { id: "date", header: "Order Date", cell: (row) => <span className="whitespace-nowrap">{day(row.orderDate)}</span>, sortValue: (row) => row.orderDate },
+    { id: "office", header: "Office", cell: (row) => row.officeName, sortValue: (row) => row.officeName ?? "", hideBelow: "md" },
     {
       id: "item",
       header: "Item",
@@ -122,10 +125,16 @@ function QueueTab({ search }: { search: string }) {
       ),
     },
   ];
-  if (queue.error) return <ErrorState message={errorMessage(queue.error)} onRetry={queue.reload} />;
-  if (!queue.data) return <LoadingState label="Loading approved orders…" />;
+  const filter = (
+    <div className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-3 lg:grid-cols-5">
+      <UnitOfficeFilter value={unitOffice} onChange={setUnitOffice} />
+    </div>
+  );
+  if (queue.error) return <>{filter}<ErrorState message={errorMessage(queue.error)} onRetry={queue.reload} /></>;
+  if (!queue.data) return <>{filter}<LoadingState label="Loading approved orders…" /></>;
   return (
     <div className={queue.loading ? "opacity-60 transition-opacity" : undefined}>
+      {filter}
       <ListTable
         rows={queue.data}
         columns={columns}
@@ -146,7 +155,7 @@ function QueueTab({ search }: { search: string }) {
 function ListTab({ search, today }: { search: string; today: string }) {
   const toast = useToast();
   const lookups = useResource("work-center-lookups", fetchWorkCenterLookups);
-  const [filters, setFilters] = useState({ from: addDays(today, -29), to: today, departmentId: "", departmentSectionId: "", status: "" });
+  const [filters, setFilters] = useState({ businessUnitId: "", officeId: "", from: addDays(today, -29), to: today, departmentId: "", departmentSectionId: "", status: "" });
   const [applied, setApplied] = useState(filters);
   const [filterError, setFilterError] = useState<string>();
   const query = Object.fromEntries(Object.entries({ ...applied, search }).filter(([, value]) => value)) as EntryListQuery;
@@ -208,6 +217,7 @@ function ListTab({ search, today }: { search: string; today: string }) {
       sortValue: (row) => row.orderNumber,
     },
     { id: "salesOrder", header: "Sales Order", cell: (row) => row.salesOrderNumber ?? "N/A", hideBelow: "lg" },
+    { id: "office", header: "Office", cell: (row) => row.officeName, sortValue: (row) => row.officeName ?? "", hideBelow: "md" },
     { id: "department", header: "Department", cell: (row) => row.departmentName ?? "N/A", sortValue: (row) => row.departmentName ?? "", hideBelow: "md" },
     { id: "section", header: "Section", cell: (row) => row.sectionName ?? "N/A", sortValue: (row) => row.sectionName ?? "", hideBelow: "md" },
     { id: "workCenter", header: "Work Center", cell: (row) => row.workCenterName ?? "N/A", hideBelow: "lg" },
@@ -231,7 +241,8 @@ function ListTab({ search, today }: { search: string; today: string }) {
 
   return (
     <>
-      <form onSubmit={view} className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto]">
+      <form onSubmit={view} className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8">
+        <UnitOfficeFilter value={filters} onChange={(next) => setFilters({ ...filters, ...next })} />
         <TextField label="From Date" type="date" value={filters.from} max={filters.to} onChange={(event) => setFilters({ ...filters, from: event.target.value })} />
         <TextField label="To Date" type="date" value={filters.to} min={filters.from} error={filterError} onChange={(event) => setFilters({ ...filters, to: event.target.value })} />
         <SelectField

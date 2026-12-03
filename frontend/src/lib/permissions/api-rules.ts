@@ -138,6 +138,8 @@ export const API_RULES: Record<string, ApiRule> = {
 
   // ── Production ("Add new" process from the entry form) ──
   "/api/production/processes": { feature: "/production/entries" },
+  // Business units and offices for every Production list filter.
+  "/api/production/offices": { read: { anyViewIn: ["production"] } },
 
   // ── HRM ──
   "/api/hrm/options": { read: { anyViewIn: ["hrm"] } },

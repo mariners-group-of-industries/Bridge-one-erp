@@ -74,6 +74,8 @@ export type OrderActionInput = z.input<typeof orderActionSchema>;
 /** Filters of GET /api/production/orders. */
 export const orderListQuerySchema = z
   .object({
+    businessUnitId: z.guid().optional(),
+    officeId: z.guid().optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional(),
     status: z.enum(ORDER_VIEW_STATUSES).optional(),

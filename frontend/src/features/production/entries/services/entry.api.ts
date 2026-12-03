@@ -6,7 +6,7 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 const params = (query: Record<string, string | undefined>) =>
   new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined && value !== "") as [string, string][]);
 
-export const fetchEntryQueue = (search?: string) => apiRequest<QueueRow[]>(`${BASE}/approved-orders?${params({ search })}`);
+export const fetchEntryQueue = (query: { search?: string; businessUnitId?: string; officeId?: string } = {}) => apiRequest<QueueRow[]>(`${BASE}/approved-orders?${params(query)}`);
 export const fetchEntries = (query: EntryListQuery = {}) => apiRequest<EntryRow[]>(`${BASE}?${params(query)}`);
 export const fetchEntry = (id: string) => apiRequest<EntryDetail>(`${BASE}/${id}`);
 export const fetchEntryForm = (orderId: string) => apiRequest<EntryForm>(`${BASE}/form?${params({ orderId })}`);

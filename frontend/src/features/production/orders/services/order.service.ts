@@ -214,7 +214,8 @@ export async function listOrders(actor: Actor, raw: unknown): Promise<OrderRow[]
   const search = query.search ? { contains: query.search, mode: "insensitive" as const } : undefined;
   const records = await db().productionOrder.findMany({
     where: {
-      businessUnitId: { in: unitIds },
+      businessUnitId: { in: query.businessUnitId ? unitIds.filter((id) => id === query.businessUnitId) : unitIds },
+      ...(query.officeId ? { officeId: query.officeId } : {}),
       ...(query.from || query.to ? { orderDate: { ...(query.from ? { gte: toDbDate(query.from) } : {}), ...(query.to ? { lte: toDbDate(query.to) } : {}) } } : {}),
       ...(query.status === "IN_REVIEW"
         ? { status: "PENDING_APPROVAL", approvals: { some: REVIEWED } }

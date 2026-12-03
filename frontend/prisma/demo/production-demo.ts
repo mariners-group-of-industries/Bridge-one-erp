@@ -147,6 +147,7 @@ export async function seedProductionDemo(today: string, log: (line: string) => v
     : [];
   const bomA = await createBom(actor, {
     businessUnitId,
+    officeId: office.id,
     name: `DEMO - ${finished[0].name}`,
     bomType: "SINGLE_OUTPUT",
     departmentId: department.id,
@@ -159,6 +160,7 @@ export async function seedProductionDemo(today: string, log: (line: string) => v
   });
   const bomB = await createBom(actor, {
     businessUnitId,
+    officeId: office.id,
     name: `DEMO - ${finished[1].name}`,
     bomType: "SINGLE_OUTPUT",
     departmentId: department.id,
@@ -170,6 +172,7 @@ export async function seedProductionDemo(today: string, log: (line: string) => v
   });
   const bomC = await createBom(actor, {
     businessUnitId,
+    officeId: office.id,
     name: `DEMO - ${finished[2].name} + ${finished[3].name}`,
     bomType: "MULTIPLE_OUTPUT",
     departmentId: department.id,
@@ -184,6 +187,7 @@ export async function seedProductionDemo(today: string, log: (line: string) => v
   });
   const bomOld = await createBom(actor, {
     businessUnitId,
+    officeId: office.id,
     name: `DEMO - ${finished[0].name} (old recipe)`,
     bomType: "SINGLE_OUTPUT",
     departmentId: department.id,

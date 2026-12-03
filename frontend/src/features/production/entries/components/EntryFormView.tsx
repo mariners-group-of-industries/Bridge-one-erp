@@ -260,6 +260,7 @@ function EntryFormBody({ form, today }: { form: EntryForm; today: string }) {
               options={[{ value: "", label: "N/A" }, ...sections.map((section) => ({ value: section.id, label: section.name }))]}
               onChange={(event) => set({ departmentSectionId: event.target.value })}
             />
+            <TextField label="Office" value={order.officeName} readOnly hint="The production order's office" />
             <TextField label="Material From" value={order.sourceWarehouseName} readOnly hint="The production order's warehouse" />
             <SelectField
               label="Finished Goods To"

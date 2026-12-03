@@ -665,6 +665,7 @@ model Office {
 
   businessUnit BusinessUnit       @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   warehouses   Warehouse[]
+  productionBoms ProductionBom[]
   assets       OfficeAsset[]
   employees    Employee[]
   overtimeEntries OvertimeEntry[]
@@ -4027,6 +4028,8 @@ enum ProductionOutputType {
 model ProductionBom {
   id                  String            @id @default(uuid()) @db.Uuid
   businessUnitId      String            @db.Uuid
+  /// Office the BOM is made for (it is listed under that office).
+  officeId            String?           @db.Uuid
   name                String            @db.VarChar(150)
   bomType             ProductionBomType @default(SINGLE_OUTPUT)
   departmentId        String?           @db.Uuid
@@ -4046,6 +4049,7 @@ model ProductionBom {
   updatedAt           DateTime          @updatedAt @db.Timestamptz(3)
 
   businessUnit      BusinessUnit                 @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  office            Office?                      @relation(fields: [officeId], references: [id], onDelete: Restrict)
   department        ProductionDepartment?        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   departmentSection ProductionDepartmentSection? @relation(fields: [departmentSectionId], references: [id], onDelete: Restrict)
   outputs           ProductionBomOutput[]
@@ -4058,6 +4062,7 @@ model ProductionBom {
 
   @@unique([businessUnitId, name])
   @@index([businessUnitId, isActive])
+  @@index([officeId])
   @@map("production_boms")
 }
 

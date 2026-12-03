@@ -37,6 +37,7 @@ const STALE = "Someone else changed this bill of material. Reload and try again.
 const ITEM_SELECT = { code: true, name: true, uom: true, altUom: true } as const;
 
 const ROW_INCLUDE = {
+  office: { select: { name: true } },
   department: { select: { name: true } },
   departmentSection: { select: { name: true } },
   outputs: { select: { itemId: true, lotSizeQty: true, item: { select: ITEM_SELECT } }, orderBy: { lineNo: "asc" } },
@@ -49,6 +50,8 @@ function toRow(record: RowRecord, nameOf: (id: string) => string | null): BomRow
   return {
     id: record.id,
     businessUnitId: record.businessUnitId,
+    officeId: record.officeId,
+    officeName: record.office?.name ?? null,
     name: record.name,
     bomType: record.bomType,
     createdAt: record.createdAt.toISOString(),
@@ -80,7 +83,8 @@ export async function listBoms(actor: Actor, raw: unknown): Promise<BomRow[]> {
   const search = query.search ? { contains: query.search, mode: "insensitive" as const } : undefined;
   const records = await db().productionBom.findMany({
     where: {
-      businessUnitId: { in: unitIds },
+      businessUnitId: { in: query.businessUnitId ? unitIds.filter((id) => id === query.businessUnitId) : unitIds },
+      ...(query.officeId ? { officeId: query.officeId } : {}),
       ...(query.departmentId ? { departmentId: query.departmentId } : {}),
       ...(query.departmentSectionId ? { departmentSectionId: query.departmentSectionId } : {}),
       ...(query.status ? { isActive: query.status === "ACTIVE" } : {}),
@@ -282,9 +286,19 @@ async function assertNameFree(tx: Tx, businessUnitId: string, name: string, exce
   if (taken) throw conflict(`A bill of material named ${name} already exists.`);
 }
 
+/** The office must be one the user can see; the BOM belongs to its business unit. */
+async function requireOffice(actor: Actor, officeId: string, businessUnitId?: string) {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const office = await db().office.findFirst({ where: { id: officeId, businessUnitId: { in: businessUnitId ? [businessUnitId] : unitIds } }, select: { id: true, businessUnitId: true } });
+  if (!office || !unitIds.includes(office.businessUnitId)) throw badRequest(businessUnitId ? "Select an office of this BOM's business unit." : "Select an office you have access to.");
+  return office;
+}
+
 export async function createBom(actor: Actor, raw: unknown): Promise<BomDetail> {
   const input = bomInputSchema.parse(raw);
-  const businessUnitId = await targetBusinessUnit(actor, input.businessUnitId);
+  const office = await requireOffice(actor, input.officeId);
+  if (input.businessUnitId && input.businessUnitId !== office.businessUnitId) throw badRequest("The office is not in the chosen business unit.");
+  const businessUnitId = await targetBusinessUnit(actor, office.businessUnitId);
   const id = await db().$transaction(async (tx) => {
     await lockUnit(tx, businessUnitId);
     await assertNameFree(tx, businessUnitId, input.name);
@@ -293,6 +307,7 @@ export async function createBom(actor: Actor, raw: unknown): Promise<BomDetail> 
       data: {
         businessUnitId,
         ...lines.header,
+        officeId: office.id,
         createdBy: actor.id,
         outputs: { create: lines.outputs },
         materials: { create: lines.materials },
@@ -309,11 +324,12 @@ export async function createBom(actor: Actor, raw: unknown): Promise<BomDetail> 
 export async function updateBom(actor: Actor, id: string, raw: unknown): Promise<BomDetail> {
   const { version, data } = bomUpdateSchema.parse(raw);
   const current = await findInScope(actor, id);
+  const office = await requireOffice(actor, data.officeId, current.businessUnitId);
   await db().$transaction(async (tx) => {
     await lockUnit(tx, current.businessUnitId);
     await assertNameFree(tx, current.businessUnitId, data.name, id);
     const lines = await prepare(tx, current.businessUnitId, data);
-    const { count } = await tx.productionBom.updateMany({ where: { id, updatedAt: new Date(version) }, data: lines.header });
+    const { count } = await tx.productionBom.updateMany({ where: { id, updatedAt: new Date(version) }, data: { ...lines.header, officeId: office.id } });
     if (count === 0) throw conflict(STALE);
     await Promise.all([
       tx.productionBomOutput.deleteMany({ where: { bomId: id } }),
@@ -435,8 +451,9 @@ async function receiptRates(unitIds: string[]): Promise<Map<string, number>> {
 export async function bomLookups(actor: Actor): Promise<BomLookups> {
   const unitIds = await scopedBusinessUnitIds(actor);
   const inUnits = { businessUnitId: { in: unitIds } };
-  const [businessUnits, accounts, departments, sections, categories, items, stock, rates] = await Promise.all([
+  const [businessUnits, offices, accounts, departments, sections, categories, items, stock, rates] = await Promise.all([
     db().businessUnit.findMany({ where: { id: { in: unitIds } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db().office.findMany({ where: inUnits, select: { id: true, name: true, businessUnitId: true }, orderBy: { name: "asc" } }),
     db().account.findMany({ where: OVERHEAD_ACCOUNT, select: { id: true, code: true, name: true }, orderBy: { code: "asc" } }),
     db().productionDepartment.findMany({ where: inUnits, select: { id: true, name: true, businessUnitId: true }, orderBy: { name: "asc" } }),
     db().productionDepartmentSection.findMany({ where: { department: inUnits }, select: { id: true, name: true, departmentId: true }, orderBy: { name: "asc" } }),
@@ -464,6 +481,7 @@ export async function bomLookups(actor: Actor): Promise<BomLookups> {
   const stockById = new Map(stock.map((row) => [row.itemId, num(row._sum.qty)]));
   return {
     businessUnits,
+    offices,
     accounts,
     departments,
     sections,

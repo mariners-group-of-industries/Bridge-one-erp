@@ -61,6 +61,8 @@ export const bomInputSchema = z
   .object({
     /** Needed only when the user has more than one business unit. */
     businessUnitId: z.guid().optional(),
+    /** The office the BOM is made for; the BOM is listed under it. */
+    officeId: z.guid({ error: "Office is required." }),
     name: z.string({ error: "BoM Name is required." }).trim().min(1, { error: "BoM Name is required." }).max(150, { error: "BoM Name is too long." }),
     bomType: z.enum(BOM_TYPES),
     /** Required for a multiple output BOM; optional for a single output one (as in Managerium). */
@@ -123,6 +125,8 @@ export const BOM_STATUSES = ["ACTIVE", "INACTIVE"] as const;
 
 /** Filters of GET /api/production/bill-of-materials. */
 export const bomListQuerySchema = z.object({
+  businessUnitId: z.guid().optional(),
+  officeId: z.guid().optional(),
   departmentId: z.guid().optional(),
   departmentSectionId: z.guid().optional(),
   status: z.enum(BOM_STATUSES).optional(),
@@ -171,6 +175,8 @@ export interface BomItemOption {
 
 export interface BomLookups {
   businessUnits: { id: string; name: string }[];
+  /** Offices a BOM can be made for. */
+  offices: { id: string; name: string; businessUnitId: string }[];
   /** Active expense accounts for overheads. */
   accounts: { id: string; code: string; name: string }[];
   departments: { id: string; name: string; businessUnitId: string }[];
@@ -191,6 +197,8 @@ export interface BomRowOutput {
 export interface BomRow {
   id: string;
   businessUnitId: string;
+  officeId: string | null;
+  officeName: string | null;
   name: string;
   bomType: BomType;
   createdAt: string;

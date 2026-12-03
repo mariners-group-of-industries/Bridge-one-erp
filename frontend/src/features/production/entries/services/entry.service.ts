@@ -77,7 +77,8 @@ export async function listQueue(actor: Actor, raw: unknown): Promise<QueueRow[]>
   const search = query.search ? { contains: query.search, mode: "insensitive" as const } : undefined;
   const orders = await db().productionOrder.findMany({
     where: {
-      businessUnitId: { in: unitIds },
+      businessUnitId: { in: query.businessUnitId ? unitIds.filter((id) => id === query.businessUnitId) : unitIds },
+      ...(query.officeId ? { officeId: query.officeId } : {}),
       status: { in: [...OPEN_STATUSES] },
       ...(search ? { OR: [{ number: search }, { item: { OR: [{ name: search }, { code: search }] } }, { bom: { name: search } }] } : {}),
     },
@@ -155,6 +156,7 @@ export async function entryForm(actor: Actor, orderId: string): Promise<EntryFor
 const CATEGORY = { select: { name: true, level: true, parent: { select: { name: true, level: true, parent: { select: { name: true, level: true } } } } } } as const;
 
 const ENTRY_INCLUDE = {
+  office: { select: { name: true } },
   order: { select: { number: true, salesOrder: { select: { number: true } } } },
   department: { select: { name: true } },
   departmentSection: { select: { name: true } },
@@ -174,6 +176,7 @@ function toRow(record: EntryRecord, nameOf: (id: string | null | undefined) => s
   return {
     id: record.id,
     number: record.number,
+    officeName: record.office.name,
     entryDate: fromDbDate(record.productionDate),
     orderId: record.orderId,
     orderNumber: record.order.number,
@@ -205,7 +208,8 @@ export async function listEntries(actor: Actor, raw: unknown): Promise<EntryRow[
   const search = query.search ? { contains: query.search, mode: "insensitive" as const } : undefined;
   const records = await db().productionEntry.findMany({
     where: {
-      businessUnitId: { in: unitIds },
+      businessUnitId: { in: query.businessUnitId ? unitIds.filter((id) => id === query.businessUnitId) : unitIds },
+      ...(query.officeId ? { officeId: query.officeId } : {}),
       ...(query.from || query.to
         ? { productionDate: { ...(query.from ? { gte: toDbDate(query.from) } : {}), ...(query.to ? { lte: toDbDate(query.to) } : {}) } }
         : {}),

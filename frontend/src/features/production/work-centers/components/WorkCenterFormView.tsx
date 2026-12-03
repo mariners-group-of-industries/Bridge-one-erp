@@ -41,11 +41,16 @@ interface Values {
   departmentSectionId: string;
   warehouseIds: string[];
   operatorIds: string[];
+  officeId: string;
 }
 
 function initialValues(lookups: WorkCenterLookups, record?: WorkCenterDetail): Values {
+  const businessUnitId = record?.businessUnitId ?? (lookups.businessUnits.length === 1 ? lookups.businessUnits[0].id : "");
+  const unitOffices = lookups.offices.filter((office) => !businessUnitId || office.businessUnitId === businessUnitId);
   return {
-    businessUnitId: record?.businessUnitId ?? (lookups.businessUnits.length === 1 ? lookups.businessUnits[0].id : ""),
+    businessUnitId,
+    // The work center's office; a unit with one office starts on it.
+    officeId: record?.officeId ?? (unitOffices.length === 1 ? unitOffices[0].id : ""),
     name: record?.name ?? "",
     typeId: record?.typeId ?? "",
     code: record?.code ?? "",
@@ -64,6 +69,7 @@ function initialValues(lookups: WorkCenterLookups, record?: WorkCenterDetail): V
 function toInput(values: Values): WorkCenterInput {
   return {
     ...(values.businessUnitId ? { businessUnitId: values.businessUnitId } : {}),
+    ...(values.officeId ? { officeId: values.officeId } : {}),
     name: values.name,
     typeId: values.typeId,
     code: values.code,
@@ -155,7 +161,9 @@ function WorkCenterForm({ lookups: loaded, record }: { lookups: WorkCenterLookup
   const types = inUnit(lookups.types);
   const departments = inUnit(lookups.departments);
   const sections = lookups.sections.filter((section) => section.departmentId === values.departmentId);
-  const warehouses = inUnit(lookups.warehouses);
+  // Warehouses of the work center's office (of the business unit until an office is picked).
+  const warehouses = inUnit(lookups.warehouses).filter((warehouse) => !values.officeId || warehouse.officeId === values.officeId);
+  const offices = inUnit(lookups.offices);
   const operatorSearch = useOperatorSearch(operatorTerm, unit || undefined);
   const tagged = operators.filter((row) => values.operatorIds.includes(row.employeeId));
 
@@ -208,6 +216,11 @@ function WorkCenterForm({ lookups: loaded, record }: { lookups: WorkCenterLookup
       setErrors({ businessUnitId: "Business Unit is required." });
       return;
     }
+    if (!values.officeId) {
+      setErrors({ officeId: "Office is required." });
+      toast.error("Office is required.");
+      return;
+    }
     setErrors({});
     setBusy(true);
     try {
@@ -257,10 +270,24 @@ function WorkCenterForm({ lookups: loaded, record }: { lookups: WorkCenterLookup
                 error={errors.businessUnitId}
                 options={[{ value: "", label: "Business Unit" }, ...options(lookups.businessUnits)]}
                 onChange={(event) =>
-                  set({ businessUnitId: event.target.value, typeId: "", departmentId: "", departmentSectionId: "", warehouseIds: [], operatorIds: [] })
+                  set({ businessUnitId: event.target.value, officeId: "", typeId: "", departmentId: "", departmentSectionId: "", warehouseIds: [], operatorIds: [] })
                 }
               />
             )}
+            <SelectField
+              label="Office"
+              required
+              value={values.officeId}
+              error={errors.officeId}
+              title="The office the work center runs in"
+              options={[{ value: "", label: "Select office" }, ...options(offices)]}
+              onChange={(event) => {
+                const officeId = event.target.value;
+                // Keep only the warehouses of the new office.
+                const keep = values.warehouseIds.filter((id) => lookups.warehouses.some((warehouse) => warehouse.id === id && warehouse.officeId === officeId));
+                set({ officeId, warehouseIds: keep });
+              }}
+            />
             <TextField label="Work Center Name" required maxLength={150} placeholder="Work Center Name" value={values.name} error={errors.name} onChange={(event) => set({ name: event.target.value })} />
             <WithAddNew label="Work Center Type" onAdd={() => setAdding("types")} disabled={!unit}>
               <Combobox

@@ -52,6 +52,8 @@ export const entryCancelSchema = z.object({
 /** Filters of GET /api/production/entries. */
 export const entryListQuerySchema = z
   .object({
+    businessUnitId: z.guid().optional(),
+    officeId: z.guid().optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional(),
     departmentId: z.guid().optional(),
@@ -63,7 +65,7 @@ export const entryListQuerySchema = z
 export type EntryListQuery = z.input<typeof entryListQuerySchema>;
 
 /** GET /api/production/entries/approved-orders?search: orders open for entries. */
-export const queueQuerySchema = z.object({ search: z.string().trim().max(100).optional() });
+export const queueQuerySchema = z.object({ search: z.string().trim().max(100).optional(), businessUnitId: z.guid().optional(), officeId: z.guid().optional() });
 
 export interface QueueRow {
   id: string;
@@ -114,6 +116,8 @@ export interface EntryForm {
 export interface EntryRow {
   id: string;
   number: string;
+  /** The office the entry was made in. */
+  officeName: string;
   entryDate: string;
   orderId: string;
   orderNumber: string;

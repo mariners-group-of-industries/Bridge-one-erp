@@ -18,6 +18,7 @@ import { paths } from "../../paths";
 import type { WorkCenterListQuery, WorkCenterRow } from "../schemas/work-center.schema";
 import { downloadWorkCenters, fetchWorkCenterLookups, fetchWorkCenters, setWorkCenterActive } from "../services/work-center.api";
 import { Switch, WorkCenterDetailsDialog } from "./WorkCenterParts";
+import { UnitOfficeFilter } from "../../components/UnitOfficeFilter";
 
 const dash = (value: string | null) => value ?? "—";
 
@@ -25,7 +26,7 @@ const dash = (value: string | null) => value ?? "—";
 export function WorkCenterListView() {
   const toast = useToast();
   const lookups = useResource("work-center-lookups", fetchWorkCenterLookups);
-  const [filters, setFilters] = useState({ typeId: "", departmentId: "", departmentSectionId: "" });
+  const [filters, setFilters] = useState({ businessUnitId: "", officeId: "", typeId: "", departmentId: "", departmentSectionId: "" });
   const toQuery = (values: typeof filters): WorkCenterListQuery =>
     Object.fromEntries(Object.entries(values).filter(([, value]) => value)) as WorkCenterListQuery;
   const [query, setQuery] = useState<WorkCenterListQuery>({});
@@ -89,6 +90,7 @@ export function WorkCenterListView() {
         </span>
       ),
     },
+    { id: "office", header: "Office", cell: (row) => dash(row.officeName), sortValue: (row) => row.officeName ?? "", hideBelow: "md" },
     { id: "department", header: "Department", cell: (row) => dash(row.departmentName), sortValue: (row) => row.departmentName ?? "" },
     { id: "section", header: "Department Section", cell: (row) => dash(row.sectionName), sortValue: (row) => row.sectionName ?? "" },
     { id: "code", header: "Work Center Code", cell: (row) => <span className="font-medium text-ink">{row.code}</span>, sortValue: (row) => row.code },
@@ -128,7 +130,8 @@ export function WorkCenterListView() {
         }
       />
       <Card>
-        <form onSubmit={view} className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
+        <form onSubmit={view} className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+          <UnitOfficeFilter value={filters} onChange={(next) => setFilters({ ...filters, ...next })} />
           <SelectField
             label="Work Center Type"
             value={filters.typeId}
