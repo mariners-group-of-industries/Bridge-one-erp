@@ -9,11 +9,15 @@ export interface ConnectAuthUser {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function ensureValidUuid(id?: string | null): string {
-  if (id && UUID_REGEX.test(id)) {
-    return id;
-  }
-  return "00000000-0000-0000-0000-000000000001";
+/** True for a well-formed UUID. Invalid ids are rejected — never mapped to another account. */
+export function isValidUuid(id?: string | null): id is string {
+  return typeof id === "string" && UUID_REGEX.test(id);
+}
+
+/** Session subject as a Connect user, or null when the token subject is not a user id. */
+function toConnectUser(payload: { sub?: string; name?: string; role?: string }): ConnectAuthUser | null {
+  if (!isValidUuid(payload.sub)) return null;
+  return { id: payload.sub, name: payload.name || "User", role: payload.role || "member" };
 }
 
 const DEV_FALLBACK_USER: ConnectAuthUser = {
@@ -34,13 +38,7 @@ export async function getConnectAuthUser(req?: Request): Promise<ConnectAuthUser
       if (authHeader && authHeader.startsWith("Bearer ")) {
         const token = authHeader.slice(7).trim();
         const payload = await verifyToken(token);
-        if (payload?.sub) {
-          return {
-            id: ensureValidUuid(payload.sub),
-            name: payload.name || "User",
-            role: payload.role || "member",
-          };
-        }
+        if (payload?.sub) return toConnectUser(payload);
       }
     }
 
@@ -48,13 +46,7 @@ export async function getConnectAuthUser(req?: Request): Promise<ConnectAuthUser
     const cookieToken = await getAuthCookie();
     if (cookieToken) {
       const payload = await verifyToken(cookieToken);
-      if (payload?.sub) {
-        return {
-          id: ensureValidUuid(payload.sub),
-          name: payload.name || "User",
-          role: payload.role || "member",
-        };
-      }
+      if (payload?.sub) return toConnectUser(payload);
     }
 
     // 3. Dev bypass fallback only when explicitly enabled via env var

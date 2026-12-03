@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { getConnectPool } from "@/lib/connect/db";
-import { getPusherServer } from "@/lib/connect/pusher-server";
-import { getConnectAuthUser, ensureValidUuid } from "@/lib/connect/auth";
+import type { Actor } from "@/lib/auth/actor";
+import { getConnectAuthUser } from "@/lib/connect/auth";
+import { loadErpCard, type ErpCard } from "@/lib/connect/erp-records";
+import { CONNECT_FILE_TYPES, connectFileUrl, fileExtension, isOwnConnectFileKey, MAX_CONNECT_FILE_BYTES } from "@/lib/connect/files";
+import { broadcastToConversation, conversationAccess, isUuid, MEMBER_MATCH } from "@/lib/connect/realtime";
 import { connectRoute } from "@/lib/connect/route";
 
 async function handleGET(
@@ -17,39 +20,25 @@ async function handleGET(
 
     const pool = getConnectPool();
 
-    // Membership / Access Authorization Check
-    const accessCheck = await pool.query(
-      `SELECT c.type, cm.id AS "memberId"
-       FROM connect_conversations c
-       LEFT JOIN connect_conversation_members cm
-         ON cm.conversation_id = c.id
-         AND (
-           cm.user_id = $2::uuid 
-           OR cm.employee_id = $2::uuid
-           OR cm.employee_id IN (SELECT id FROM employees WHERE "userId" = $2::uuid)
-           OR cm.user_id IN (SELECT "userId" FROM employees WHERE id = $2::uuid)
-         )
-         AND cm.left_at IS NULL
-       WHERE c.id = $1::uuid;`,
-      [id, user.id]
-    );
-
-    if (accessCheck.rowCount === 0) {
+    // Only active members can read a conversation — groups included.
+    const access = await conversationAccess(id, user.id);
+    if (!access.exists) {
       return NextResponse.json({ success: false, error: "Conversation not found" }, { status: 404 });
     }
-
-    const row = accessCheck.rows[0];
-    const isMember = Boolean(row.memberId);
-    const isPublicGroup = row.type === "GROUP";
-
-    if (!isMember && !isPublicGroup) {
+    if (!access.isMember) {
       return NextResponse.json(
         { success: false, error: "Access denied. You are not a member of this conversation." },
         { status: 403 }
       );
     }
 
-    // Fetch latest 100 messages in chronological order, with reply-to details
+    // A page of messages in chronological order, with reply-to details: the latest
+    // PAGE_SIZE, or — with ?before=<messageId> — the PAGE_SIZE just older than that one.
+    const PAGE_SIZE = 50;
+    const before = new URL(req.url).searchParams.get("before");
+    if (before && !isUuid(before)) {
+      return NextResponse.json({ success: false, error: "Invalid cursor." }, { status: 400 });
+    }
     const query = `
       SELECT * FROM (
         SELECT 
@@ -109,36 +98,38 @@ async function handleGET(
         LEFT JOIN users u ON u.id = m.sender_id
         LEFT JOIN employees e ON (e.id = m.sender_id OR e."userId" = m.sender_id)
         WHERE m.conversation_id = $1::uuid
-        ORDER BY m.created_at DESC
-        LIMIT 100
+          AND ($2::uuid IS NULL OR (m.created_at, m.id) < (
+            SELECT b.created_at, b.id FROM connect_messages b WHERE b.id = $2::uuid AND b.conversation_id = $1::uuid
+          ))
+        ORDER BY m.created_at DESC, m.id DESC
+        LIMIT ${PAGE_SIZE + 1}
       ) latest_msgs
       ORDER BY "createdAt" ASC;
     `;
-    const res = await pool.query(query, [id]);
+    const res = await pool.query(query, [id, before || null]);
+    // One extra row was fetched only to know whether older messages exist.
+    const hasMore = res.rows.length > PAGE_SIZE;
+    if (hasMore) res.rows.shift();
 
-    // Update last_read_message_id for this member if there are messages
-    if (isMember && res.rows.length > 0) {
+    // Update last_read_message_id for this member if there are messages (latest page only)
+    if (!before && res.rows.length > 0) {
       const lastMsgId = res.rows[res.rows.length - 1].id;
       pool.query(
-        `UPDATE connect_conversation_members
+        `UPDATE connect_conversation_members cm
          SET last_read_message_id = $1::uuid
-         WHERE conversation_id = $2::uuid
-           AND (user_id = $3::uuid OR employee_id = $3::uuid);`,
+         WHERE cm.conversation_id = $2::uuid AND ${MEMBER_MATCH("$3")};`,
         [lastMsgId, id, user.id]
       ).catch((err) => console.error("Error updating last_read_message_id:", err));
 
-      const pusher = getPusherServer();
-      if (pusher) {
-        pusher.trigger([`chat-${id}`, "connect-global"], "messages-seen", {
-          conversationId: id,
-          readerId: user.id,
-          readerName: user.name,
-          timestamp: Date.now(),
-        }).catch(() => {});
-      }
+      void broadcastToConversation(id, "messages-seen", {
+        conversationId: id,
+        readerId: user.id,
+        readerName: user.name,
+        timestamp: Date.now(),
+      });
     }
 
-    return NextResponse.json({ success: true, messages: res.rows });
+    return NextResponse.json({ success: true, messages: res.rows, hasMore });
   } catch (error) {
     console.error("Error fetching messages:", error);
     return NextResponse.json({ success: false, error: "Failed to fetch messages" }, { status: 500 });
@@ -147,7 +138,8 @@ async function handleGET(
 
 async function handlePOST(
   req: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
+  actor: Actor
 ) {
   try {
     const { id } = await params;
@@ -158,42 +150,16 @@ async function handlePOST(
 
     const pool = getConnectPool();
 
-    // Verify user can send messages to this conversation
-    const accessCheck = await pool.query(
-      `SELECT c.type, cm.id AS "memberId"
-       FROM connect_conversations c
-       LEFT JOIN connect_conversation_members cm
-         ON cm.conversation_id = c.id
-         AND (
-           cm.user_id = $2::uuid 
-           OR cm.employee_id = $2::uuid
-           OR cm.employee_id IN (SELECT id FROM employees WHERE "userId" = $2::uuid)
-           OR cm.user_id IN (SELECT "userId" FROM employees WHERE id = $2::uuid)
-         )
-         AND cm.left_at IS NULL
-       WHERE c.id = $1::uuid;`,
-      [id, user.id]
-    );
-
-    if (accessCheck.rowCount === 0) {
+    // Only active members can post. Nobody joins a group by posting to it — a group
+    // admin adds members.
+    const access = await conversationAccess(id, user.id);
+    if (!access.exists) {
       return NextResponse.json({ success: false, error: "Conversation not found" }, { status: 404 });
     }
-
-    const row = accessCheck.rows[0];
-    if (!row.memberId && row.type !== "GROUP") {
+    if (!access.isMember) {
       return NextResponse.json(
         { success: false, error: "Access denied. You cannot send messages to this conversation." },
         { status: 403 }
-      );
-    }
-
-    // If joining a group without being an explicit member, auto-join as member
-    if (!row.memberId && row.type === "GROUP") {
-      await pool.query(
-        `INSERT INTO connect_conversation_members (conversation_id, user_id, role)
-         VALUES ($1::uuid, $2::uuid, 'MEMBER')
-         ON CONFLICT (conversation_id, user_id) DO NOTHING;`,
-        [id, user.id]
       );
     }
 
@@ -206,9 +172,58 @@ async function handlePOST(
       replyTo,
       erpRecordType,
       erpRecordId,
-      erpRecordData,
       attachments,
     } = body;
+
+    // A shared ERP record card is rebuilt on the server from the database, for a record
+    // this user may see — the browser's copy (amount, status …) is never trusted.
+    let erpRecordData: ErpCard | null = null;
+    if (erpRecordType || erpRecordId) {
+      erpRecordData = await loadErpCard(actor, erpRecordType, erpRecordId);
+      if (!erpRecordData) {
+        return NextResponse.json(
+          { success: false, error: "That record was not found or you do not have access to it." },
+          { status: 400 }
+        );
+      }
+    }
+
+    // A reply must point at a real message of this conversation.
+    if (replyToId != null && replyToId !== "") {
+      if (!isUuid(replyToId)) {
+        return NextResponse.json({ success: false, error: "Invalid reply target." }, { status: 400 });
+      }
+      const target = await pool.query(
+        `SELECT 1 FROM connect_messages WHERE id = $1::uuid AND conversation_id = $2::uuid;`,
+        [replyToId, id]
+      );
+      if (!target.rowCount) {
+        return NextResponse.json({ success: false, error: "The message you replied to is not in this chat." }, { status: 400 });
+      }
+    }
+
+    // Attachments must be files this user uploaded through /api/connect/upload —
+    // never arbitrary links (javascript:, data:, other sites).
+    const attachmentList: Array<{ fileKey: string; name: string; mimeType: string; sizeBytes: number; url: string }> = [];
+    if (attachments != null) {
+      if (!Array.isArray(attachments) || attachments.length > 10) {
+        return NextResponse.json({ success: false, error: "At most 10 attachments per message." }, { status: 400 });
+      }
+      for (const att of attachments) {
+        const fileKey = typeof att?.fileKey === "string" ? att.fileKey : "";
+        const mimeType = CONNECT_FILE_TYPES[fileExtension(fileKey)];
+        if (!isOwnConnectFileKey(fileKey, user.id) || !mimeType || !/^connect\/[A-Za-z0-9._-]+$/.test(fileKey)) {
+          return NextResponse.json({ success: false, error: "Invalid attachment. Please upload the file again." }, { status: 400 });
+        }
+        attachmentList.push({
+          fileKey,
+          name: String(att.name ?? "file").replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 255) || "file",
+          mimeType,
+          sizeBytes: Math.max(0, Math.min(Number(att.sizeBytes) || 0, MAX_CONNECT_FILE_BYTES)),
+          url: connectFileUrl(fileKey),
+        });
+      }
+    }
 
     const client = await pool.connect();
     let savedMsg: Record<string, unknown> | null = null;
@@ -231,9 +246,9 @@ async function handlePOST(
         clientMsgId || `c-${Date.now()}`,
         type || "TEXT",
         bodyText || "",
-        replyToId ? ensureValidUuid(replyToId) : null,
-        erpRecordType || null,
-        erpRecordId || null,
+        replyToId || null,
+        erpRecordData?.type ?? null,
+        erpRecordData?.id ?? null,
         erpRecordData ? JSON.stringify(erpRecordData) : null,
       ]);
 
@@ -244,41 +259,30 @@ async function handlePOST(
 
       // Save attachments if any
       const savedAttachments: Array<Record<string, unknown>> = [];
-      if (Array.isArray(attachments) && attachments.length > 0) {
-        for (const att of attachments) {
-          const attRes = await client.query(
-            `INSERT INTO connect_attachments (message_id, file_key, file_name, mime_type, size_bytes, cdn_url)
-             VALUES ($1::uuid, $2, $3, $4, $5, $6)
-             RETURNING id, file_name AS name, size_bytes AS "sizeBytes", mime_type AS "mimeType", cdn_url AS url;`,
-            [
-              savedMsg.id,
-              att.fileKey || `file-${Date.now()}`,
-              att.name,
-              att.mimeType || "application/octet-stream",
-              att.sizeBytes || 0,
-              att.url || "#",
-            ]
-          );
-          if (attRes.rows[0]) {
-            savedAttachments.push(attRes.rows[0]);
-          }
+      for (const att of attachmentList) {
+        const attRes = await client.query(
+          `INSERT INTO connect_attachments (message_id, file_key, file_name, mime_type, size_bytes, cdn_url)
+           VALUES ($1::uuid, $2, $3, $4, $5, $6)
+           RETURNING id, file_name AS name, size_bytes AS "sizeBytes", mime_type AS "mimeType", cdn_url AS url;`,
+          [savedMsg.id, att.fileKey, att.name, att.mimeType, att.sizeBytes, att.url]
+        );
+        if (attRes.rows[0]) {
+          savedAttachments.push(attRes.rows[0]);
         }
       }
 
       // Auto update sender's last_read_message_id
       await client.query(
-        `UPDATE connect_conversation_members
+        `UPDATE connect_conversation_members cm
          SET last_read_message_id = $1::uuid
-         WHERE conversation_id = $2::uuid
-           AND (user_id = $3::uuid OR employee_id = $3::uuid);`,
+         WHERE cm.conversation_id = $2::uuid AND ${MEMBER_MATCH("$3")};`,
         [savedMsg.id, id, user.id]
       );
 
       await client.query("COMMIT");
 
-      // Broadcast new message via Pusher
-      const pusher = getPusherServer();
-      if (pusher && savedMsg) {
+      // Broadcast the new message to this conversation's members only
+      if (savedMsg) {
         const broadcastPayload = {
           id: savedMsg.id,
           conversationId: id,
@@ -289,7 +293,7 @@ async function handlePOST(
           body: savedMsg.body,
           replyTo: replyTo || undefined,
           erpRecord: erpRecordData || undefined,
-          attachments: savedAttachments.length > 0 ? savedAttachments : (attachments || []),
+          attachments: savedAttachments,
           status: "delivered",
           createdAt:
             (savedMsg.created_at instanceof Date
@@ -297,11 +301,7 @@ async function handlePOST(
               : String(savedMsg.created_at)) || new Date().toISOString(),
         };
 
-        try {
-          await pusher.trigger([`chat-${id}`, "connect-global"], "new-message", broadcastPayload);
-        } catch (pushErr) {
-          console.error("[Pusher error] Failed to trigger new-message:", pushErr);
-        }
+        await broadcastToConversation(id, "new-message", broadcastPayload);
       }
 
       return NextResponse.json({ success: true, message: savedMsg });

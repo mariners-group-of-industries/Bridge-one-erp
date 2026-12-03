@@ -1,39 +1,22 @@
 import { NextResponse } from "next/server";
-import { apiHandler } from "@/lib/api/handler";
-import { R2Storage, r2ConfigFromEnv } from "@/lib/storage/r2";
 import fs from "fs/promises";
 import path from "path";
-
-// MIME type map for secure and correct content delivery.
-// SVG is deliberately absent: it can carry script, so it is served as a download.
-const MIME_TYPES: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  gif: "image/gif",
-  pdf: "application/pdf",
-  webm: "audio/webm",
-  ogg: "audio/ogg",
-  mp3: "audio/mpeg",
-  wav: "audio/wav",
-  mp4: "video/mp4",
-  doc: "application/msword",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  xls: "application/vnd.ms-excel",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  txt: "text/plain",
-  json: "application/json",
-};
+import { apiHandler } from "@/lib/api/handler";
+import { canReadConnectFile, CONNECT_FILE_TYPES, connectStorage, fileExtension } from "@/lib/connect/files";
+import { getStorage } from "@/lib/storage";
 
 /**
  * Only BRG Connect uploads are served here. Module attachments (customers,
  * suppliers, sales, accounts …) share the bucket but have their own routes and
  * permission checks, so they must not be reachable through this one.
+ *
+ * A file is served only to someone allowed to read it (see canReadConnectFile):
+ * its uploader, members of the conversation it was sent in, or — for task
+ * attachments — any Connect user.
  */
 const SERVED_PREFIX = "connect/";
 const KEY_PATTERN = /^connect\/[A-Za-z0-9._-]+$/;
-const UPLOADS_DIR = path.resolve(process.cwd(), "public", "uploads");
+const LEGACY_UPLOADS_DIR = path.resolve(process.cwd(), "public", "uploads");
 
 /** The validated object key, or null for anything outside Connect uploads (incl. `..` traversal). */
 function safeKey(raw: string[] | string | undefined): string | null {
@@ -45,13 +28,14 @@ function safeKey(raw: string[] | string | undefined): string | null {
 const notFound = () => NextResponse.json({ error: "File not found" }, { status: 404 });
 
 function fileResponse(data: Uint8Array, key: string) {
-  const ext = key.split(".").pop()?.toLowerCase() || "";
-  const contentType = MIME_TYPES[ext] || "application/octet-stream";
-  const inline = ext === "pdf" || contentType.startsWith("image/") || contentType.startsWith("audio/") || contentType.startsWith("video/");
+  // Anything not on the allow-list (html, svg, js …) is served as an opaque download.
+  const contentType = CONNECT_FILE_TYPES[fileExtension(key)] || "application/octet-stream";
+  const inline = contentType === "application/pdf" || /^(image|audio|video)\//.test(contentType);
   return new NextResponse(Buffer.from(data), {
     headers: {
       "Content-Type": contentType,
       "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
       // Signed-in content: browsers may cache it, shared caches may not.
       "Cache-Control": "private, max-age=86400",
       "Content-Disposition": inline ? "inline" : `attachment; filename="${path.basename(key)}"`,
@@ -59,27 +43,33 @@ function fileResponse(data: Uint8Array, key: string) {
   });
 }
 
-export const GET = apiHandler<{ params: Promise<{ key: string[] | string }> }>("configuration:read", async (_request, props) => {
+async function readObject(key: string): Promise<Uint8Array | null> {
+  // 1. Where uploads are written now (R2 when configured, else the app's object storage).
+  for (const store of [connectStorage(), getStorage()]) {
+    try {
+      const data = await store.get(key);
+      if (data) return data;
+    } catch (err) {
+      console.warn("[Storage] get error:", err);
+    }
+  }
+  // 2. Older uploads kept in public/uploads (development). The resolved path must stay inside it.
+  const localPath = path.resolve(LEGACY_UPLOADS_DIR, key);
+  if (!localPath.startsWith(LEGACY_UPLOADS_DIR + path.sep)) return null;
+  try {
+    return await fs.readFile(localPath);
+  } catch {
+    return null;
+  }
+}
+
+export const GET = apiHandler<{ params: Promise<{ key: string[] | string }> }>("configuration:read", async (_request, props, actor) => {
   const key = safeKey((await props.params)?.key);
   if (!key) return notFound();
 
-  // 1. Cloudflare R2 object storage
-  const r2Config = r2ConfigFromEnv();
-  if (r2Config) {
-    try {
-      const data = await new R2Storage(r2Config).get(key);
-      if (data) return fileResponse(data, key);
-    } catch (r2Err) {
-      console.warn("[Storage] R2 get error, falling back to local disk:", r2Err);
-    }
-  }
+  // Same answer for "missing" and "not yours", so keys cannot be probed.
+  if (!(await canReadConnectFile(key, { id: actor.id, name: actor.name, isMaster: actor.isMaster }))) return notFound();
 
-  // 2. Local uploads directory (development). The resolved path must stay inside it.
-  const localPath = path.resolve(UPLOADS_DIR, key);
-  if (!localPath.startsWith(UPLOADS_DIR + path.sep)) return notFound();
-  try {
-    return fileResponse(await fs.readFile(localPath), key);
-  } catch {
-    return notFound();
-  }
+  const data = await readObject(key);
+  return data ? fileResponse(data, key) : notFound();
 });

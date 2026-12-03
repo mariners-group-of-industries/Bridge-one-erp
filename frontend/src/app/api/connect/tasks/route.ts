@@ -4,7 +4,7 @@ import { getConnectPool } from "@/lib/connect/db";
 import { apiHandler } from "@/lib/api/handler";
 import { can, type Actor } from "@/lib/auth/actor";
 import { connectPaths } from "@/features/connect/paths";
-import { getPusherServer } from "@/lib/connect/pusher-server";
+import { broadcastToConversation } from "@/lib/connect/realtime";
 import {
   ensureTasksSchema,
   mapTaskRow,
@@ -36,24 +36,6 @@ async function handleGET(req: Request, actor: Actor) {
     const search = searchParams.get("search") || "";
     const overdueOnly = searchParams.get("overdueOnly") === "true";
 
-    const [
-      tasksRes,
-      reportsRes,
-      templatesRes,
-      extensionsRes,
-      auditRes,
-      settingsRes,
-      logsRes,
-    ] = await Promise.all([
-      pool.query(`SELECT * FROM connect_tasks ORDER BY created_at DESC`),
-      pool.query(`SELECT * FROM connect_daily_work_reports ORDER BY report_date DESC, submitted_at DESC LIMIT 100`),
-      pool.query(`SELECT * FROM connect_task_recurring_templates ORDER BY created_at DESC`),
-      pool.query(`SELECT * FROM connect_task_extension_requests ORDER BY created_at DESC LIMIT 50`),
-      pool.query(`SELECT * FROM connect_task_audit_logs ORDER BY created_at DESC LIMIT 100`),
-      pool.query(`SELECT * FROM connect_task_settings WHERE id = 'global' LIMIT 1`),
-      pool.query(`SELECT * FROM connect_task_logs ORDER BY created_at DESC LIMIT 150`),
-    ]);
-
     let currentEmployeeId: string | null = null;
     try {
       const empSelf = await pool.query(`SELECT id FROM employees WHERE "userId"::text = $1 LIMIT 1`, [actor.id]);
@@ -62,10 +44,66 @@ async function handleGET(req: Request, actor: Actor) {
       currentEmployeeId = null;
     }
 
+    // Who sees what: masters and Executive Monitoring viewers see the whole board;
+    // everyone else only the tasks they are on (canViewConnectTask) and the logs,
+    // requests, templates and daily reports that belong to those tasks / people.
+    const seesAll = actor.isMaster || can(actor, connectPaths.monitoring, "view");
+    const myIds = [actor.id, currentEmployeeId].filter(Boolean) as string[];
+    const myName = (actor.name || "").trim().toLowerCase();
+
+    // Narrow in SQL first (same rule as canViewConnectTask), then re-check in code.
+    const tasksRes = seesAll
+      ? await pool.query(`SELECT * FROM connect_tasks ORDER BY created_at DESC`)
+      : await pool.query(
+          `SELECT * FROM connect_tasks t
+           WHERE t.assigned_to_id = ANY($1::text[]) OR t.assigned_by_id = ANY($1::text[])
+              OR ($2 <> '' AND (lower(t.assigned_to_name) = $2 OR lower(t.assigned_by_name) = $2))
+              OR EXISTS (
+                SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t.collaborators) = 'array' THEN t.collaborators ELSE '[]'::jsonb END) c
+                WHERE c->>'id' = ANY($1::text[]) OR ($2 <> '' AND lower(c->>'name') = $2)
+              )
+           ORDER BY t.created_at DESC`,
+          [myIds, myName],
+        );
+
     const allTasks = tasksRes.rows.map(mapTaskRow);
-    const visibleTasks = actor.isMaster
-      ? allTasks
-      : allTasks.filter((t) => canViewConnectTask(t, actor, currentEmployeeId));
+    const visibleTasks = seesAll ? allTasks : allTasks.filter((t) => canViewConnectTask(t, actor, currentEmployeeId));
+    const visibleIds = visibleTasks.map((t) => t.id);
+    // People whose daily reports and recurring templates this user may see: themself and
+    // the assignees of tasks they assigned or share.
+    const teamIds = [...new Set([...myIds, ...visibleTasks.map((t) => t.assignedToId)])];
+
+    const [reportsRes, templatesRes, extensionsRes, auditRes, settingsRes, logsRes] = await Promise.all([
+      seesAll
+        ? pool.query(`SELECT * FROM connect_daily_work_reports ORDER BY report_date DESC, submitted_at DESC LIMIT 100`)
+        : pool.query(
+            `SELECT * FROM connect_daily_work_reports WHERE employee_id = ANY($1::text[])
+             ORDER BY report_date DESC, submitted_at DESC LIMIT 100`,
+            [teamIds],
+          ),
+      seesAll
+        ? pool.query(`SELECT * FROM connect_task_recurring_templates ORDER BY created_at DESC`)
+        : pool.query(
+            `SELECT * FROM connect_task_recurring_templates WHERE assigned_to_id = ANY($1::text[]) ORDER BY created_at DESC`,
+            [teamIds],
+          ),
+      pool.query(
+        `SELECT * FROM connect_task_extension_requests WHERE $2 OR task_id::text = ANY($1::text[])
+         ORDER BY created_at DESC LIMIT 50`,
+        [visibleIds, seesAll],
+      ),
+      pool.query(
+        `SELECT * FROM connect_task_audit_logs WHERE $2 OR task_id::text = ANY($1::text[])
+         ORDER BY created_at DESC LIMIT 100`,
+        [visibleIds, seesAll],
+      ),
+      pool.query(`SELECT * FROM connect_task_settings WHERE id = 'global' LIMIT 1`),
+      pool.query(
+        `SELECT * FROM connect_task_logs WHERE $2 OR task_id::text = ANY($1::text[])
+         ORDER BY created_at DESC LIMIT 150`,
+        [visibleIds, seesAll],
+      ),
+    ]);
 
     // Apply filters for the filtered view while keeping visibleTasks for KPI/Golden Reports
     const filteredTasks = visibleTasks.filter((t) => {
@@ -409,42 +447,34 @@ async function handlePOST(req: Request, actor: Actor) {
             );
           }
           const msgBody = `New Task Allocated: [${created.taskCode}] ${title}\nPriority: ${priority} · Due: ${deadline.slice(0, 10)}`;
+          const msgId = randomUUID();
+          const erpRecordData = { taskCode: created.taskCode, title, priority, deadline: deadline.slice(0, 10) };
           await pool.query(
             `
             INSERT INTO connect_messages (id, conversation_id, sender_id, type, body, erp_record_type, erp_record_id, erp_record_data, created_at)
             VALUES ($1, $2, $3::uuid, 'TEXT', $4, 'TASK', $5, $6::jsonb, NOW())
             `,
-            [
-              randomUUID(),
-              convId,
-              actorId,
-              msgBody,
-              created.id,
-              JSON.stringify({ taskCode: created.taskCode, title, priority, deadline: deadline.slice(0, 10) }),
-            ]
+            [msgId, convId, actorId, msgBody, created.id, JSON.stringify(erpRecordData)]
           );
           await pool.query(`UPDATE connect_conversations SET updated_at = NOW() WHERE id = $1`, [convId]);
+          // Live delivery to the two people in this chat only.
+          await broadcastToConversation(convId, "new-message", {
+            id: msgId,
+            conversationId: convId,
+            senderId: actorId,
+            senderName: actorName,
+            type: "text",
+            body: msgBody,
+            erpRecord: erpRecordData,
+            attachments: [],
+            status: "delivered",
+            createdAt: new Date().toISOString(),
+          });
         }
       } catch {
         // Non-blocking: chat notification failure should never fail task creation
       }
 
-      // Broadcast real-time notification via Pusher
-      try {
-        const pusher = getPusherServer();
-        if (pusher) {
-          await pusher.trigger("connect-global", "new-message", {
-            id: randomUUID(),
-            conversationId: "task-alerts",
-            senderId: actorId,
-            senderName: `${assignedByName} (Task Desk)`,
-            content: `New Task Assigned: [${taskCode}] ${title} — Assigned to ${assigneesList.map((a) => a.name).join(", ")} (${priority} Priority)`,
-            createdAt: new Date().toISOString(),
-          });
-        }
-      } catch {
-        // Ignore Pusher errors in offline dev
-      }
 
       return NextResponse.json({
         success: true,

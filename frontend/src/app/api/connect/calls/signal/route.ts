@@ -1,17 +1,33 @@
 import { NextResponse } from "next/server";
-import { getPusherServer } from "@/lib/connect/pusher-server";
 import { getConnectAuthUser } from "@/lib/connect/auth";
+import { loadCallSdp, saveCallSdp } from "@/lib/connect/call-sdp";
+import { getPusherServer } from "@/lib/connect/pusher-server";
+import { broadcastToConversation, conversationAccess, isUuid } from "@/lib/connect/realtime";
 import { connectRoute } from "@/lib/connect/route";
 
-// In-memory cache for large WebRTC SDP payloads to protect against Pusher 10KB message limits
-interface CachedSdp {
-  sdp: RTCSessionDescriptionInit;
-  type: string;
-  senderId: string;
-  timestamp: number;
-}
+const SIGNAL_TYPES = new Set([
+  "call-request",
+  "call-accept",
+  "call-reject",
+  "call-hangup",
+  "call-busy",
+  "webrtc-offer",
+  "webrtc-answer",
+  "ice-candidate",
+]);
 
-const sdpStore = new Map<string, CachedSdp>();
+/** Members only: a call signal can neither be read nor sent by someone outside the chat. */
+async function requireMember(conversationId: unknown, userId: string): Promise<NextResponse | null> {
+  if (!isUuid(conversationId)) {
+    return NextResponse.json({ success: false, error: "A valid conversationId is required" }, { status: 400 });
+  }
+  const access = await conversationAccess(conversationId, userId);
+  if (!access.exists) return NextResponse.json({ success: false, error: "Conversation not found" }, { status: 404 });
+  if (!access.isMember) {
+    return NextResponse.json({ success: false, error: "You are not a member of this conversation." }, { status: 403 });
+  }
+  return null;
+}
 
 async function handleGET(req: Request) {
   try {
@@ -20,36 +36,18 @@ async function handleGET(req: Request) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
 
-    const { searchParams } = new URL(req.url);
-    const conversationId = searchParams.get("conversationId");
+    const conversationId = new URL(req.url).searchParams.get("conversationId");
+    const denied = await requireMember(conversationId, user.id);
+    if (denied) return denied;
 
-    if (!conversationId) {
-      return NextResponse.json(
-        { success: false, error: "conversationId is required" },
-        { status: 400 }
-      );
+    const cached = await loadCallSdp(conversationId as string);
+    if (!cached) {
+      return NextResponse.json({ success: false, error: "No active SDP session description found" }, { status: 404 });
     }
-
-    const cached = sdpStore.get(conversationId);
-    if (!cached || Date.now() - cached.timestamp > 120000) {
-      return NextResponse.json(
-        { success: false, error: "No active SDP session description found" },
-        { status: 404 }
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      sdp: cached.sdp,
-      type: cached.type,
-      senderId: cached.senderId,
-    });
+    return NextResponse.json({ success: true, sdp: cached.sdp, type: cached.type, senderId: cached.senderId });
   } catch (error) {
     console.error("Error retrieving WebRTC call SDP:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to retrieve SDP" },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: "Failed to retrieve SDP" }, { status: 500 });
   }
 }
 
@@ -60,83 +58,51 @@ async function handlePOST(req: Request) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const {
-      conversationId,
-      type,
-      callType,
-      sdp,
-      candidate,
-    } = body;
+    const { conversationId, type, callType, sdp, candidate } = await req.json();
+    if (typeof type !== "string" || !type) {
+      return NextResponse.json({ success: false, error: "conversationId and type are required" }, { status: 400 });
+    }
+    if (!SIGNAL_TYPES.has(type)) {
+      return NextResponse.json({ success: false, error: "Unknown signal type" }, { status: 400 });
+    }
+    const denied = await requireMember(conversationId, user.id);
+    if (denied) return denied;
 
-    if (!conversationId || !type) {
-      return NextResponse.json(
-        { success: false, error: "conversationId and type are required" },
-        { status: 400 }
-      );
+    if (!getPusherServer()) {
+      return NextResponse.json({ success: false, error: "Pusher service unavailable" }, { status: 503 });
     }
 
-    const pusher = getPusherServer();
-    if (!pusher) {
-      return NextResponse.json(
-        { success: false, error: "Pusher service unavailable" },
-        { status: 503 }
-      );
-    }
-
-    // Cache SDP on the server whenever present
+    // Park the SDP in the database whenever present (it may be too big for Pusher).
     if (sdp) {
-      sdpStore.set(conversationId, {
-        sdp,
-        type,
-        senderId: user.id,
-        timestamp: Date.now(),
-      });
-    }
-
-    let payloadSdp = sdp || null;
-    let hasRemoteSdp = false;
-
-    // Check payload size against Pusher's 10,240 byte ceiling
-    const tempPayload = {
-      conversationId,
-      senderId: user.id,
-      senderName: user.name,
-      type,
-      callType: callType || "audio",
-      sdp: payloadSdp,
-      candidate: candidate || null,
-      hasRemoteSdp: false,
-      timestamp: Date.now(),
-    };
-
-    if (JSON.stringify(tempPayload).length > 8000) {
-      payloadSdp = null;
-      hasRemoteSdp = true;
+      if (JSON.stringify(sdp).length > 64_000) {
+        return NextResponse.json({ success: false, error: "Session description too large" }, { status: 413 });
+      }
+      await saveCallSdp(conversationId, user.id, type, sdp);
     }
 
     const signalPayload = {
       conversationId,
       senderId: user.id,
       senderName: user.name,
-      type, // 'call-request' | 'call-accept' | 'call-reject' | 'call-hangup' | 'webrtc-offer' | 'webrtc-answer' | 'ice-candidate'
-      callType: callType || "audio",
-      sdp: payloadSdp,
+      type,
+      callType: callType === "video" ? "video" : "audio",
+      sdp: sdp || null,
       candidate: candidate || null,
-      hasRemoteSdp,
+      hasRemoteSdp: false,
       timestamp: Date.now(),
     };
+    // Pusher's ceiling is 10,240 bytes: past ~8 KB send a pointer and let the peer fetch it.
+    if (JSON.stringify(signalPayload).length > 8000) {
+      signalPayload.sdp = null;
+      signalPayload.hasRemoteSdp = true;
+    }
 
-    // Broadcast signaling event over Pusher channels
-    await pusher.trigger([`chat-${conversationId}`, "connect-global"], "call-signal", signalPayload);
-
+    // To this conversation's members only.
+    await broadcastToConversation(conversationId, "call-signal", signalPayload);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error broadcasting WebRTC call signal:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to broadcast signal" },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: "Failed to broadcast signal" }, { status: 500 });
   }
 }
 

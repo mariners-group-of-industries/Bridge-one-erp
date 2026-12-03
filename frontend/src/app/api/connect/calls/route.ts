@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getConnectPool } from "@/lib/connect/db";
-import { getConnectAuthUser, ensureValidUuid } from "@/lib/connect/auth";
+import { getConnectAuthUser } from "@/lib/connect/auth";
+import { conversationAccess, isUuid } from "@/lib/connect/realtime";
 import { connectRoute } from "@/lib/connect/route";
 
 async function handleGET(req: Request) {
@@ -50,6 +51,21 @@ async function handlePOST(req: Request) {
     const body = await req.json();
     const { conversationId, type, status, durationSec } = body;
 
+    // Only members can log a call in a conversation; the id must be a real one.
+    if (!isUuid(conversationId)) {
+      return NextResponse.json({ success: false, error: "A valid conversationId is required" }, { status: 400 });
+    }
+    const access = await conversationAccess(conversationId, user.id);
+    if (!access.exists) {
+      return NextResponse.json({ success: false, error: "Conversation not found" }, { status: 404 });
+    }
+    if (!access.isMember) {
+      return NextResponse.json({ success: false, error: "You are not a member of this conversation." }, { status: 403 });
+    }
+    const callType = type === "VIDEO" ? "VIDEO" : "AUDIO";
+    const callStatus = ["RINGING", "ONGOING", "COMPLETED", "MISSED", "REJECTED"].includes(status) ? status : "COMPLETED";
+    const seconds = Math.max(0, Math.min(Math.floor(Number(durationSec) || 0), 86_400));
+
     const pool = getConnectPool();
     const query = `
       INSERT INTO connect_calls (conversation_id, started_by_id, type, status, duration_sec, started_at, ended_at)
@@ -57,11 +73,11 @@ async function handlePOST(req: Request) {
       RETURNING *;
     `;
     const res = await pool.query(query, [
-      ensureValidUuid(conversationId),
+      conversationId,
       user.id,
-      type || "AUDIO",
-      status || "COMPLETED",
-      durationSec || 0,
+      callType,
+      callStatus,
+      seconds,
     ]);
     return NextResponse.json({ success: true, call: res.rows[0] });
   } catch (error) {

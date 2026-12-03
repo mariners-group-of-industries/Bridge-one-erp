@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth/session";
-import { getPusherClient } from "@/lib/connect/pusher-client";
+import { getPusherClient, userChannel } from "@/lib/connect/pusher-client";
 import { playMessageChime, startIncomingRingtone, stopRingtone } from "@/lib/connect/webrtc";
 import {
   Phone,
@@ -46,6 +46,7 @@ interface WhatsAppConversation {
   name: string;
   type: string;
   unreadCount?: number;
+  isMuted?: boolean;
   lastMessage?: {
     id: string;
     body: string;
@@ -189,12 +190,14 @@ export function ConnectGlobalNotifier() {
           name: string;
           type: string;
           unreadCount?: number;
+          isMuted?: boolean;
           lastMessage?: { id: string; body: string; createdAt?: string };
         }) => ({
           id: c.id,
           name: c.name || "Conversation",
           type: c.type,
           unreadCount: c.unreadCount || 0,
+          isMuted: Boolean(c.isMuted),
           lastMessage: c.lastMessage,
         }));
         setConversations(mapped);
@@ -283,14 +286,16 @@ export function ConnectGlobalNotifier() {
 
   // Initial load
   useEffect(() => {
-    if (authUser?.id && pathname !== "/connect") {
+    if (authUser?.id) {
       queueMicrotask(() => {
         loadConversations();
       });
     }
   }, [authUser?.id, pathname]);
 
-  // Pusher Global Events.
+  // Pusher events for this user.
+  // Private channel private-user-{id}: the server only sends it events from conversations
+  // this user belongs to, and /api/connect/pusher/auth lets no one else subscribe.
   // Subscribed once per user (not per navigation) so a ringing call survives page changes.
   // The /connect page shares this channel, so each side unbinds only its own handlers.
   useEffect(() => {
@@ -298,7 +303,7 @@ export function ConnectGlobalNotifier() {
     const pusher = getPusherClient();
     if (!pusher) return;
 
-    const channel = pusher.subscribe("connect-global");
+    const channel = pusher.subscribe(userChannel(authUser.id));
 
     // 1. Call signal event
     const onCallSignal = (signal: {
@@ -375,6 +380,8 @@ export function ConnectGlobalNotifier() {
         attachments?: { url: string; name: string; size?: number; mimeType?: string }[];
       }) => {
         if (String(msg.senderId).toLowerCase() === String(authUser.id).toLowerCase()) return;
+        // Muted chat: no sound, no pop-up, no desktop notification.
+        if (conversationsRef.current.find((c) => c.id === msg.conversationId)?.isMuted) return;
 
         const isTabHidden = typeof document !== "undefined" && document.hidden;
         const isDifferentPage = pathnameRef.current !== "/connect";
@@ -468,11 +475,20 @@ export function ConnectGlobalNotifier() {
     };
     channel.bind("messages-seen", onMessagesSeen);
 
+    // Added to / removed from a group, or muted in another tab: refresh the chat list.
+    const onConversationUpdated = () => {
+      loadConversations();
+    };
+    channel.bind("conversation-updated", onConversationUpdated);
+    channel.bind("new-conversation", onConversationUpdated);
+
     return () => {
       // Unbind only our handlers; unbind_all/unsubscribe would also kill the /connect page's listeners.
       channel.unbind("call-signal", onCallSignal);
       channel.unbind("new-message", onNewMessage);
       channel.unbind("messages-seen", onMessagesSeen);
+      channel.unbind("conversation-updated", onConversationUpdated);
+      channel.unbind("new-conversation", onConversationUpdated);
       stopRingtone();
     };
   }, [authUser?.id, router]);
