@@ -189,6 +189,29 @@ function initials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+/** Soft tinted avatar per person (stable by name), so owners are easy to spot on the board. */
+const AVATAR_TONES = [
+  "bg-blue-500/10 text-blue-700 dark:text-blue-300",
+  "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300",
+  "bg-violet-500/10 text-violet-700 dark:text-violet-300",
+  "bg-slate-500/10 text-slate-700 dark:text-slate-300",
+] as const;
+
+function avatarTone(name: string): string {
+  let h = 0;
+  for (let i = 0; i < name.length; i += 1) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return AVATAR_TONES[h % AVATAR_TONES.length];
+}
+
+/** Progress bar colour follows the lane the task is in (blue, red, amber, green). */
+function progressTone(status: TaskStatus): string {
+  const lane = columnOf(status);
+  return STATUS_COLUMNS.find((c) => c.status === lane)?.dot ?? "bg-blue-500";
+}
+
 function formatDueDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
@@ -900,7 +923,7 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
                     <div className="flex items-center gap-2">
                       <span className={cn("size-2 rounded-full", col.dot)} aria-hidden="true" />
                       <h2 className="text-sm font-semibold text-ink">{col.label}</h2>
-                      <span className="rounded-full bg-control px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink-muted">
+                      <span className="rounded-full bg-control px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink">
                         {colTasks.length}
                       </span>
                     </div>
@@ -956,7 +979,7 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="text-[11px] font-medium text-ink-faint tabular-nums">{task.taskCode}</span>
+                              <span className="font-mono text-[11px] font-semibold text-ink-faint">{task.taskCode}</span>
                               {task.status === "REJECTED" && (
                                 <Badge variant="destructive" className="text-[11px]">
                                   Returned
@@ -1014,7 +1037,7 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
                             <Progress
                               value={task.progressPercent}
                               aria-label={`Progress ${task.progressPercent}%`}
-                              indicatorClassName={task.progressPercent === 100 ? "bg-success" : undefined}
+                              indicatorClassName={progressTone(task.status)}
                             />
                             <span className="w-8 text-right text-[11px] font-medium tabular-nums text-ink-muted">{task.progressPercent}%</span>
                           </div>
@@ -1027,7 +1050,7 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
                             <div className="flex min-w-0 items-center gap-1.5">
                               <span className="truncate text-xs text-ink-muted">{task.assignedToName}</span>
                               <Avatar className="size-6">
-                                <AvatarFallback className="text-[11px]">{initials(task.assignedToName)}</AvatarFallback>
+                                <AvatarFallback className={cn("text-[11px]", avatarTone(task.assignedToName))}>{initials(task.assignedToName)}</AvatarFallback>
                               </Avatar>
                             </div>
                           </div>
@@ -1150,8 +1173,10 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-ink sm:text-2xl">
-            {isKanbanMode ? <Kanban className="size-5 text-blue-600" aria-hidden="true" /> : <ListTodo className="size-5 text-blue-600" aria-hidden="true" />}
+          <h1 className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-ink sm:text-2xl">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-blue-500/15 bg-blue-500/10 text-blue-600 dark:text-blue-400" aria-hidden="true">
+              {isKanbanMode ? <Kanban className="size-4" /> : <ListTodo className="size-4" />}
+            </span>
             {isKanbanMode ? "Kanban Flow" : "Task Allocation"}
           </h1>
           <p className="mt-0.5 text-sm text-ink-muted">
@@ -1243,19 +1268,29 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
           <CardContent className="flex items-center justify-between pt-4">
             <div>
               <p className="text-[12px] font-medium text-ink-muted">Total Allocated</p>
-              <p className="mt-1 text-xl font-semibold text-ink">{kpis.total}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-ink">{kpis.total}</p>
             </div>
             <div className="flex size-8 items-center justify-center rounded-md bg-control text-ink-muted">
               <ListTodo className="size-4" />
             </div>
           </CardContent>
+          {kpis.total > 0 && (
+            <div className="px-4 pb-4">
+              <div className="flex h-1.5 overflow-hidden rounded-full bg-control" role="img" aria-label={STATUS_COLUMNS.map((c) => `${c.label} ${columnTasks(c.status).length}`).join(", ")}>
+                {STATUS_COLUMNS.map((c) => {
+                  const n = columnTasks(c.status).length;
+                  return n > 0 ? <span key={c.status} className={cn("h-full", c.dot)} style={{ width: `${(n / kpis.total) * 100}%` }} title={`${c.label}: ${n}`} /> : null;
+                })}
+              </div>
+            </div>
+          )}
         </Card>
 
         <Card>
           <CardContent className="flex items-center justify-between pt-4">
             <div>
               <p className="text-[12px] font-medium text-ink-muted">In Progress</p>
-              <p className="mt-1 text-xl font-semibold text-ink">{kpis.inProgress}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-ink">{kpis.inProgress}</p>
               <p className={cn("mt-0.5 text-[12px]", kpis.blocked > 0 ? "font-medium text-danger" : "text-ink-faint")}>
                 {kpis.blocked} blocked
               </p>
@@ -1281,7 +1316,7 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
           <CardContent className="flex items-center justify-between pt-4">
             <div>
               <p className="text-[12px] font-medium text-ink-muted">Overdue</p>
-              <p className={cn("mt-1 text-xl font-semibold", kpis.overdue > 0 ? "text-danger" : "text-ink")}>
+              <p className={cn("mt-1 text-2xl font-bold tabular-nums tracking-tight", kpis.overdue > 0 ? "text-danger" : "text-ink")}>
                 {kpis.overdue}
               </p>
             </div>
@@ -1562,7 +1597,7 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
                                           {task.title}
                                         </p>
                                         <div className="flex items-center gap-1.5 text-[12px] text-ink-faint">
-                                          <span>{task.taskCode}</span>
+                                          <span className="font-mono font-semibold">{task.taskCode}</span>
                                           <span className={cn("rounded-full border px-1.5 py-0 text-[11px] font-medium", projectPillClass(task.projectName))}>
                                             {task.projectName}
                                           </span>
@@ -1574,7 +1609,7 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
                                   <td className="px-3 py-2.5">
                                     <div className="flex items-center gap-2">
                                       <Avatar className="size-6">
-                                        <AvatarFallback>{initials(task.assignedToName)}</AvatarFallback>
+                                        <AvatarFallback className={avatarTone(task.assignedToName)}>{initials(task.assignedToName)}</AvatarFallback>
                                       </Avatar>
                                       <span className="truncate text-ink">{task.assignedToName}</span>
                                     </div>
@@ -1595,7 +1630,7 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
                                     <div className="flex items-center gap-2">
                                       <Progress
                                         value={task.progressPercent}
-                                        indicatorClassName={task.progressPercent === 100 ? "bg-success" : undefined}
+                                        indicatorClassName={progressTone(task.status)}
                                       />
                                       <span className="w-8 text-right text-[12px] font-medium text-ink-muted">
                                         {task.progressPercent}%
@@ -1710,7 +1745,7 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
                           aria-label={`Select ${member.name}`}
                         />
                         <Avatar className="size-8">
-                          <AvatarFallback>{initials(member.name)}</AvatarFallback>
+                          <AvatarFallback className={avatarTone(member.name)}>{initials(member.name)}</AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
                           <p className="truncate text-xs font-semibold text-ink">{member.name}</p>
@@ -2437,7 +2472,7 @@ function TaskDetailSheet({
           <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
             <div className="flex items-center gap-2">
               <Badge variant={pri.variant}>{pri.label}</Badge>
-              <span className="text-[12px] font-medium text-ink-faint">{task.taskCode}</span>
+              <span className="font-mono text-xs font-semibold text-ink-faint">{task.taskCode}</span>
             </div>
             {otherViewHref && otherViewLabel && (
               <Link
