@@ -16,6 +16,7 @@ import { CONTROL_CLASS, Field, FormGrid, Input, Notice, Panel, Select, TextArea 
 import { entityMasterDataPaths } from "../../paths";
 import { OPENING_ITEM_TYPES, openingStockSchema, type OpeningStockOptions } from "../schemas/item.schema";
 import { itemApi } from "../services/item.api";
+import { SearchableCombobox } from "@/features/purchase/components/PurchaseFormShared";
 
 const BREADCRUMBS = [
   ...entityMasterDataBreadcrumbs(entityMasterDataPaths.itemProfile),
@@ -257,16 +258,13 @@ function OpeningStockEditor({ options, onSaved }: { options: OpeningStockOptions
                 return (
                   <tr key={line.key}>
                     <td className="px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
-                    <td className="px-2 py-1.5">
-                      <Select
-                        aria-label={`Item, row ${index + 1}`}
+                    <td className="px-2 py-1.5 min-w-[260px]">
+                      <SearchableCombobox
                         value={line.itemId}
                         disabled={!office}
-                        placeholder={items.length ? "Select item…" : "No items of this type"}
+                        placeholder={items.length ? "Type code or item name..." : "No items of this type"}
                         options={items.map((option) => ({ value: option.id, label: `${option.code} · ${option.name}` }))}
-                        aria-invalid={!!err(`lines.${index}.itemId`) || undefined}
-                        onChange={(e) => {
-                          const nextId = e.target.value;
+                        onChange={(nextId) => {
                           const picked = itemById.get(nextId);
                           setLine(line.key, {
                             itemId: nextId,

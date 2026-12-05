@@ -20,6 +20,7 @@ import {
   Info,
 } from "lucide-react";
 import { PURCHASE_QUERY_KEYS, downloadCsv, localToday, uploadPurchaseBulk } from "@/features/purchase/lib/client";
+import { SearchableCombobox } from "@/features/purchase/components/PurchaseFormShared";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { usePurchasePermissions } from "@/features/purchase/lib/usePurchasePermissions";
 
@@ -1693,18 +1694,16 @@ export default function RequisitionsView() {
                 <tbody className="divide-y divide-line">
                   {formLineItems.map((item, idx) => (
                     <tr key={idx} className="hover:bg-canvas">
-                      <td className="p-2">
-                        <select
+                      <td className="p-2 min-w-[260px]">
+                        <SearchableCombobox
                           value={item.itemId}
-                          onChange={(e) => handleItemChange(idx, e.target.value)}
-                          className="w-full border border-line rounded p-1 text-xs"
-                        >
-                          {itemsCatalog?.map((it) => (
-                            <option key={it.id} value={it.id}>
-                              {it.code} - {it.name}
-                            </option>
-                          ))}
-                        </select>
+                          placeholder="Type code or item name..."
+                          onChange={(nextItemId) => handleItemChange(idx, nextItemId)}
+                          options={(itemsCatalog ?? []).map((it) => ({
+                            value: it.id,
+                            label: `${it.code} - ${it.name}`,
+                          }))}
+                        />
                       </td>
                       <td className="p-2 text-ink-faint font-mono text-[12px]">{item.uom}</td>
                       <td className="p-2">

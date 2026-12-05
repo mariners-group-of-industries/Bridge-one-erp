@@ -18,6 +18,7 @@ import { fetchApi } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import { orderTotals, priceLine } from "@/lib/purchase-store/rules";
 import { PURCHASE_QUERY_KEYS, downloadCsv, uploadPurchaseBulk, tableDate } from "@/features/purchase/lib/client";
+import { SearchableCombobox } from "@/features/purchase/components/PurchaseFormShared";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { PurchaseOrderDetails } from "@/features/purchase/components/PurchaseOrderDetails";
 import { ClosePurchaseOrderDialog } from "@/features/purchase/components/ClosePurchaseOrderDialog";
@@ -1029,14 +1030,16 @@ export default function PurchaseOrdersPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <label className="block">
                 <span className="block text-ink-muted font-medium mb-1">Supplier *</span>
-                <select value={form.supplierId} onChange={(e) => patchForm({ supplierId: e.target.value })} className={inputCls} required>
-                  <option value="">Select supplier</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.code})
-                    </option>
-                  ))}
-                </select>
+                <SearchableCombobox
+                  value={form.supplierId}
+                  onChange={(supplierId) => patchForm({ supplierId })}
+                  placeholder="Type or select supplier..."
+                  options={suppliers.map((s) => ({
+                    value: s.id,
+                    label: `${s.name} (${s.code})`,
+                    searchText: `${s.code} ${s.name}`,
+                  }))}
+                />
               </label>
               <label className="block">
                 <span className="block text-ink-muted font-medium mb-1">Office *</span>
@@ -1121,23 +1124,21 @@ export default function PurchaseOrdersPage() {
                   <tbody className="divide-y divide-line">
                     {form.lines.map((line, idx) => (
                       <tr key={line.key}>
-                        <td className="p-2">
-                          <select
+                        <td className="p-2 min-w-[260px]">
+                          <SearchableCombobox
                             value={line.itemId}
-                            aria-label={`Item for line ${idx + 1}`}
-                            onChange={(e) => {
-                              const it = items.find((i) => i.id === e.target.value);
+                            placeholder="Type code or item name..."
+                            onChange={(nextItemId) => {
+                              const it = items.find((i) => i.id === nextItemId);
                               patchLine(line.key, it ? { itemId: it.id, itemCode: it.code, itemName: it.name, uom: it.uom, unitPrice: line.unitPrice || it.standardPrice } : { itemId: "" });
                             }}
-                            className={inputCls}
-                          >
-                            <option value="">Select item</option>
-                            {items.map((i) => (
-                              <option key={i.id} value={i.id}>
-                                {i.code} — {i.name}
-                              </option>
-                            ))}
-                          </select>
+                            options={items.map((i) => ({
+                              value: i.id,
+                              label: `${i.code} — ${i.name}`,
+                              sublabel: i.uom,
+                              searchText: `${i.barcode ?? ""} ${i.category ?? ""}`,
+                            }))}
+                          />
                         </td>
                         <td className="p-2 text-ink-muted font-mono">{line.uom || "—"}</td>
                         <td className="p-2">

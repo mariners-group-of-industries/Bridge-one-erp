@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState, useRef, useEffect } from "react";
+import React, { useMemo, useState, useRef, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ModalDialog } from "@/components/purchase/ModalDialog";
@@ -197,7 +198,17 @@ export function SearchableCombobox({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [menuRect, setMenuRect] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    maxHeight: number;
+    openUp: boolean;
+  } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   // Item pickers use the item id as value: batch-tracked items get the batch icon.
   const batchItems = useBatchItemIds();
 
@@ -206,26 +217,74 @@ export function SearchableCombobox({
     [options, value]
   );
 
+  const updateMenuPosition = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    const openUp = spaceBelow < 180 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(140, Math.min(280, openUp ? spaceAbove : spaceBelow));
+    setMenuRect({
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 280) - 8)),
+      top: openUp ? rect.top - 4 : rect.bottom + 4,
+      width: Math.max(rect.width, 280),
+      maxHeight,
+      openUp,
+    });
+  }, []);
+
   useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+    if (!open) return;
+    const onOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!dropdownRef.current || !dropdownRef.current.contains(target))
+      ) {
         setOpen(false);
+        setQuery("");
       }
     };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
+    const onReposition = () => updateMenuPosition();
+    document.addEventListener("mousedown", onOutside);
+    window.addEventListener("scroll", onReposition, true);
+    window.addEventListener("resize", onReposition);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      window.removeEventListener("scroll", onReposition, true);
+      window.removeEventListener("resize", onReposition);
+    };
+  }, [open, updateMenuPosition]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return options.slice(0, 60);
+    if (!q) return options.slice(0, 400);
+    const tokens = q.split(/\s+/).filter(Boolean);
     return options
       .filter((o) => {
         const hay = `${o.label} ${o.sublabel ?? ""} ${o.searchText ?? ""}`.toLowerCase();
-        return hay.includes(q);
+        return tokens.every((tok) => hay.includes(tok));
       })
-      .slice(0, 60);
+      .slice(0, 200);
   }, [options, query]);
+
+  const openMenu = () => {
+    if (disabled) return;
+    updateMenuPosition();
+    setOpen(true);
+    setActiveIndex(0);
+  };
+
+  const selectOption = (optValue: string) => {
+    onChange(optValue);
+    setQuery("");
+    setOpen(false);
+    setActiveIndex(0);
+  };
+
+  const clampedIndex = filtered.length > 0 ? Math.min(activeIndex, filtered.length - 1) : -1;
 
   return (
     <div ref={containerRef} className={`relative ${className}`}>
@@ -240,6 +299,7 @@ export function SearchableCombobox({
       >
         {!open && selectedOption && batchItems.has(selectedOption.value) && <BatchMark className="mr-1.5" />}
         <input
+          ref={inputRef}
           type="text"
           disabled={disabled}
           value={open ? query : selectedOption?.label ?? ""}
@@ -247,12 +307,30 @@ export function SearchableCombobox({
           onFocus={() => {
             if (!disabled) {
               setQuery("");
-              setOpen(true);
+              openMenu();
             }
           }}
           onChange={(e) => {
             setQuery(e.target.value);
-            if (!open) setOpen(true);
+            if (!open) openMenu();
+            setActiveIndex(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              if (!open) openMenu();
+              else if (filtered.length > 0) setActiveIndex((i) => (i + 1) % filtered.length);
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              if (open && filtered.length > 0) setActiveIndex((i) => (i - 1 + filtered.length) % filtered.length);
+            } else if (e.key === "Enter" && open && clampedIndex >= 0 && filtered[clampedIndex]) {
+              e.preventDefault();
+              selectOption(filtered[clampedIndex].value);
+            } else if (e.key === "Escape" && open) {
+              e.preventDefault();
+              setOpen(false);
+              setQuery("");
+            }
           }}
           className="h-full w-full bg-transparent text-xs text-ink placeholder:text-ink-faint focus:outline-none disabled:cursor-not-allowed"
         />
@@ -276,7 +354,17 @@ export function SearchableCombobox({
           type="button"
           tabIndex={-1}
           disabled={disabled}
-          onClick={() => !disabled && setOpen((prev) => !prev)}
+          onClick={() => {
+            if (disabled) return;
+            if (open) {
+              setOpen(false);
+              setQuery("");
+            } else {
+              setQuery("");
+              openMenu();
+              inputRef.current?.focus();
+            }
+          }}
           className="inline-flex size-6 shrink-0 items-center justify-center rounded text-ink-faint hover:text-ink-muted disabled:cursor-not-allowed"
           aria-label="Toggle options"
         >
@@ -284,38 +372,58 @@ export function SearchableCombobox({
         </button>
       </div>
 
-      {open && !disabled && (
-        <div className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full min-w-[220px] overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-lg">
-          {minCharsHint && query.trim().length > 0 && query.trim().length < minCharsHint && filtered.length === 0 ? (
-            <div className="px-3 py-2 text-[12px] text-ink-faint">
-              Type at least {minCharsHint} characters to search...
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="px-3 py-2 text-[12px] text-ink-faint">No matching records found</div>
-          ) : (
-            filtered.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => {
-                  onChange(opt.value);
-                  setQuery("");
-                  setOpen(false);
-                }}
-                className={`flex w-full flex-col px-3 py-1.5 text-left text-xs transition-colors hover:bg-blue-50 dark:hover:bg-blue-500/10 ${
-                  opt.value === value ? "bg-blue-50/70 dark:bg-blue-500/10 font-medium text-blue-700 dark:text-blue-300" : "text-ink-muted"
-                }`}
-              >
-                <span className="flex min-w-0 items-center">
-                  {batchItems.has(opt.value) && <BatchMark />}
-                  <span className="truncate">{opt.label}</span>
-                </span>
-                {opt.sublabel && <span className="truncate text-[11px] text-ink-faint">{opt.sublabel}</span>}
-              </button>
-            ))
-          )}
-        </div>
-      )}
+      {open &&
+        !disabled &&
+        menuRect &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            style={{
+              position: "fixed",
+              left: `${menuRect.left}px`,
+              top: `${menuRect.top}px`,
+              width: `${menuRect.width}px`,
+              maxHeight: `${menuRect.maxHeight}px`,
+              transform: menuRect.openUp ? "translateY(-100%)" : undefined,
+            }}
+            className="z-[9999] overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-xl"
+          >
+            {minCharsHint && query.trim().length > 0 && query.trim().length < minCharsHint && filtered.length === 0 ? (
+              <div className="px-3 py-2 text-[12px] text-ink-faint">
+                Type at least {minCharsHint} characters to search...
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="px-3 py-2 text-[12px] text-ink-faint">No matching records found</div>
+            ) : (
+              filtered.map((opt, idx) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    selectOption(opt.value);
+                  }}
+                  className={`flex w-full flex-col px-3 py-1.5 text-left text-xs transition-colors hover:bg-blue-50 dark:hover:bg-blue-500/10 ${
+                    idx === clampedIndex
+                      ? "bg-blue-50 dark:bg-blue-500/15 font-medium text-blue-800 dark:text-blue-200"
+                      : opt.value === value
+                        ? "bg-blue-50/70 dark:bg-blue-500/10 font-medium text-blue-700 dark:text-blue-300"
+                        : "text-ink-muted"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center">
+                    {batchItems.has(opt.value) && <BatchMark />}
+                    <span className="truncate">{opt.label}</span>
+                  </span>
+                  {opt.sublabel && <span className="truncate text-[11px] text-ink-faint">{opt.sublabel}</span>}
+                </button>
+              ))
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
