@@ -16,6 +16,7 @@ interface EmployeeActionMenuProps {
 }
 
 const ACTION_BUTTON = cn(buttonClasses("ghost", "icon"), "hover:bg-accent-soft hover:text-accent-strong");
+const DANGER_BUTTON = cn(buttonClasses("ghost", "icon"), "hover:bg-danger/10 hover:text-danger");
 
 /** Row actions: every action as an icon button, in the required order. */
 export function EmployeeActionMenu({ employee, onSelect }: EmployeeActionMenuProps) {
@@ -42,7 +43,7 @@ export function EmployeeActionMenu({ employee, onSelect }: EmployeeActionMenuPro
             title={action.label}
             aria-label={label}
             onClick={() => onSelect(action, employee)}
-            className={ACTION_BUTTON}
+            className={action.danger ? DANGER_BUTTON : ACTION_BUTTON}
           >
             <Icon aria-hidden="true" />
           </button>

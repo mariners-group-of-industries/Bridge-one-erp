@@ -14,6 +14,7 @@ import { ConnectGlobalNotifier } from "@/features/connect/components/global-noti
 import { Awesomebar } from "./awesomebar";
 import { Navbar } from "./navbar";
 import { Sidebar, SidebarNav } from "./sidebar";
+import { DemoBanner } from "./demo-banner";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -59,6 +60,8 @@ function ShellInner({ children }: { children: ReactNode }) {
       <a href="#main" className="sr-only z-50 rounded bg-surface px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
         Skip to content
       </a>
+
+      <DemoBanner />
 
       {/* The wrapper is exactly as tall as the navbar, so the navbar's own `sticky` has no room to stick: the wrapper sticks instead. */}
       <div className="sticky top-0 z-30 print:hidden">
