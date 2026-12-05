@@ -136,6 +136,21 @@ const labelCls = "mb-1 block text-[12px] font-semibold text-ink-muted leading-no
 const outlineBtn =
   "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink shadow-2xs hover:bg-control";
 
+/**
+ * An account's Chart of Accounts Opening Balance belongs to the account's office:
+ * it counts for Office ALL and for that office. An account without an office counts only under ALL.
+ */
+function accountOpening(
+  acc: { openingBalance?: number; officeId?: string | null } | undefined,
+  office: string,
+  offices: { id: string; name: string }[],
+): number {
+  if (!acc) return 0;
+  if (office === "ALL") return Number(acc.openingBalance || 0);
+  const own = acc.officeId ? offices.find((o) => o.id === acc.officeId)?.name : undefined;
+  return own === office ? Number(acc.openingBalance || 0) : 0;
+}
+
 export default function FinancialReportsPage() {
   const perms = useFeaturePermissions("/accounts/financial-reports");
   const accounts = useAccountingStore((s) => s.accounts);
@@ -484,7 +499,7 @@ export default function FinancialReportsPage() {
         accountId: acc.id,
         code: acc.code,
         name: acc.name,
-        opening: activeReport.office === "ALL" ? Number(acc.openingBalance || 0) : 0,
+        opening: accountOpening(acc, activeReport.office, offices),
         debit: 0,
         credit: 0,
         closing: 0,
@@ -544,7 +559,7 @@ export default function FinancialReportsPage() {
       list.sort((a, b) => a.code.localeCompare(b.code) || a.name.localeCompare(b.name));
     }
     return list;
-  }, [isGlSummaryView, accounts, vouchers, activeReport, glSortCol, glSortDir]);
+  }, [isGlSummaryView, accounts, offices, vouchers, activeReport, glSortCol, glSortDir]);
 
   const glTotals = useMemo(
     () =>
@@ -635,7 +650,7 @@ export default function FinancialReportsPage() {
     }
 
     const acc = accounts.find((a) => a.id === drillTarget.accountId);
-    let opening = drillApplied.office === "ALL" ? Number(acc?.openingBalance || 0) : 0;
+    let opening = accountOpening(acc, drillApplied.office, offices);
     const txRows: Omit<GlDrillRow, "closingBalance">[] = [];
     const matchingVouchers = vouchers
       .filter((v) => v.status === "POSTED" || v.status === "APPROVED")
@@ -720,7 +735,7 @@ export default function FinancialReportsPage() {
       periodNet: periodDebit - periodCredit,
       closing: bal,
     };
-  }, [drillTarget, drillApplied, drillSearch, accounts, vouchers, partyDrillKey, partyDrillState]);
+  }, [drillTarget, drillApplied, drillSearch, accounts, offices, vouchers, partyDrillKey, partyDrillState]);
 
   // Single-account / party ledger entries
   const { ledgerEntries, ledgerNote } = useMemo((): { ledgerEntries: LedgerRow[]; ledgerNote: string | null } => {
@@ -804,7 +819,7 @@ export default function FinancialReportsPage() {
     const cashIds = new Set(accounts.filter(isCashOrBank).map((a) => a.id));
     const byId = new Map(accounts.map((a) => [a.id, a]));
     const officeOk = (name: string) => activeReport.office === "ALL" || name === activeReport.office;
-    let opening = accounts.filter(isCashOrBank).reduce((s2, a) => s2 + (a.openingBalance || 0), 0);
+    let opening = accounts.filter(isCashOrBank).reduce((s2, a) => s2 + accountOpening(a, activeReport.office, offices), 0);
     const sections = { Operating: new Map<string, number>(), Investing: new Map<string, number>(), Financing: new Map<string, number>() };
     for (const v of vouchers) {
       if (v.status !== "POSTED" || !officeOk(v.officeName)) continue;
@@ -835,7 +850,7 @@ export default function FinancialReportsPage() {
     });
     const net = out.reduce((s2, x) => s2 + x.total, 0);
     return { opening, sections: out, net, closing: opening + net };
-  }, [accounts, vouchers, activeReport]);
+  }, [accounts, offices, vouchers, activeReport]);
 
   const totalDebit = useMemo(() => ledgerEntries.reduce((sum, r) => sum + r.debit, 0), [ledgerEntries]);
   const totalCredit = useMemo(() => ledgerEntries.reduce((sum, r) => sum + r.credit, 0), [ledgerEntries]);
