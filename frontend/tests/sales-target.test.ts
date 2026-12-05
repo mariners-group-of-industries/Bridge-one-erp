@@ -15,11 +15,19 @@ import {
   deleteCommission,
   getBudget,
   listBudgets,
+  listPlans,
   planReport,
   saveBudgetPerson,
   targetReport,
   updateCommission,
 } from "@/features/sales/targets/services/target.service";
+import {
+  deleteEmployeeCashMemo,
+  listCashMemoSheet,
+  listEmployeeCashMemos,
+  saveEmployeeCashMemos,
+  updateEmployeeCashMemo,
+} from "@/features/rtm/server/cash-memo.service";
 import { adminActor, businessUnitInput, companyInput, officeInput, scopedActor } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb } from "./helpers/test-db";
 
@@ -195,5 +203,60 @@ describe("sales targets and commissions", () => {
     expect((await commissionReport(adminActor, { viewBy: "ITEM", from: "2026-10-01", to: "2026-10-31" })).totalCommission).toBe(90);
     await deleteCommission(adminActor, setup.id);
     expect((await commissionReport(adminActor, { viewBy: "ITEM", from: "2026-10-01", to: "2026-10-31" })).lines).toHaveLength(0);
+  });
+
+  it("separates RTM sales targets from Sales targets and manages employee cash memos", async () => {
+    const salesPlan = await createPlan(adminActor, {
+      officeId,
+      createDate: "2026-12-01",
+      basis: "AMOUNT",
+      name: "Sales Only Plan",
+      targetAmount: 1000,
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+      customerGroupWise: false,
+      lines: [],
+    });
+    const rtmPlan = await createPlan(adminActor, {
+      officeId,
+      createDate: "2026-12-01",
+      basis: "AMOUNT",
+      name: "RTM December Push",
+      targetAmount: 5000,
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+      customerGroupWise: false,
+      domain: "RTM",
+      lines: [{ customerId: arif, itemId: noodles, rate: 10, qty: 500, amount: 5000 }],
+    });
+
+    expect((await listPlans(adminActor, {})).map((row) => row.id)).toEqual([salesPlan.id]);
+    expect((await listPlans(adminActor, { domain: "RTM" })).map((row) => row.id)).toEqual([rtmPlan.id]);
+
+    const sheet = await listCashMemoSheet(adminActor, { year: 2026, month: 12, targetType: "QTY" });
+    expect(sheet.rows.length).toBeGreaterThanOrEqual(2);
+    expect(sheet.rows.every((row) => row.memoQty === 0)).toBe(true);
+
+    const saved = await saveEmployeeCashMemos(adminActor, {
+      year: 2026,
+      month: 12,
+      targetType: "QTY",
+      rows: [
+        { salesPersonId: manik, memoQty: 45 },
+        { salesPersonId: rafiq, memoQty: 30 },
+      ],
+    });
+    expect(saved).toHaveLength(2);
+    expect(saved.find((r) => r.salesPersonId === manik)?.memoQty).toBe(45);
+
+    const updated = await updateEmployeeCashMemo(adminActor, saved[0].id, { memoQty: 60 });
+    expect(updated.memoQty).toBe(60);
+
+    const filteredSheet = await listCashMemoSheet(adminActor, { year: 2026, month: 12, targetType: "QTY", search: "Manik" });
+    expect(filteredSheet.rows).toHaveLength(1);
+    expect(filteredSheet.rows[0].memoQty).toBe(60);
+
+    await deleteEmployeeCashMemo(adminActor, saved[0].id);
+    expect(await listEmployeeCashMemos(adminActor, { year: 2026, month: 12 })).toHaveLength(1);
   });
 });

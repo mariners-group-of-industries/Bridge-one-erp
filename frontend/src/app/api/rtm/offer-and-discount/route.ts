@@ -1,6 +1,6 @@
-import { listOffers, saveOffer } from "@/features/rtm/server/masters.service";
+import { listRtmOffers, saveRtmOffer } from "@/features/rtm/server/offer.service";
 import { get, write } from "@/features/rtm/server/routes";
 
-/** Trade offers. */
-export const GET = get((actor) => listOffers(actor));
-export const POST = write((actor, body) => saveOffer(actor, body), 201);
+/** Offer & Discount list of one tab (?kind=SPECIAL|PRODUCT|OFFER, layerId, nodeId, status, from, to). */
+export const GET = get((actor, q) => listRtmOffers(actor, q));
+export const POST = write((actor, body) => saveRtmOffer(actor, body), 201);

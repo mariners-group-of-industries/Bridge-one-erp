@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { OfferAndDiscountView } from "@/features/rtm/views/setup";
+import { OfferAndDiscountView } from "@/features/rtm/views/offer-discount";
 import { offerAndDiscount } from "@/features/rtm/navigation";
 
 export const instant = false;

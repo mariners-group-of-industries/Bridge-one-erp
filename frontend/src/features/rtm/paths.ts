@@ -28,6 +28,12 @@ export const rtmPaths = {
   distributionChannel: `${ROOT}/distribution-channel`,
   offerAndDiscount: `${ROOT}/offer-and-discount`,
   salesTarget: `${ROOT}/sales-target`,
+  salesTargetTab: (tab: "sales-target" | "cash-memo") => `${ROOT}/sales-target?tab=${tab}`,
+  salesTargetNewPlan: `${ROOT}/sales-target/plans/new`,
+  salesTargetPlan: (id: string) => `${ROOT}/sales-target/plans/${id}`,
+  salesTargetEditPlan: (id: string) => `${ROOT}/sales-target/plans/${id}/edit`,
+  salesTargetAssign: (planId?: string) => (planId ? `${ROOT}/sales-target/assign?plan=${planId}` : `${ROOT}/sales-target/assign`),
+  salesTargetNewCashMemo: `${ROOT}/sales-target/cash-memo/new`,
   configuration: `${ROOT}/configuration`,
   // Reports
   salesAnalytics: `${ROOT}/sales-analytics`,

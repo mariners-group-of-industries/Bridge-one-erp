@@ -7,12 +7,31 @@ export const TARGET_BASES = ["AMOUNT", "QUANTITY"] as const;
 export type TargetBasis = (typeof TARGET_BASES)[number];
 /** "Target Based On" of a budget. */
 export const BUDGET_BASIS_LABELS: Record<TargetBasis, string> = { AMOUNT: "Amount Based Budget", QUANTITY: "Quantity Based Budget" };
-/** "Target Type" of a sales target plan. */
-export const PLAN_BASIS_LABELS: Record<TargetBasis, string> = { AMOUNT: "Amount", QUANTITY: "Quantity" };
+/** "Target Type" of a sales target plan: sales in taka or quantity, or a collection target (taka collected). */
+export const PLAN_BASES = ["AMOUNT", "QUANTITY", "COLLECTION"] as const;
+export type PlanBasis = (typeof PLAN_BASES)[number];
+export const PLAN_BASIS_LABELS: Record<PlanBasis, string> = { AMOUNT: "Amount", QUANTITY: "Quantity", COLLECTION: "Collection" };
+/** "Target Type" of an RTM Sales Target: Sales (taka sold) or Collection (taka collected). */
+export const RTM_PLAN_BASES = ["AMOUNT", "COLLECTION"] as const;
+const RTM_PLAN_BASIS_LABELS: Partial<Record<PlanBasis, string>> = { AMOUNT: "Sales", COLLECTION: "Collection" };
+/** Target Type options of a plan form or filter. */
+export const planBasesOf = (domain: "SALES" | "RTM" = "SALES"): readonly PlanBasis[] => (domain === "RTM" ? RTM_PLAN_BASES : TARGET_BASES);
+export const planBasisLabel = (basis: PlanBasis, domain: "SALES" | "RTM" = "SALES") => (domain === "RTM" ? RTM_PLAN_BASIS_LABELS[basis] : undefined) ?? PLAN_BASIS_LABELS[basis];
 
 export const TARGET_TYPES = ["EMPLOYEE", "TERRITORY"] as const;
 export type TargetType = (typeof TARGET_TYPES)[number];
 export const TARGET_TYPE_LABELS: Record<TargetType, string> = { EMPLOYEE: "Employee", TERRITORY: "Base" };
+
+export const TARGET_DOMAINS = ["SALES", "RTM"] as const;
+export type TargetDomain = (typeof TARGET_DOMAINS)[number];
+
+export interface TargetPlanRoutes {
+  list: string;
+  newPlan: string;
+  plan: (id: string) => string;
+  editPlan: (id: string) => string;
+  assignPlan: (planId?: string) => string;
+}
 
 export const COMMISSION_BASES = ["AMOUNT", "PERCENT"] as const;
 export type CommissionBasis = (typeof COMMISSION_BASES)[number];
@@ -71,13 +90,14 @@ export const planInputSchema = z
   .object({
     officeId: z.guid({ error: "Select an office." }),
     createDate: isoDate("Create date"),
-    basis: z.enum(TARGET_BASES),
+    basis: z.enum(PLAN_BASES),
     name: requiredText("Target name", 150),
     targetAmount: positive("Sales target amount"),
     startDate: isoDate("Start date"),
     endDate: isoDate("End date"),
     remarks: optionalText("Remarks", 500),
     customerGroupWise: z.boolean(),
+    domain: z.enum(TARGET_DOMAINS).optional().default("SALES"),
     lines: z.array(planLine).max(1000),
   })
   .refine((input) => input.endDate >= input.startDate, { error: "End date cannot be before the start date.", path: ["endDate"] })
@@ -149,7 +169,14 @@ export const targetReportQuerySchema = z
 export type TargetReportQuery = z.input<typeof targetReportQuerySchema>;
 
 export const planListQuerySchema = z
-  .object({ officeId: optionalUuid, from: z.iso.date().optional(), to: z.iso.date().optional(), basis: z.enum(TARGET_BASES).optional(), name: z.string().trim().max(150).optional() })
+  .object({
+    officeId: optionalUuid,
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+    basis: z.enum(PLAN_BASES).optional(),
+    name: z.string().trim().max(150).optional(),
+    domain: z.enum(TARGET_DOMAINS).optional().default("SALES"),
+  })
   .refine(validRange, rangeMessage);
 export type PlanListQuery = z.input<typeof planListQuerySchema>;
 
@@ -163,6 +190,7 @@ export const planReportQuerySchema = z
     to: z.iso.date().optional(),
     /** Break each sales force's achievement down by customer group. */
     byCustomerGroup: flag,
+    domain: z.enum(TARGET_DOMAINS).optional().default("SALES"),
   })
   .refine(validRange, rangeMessage);
 export type PlanReportQuery = z.input<typeof planReportQuerySchema>;
@@ -248,7 +276,8 @@ export interface PlanRow {
   id: string;
   number: string;
   name: string;
-  basis: TargetBasis;
+  domain: TargetDomain;
+  basis: PlanBasis;
   businessUnitId: string;
   officeId: string;
   officeName: string;
@@ -274,7 +303,7 @@ export interface PlanReportRow {
   planId: string;
   planNumber: string;
   planName: string;
-  basis: TargetBasis;
+  basis: PlanBasis;
   startDate: string;
   endDate: string;
   salesPersonId: string;

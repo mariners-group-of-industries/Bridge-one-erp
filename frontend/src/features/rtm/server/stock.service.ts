@@ -5,7 +5,7 @@ import { decideWithPipeline } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
 import ExcelJS from "exceljs";
 import { loadWorkbook } from "@/lib/excel/load-workbook";
-import { DATE, actorName, dateRange, distributorStock, documentNumber, fromDbDate, num, postDistributorStock, r2, r3, requireDistributor, requireItems, toDbDate, unitIds, inOffice, distributorInOffice, selectedOffice, type Client, type Tx } from "./common";
+import { DATE, DISTRIBUTOR, actorName, dateRange, distributorStock, documentNumber, fromDbDate, num, postDistributorStock, r2, r3, requireDistributor, requireItems, toDbDate, unitIds, inOffice, distributorInOffice, selectedOffice, type Client, type Tx } from "./common";
 
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
 const itemSelect = { item: { select: { code: true, name: true, uom: true } } } as const;
@@ -391,7 +391,7 @@ export async function rollbackAdjustment(actor: Actor, id: string) {
 export async function adjustmentOptions(actor: Actor) {
   const units = await unitIds(actor);
   const distributors = await db().customer.findMany({
-    where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true, ...inOffice() },
+    where: { businessUnitId: { in: units }, AND: [DISTRIBUTOR], isActive: true, ...inOffice() },
     select: { id: true, code: true, name: true, territory: { select: { territoryNode: { select: { id: true } } } } },
     orderBy: { name: "asc" },
   });
@@ -421,7 +421,7 @@ export async function adjustmentTemplate(actor: Actor, raw: unknown = {}) {
   const f = templateSchema.parse(raw ?? {});
   const units = await unitIds(actor);
   const distributors = await db().customer.findMany({
-    where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true, ...inOffice(), ...(f.distributorIds.length ? { id: { in: f.distributorIds } } : {}) },
+    where: { businessUnitId: { in: units }, AND: [DISTRIBUTOR], isActive: true, ...inOffice(), ...(f.distributorIds.length ? { id: { in: f.distributorIds } } : {}) },
     select: { id: true, code: true, name: true },
     orderBy: { name: "asc" },
   });
@@ -491,7 +491,7 @@ export async function bulkAdjust(actor: Actor, bytes: Uint8Array, raw: unknown) 
   if (!raws.length && !errors.length) throw badRequest("No row has a Counted Qty.");
   if (raws.length > 10_000) throw badRequest("Upload at most 10,000 rows at a time.");
   const [distributors, items] = await Promise.all([
-    db().customer.findMany({ where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", code: { in: [...new Set(raws.map((r) => r.distributor))] } }, select: { id: true, code: true, businessUnitId: true } }),
+    db().customer.findMany({ where: { businessUnitId: { in: units }, AND: [DISTRIBUTOR], code: { in: [...new Set(raws.map((r) => r.distributor))] } }, select: { id: true, code: true, businessUnitId: true } }),
     db().item.findMany({ where: { businessUnitId: { in: units }, code: { in: [...new Set(raws.map((r) => r.item))] } }, select: { id: true, code: true, businessUnitId: true } }),
   ]);
   const dByCode = new Map(distributors.map((d) => [d.code.toLowerCase(), d]));

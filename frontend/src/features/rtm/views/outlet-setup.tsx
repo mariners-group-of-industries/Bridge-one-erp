@@ -1,14 +1,15 @@
 "use client";
 
-import { Check, Eye, FileSpreadsheet, FileText, ImageIcon, Pencil, Plus, Power, RotateCcw, Trash2, Upload, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { AlertCircle, ArrowLeft, Check, CheckCircle2, Eye, FileSpreadsheet, FileText, ImageIcon, Loader2, MapPin, Paperclip, Pencil, Plus, RotateCcw, Route, Store, Trash2, TrendingUp, Truck, Upload, UserRound, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { PageContainer, PageHead } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Dialog } from "@/components/ui/dialog";
 import type { MenuItem } from "@/components/ui/dropdown-menu";
 import { CONTROL, SelectField, TextAreaField, TextField } from "@/components/ui/form-field";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/section";
+import { Card, EmptyState, ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { apiRequest, errorMessage } from "@/lib/api/client";
@@ -78,7 +79,7 @@ interface FormOptions {
   divisions: string[];
   districts: { id: number; name: string; division: string }[];
   thanas: { id: string; districtId: number; name: string }[];
-  distributors: { id: string; code: string; name: string }[];
+  distributors: { id: string; code: string; name: string; basePointId: string | null }[];
   channels: { id: string; name: string }[];
   categories: string[];
   businessTypes: string[];
@@ -162,8 +163,9 @@ export function OutletSetupView() {
 
   const columns: Column<Outlet>[] = [
     { id: "sl", header: "SL", cell: (_o, i) => i + 1, className: "w-12 text-right tabular-nums" },
-    { id: "territory", header: "Base", cell: (o) => o.territory ?? "—", hideBelow: "lg" },
-    { id: "section", header: "Section", cell: (o) => o.section ?? o.basePoint ?? "—", hideBelow: "lg" },
+    { id: "territory", header: "Territory", cell: (o) => o.territory ?? "—", hideBelow: "lg" },
+    { id: "section", header: "Section", cell: (o) => o.section ?? "N/A", hideBelow: "lg" },
+    { id: "basePoint", header: "Base Point", cell: (o) => o.basePoint ?? "—", hideBelow: "lg" },
     { id: "sr", header: "Assigned SR", cell: (o) => (o.assignedSrs.length ? <span className="line-clamp-2 text-xs">{o.assignedSrs.join(", ")}</span> : <span className="text-ink-faint">—</span>), hideBelow: "md" },
     { id: "route", header: "Route", cell: (o) => o.route ?? "—", hideBelow: "md" },
     { id: "market", header: "Market", cell: (o) => (o.market ? <>{o.market}{o.moreAreas > 0 && <span className="ml-1 text-[12px] text-ink-faint">+{o.moreAreas}</span>}</> : "—"), hideBelow: "md" },
@@ -212,14 +214,28 @@ export function OutletSetupView() {
             </Button>
           )}
           {can.edit && (
-            <Button variant="ghost" size="icon" aria-label={o.isActive ? `Deactivate ${o.name}` : `Activate ${o.name}`} title={o.isActive ? "Deactivate" : "Activate"} loading={busy === `p-${o.id}`} onClick={() => run(`p-${o.id}`, () => rtmApi.post(`outlet-setup/${o.id}/status`, { isActive: !o.isActive }), `${o.name} ${o.isActive ? "deactivated" : "activated"}.`)}>
-              {busy !== `p-${o.id}` && <Power />}
-            </Button>
+            <ActiveSwitch
+              checked={o.isActive}
+              label={o.name}
+              busy={busy === `p-${o.id}`}
+              onToggle={() => run(`p-${o.id}`, () => rtmApi.post(`outlet-setup/${o.id}/status`, { isActive: !o.isActive }), `${o.name} ${o.isActive ? "deactivated" : "activated"}.`)}
+            />
           )}
         </div>
       ),
     },
   ];
+
+  if (editing)
+    return (
+      <OutletForm
+        key={editing === "new" ? "new" : editing.id}
+        outlet={editing === "new" ? null : editing}
+        territory={territory.data}
+        onClose={() => setEditing(null)}
+        onSaved={list.reload}
+      />
+    );
 
   return (
     <RtmPage
@@ -260,18 +276,31 @@ export function OutletSetupView() {
           />
         </ListCard>
       )}
-      {editing && (
-        <OutletForm
-          key={editing === "new" ? "new" : editing.id}
-          outlet={editing === "new" ? null : editing}
-          territory={territory.data}
-          onClose={() => setEditing(null)}
-          onSaved={list.reload}
-        />
-      )}
       {viewing && <OutletDetail outlet={viewing} nodes={nodes} onClose={() => setViewing(null)} />}
       {bulk && <BulkUploadDialog onClose={() => setBulk(false)} onDone={list.reload} />}
     </RtmPage>
+  );
+}
+
+/** Active / Inactive toggle (Managerium's switch in the Actions column); 44×24 hit area. */
+function ActiveSwitch({ checked, label, busy, onToggle }: { checked: boolean; label: string; busy: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={`${checked ? "Deactivate" : "Activate"} ${label}`}
+      title={checked ? "Active (click to deactivate)" : "Inactive (click to activate)"}
+      disabled={busy}
+      onClick={onToggle}
+      className="group inline-flex h-8 min-w-11 items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:cursor-wait"
+    >
+      <span className={cn("relative inline-flex h-5 w-9 items-center rounded-full transition-colors", checked ? "bg-blue-600 group-hover:bg-blue-700" : "bg-slate-300 group-hover:bg-slate-400")}>
+        <span className={cn("absolute size-4 rounded-full bg-white shadow-xs transition-transform", checked ? "translate-x-[18px]" : "translate-x-0.5")}>
+          {busy && <Loader2 className="size-4 animate-spin p-0.5 text-blue-600" />}
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -418,17 +447,30 @@ interface PendingFile {
   file: File;
 }
 
+/**
+ * Create / Edit Outlet Setup, as a page (Managerium): profile in three columns, outlet
+ * image and other documents on the right, and the Base Point › Route › Market rows below.
+ */
 function OutletForm({ outlet, territory, onClose, onSaved }: { outlet: Outlet | null; territory: TerritoryFilters | undefined; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const opts = useResource("rtm-outlet-options", () => rtmApi.get<FormOptions>("outlet-setup/options"));
   const existing = useResource(outlet ? `rtm-outlet-files-${outlet.id}` : null, () => rtmApi.get<Attachment[]>(`outlet-setup/${outlet!.id}/attachments`));
   const nodes = useNodeIndex(territory);
+  const formRef = useRef<HTMLFormElement>(null);
   const [v, setV] = useState<FormValues>(() => (outlet ? fromOutlet(outlet) : blank()));
   const [areas, setAreas] = useState<string[]>(outlet?.areaNodeIds ?? []);
   const [areaPick, setAreaPick] = useState(EMPTY_TERRITORY);
-  const [fileKind, setFileKind] = useState<"IMAGE" | "DOCUMENT">("IMAGE");
-  const [fileInput, setFileInput] = useState<File | null>(null);
-  const [fileInputKey, setFileInputKey] = useState(0);
+  const [image, setImage] = useState<File | null>(null);
+  // Local preview of the chosen outlet image (revoked when it changes).
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!image) return setImagePreview(null);
+    const url = URL.createObjectURL(image);
+    setImagePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
+  const [docInput, setDocInput] = useState<File | null>(null);
+  const [inputKey, setInputKey] = useState(0);
   const [pending, setPending] = useState<PendingFile[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
   const [saving, setSaving] = useState<"save" | "new" | null>(null);
@@ -444,54 +486,63 @@ function OutletForm({ outlet, territory, onClose, onSaved }: { outlet: Outlet | 
     </datalist>
   );
 
+  /** Base Point / Route / Market names along an area's path. */
+  const partsOf = (id: string) => {
+    const out: { basePoint?: string; route?: string; market?: string; above: string[] } = { above: [] };
+    for (const p of nodes.get(id)?.path ?? [id]) {
+      const n = nodes.get(p);
+      const layer = n?.layer.trim().toLowerCase();
+      if (layer === "base point") out.basePoint = n!.name;
+      else if (layer === "route") out.route = n!.name;
+      else if (layer === "market") out.market = n!.name;
+      else if (n) out.above.push(n.name);
+    }
+    return out;
+  };
+
+  // The distributor the server picks when none is selected: the one on the main area's Base Point (or above).
+  const auto = (() => {
+    const path = [...(nodes.get(areas[0] ?? "")?.path ?? [])].reverse();
+    for (const id of path) {
+      const here = (o?.distributors ?? []).filter((d) => d.basePointId === id);
+      if (here.length === 1) return { name: `${here[0].code} · ${here[0].name}` };
+      if (here.length > 1) return { error: `${here.length} distributors share this Base Point; select one.` };
+    }
+    return areas.length ? { error: "No distributor has this Base Point; select one." } : { error: "Add the Base Point, Route and Market below, or select one." };
+  })();
+
   const addArea = () => {
     const id = nodeOf(areaPick);
-    if (!id) {
-      toast.error("Pick a base point, route or market to add.");
-      return;
-    }
-    if (areas.includes(id)) {
-      toast.error("That area is already added.");
-      return;
-    }
+    if (!id) return toast.error("Pick a base point, route or market to add.");
+    if (areas.includes(id)) return toast.error("That area is already added.");
     setAreas([...areas, id]);
     setAreaPick(EMPTY_TERRITORY);
   };
-  const addFile = () => {
-    if (!fileInput) {
-      toast.error("Choose a file to add.");
-      return;
-    }
-    if (fileInput.size > 5 * 1024 * 1024) {
-      toast.error("Files must be 5 MB or smaller.");
-      return;
-    }
-    const allowed = fileKind === "IMAGE" ? ["image/png", "image/jpeg", "image/webp"] : ["application/pdf", "image/png", "image/jpeg", "image/webp"];
-    if (!allowed.includes(fileInput.type)) {
-      toast.error(fileKind === "IMAGE" ? "The outlet image must be PNG, JPEG or WebP." : "Documents must be PDF, PNG, JPEG or WebP.");
-      return;
-    }
-    setPending([...pending, { key: `${Date.now()}-${fileInput.name}`, kind: fileKind, file: fileInput }]);
-    setFileInput(null);
-    setFileInputKey((k) => k + 1);
+  const okFile = (file: File, kind: "IMAGE" | "DOCUMENT") => {
+    if (file.size > 5 * 1024 * 1024) return toast.error("Files must be 5 MB or smaller."), false;
+    const allowed = kind === "IMAGE" ? ["image/png", "image/jpeg", "image/webp"] : ["application/pdf", "image/png", "image/jpeg", "image/webp"];
+    if (!allowed.includes(file.type)) return toast.error(kind === "IMAGE" ? "The outlet image must be PNG, JPEG or WebP." : "Documents must be PDF, PNG, JPEG or WebP."), false;
+    return true;
+  };
+  const addDoc = () => {
+    if (!docInput) return toast.error("Choose a document to add.");
+    if (!okFile(docInput, "DOCUMENT")) return;
+    setPending([...pending, { key: `${Date.now()}-${docInput.name}`, kind: "DOCUMENT", file: docInput }]);
+    setDocInput(null);
+    setInputKey((k) => k + 1);
   };
 
   const save = async (andNew: boolean) => {
-    if (!v.name.trim()) {
-      toast.error("Enter the outlet name.");
-      return;
-    }
-    if (!v.distributorId) {
-      toast.error("Select the distributor.");
-      return;
-    }
+    if (!formRef.current?.reportValidity()) return;
+    if (!v.distributorId && "error" in auto) return toast.error(`Distributor: ${auto.error}`);
     setSaving(andNew ? "new" : "save");
     try {
       const { division: _division, ...body } = v;
       const payload = { ...body, areaNodeIds: areas, isActive: outlet?.isActive ?? true };
       const saved = outlet ? await rtmApi.patch<{ id: string; code: string }>(`outlet-setup/${outlet.id}`, payload) : await rtmApi.post<{ id: string; code: string }>("outlet-setup", payload);
       const failed: string[] = [];
-      for (const p of pending) {
+      const uploads = [...(image ? [{ key: "image", kind: "IMAGE" as const, file: image }] : []), ...pending];
+      for (const p of uploads) {
         const form = new FormData();
         form.set("file", p.file);
         form.set("kind", p.kind);
@@ -505,10 +556,14 @@ function OutletForm({ outlet, territory, onClose, onSaved }: { outlet: Outlet | 
       if (failed.length) toast.error(`Outlet saved, but some files were not: ${failed.join("; ")}`);
       else toast.success(outlet ? `${v.name} saved.` : `Outlet ${saved.code} created. It can take orders once approved.`);
       onSaved();
-      if (andNew && !outlet) {
-        setV((x) => ({ ...blank(), distributorId: x.distributorId, channelId: x.channelId, division: x.division, districtId: x.districtId, thanaId: x.thanaId }));
+      if (andNew) {
+        setV((x) => ({ ...blank(), division: x.division, districtId: x.districtId, thanaId: x.thanaId, channelId: x.channelId }));
+        setAreas([]);
         setPending([]);
-        setFileInputKey((k) => k + 1);
+        setRemoved([]);
+        setImage(null);
+        setInputKey((k) => k + 1);
+        if (outlet) onClose();
       } else onClose();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -517,191 +572,312 @@ function OutletForm({ outlet, territory, onClose, onSaved }: { outlet: Outlet | 
     }
   };
 
-  const section = (title: string, children: ReactNode, hint?: string) => (
-    <section className="flex flex-col gap-3">
-      <div>
-        <h3 className="text-sm font-semibold text-ink">{title}</h3>
-        {hint && <p className="text-xs text-ink-muted">{hint}</p>}
-      </div>
-      {children}
-    </section>
+  const images = (existing.data ?? []).filter((a) => a.kind === "IMAGE" && !removed.includes(a.id));
+  const docs = (existing.data ?? []).filter((a) => a.kind === "DOCUMENT" && !removed.includes(a.id));
+  const removeButton = (label: string, onClick: () => void, title = "Remove") => (
+    <Button variant="ghost" size="icon" aria-label={label} title={title} className="hover:text-danger" onClick={onClick}>
+      <Trash2 />
+    </Button>
   );
-  const grid = "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4";
-  const shownExisting = (existing.data ?? []).filter((a) => !removed.includes(a.id));
+  const th = "px-3 py-2 text-left text-xs font-semibold text-ink-muted";
+  const td = "px-3 py-2 text-[13px] text-ink";
+  const fields = "grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2 2xl:grid-cols-3";
+  const shownImage = imagePreview ?? (images[0] ? `/api/rtm/outlet-setup/${outlet!.id}/attachments/${images[0].id}` : null);
 
   return (
-    <Dialog
-      open
-      size="2xl"
-      title={outlet ? `Edit ${outlet.name}` : "Outlet Create"}
-      description={outlet ? outlet.code : "A new outlet can take orders once it is approved."}
-      onClose={onClose}
-      onSubmit={() => save(false)}
-      footer={
-        <>
-          <Button onClick={onClose} disabled={!!saving}>
-            Cancel
-          </Button>
-          {!outlet && (
-            <Button onClick={() => save(true)} loading={saving === "new"} disabled={!!saving}>
-              Save & New
+    <PageContainer full>
+      <PageHead
+        title={
+          <span className="flex items-center gap-2">
+            <Button variant="ghost" size="icon" aria-label="Back to Outlet Setup" title="Back" onClick={onClose} disabled={!!saving}>
+              <ArrowLeft />
             </Button>
-          )}
-          <Button type="submit" variant="primary" loading={saving === "save"} disabled={!!saving}>
-            Save
-          </Button>
-        </>
-      }
-    >
+            {outlet ? "Edit Outlet Setup" : "Create Outlet Setup"}
+          </span>
+        }
+        indicator={outlet ? <StatusBadge status={outlet.approvalStatus} labels={APPROVAL_LABELS} /> : undefined}
+        subtitle={outlet ? `${outlet.code} · ${outlet.name}` : "A new outlet can take orders once it is approved."}
+        actions={
+          <>
+            <Button onClick={() => save(true)} loading={saving === "new"} disabled={!!saving || !o}>
+              {saving !== "new" && <Plus />} Save &amp; New
+            </Button>
+            <Button variant="primary" onClick={() => save(false)} loading={saving === "save"} disabled={!!saving || !o}>
+              {saving !== "save" && <Check />} Save
+            </Button>
+          </>
+        }
+      />
       {opts.error ? (
         <ErrorState message={opts.error.message} onRetry={opts.reload} />
       ) : !o ? (
         <LoadingState />
       ) : (
-        <div className="flex flex-col gap-6">
+        <form
+          ref={formRef}
+          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save(false);
+          }}
+        >
           {datalist("outlet-categories", o.categories)}
           {datalist("outlet-business-types", o.businessTypes)}
           {datalist("outlet-groups", o.outletGroups)}
-          {section(
-            "Outlet",
-            <div className={grid}>
-              <TextField label="Outlet name (English)" required value={v.name} maxLength={150} onChange={set("name")} />
-              <TextField label="Outlet name (Bangla)" lang="bn" value={v.nameBn} maxLength={150} onChange={set("nameBn")} />
-              <TextField label="Partner code" value={v.partnerCode} maxLength={30} onChange={set("partnerCode")} />
-              <TextField label="Credit limit" type="number" min={0} step="any" value={v.creditLimit} onChange={set("creditLimit")} hint="Empty = no limit." />
-              <TextField label="Outlet category" list="outlet-categories" value={v.category} maxLength={60} onChange={set("category")} />
-              <TextField label="Business type" list="outlet-business-types" value={v.businessType} maxLength={60} onChange={set("businessType")} />
-              <TextField label="Outlet group" list="outlet-groups" value={v.outletGroup} maxLength={60} onChange={set("outletGroup")} />
-              <SelectField label="Distributor" required value={v.distributorId} onChange={set("distributorId")} options={options(o.distributors, (d) => `${d.code} · ${d.name}`, (d) => d.id, "Select distributor")} />
-              <SelectField label="Distribution channel" value={v.channelId} onChange={set("channelId")} options={options(o.channels, (c) => c.name, (c) => c.id, "None")} />
-            </div>,
-          )}
-          {section(
-            "Location",
-            <div className={grid}>
-              <SelectField label="Division" value={v.division} onChange={(e) => setV((x) => ({ ...x, division: e.target.value, districtId: "", thanaId: "" }))} options={[{ value: "", label: "Select division" }, ...o.divisions.map((d) => ({ value: d, label: d }))]} />
-              <SelectField label="District" value={v.districtId} onChange={(e) => setV((x) => ({ ...x, districtId: e.target.value, thanaId: "", division: x.division || (o.districts.find((d) => String(d.id) === e.target.value)?.division ?? "") }))} options={[{ value: "", label: "Select district" }, ...districts.map((d) => ({ value: String(d.id), label: d.name }))]} />
-              <SelectField label="Thana / Upazila" value={v.thanaId} disabled={!v.districtId} onChange={set("thanaId")} options={[{ value: "", label: v.districtId && !thanas.length ? "No thana added for this district" : "Select thana / upazila" }, ...thanas.map((t) => ({ value: t.id, label: t.name }))]} />
-              <TextField label="Latitude" type="number" step="any" min={-90} max={90} value={v.latitude} onChange={set("latitude")} />
-              <TextAreaField label="Address" className="sm:col-span-2 lg:col-span-3" value={v.address} maxLength={300} onChange={set("address")} />
-              <TextField label="Longitude" type="number" step="any" min={-180} max={180} value={v.longitude} onChange={set("longitude")} />
-            </div>,
-          )}
-          {section(
-            "Contact",
-            <div className={grid}>
-              <TextField label="Contact number" type="tel" inputMode="tel" value={v.phone} maxLength={30} onChange={set("phone")} />
-              <TextField label="Owner number" type="tel" inputMode="tel" value={v.ownerPhone} maxLength={30} onChange={set("ownerPhone")} />
-              <TextField label="Contact person" value={v.contactPerson} maxLength={150} onChange={set("contactPerson")} />
-              <TextField label="Owner name" value={v.ownerName} maxLength={150} onChange={set("ownerName")} />
-              <TextField label="Email address" type="email" value={v.email} maxLength={150} onChange={set("email")} />
-              <TextField label="Trade license" value={v.tradeLicense} maxLength={60} onChange={set("tradeLicense")} />
-              <TextField label="NID" inputMode="numeric" value={v.nid} maxLength={17} onChange={set("nid")} hint="10, 13 or 17 digits." />
-              <TextField label="Date of birth" type="date" value={v.dateOfBirth} onChange={set("dateOfBirth")} />
-              <TextField label="Serial" type="number" min={0} step={1} value={v.serial} onChange={set("serial")} />
-              <SelectField label="Marital status" value={v.maritalStatus} onChange={set("maritalStatus")} options={[{ value: "", label: "—" }, ...["Single", "Married", "Divorced", "Widowed"].map((m) => ({ value: m, label: m }))]} />
-            </div>,
-          )}
-          {section(
-            "Market",
-            <div className={grid}>
-              <TextField label="Competitors name" value={v.competitors} maxLength={300} onChange={set("competitors")} />
-              <TextField label="Item name" value={v.competitorItems} maxLength={300} onChange={set("competitorItems")} />
-              <TextField label="Regular sales amount" type="number" min={0} step="any" value={v.regularSales} onChange={set("regularSales")} />
-              <fieldset className="flex flex-col gap-1">
-                <legend className="text-xs font-medium text-ink-muted">Sales period</legend>
-                <div className="flex h-8 items-center gap-4">
-                  {(["DAILY", "MONTHLY"] as const).map((p) => (
-                    <label key={p} className="flex min-h-6 cursor-pointer items-center gap-1.5 text-[13px] text-ink">
-                      <input type="radio" name="salesPeriod" value={p} checked={v.salesPeriod === p} onChange={set("salesPeriod")} className="size-4 accent-blue-600" />
-                      {p === "DAILY" ? "Daily" : "Monthly"}
-                    </label>
-                  ))}
+
+          {/* ── Main column ── */}
+          <div className="flex min-w-0 flex-col gap-4">
+            <FormCard icon={<Store />} title="Outlet Information" description="Name, codes and how the outlet is classified.">
+              <div className={fields}>
+                <TextField label="Outlet Name" required value={v.name} maxLength={150} onChange={set("name")} placeholder="e.g. Karim Store" />
+                <TextField label="Outlet Name (Bangla)" lang="bn" value={v.nameBn} maxLength={150} onChange={set("nameBn")} placeholder="যেমন: করিম স্টোর" />
+                <TextField label="Partner Code" value={v.partnerCode} maxLength={30} onChange={set("partnerCode")} hint={outlet ? `Outlet code ${outlet.code}` : "The outlet code is given on save."} />
+                <TextField label="Outlet Category" list="outlet-categories" value={v.category} maxLength={60} onChange={set("category")} placeholder="Pick or type new" />
+                <TextField label="Business Type" list="outlet-business-types" value={v.businessType} maxLength={60} onChange={set("businessType")} placeholder="Pick or type new" />
+                <TextField label="Outlet Group" list="outlet-groups" value={v.outletGroup} maxLength={60} onChange={set("outletGroup")} placeholder="Pick or type new" />
+                <TextField label="Credit Limit" type="number" min={0} step="any" value={v.creditLimit} onChange={set("creditLimit")} placeholder="0.00" hint="Empty = no limit." className="[&_input]:text-right [&_input]:tabular-nums" />
+                <TextField label="Serial" type="number" min={0} step={1} value={v.serial} onChange={set("serial")} className="[&_input]:tabular-nums" />
+              </div>
+            </FormCard>
+
+            <FormCard icon={<UserRound />} title="Owner & Contact" description="Who runs the outlet and how to reach them.">
+              <div className={fields}>
+                <TextField label="Owner Name" required value={v.ownerName} maxLength={150} onChange={set("ownerName")} />
+                <TextField label="Contact Person" required value={v.contactPerson} maxLength={150} onChange={set("contactPerson")} />
+                <TextField label="Contact Number" required type="tel" inputMode="tel" autoComplete="tel" value={v.phone} maxLength={30} onChange={set("phone")} placeholder="01XXXXXXXXX" className="[&_input]:tabular-nums" />
+                <TextField label="Owner Number" type="tel" inputMode="tel" value={v.ownerPhone} maxLength={30} onChange={set("ownerPhone")} placeholder="01XXXXXXXXX" className="[&_input]:tabular-nums" />
+                <TextField label="Email Address" type="email" autoComplete="email" value={v.email} maxLength={150} onChange={set("email")} placeholder="name@example.com" />
+                <TextField label="NID" inputMode="numeric" value={v.nid} maxLength={17} onChange={set("nid")} hint="10, 13 or 17 digits." className="[&_input]:tabular-nums" />
+                <TextField label="Trade License" value={v.tradeLicense} maxLength={60} onChange={set("tradeLicense")} />
+                <TextField label="DOB" type="date" value={v.dateOfBirth} onChange={set("dateOfBirth")} />
+                <SelectField label="Marital Status" value={v.maritalStatus} onChange={set("maritalStatus")} options={[{ value: "", label: "Select marital status" }, ...["Single", "Married", "Divorced", "Widowed"].map((m) => ({ value: m, label: m }))]} />
+              </div>
+            </FormCard>
+
+            <FormCard icon={<MapPin />} title="Location" description="Administrative area, address and GPS point.">
+              <div className={fields}>
+                <SelectField label="Division" value={v.division} onChange={(e) => setV((x) => ({ ...x, division: e.target.value, districtId: "", thanaId: "" }))} options={[{ value: "", label: "Select division" }, ...o.divisions.map((d) => ({ value: d, label: d }))]} />
+                <SelectField label="District" value={v.districtId} onChange={(e) => setV((x) => ({ ...x, districtId: e.target.value, thanaId: "", division: x.division || (o.districts.find((d) => String(d.id) === e.target.value)?.division ?? "") }))} options={[{ value: "", label: "Select district" }, ...districts.map((d) => ({ value: String(d.id), label: d.name }))]} />
+                <SelectField label="Thana / Upazila" value={v.thanaId} disabled={!v.districtId} onChange={set("thanaId")} options={[{ value: "", label: !v.districtId ? "Select a district first" : thanas.length ? "Select thana / upazila" : "No thana added for this district" }, ...thanas.map((t) => ({ value: t.id, label: t.name }))]} />
+                <TextAreaField label="Address" className="sm:col-span-2 2xl:col-span-3" value={v.address} maxLength={300} rows={2} onChange={set("address")} placeholder="House, road, bazar, union…" />
+                <TextField label="Latitude" type="number" step="any" min={-90} max={90} value={v.latitude} onChange={set("latitude")} placeholder="23.8103" className="[&_input]:tabular-nums" />
+                <TextField label="Longitude" type="number" step="any" min={-180} max={180} value={v.longitude} onChange={set("longitude")} placeholder="90.4125" className="[&_input]:tabular-nums" />
+              </div>
+            </FormCard>
+
+            <FormCard icon={<TrendingUp />} title="Market Insight" description="Competition and the outlet's usual sales.">
+              <div className={fields}>
+                <TextField label="Competitors Name" value={v.competitors} maxLength={300} onChange={set("competitors")} />
+                <TextField label="Item Name" value={v.competitorItems} maxLength={300} onChange={set("competitorItems")} />
+                <TextField label="Regular Sales Amount" type="number" min={0} step="any" value={v.regularSales} onChange={set("regularSales")} placeholder="0.00" className="[&_input]:text-right [&_input]:tabular-nums" />
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="mb-1 text-xs font-semibold text-ink-muted">Sales Period</legend>
+                  <div className="inline-flex w-fit rounded border border-line bg-control p-0.5">
+                    {(["DAILY", "MONTHLY"] as const).map((p) => (
+                      <label
+                        key={p}
+                        className={cn(
+                          "flex min-h-7 min-w-20 cursor-pointer items-center justify-center rounded px-3 text-[13px] font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500/20",
+                          v.salesPeriod === p ? "bg-surface text-blue-700 shadow-xs" : "text-ink-muted hover:text-ink",
+                        )}
+                      >
+                        <input type="radio" name="salesPeriod" value={p} checked={v.salesPeriod === p} onChange={set("salesPeriod")} className="sr-only" />
+                        {p === "DAILY" ? "Daily" : "Monthly"}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
+            </FormCard>
+
+            <FormCard
+              icon={<Route />}
+              title="Coverage Area"
+              description="Base Point › Route › Market where the outlet is served. The first row is the main one."
+              aside={areas.length > 0 && <Badge variant="neutral">{areas.length} area{areas.length === 1 ? "" : "s"}</Badge>}
+            >
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-end gap-3 rounded border border-line bg-canvas p-3">
+                  <TerritoryFields withSr={false} value={areaPick} onChange={setAreaPick} territory={territory} />
+                  <Button variant="primary" onClick={addArea} className="mb-px">
+                    <Plus /> Add
+                  </Button>
                 </div>
-              </fieldset>
-            </div>,
-          )}
-          {section(
-            "Outlet image and documents",
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-end gap-3">
-                <SelectField label="File type" className="w-44" value={fileKind} onChange={(e) => setFileKind(e.target.value as "IMAGE" | "DOCUMENT")} options={[{ value: "IMAGE", label: "Outlet image" }, { value: "DOCUMENT", label: "Other document" }]} />
-                <label className="flex min-w-60 flex-1 flex-col gap-1">
-                  <span className="text-xs font-medium text-ink-muted">{fileKind === "IMAGE" ? "Image (PNG, JPEG, WebP)" : "Document (PDF, PNG, JPEG, WebP)"}, 5 MB at most</span>
+                <div className="overflow-x-auto rounded border border-line">
+                  <table className="w-full">
+                    <thead className="bg-blue-50/70">
+                      <tr>
+                        <th className={cn(th, "w-12")}>SL</th>
+                        <th className={th}>Base Point</th>
+                        <th className={th}>Route</th>
+                        <th className={th}>Market</th>
+                        <th className={cn(th, "w-16 text-center")}>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {areas.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-3 py-8 text-center">
+                            <Route className="mx-auto mb-1.5 size-6 text-ink-faint" aria-hidden />
+                            <p className="text-[13px] font-medium text-ink">No area yet</p>
+                            <p className="text-xs text-ink-muted">Pick a Base Point, Route and Market above, then Add.</p>
+                          </td>
+                        </tr>
+                      ) : (
+                        areas.map((id, i) => {
+                          const p = partsOf(id);
+                          return (
+                            <tr key={id} className="hover:bg-hover">
+                              <td className={cn(td, "tabular-nums text-ink-muted")}>{i + 1}</td>
+                              <td className={td}>
+                                <span className="flex flex-wrap items-center gap-1.5">
+                                  {p.basePoint ?? p.above.at(-1) ?? "—"}
+                                  {i === 0 && <Badge variant="primary">Main</Badge>}
+                                </span>
+                              </td>
+                              <td className={td}>{p.route ?? <span className="text-ink-faint">—</span>}</td>
+                              <td className={td}>{p.market ?? <span className="text-ink-faint">—</span>}</td>
+                              <td className="text-center">{removeButton("Remove area", () => setAreas(areas.filter((x) => x !== id)))}</td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </FormCard>
+          </div>
+
+          {/* ── Side column ── */}
+          <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-32">
+            <FormCard icon={<Truck />} title="Distribution" description="Who supplies this outlet.">
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <SelectField label="Distributor" value={v.distributorId} onChange={set("distributorId")} options={options(o.distributors, (d) => `${d.code} · ${d.name}`, (d) => d.id, "Auto (from Base Point)")} />
+                  {!v.distributorId && (
+                    <p className={cn("flex items-start gap-1.5 rounded px-2 py-1.5 text-xs", "name" in auto ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700")} role="status">
+                      {"name" in auto ? <CheckCircle2 className="mt-px size-3.5 shrink-0" aria-hidden /> : <AlertCircle className="mt-px size-3.5 shrink-0" aria-hidden />}
+                      <span>{"name" in auto ? <>Auto: <span className="font-semibold">{auto.name}</span></> : auto.error}</span>
+                    </p>
+                  )}
+                </div>
+                <SelectField label="Distribution Channel" value={v.channelId} onChange={set("channelId")} options={options(o.channels, (c) => c.name, (c) => c.id, "None")} />
+              </div>
+            </FormCard>
+
+            <FormCard icon={<ImageIcon />} title="Outlet Image" description="PNG, JPEG or WebP · 5 MB at most.">
+              <div className="flex flex-col gap-2">
+                <label className="group relative flex aspect-[16/10] cursor-pointer flex-col items-center justify-center overflow-hidden rounded border border-dashed border-line-strong bg-canvas text-center transition-colors hover:border-blue-400 hover:bg-blue-50/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500/20">
+                  {shownImage ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a local preview or an authenticated API file
+                    <img src={shownImage} alt="Outlet image preview" className="absolute inset-0 size-full object-cover" />
+                  ) : (
+                    <>
+                      <Upload className="mb-1.5 size-6 text-ink-faint group-hover:text-blue-600" aria-hidden />
+                      <span className="text-[13px] font-medium text-ink">Click to choose an image</span>
+                      <span className="text-xs text-ink-muted">Shop front works best</span>
+                    </>
+                  )}
                   <input
-                    key={fileInputKey}
+                    key={`img-${inputKey}`}
                     type="file"
-                    accept={fileKind === "IMAGE" ? "image/png,image/jpeg,image/webp" : "application/pdf,image/png,image/jpeg,image/webp"}
-                    onChange={(e) => setFileInput(e.target.files?.[0] ?? null)}
-                    className="text-[13px] file:mr-3 file:h-8 file:cursor-pointer file:rounded file:border file:border-line-strong file:bg-surface file:px-3 file:text-xs file:font-semibold file:text-ink-muted hover:file:bg-control"
+                    aria-label="Outlet image"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] ?? null;
+                      if (file && !okFile(file, "IMAGE")) {
+                        e.target.value = "";
+                        return;
+                      }
+                      setImage(file);
+                    }}
                   />
                 </label>
-                <Button variant="accent-soft" onClick={addFile} className="mb-px">
-                  <Plus /> Add
-                </Button>
+                {(image || images[0]) && (
+                  <div className="flex items-center gap-2 text-xs text-ink-muted">
+                    <ImageIcon className="size-3.5 shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">{image ? `${image.name} · ${kb(image.size)} · uploads on Save` : images[0]!.originalName}</span>
+                    {removeButton(
+                      image ? `Remove ${image.name}` : `Remove ${images[0]!.originalName}`,
+                      () => {
+                        if (image) {
+                          setImage(null);
+                          setInputKey((k) => k + 1);
+                        } else setRemoved([...removed, images[0]!.id]);
+                      },
+                      image ? "Remove" : "Remove (on Save)",
+                    )}
+                  </div>
+                )}
               </div>
-              {shownExisting.length + pending.length > 0 && (
-                <ul className="flex flex-col divide-y divide-line rounded border border-line">
-                  {shownExisting.map((a) => (
-                    <li key={a.id} className="flex items-center gap-2 px-3 py-1.5 text-[13px]">
-                      {a.kind === "IMAGE" ? <ImageIcon className="size-4 text-ink-faint" /> : <FileText className="size-4 text-ink-faint" />}
-                      <a href={`/api/rtm/outlet-setup/${outlet!.id}/attachments/${a.id}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate hover:underline">
-                        {a.originalName}
-                      </a>
-                      <span className="text-xs text-ink-faint">{a.kind === "IMAGE" ? "Outlet image" : "Document"} · {kb(a.size)}</span>
-                      <Button variant="ghost" size="icon" aria-label={`Remove ${a.originalName}`} title="Remove (on Save)" className="hover:text-danger" onClick={() => setRemoved([...removed, a.id])}>
-                        <Trash2 />
-                      </Button>
-                    </li>
-                  ))}
-                  {pending.map((p) => (
-                    <li key={p.key} className="flex items-center gap-2 px-3 py-1.5 text-[13px]">
-                      {p.kind === "IMAGE" ? <ImageIcon className="size-4 text-ink-faint" /> : <FileText className="size-4 text-ink-faint" />}
-                      <span className="min-w-0 flex-1 truncate">{p.file.name}</span>
-                      <span className="text-xs text-ink-faint">{p.kind === "IMAGE" ? "Outlet image" : "Document"} · {kb(p.file.size)} · uploads on Save</span>
-                      <Button variant="ghost" size="icon" aria-label={`Remove ${p.file.name}`} title="Remove" className="hover:text-danger" onClick={() => setPending(pending.filter((x) => x.key !== p.key))}>
-                        <Trash2 />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>,
-          )}
-          {section(
-            "Area",
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-end gap-3">
-                <TerritoryFields withSr={false} value={areaPick} onChange={setAreaPick} territory={territory} />
-                <Button variant="accent-soft" onClick={addArea} className="mb-px">
-                  <Plus /> Add
-                </Button>
+            </FormCard>
+
+            <FormCard icon={<FileText />} title="Other Documents" description="Trade license, NID copy… PDF or picture, 5 MB at most." aside={docs.length + pending.length > 0 && <Badge variant="neutral">{docs.length + pending.length}</Badge>}>
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center gap-2">
+                  <label className={cn(CONTROL, "flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 text-[13px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500/20")}>
+                    <Paperclip className="size-3.5 shrink-0 text-ink-faint" aria-hidden />
+                    <span className={cn("truncate", !docInput && "text-ink-faint")}>{docInput ? docInput.name : "Choose a file…"}</span>
+                    <input key={`doc-${inputKey}`} type="file" aria-label="Other document" accept="application/pdf,image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => setDocInput(e.target.files?.[0] ?? null)} />
+                  </label>
+                  <Button variant="primary" onClick={addDoc} disabled={!docInput}>
+                    <Plus /> Add
+                  </Button>
+                </div>
+                {docs.length + pending.length === 0 ? (
+                  <p className="rounded border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">No documents added.</p>
+                ) : (
+                  <ul className="flex flex-col divide-y divide-line rounded border border-line">
+                    {docs.map((a) => (
+                      <li key={a.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
+                        <FileText className="size-4 shrink-0 text-ink-faint" aria-hidden />
+                        <a href={`/api/rtm/outlet-setup/${outlet!.id}/attachments/${a.id}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[13px] text-blue-600 hover:underline">
+                          {a.originalName}
+                        </a>
+                        <span className="text-xs text-ink-faint tabular-nums">{kb(a.size)}</span>
+                        {removeButton(`Remove ${a.originalName}`, () => setRemoved([...removed, a.id]), "Remove (on Save)")}
+                      </li>
+                    ))}
+                    {pending.map((p) => (
+                      <li key={p.key} className="flex items-center gap-2 py-1 pr-1 pl-3">
+                        <FileText className="size-4 shrink-0 text-ink-faint" aria-hidden />
+                        <span className="min-w-0 flex-1 truncate text-[13px]">{p.file.name}</span>
+                        <Badge variant="neutral">New</Badge>
+                        {removeButton(`Remove ${p.file.name}`, () => setPending(pending.filter((x) => x.key !== p.key)))}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-              {areas.length > 0 ? (
-                <ol className="flex flex-col divide-y divide-line rounded border border-line">
-                  {areas.map((id, i) => (
-                    <li key={id} className="flex items-center gap-2 px-3 py-1.5 text-[13px]">
-                      <span className="w-6 text-right text-xs text-ink-faint tabular-nums">{i + 1}</span>
-                      {i === 0 && <Badge variant="primary">Main</Badge>}
-                      <span className="min-w-0 flex-1 truncate">{(nodes.get(id)?.path ?? [id]).map((p) => nodes.get(p)?.name ?? "…").join(" › ")}</span>
-                      <span className="text-xs text-ink-faint">{nodes.get(id)?.layer}</span>
-                      <Button variant="ghost" size="icon" aria-label="Remove area" title="Remove" className="hover:text-danger" onClick={() => setAreas(areas.filter((x) => x !== id))}>
-                        <Trash2 />
-                      </Button>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="text-xs text-ink-muted">No area yet. The first area added is the outlet&apos;s main one (its Base, Route, Market and Assigned SR in the list).</p>
-              )}
-            </div>,
-            "Where the outlet is served. Pick down to the market, or stop at the route or base point.",
-          )}
-        </div>
+            </FormCard>
+          </aside>
+        </form>
       )}
-    </Dialog>
+    </PageContainer>
   );
 }
+
+/** A form section card: icon tile, title and description over its fields. */
+function FormCard({ icon, title, description, aside, children }: { icon: ReactNode; title: string; description?: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <Card>
+      <header className="flex items-center gap-3 border-b border-line px-4 py-3">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded bg-blue-50 text-blue-600 [&_svg]:size-4" aria-hidden>
+          {icon}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-ink">{title}</h2>
+          {description && <p className="truncate text-xs text-ink-muted">{description}</p>}
+        </div>
+        {aside}
+      </header>
+      <div className="p-4">{children}</div>
+    </Card>
+  );
+}
+
 
 // ── Bulk upload ──────────────────────────────────────────────────────────────
 

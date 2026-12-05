@@ -152,7 +152,7 @@ export async function createOrder(actor: Actor, raw: unknown) {
   const id = await db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rtm-order:${outlet.id}:${input.orderDate}`}))`;
     await assertNoOrderYet(tx, outlet.id, input.orderDate);
-    const priced = await priceLines(tx, { businessUnitId: outlet.businessUnitId, date: input.orderDate, channelId: outlet.channelId, lines: input.lines, specialOfferId: input.specialOfferId });
+    const priced = await priceLines(tx, { businessUnitId: outlet.businessUnitId, date: input.orderDate, outletId: outlet.id, channelId: outlet.channelId, lines: input.lines, specialOfferId: input.specialOfferId });
     const offerId = priced.special?.id ?? priced.lines.find((l) => l.offerId)?.offerId ?? null;
     const order = await tx.rtmOrder.create({
       data: {
@@ -168,7 +168,7 @@ export async function createOrder(actor: Actor, raw: unknown) {
         offerId,
         remarks: input.remarks ?? null,
         createdBy: actorName(actor),
-        lines: { create: priced.lines.map((l, i) => ({ lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate: l.rate, amount: l.amount, discount: l.discount })) },
+        lines: { create: priced.lines.map((l, i) => ({ lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate: l.rate, amount: l.amount, discount: l.discount, isFree: l.isFree })) },
       },
       select: { id: true },
     });
@@ -359,7 +359,7 @@ export async function directDelivery(actor: Actor, raw: unknown) {
   if ((await getSettings(outlet.businessUnitId)).allowDirectDelivery !== "true") throw badRequest("Direct deliveries are turned off in RTM Configuration.");
   if (input.srId) await requireEmployee(actor, input.srId);
   return db().$transaction(async (tx) => {
-    const priced = await priceLines(tx, { businessUnitId: outlet.businessUnitId, date: input.deliveryDate, channelId: outlet.channelId, lines: input.lines, specialOfferId: input.specialOfferId });
+    const priced = await priceLines(tx, { businessUnitId: outlet.businessUnitId, date: input.deliveryDate, outletId: outlet.id, channelId: outlet.channelId, lines: input.lines, specialOfferId: input.specialOfferId });
     const names = await requireItems(tx, outlet.businessUnitId, priced.lines.map((l) => l.itemId));
     const lines = priced.lines.map((l, i) => ({ lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate: l.rate, amount: l.amount }));
     const { subtotal, total } = priced;

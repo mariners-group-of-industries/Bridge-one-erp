@@ -5,6 +5,7 @@ import { db } from "@/lib/prisma/client";
 import { DATE, actorName, distributorInOffice, fromDbDate, num, r2, r3, requireEmployee, requireOutlet, toDbDate, unitIds, type Client } from "./common";
 import { logOrderVisit } from "./field-day.service";
 import { territoryFilters } from "./territory.service";
+import { activeOffersFor, freeUnits, productDiscount, specialDiscount, specialText, type ActiveOffer } from "./offer.service";
 
 /**
  * Retail Order as on Managerium: pick Base Point › Route › Market and a date, and
@@ -46,30 +47,6 @@ export async function pricedItems(client: Client, businessUnitIds: string[], day
   return [...byItem.values()].filter((i) => i.tp > 0).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-interface OfferRow {
-  id: string;
-  name: string;
-  itemId: string | null;
-  minQty: number;
-  minAmount: number;
-  percent: number;
-  amount: number;
-}
-
-/** Offers valid on `day` for an outlet of `channelId`. */
-async function offersFor(client: Client, businessUnitId: string, day: string, channelId: string | null): Promise<OfferRow[]> {
-  const d = toDbDate(day);
-  const rows = await client.rtmOffer.findMany({
-    where: { businessUnitId, isActive: true, validFrom: { lte: d }, validTo: { gte: d }, OR: [{ channelId: null }, ...(channelId ? [{ channelId }] : [])] },
-    orderBy: { name: "asc" },
-  });
-  return rows.map((o) => ({ id: o.id, name: o.name, itemId: o.itemId, minQty: num(o.minQty), minAmount: num(o.minAmount), percent: num(o.discountPercent), amount: num(o.discountAmount) }));
-}
-
-const offerDiscount = (o: OfferRow, amount: number) => Math.min(amount, r2((amount * o.percent) / 100 + o.amount));
-const offerText = (o: OfferRow) =>
-  [o.percent ? `${o.percent}%` : "", o.amount ? `${o.amount} Tk` : ""].filter(Boolean).join(" + ") + (o.minQty ? ` on ${o.minQty}+` : o.minAmount ? ` on ${o.minAmount} Tk+` : "");
-
 export interface PricedLine {
   itemId: string;
   qty: number;
@@ -77,47 +54,74 @@ export interface PricedLine {
   amount: number;
   discount: number;
   offerId: string | null;
+  /** Free goods from an Offer (rate 0). */
+  isFree: boolean;
+  /** Free goods: the item's name (it may have no price, so the page may not list it). */
+  name?: string;
 }
 
 /**
- * Prices an order: TP from Standard Price Setup, the best item offer each line
- * meets, then the special discount (a whole-order offer) when one is picked and
- * the order meets its minimum. Used by "Apply Offer" and again on save.
+ * Prices an order: TP from Standard Price Setup; per line the best Product Discount
+ * and the free goods of an Offer (Offer & Discount); then the Special Discount —
+ * the one picked, or else the best auto-applied one — when the order amount is in
+ * its From–To range. A Special Discount marked "only discount" replaces the item
+ * discounts. Used by "Apply Offer" and again on save.
  */
 export async function priceLines(
   client: Client,
-  input: { businessUnitId: string; date: string; channelId: string | null; lines: { itemId: string; qty: number }[]; specialOfferId?: string },
+  input: { businessUnitId: string; date: string; outletId: string; channelId: string | null; lines: { itemId: string; qty: number }[]; specialOfferId?: string },
 ) {
-  const [items, offers] = await Promise.all([pricedItems(client, [input.businessUnitId], input.date), offersFor(client, input.businessUnitId, input.date, input.channelId)]);
+  const [items, offers] = await Promise.all([
+    pricedItems(client, [input.businessUnitId], input.date),
+    activeOffersFor(client, { businessUnitId: input.businessUnitId, day: input.date, outletId: input.outletId, channelId: input.channelId }),
+  ]);
   const price = new Map(items.map((i) => [i.id, i]));
   const lines: PricedLine[] = [];
+  const free: PricedLine[] = [];
   for (const l of input.lines) {
     if (!(l.qty > 0)) continue;
     const item = price.get(l.itemId);
     if (!item) throw badRequest("Some items have no price in Standard Price Setup for this date.");
     const amount = r2(l.qty * item.tp);
     let best: { id: string; discount: number } | null = null;
+    let gift: { id: string; itemId: string; qty: number } | null = null;
     for (const o of offers) {
-      if (o.itemId !== l.itemId || l.qty < o.minQty || amount < o.minAmount) continue;
-      const discount = offerDiscount(o, amount);
-      if (discount > 0 && (!best || discount > best.discount)) best = { id: o.id, discount };
+      for (const ol of o.items) {
+        if (ol.itemId !== l.itemId) continue;
+        if (o.kind === "PRODUCT") {
+          const discount = productDiscount(ol, l.qty, item.tp);
+          if (discount > 0 && (!best || discount > best.discount)) best = { id: o.id, discount };
+        } else if (o.kind === "OFFER") {
+          const units = freeUnits(ol, l.qty);
+          if (units > 0 && (!gift || units > gift.qty)) gift = { id: o.id, itemId: ol.freeItemId, qty: units };
+        }
+      }
     }
-    lines.push({ itemId: l.itemId, qty: r3(l.qty), rate: item.tp, amount, discount: best?.discount ?? 0, offerId: best?.id ?? null });
+    lines.push({ itemId: l.itemId, qty: r3(l.qty), rate: item.tp, amount, discount: best?.discount ?? 0, offerId: best?.id ?? null, isFree: false });
+    if (gift) free.push({ itemId: gift.itemId, qty: r3(gift.qty), rate: 0, amount: 0, discount: 0, offerId: gift.id, isFree: true });
   }
   if (!lines.length) throw badRequest("Enter an order quantity for at least one item.");
   const subtotal = r2(lines.reduce((t, l) => t + l.amount, 0));
-  const itemDiscount = r2(lines.reduce((t, l) => t + l.discount, 0));
-  let special: { id: string; name: string; discount: number } | null = null;
+  const lineDiscount = r2(lines.reduce((t, l) => t + l.discount, 0));
+  const specials = offers.filter((o) => o.kind === "SPECIAL");
+  const baseOf = (o: ActiveOffer) => (o.isOnlyDiscount ? subtotal : r2(subtotal - lineDiscount));
+  let picked: ActiveOffer | null = null;
   if (input.specialOfferId) {
-    const o = offers.find((x) => x.id === input.specialOfferId && !x.itemId);
-    if (!o) throw badRequest("The special discount is not valid for this outlet on this date.");
-    const qty = lines.reduce((t, l) => t + l.qty, 0);
-    const base = r2(subtotal - itemDiscount);
-    if (qty < o.minQty || base < o.minAmount) throw badRequest(`${o.name} needs an order of at least ${o.minQty ? `${o.minQty} units` : `${o.minAmount} Tk`}.`);
-    special = { id: o.id, name: o.name, discount: offerDiscount(o, base) };
+    picked = specials.find((o) => o.id === input.specialOfferId) ?? null;
+    if (!picked) throw badRequest("The special discount is not valid for this outlet on this date.");
+    if (specialDiscount(picked, baseOf(picked)) <= 0) throw badRequest(`${picked.name} is for orders of ${picked.minAmount}${picked.maxAmount !== null ? ` to ${picked.maxAmount}` : "+"} Tk.`);
+  } else {
+    for (const o of specials.filter((x) => x.isAutoApplied)) if (specialDiscount(o, baseOf(o)) > (picked ? specialDiscount(picked, baseOf(picked)) : 0)) picked = o;
   }
+  if (picked?.isOnlyDiscount) for (const l of lines) Object.assign(l, { discount: 0, offerId: null });
+  const itemDiscount = r2(lines.reduce((t, l) => t + l.discount, 0));
+  const special = picked ? { id: picked.id, name: picked.name, discount: specialDiscount(picked, baseOf(picked)), auto: !input.specialOfferId } : null;
   const discount = r2(itemDiscount + (special?.discount ?? 0));
-  return { lines, subtotal, itemDiscount, special, discount, total: r2(subtotal - discount) };
+  if (free.length) {
+    const names = new Map((await client.item.findMany({ where: { id: { in: free.map((l) => l.itemId) } }, select: { id: true, name: true } })).map((i) => [i.id, i.name]));
+    for (const l of free) l.name = names.get(l.itemId);
+  }
+  return { lines: [...lines, ...free], subtotal, itemDiscount, special, discount, total: r2(subtotal - discount) };
 }
 
 // ── Outlet list (Base Point › Route › Market) ────────────────────────────────
@@ -240,7 +244,7 @@ export async function retailOrderForm(actor: Actor, raw: unknown) {
       },
     }),
     pricedItems(db(), [outlet.businessUnitId], f.date),
-    offersFor(db(), outlet.businessUnitId, f.date, outlet.channelId),
+    activeOffersFor(db(), { businessUnitId: outlet.businessUnitId, day: f.date, outletId: outlet.id, channelId: outlet.channelId }),
     territoryFilters(actor),
     db().rtmOrder.findFirst({ where: { outletId: outlet.id, orderDate: toDbDate(f.date), status: { not: "CANCELLED" } }, select: { id: true, number: true } }),
     db().rtmNoOrder.findUnique({ where: { outletId_orderDate: { outletId: outlet.id, orderDate: toDbDate(f.date) } }, select: { id: true, reason: true } }),
@@ -251,8 +255,20 @@ export async function retailOrderForm(actor: Actor, raw: unknown) {
   const pathNames = main ? (territory.layers.flatMap((l) => l.nodes).find((n) => n.id === main)?.path ?? []).map((id) => names.get(id) ?? "") : [];
   const salesForce = main ? territory.salesForce.filter((s) => s.nodeIds.includes(main)) : [];
 
-  const itemOffer = new Map<string, OfferRow>();
-  for (const o of offers) if (o.itemId && !itemOffer.has(o.itemId)) itemOffer.set(o.itemId, o);
+  /** What each item gets: its Product Discount and its Offer (free goods). */
+  const itemOffer = new Map<string, { text: string[]; minQty: number }>();
+  const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  for (const o of offers)
+    for (const ol of o.items) {
+      const entry = itemOffer.get(ol.itemId) ?? { text: [], minQty: 0 };
+      if (o.kind === "PRODUCT") entry.text.push(`${o.name}: ${ol.discountBy === "PERCENT" ? `${fmt(ol.discountValue)}%` : `${fmt(ol.discountValue)} Tk/unit`}${ol.maxQty ? ` (up to ${fmt(ol.maxQty)})` : ""}`);
+      else if (o.kind === "OFFER") {
+        const freeName = ol.freeItemId === ol.itemId ? "free" : `free ${items.find((i) => i.id === ol.freeItemId)?.name ?? "item"}`;
+        entry.text.push(`${o.name}: buy ${fmt(ol.buyQty)} get ${fmt(ol.freeQty)} ${freeName}`);
+        entry.minQty = entry.minQty ? Math.min(entry.minQty, ol.buyQty) : ol.buyQty;
+      }
+      itemOffer.set(ol.itemId, entry);
+    }
 
   return {
     outlet: {
@@ -270,9 +286,9 @@ export async function retailOrderForm(actor: Actor, raw: unknown) {
     categories: [...new Map(items.filter((i) => i.categoryId).map((i) => [i.categoryId!, { id: i.categoryId!, name: i.category ?? "" }])).values()].sort((a, b) => a.name.localeCompare(b.name)),
     items: items.map((i) => {
       const o = itemOffer.get(i.id);
-      return { ...i, offer: o ? `${o.name} (${offerText(o)})` : null, minQty: o?.minQty ?? 0 };
+      return { ...i, offer: o?.text.join(" · ") || null, minQty: o?.minQty ?? 0 };
     }),
-    specialDiscounts: offers.filter((o) => !o.itemId).map((o) => ({ id: o.id, name: `${o.name} (${offerText(o)})` })),
+    specialDiscounts: offers.filter((o) => o.kind === "SPECIAL").map((o) => ({ id: o.id, name: specialText(o), auto: o.isAutoApplied })),
     existingOrder: existing,
     noOrder: none,
   };
@@ -292,7 +308,7 @@ const priceSchema = z.object({
 export async function previewRetailOrder(actor: Actor, raw: unknown) {
   const input = priceSchema.parse(raw);
   const outlet = await requireOutlet(actor, input.outletId);
-  return priceLines(db(), { businessUnitId: outlet.businessUnitId, date: input.orderDate, channelId: outlet.channelId, lines: input.lines, specialOfferId: input.specialOfferId });
+  return priceLines(db(), { businessUnitId: outlet.businessUnitId, date: input.orderDate, outletId: outlet.id, channelId: outlet.channelId, lines: input.lines, specialOfferId: input.specialOfferId });
 }
 
 /** The phone's position when the sales rep saves in the field (logged as their visit). */

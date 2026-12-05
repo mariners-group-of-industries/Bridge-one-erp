@@ -29,6 +29,7 @@ import {
   type PlanDetail,
   type PlanReportRow,
   type PlanRow,
+  type TargetDomain,
   type TargetReportRow,
 } from "../schemas/target.schema";
 
@@ -67,7 +68,7 @@ function toBudgetRow(record: BudgetRecord, nameOf: (id: string | null) => string
     id: record.id,
     businessUnitId: record.businessUnitId,
     targetType: "EMPLOYEE",
-    basis: record.basis,
+    basis: record.basis as "AMOUNT" | "QUANTITY", // budgets are never COLLECTION
     year: record.year,
     total: round3(record.lines.reduce((sum, line) => sum + lineValue(record.basis, line), 0)),
     personCount: new Set(record.lines.map((line) => line.salesPersonId)).size,
@@ -169,7 +170,7 @@ export async function saveBudgetPerson(actor: Actor, id: string, raw: unknown): 
   await requireSalesPersons(existing.businessUnitId, [input.salesPersonId]);
   await db().$transaction(async (tx) => {
     await tx.salesTarget.deleteMany({ where: { budgetId: id, salesPersonId: input.salesPersonId } });
-    if (input.months.length) await tx.salesTarget.createMany({ data: budgetLines(existing.businessUnitId, existing.basis, existing.year, id, [input]) });
+    if (input.months.length) await tx.salesTarget.createMany({ data: budgetLines(existing.businessUnitId, existing.basis as "AMOUNT" | "QUANTITY", existing.year, id, [input]) });
     await tx.salesTargetBudget.update({ where: { id }, data: { updatedBy: actor.id } });
   });
   return getBudget(actor, id);
@@ -238,7 +239,7 @@ const planInclude = {
     include: { customer: { select: { name: true } }, customerGroup: { select: { name: true } }, item: { select: { name: true } } },
   },
   assignments: {
-    include: { salesPerson: { select: { name: true, designation: true } }, customerGroup: { select: { name: true } } },
+    include: { salesPerson: { select: { name: true, designation: true, territoryNodeId: true } }, customerGroup: { select: { name: true } } },
     orderBy: { createdAt: "asc" },
   },
 } satisfies Prisma.SalesTargetPlanInclude;
@@ -249,6 +250,7 @@ function toPlanRow(record: PlanRecord, nameOf: (id: string | null) => string | n
     id: record.id,
     number: record.number,
     name: record.name,
+    domain: (record.domain as TargetDomain) ?? "SALES",
     basis: record.basis,
     businessUnitId: record.businessUnitId,
     officeId: record.officeId,
@@ -271,6 +273,7 @@ export async function listPlans(actor: Actor, raw: unknown): Promise<PlanRow[]> 
     where: {
       businessUnitId: { in: unitIds },
       status: LIVE,
+      domain: query.domain,
       ...(query.officeId ? { officeId: query.officeId } : {}),
       ...(query.basis ? { basis: query.basis } : {}),
       ...(query.name ? { name: { contains: query.name, mode: "insensitive" } } : {}),
@@ -351,6 +354,7 @@ async function planData(actor: Actor, raw: unknown) {
       endDate: toDbDate(input.endDate),
       remarks: input.remarks,
       customerGroupWise: input.customerGroupWise,
+      domain: input.domain,
     },
     lines: input.lines.map((line, index) => ({
       lineNo: index + 1,
@@ -437,6 +441,45 @@ export async function deleteAssignment(actor: Actor, id: string): Promise<void> 
 
 // ─── Sales Target Report ─────────────────────────────────────────────────────
 
+type Amounts = { totalAmount: Prisma.Decimal; totalQty: Prisma.Decimal; customer: { customerGroupId: string | null }; lines: { qty: Prisma.Decimal; amount: Prisma.Decimal }[] };
+
+/**
+ * Achievement of an RTM target (RTM Sales Target): RTM deliveries less returns, and
+ * collections, of the outlets under the sales person's Sales Setup node (a TSM on a
+ * Territory gets every outlet below it), for distributors the target covers.
+ * Sales persons are not linked to the SR on RTM documents, so the area is the link.
+ */
+async function rtmAchievement(businessUnitId: string, nodeId: string | null, customer: Prisma.CustomerWhereInput, itemIds: string[], period: { gte: Date; lte: Date }) {
+  const none: [Amounts[], Amounts[], { amount: Prisma.Decimal; customer: { customerGroupId: string | null } }[]] = [[], [], []];
+  if (!nodeId) return none;
+  const nodes = await db().salesTerritoryNode.findMany({ where: { businessUnitId }, select: { id: true, parentId: true } });
+  const children = new Map<string, string[]>();
+  for (const n of nodes) if (n.parentId) children.set(n.parentId, [...(children.get(n.parentId) ?? []), n.id]);
+  const area = new Set<string>();
+  for (const stack = [nodeId]; stack.length; ) {
+    const id = stack.pop()!;
+    if (area.has(id)) continue;
+    area.add(id);
+    stack.push(...(children.get(id) ?? []));
+  }
+  const outletIds = [...new Set((await db().rtmOutletArea.findMany({ where: { nodeId: { in: [...area] } }, select: { outletId: true } })).map((a) => a.outletId))];
+  if (!outletIds.length) return none;
+  const where = { businessUnitId, outletId: { in: outletIds }, status: { notIn: ["CANCELLED", "REJECTED"] as ("CANCELLED" | "REJECTED")[] }, distributor: customer };
+  const lineSelect = { select: { itemId: true, qty: true, amount: true } };
+  const [deliveries, returns, collections] = await Promise.all([
+    db().rtmDelivery.findMany({ where: { ...where, deliveryDate: period }, select: { total: true, distributor: { select: { customerGroupId: true } }, lines: lineSelect } }),
+    db().rtmReturn.findMany({ where: { ...where, returnDate: period }, select: { total: true, distributor: { select: { customerGroupId: true } }, lines: lineSelect } }),
+    db().rtmCollection.findMany({ where: { ...where, collectionDate: period }, select: { amount: true, distributor: { select: { customerGroupId: true } } } }),
+  ]);
+  const shape = (row: { total: Prisma.Decimal; distributor: { customerGroupId: string | null }; lines: { itemId: string; qty: Prisma.Decimal; amount: Prisma.Decimal }[] }): Amounts => ({
+    totalAmount: row.total,
+    totalQty: row.lines.reduce((sum, l) => sum.plus(l.qty), new Prisma.Decimal(0)),
+    customer: row.distributor,
+    lines: itemIds.length ? row.lines.filter((l) => itemIds.includes(l.itemId)) : [],
+  });
+  return [deliveries.map(shape), returns.map(shape), collections.map((c) => ({ amount: c.amount, customer: c.distributor }))] as typeof none;
+}
+
 export async function planReport(actor: Actor, raw: unknown): Promise<PlanReportRow[]> {
   const query = planReportQuerySchema.parse(raw);
   const unitIds = await scopedBusinessUnitIds(actor);
@@ -444,6 +487,7 @@ export async function planReport(actor: Actor, raw: unknown): Promise<PlanReport
     where: {
       businessUnitId: { in: unitIds },
       status: LIVE,
+      domain: query.domain,
       ...(query.planId ? { id: query.planId } : {}),
       ...(query.officeId ? { officeId: query.officeId } : {}),
       ...(query.to ? { startDate: { lte: toDbDate(query.to) } } : {}),
@@ -472,7 +516,7 @@ export async function planReport(actor: Actor, raw: unknown): Promise<PlanReport
         ...(assignment.customerGroupId ? { AND: [{ customerGroupId: assignment.customerGroupId }] } : {}),
       };
       const scope = { businessUnitId: plan.businessUnitId, status: LIVE, salesPersonId: assignment.salesPersonId, customer };
-      const [deliveries, returns, collections] = await Promise.all([
+      const [deliveries, returns, collections] = plan.domain === "RTM" ? await rtmAchievement(plan.businessUnitId, assignment.salesPerson.territoryNodeId, customer, itemIds, period) : await Promise.all([
         db().salesDelivery.findMany({
           where: { ...scope, deliveryDate: period },
           select: {
@@ -526,7 +570,8 @@ export async function planReport(actor: Actor, raw: unknown): Promise<PlanReport
       const minimumCollection = num(assignment.minimumCollection);
       for (const [key, value] of buckets) {
         const achievedAmount = money(value.amount);
-        const achieved = quantity ? round3(value.qty) : achievedAmount;
+        // A Collection target is met by the money collected; a sales target by sales (taka or quantity).
+        const achieved = plan.basis === "COLLECTION" ? money(value.collection) : quantity ? round3(value.qty) : achievedAmount;
         const collection = money(value.collection);
         const earned = !query.byCustomerGroup && achieved >= targetAmount && collection >= minimumCollection;
         rows.push({
