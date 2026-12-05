@@ -875,8 +875,7 @@ function CreatePurchaseOrderForm({
               <SearchableCombobox
                 value={supplierId}
                 onChange={setSupplierId}
-                placeholder="Select/Search Supplier (min 3 letters)"
-                minCharsHint={3}
+                placeholder="Select/Search Supplier..."
                 options={suppliers.map((s) => ({
                   value: s.id,
                   label: s.name,

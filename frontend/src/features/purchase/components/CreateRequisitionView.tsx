@@ -19,7 +19,7 @@ import { fetchApi } from "@/lib/api";
 import { toast } from "@/components/purchase/Toast";
 import { Spinner } from "@/components/ui/spinner";
 import { usePurchasePermissions } from "@/features/purchase/lib/usePurchasePermissions";
-import { categoryNamesAt, type PurchaseFormOptions } from "@/features/purchase/components/PurchaseFormShared";
+import { categoryNamesAt, SearchableCombobox, type PurchaseFormOptions } from "@/features/purchase/components/PurchaseFormShared";
 import type { Office, Warehouse, Item, Supplier, PurchaseRequisition } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { BatchItemMark } from "@/components/ui/batch-mark";
@@ -1448,18 +1448,16 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
 
               {/* Select Supplier */}
               <div>
-                <select
+                <SearchableCombobox
                   value={supplierFilter}
-                  onChange={(e) => setSupplierFilter(e.target.value)}
-                  className="w-full h-8 text-xs border border-line-strong dark:border-slate-700 rounded px-2.5 py-1 bg-surface dark:bg-slate-800 text-ink-muted dark:text-slate-200 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
-                >
-                  <option value="">Select/Search Supplier (min 3 letters)</option>
-                  {suppliers.slice(0, 30).map((sup) => (
-                    <option key={sup.id} value={sup.id}>
-                      {sup.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSupplierFilter}
+                  placeholder="Select/Search Supplier..."
+                  options={suppliers.map((sup) => ({
+                    value: sup.id,
+                    label: sup.name,
+                    sublabel: `${sup.code}${sup.phone ? ` • ${sup.phone}` : ""}`,
+                  }))}
+                />
               </div>
             </div>
 
