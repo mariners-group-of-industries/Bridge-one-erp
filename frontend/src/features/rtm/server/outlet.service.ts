@@ -8,7 +8,7 @@ import { decideWithPipeline } from "@/lib/approval/engine";
 import { loadWorkbook } from "@/lib/excel/load-workbook";
 import { db } from "@/lib/prisma/client";
 import { getStorage } from "@/lib/storage";
-import { DATE, actorName, fromDbDate, num, requireDistributor, toDbDate, unitIds, inOffice, distributorInOffice, type Tx } from "./common";
+import { DATE, DISTRIBUTOR, actorName, fromDbDate, num, requireDistributor, toDbDate, unitIds, inOffice, distributorInOffice, type Tx } from "./common";
 import { getSettings } from "./masters.service";
 import { territoryFilters } from "./territory.service";
 
@@ -52,13 +52,21 @@ const outletSchema = z.object({
   competitorItems: text(300),
   regularSales: optNum,
   salesPeriod: z.preprocess((v) => (v === "" ? undefined : v), z.enum(SALES_PERIODS).optional()),
-  distributorId: z.guid("Select the distributor."),
+  /** Empty: the distributor of the main area's Base Point (Customer Profile › Base Point). */
+  distributorId: optUuid,
   channelId: optUuid,
   latitude: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().min(-90).max(90).optional()),
   longitude: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().min(-180).max(180).optional()),
   isActive: z.boolean().default(true),
   /** Sales Territory nodes (deepest picked per row); the first is the main one. */
   areaNodeIds: z.array(z.guid()).max(20).default([]),
+});
+
+/** Outlet Create / Edit (Managerium): contact number, owner name and contact person are required. */
+const outletFormSchema = outletSchema.extend({
+  phone: z.string({ error: "Enter the contact number." }).trim().min(1, "Enter the contact number.").regex(PHONE, "Enter a valid contact number."),
+  ownerName: z.string({ error: "Enter the owner name." }).trim().min(1, "Enter the owner name.").max(150),
+  contactPerson: z.string({ error: "Enter the contact person." }).trim().min(1, "Enter the contact person.").max(150),
 });
 
 // ── List ─────────────────────────────────────────────────────────────────────
@@ -153,6 +161,29 @@ export async function listOutlets(actor: Actor) {
 
 // ── Save ─────────────────────────────────────────────────────────────────────
 
+/**
+ * The distributor serving an area: the one whose Base Point (Customer Profile) is the
+ * area or the nearest node above it. Several on the same Base Point → the user picks.
+ */
+async function distributorOfArea(actor: Actor, nodeId: string | undefined): Promise<string> {
+  if (!nodeId) throw badRequest("Add the outlet's Base Point, Route and Market, or select its distributor.");
+  const units = await unitIds(actor);
+  const path: { id: string; name: string }[] = [];
+  for (let at: string | null = nodeId; at && path.length < 20; ) {
+    const node: { id: string; name: string; parentId: string | null } | null = await db().salesTerritoryNode.findFirst({ where: { id: at, businessUnitId: { in: units } }, select: { id: true, name: true, parentId: true } });
+    if (!node) break;
+    path.push(node);
+    at = node.parentId;
+  }
+  const found = await db().customer.findMany({ where: { businessUnitId: { in: units }, isActive: true, AND: [DISTRIBUTOR], basePointId: { in: path.map((n) => n.id) } }, select: { id: true, name: true, basePointId: true } });
+  for (const node of path) {
+    const here = found.filter((c) => c.basePointId === node.id);
+    if (here.length === 1) return here[0].id;
+    if (here.length > 1) throw badRequest(`Base Point ${node.name} has ${here.length} distributors (${here.map((c) => c.name).join(", ")}). Select the distributor.`);
+  }
+  throw badRequest(`No distributor is set for ${path.map((n) => n.name).reverse().join(" › ") || "this area"}. Select the distributor, or set this Base Point on the distributor's Customer Profile.`);
+}
+
 async function checkRefs(tx: Tx, businessUnitId: string, input: z.infer<typeof outletSchema>) {
   if (input.channelId && !(await tx.rtmChannel.findFirst({ where: { id: input.channelId, businessUnitId } }))) throw badRequest("The channel belongs to another business unit.");
   if (input.thanaId) {
@@ -211,8 +242,8 @@ async function nextOutletCode(tx: Tx, businessUnitId: string, prefix: string) {
 
 /** Creates (PENDING approval) or edits an outlet. Returns its id. */
 export async function saveOutlet(actor: Actor, raw: unknown, id?: string): Promise<{ id: string; code: string }> {
-  const input = outletSchema.parse(raw);
-  const distributor = await requireDistributor(actor, input.distributorId);
+  const input = outletFormSchema.parse(raw);
+  const distributor = await requireDistributor(actor, input.distributorId ?? (await distributorOfArea(actor, input.areaNodeIds[0])));
   const units = await unitIds(actor);
   const prefix = (await getSettings(distributor.businessUnitId)).outletCodePrefix;
   return db().$transaction(async (tx) => {
@@ -271,7 +302,7 @@ export async function outletFormOptions(actor: Actor) {
   const [districts, thanas, distributors, channels, used] = await Promise.all([
     db().district.findMany({ select: { id: true, name: true, division: true }, orderBy: { name: "asc" } }),
     db().thana.findMany({ select: { id: true, districtId: true, name: true }, orderBy: { name: "asc" } }),
-    db().customer.findMany({ where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true, ...inOffice() }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } }),
+    db().customer.findMany({ where: { businessUnitId: { in: units }, AND: [DISTRIBUTOR], isActive: true, ...inOffice() }, select: { id: true, code: true, name: true, basePointId: true }, orderBy: { name: "asc" } }),
     db().rtmChannel.findMany({ where: { businessUnitId: { in: units }, isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db().rtmOutlet.findMany({ where: { businessUnitId: { in: units } }, select: { category: true, businessType: true, outletGroup: true }, distinct: ["category", "businessType", "outletGroup"], take: 500 }),
   ]);
@@ -369,7 +400,7 @@ export async function outletTemplate(actor: Actor) {
   sheet.columns = BULK_COLUMNS.map(([h]) => ({ width: Math.max(14, h.length + 4) }));
   sheet.views = [{ state: "frozen", ySplit: 1 }];
   const [distributors, nodes] = await Promise.all([
-    db().customer.findMany({ where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true }, select: { code: true, name: true }, orderBy: { code: "asc" } }),
+    db().customer.findMany({ where: { businessUnitId: { in: units }, AND: [DISTRIBUTOR], isActive: true }, select: { code: true, name: true }, orderBy: { code: "asc" } }),
     db().salesTerritoryNode.findMany({ where: { businessUnitId: { in: units }, isActive: true }, select: { code: true, name: true, layer: { select: { name: true, level: true } } }, orderBy: [{ layer: { level: "desc" } }, { code: "asc" }] }),
   ]);
   const ref = book.addWorksheet("Codes");
@@ -407,7 +438,7 @@ export async function bulkCreateOutlets(actor: Actor, bytes: Uint8Array) {
   if (!rows.length) throw badRequest("The sheet has no outlets.");
   if (rows.length > 5000) throw badRequest("Upload at most 5,000 outlets at a time.");
   const [distributors, nodes] = await Promise.all([
-    db().customer.findMany({ where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR" }, select: { id: true, code: true, businessUnitId: true } }),
+    db().customer.findMany({ where: { businessUnitId: { in: units }, AND: [DISTRIBUTOR] }, select: { id: true, code: true, businessUnitId: true } }),
     db().salesTerritoryNode.findMany({ where: { businessUnitId: { in: units } }, select: { id: true, code: true, businessUnitId: true } }),
   ]);
   const dByCode = new Map(distributors.map((d) => [d.code.toLowerCase(), d]));

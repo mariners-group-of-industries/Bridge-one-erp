@@ -40,7 +40,7 @@ interface OrderForm {
   salesForce: { id: string; code: string; name: string }[];
   categories: { id: string; name: string }[];
   items: FormItem[];
-  specialDiscounts: { id: string; name: string }[];
+  specialDiscounts: { id: string; name: string; auto?: boolean }[];
   existingOrder: { id: string; number: string } | null;
   noOrder: { id: string; reason: string | null } | null;
   /** Direct deliveries allowed in RTM Configuration (Create Direct Delivery only). */
@@ -54,10 +54,10 @@ const MODES = {
 } as const;
 
 interface Priced {
-  lines: { itemId: string; qty: number; rate: number; amount: number; discount: number }[];
+  lines: { itemId: string; qty: number; rate: number; amount: number; discount: number; isFree?: boolean; name?: string }[];
   subtotal: number;
   itemDiscount: number;
-  special: { id: string; name: string; discount: number } | null;
+  special: { id: string; name: string; discount: number; auto?: boolean } | null;
   discount: number;
   total: number;
 }
@@ -105,7 +105,8 @@ export function CreateRetailOrderView({ mode = "order" }: { mode?: keyof typeof 
     return Number.isFinite(n) && n > 0 ? n : 0;
   };
   const lines = (data?.items ?? []).filter((i) => qtyOf(i.id) > 0).map((i) => ({ itemId: i.id, qty: qtyOf(i.id) }));
-  const discountOf = new Map(priced?.lines.map((l) => [l.itemId, l.discount]) ?? []);
+  const discountOf = new Map(priced?.lines.filter((l) => !l.isFree).map((l) => [l.itemId, l.discount]) ?? []);
+  const freeGoods = priced?.lines.filter((l) => l.isFree) ?? [];
   const subtotal = (data?.items ?? []).reduce((t, i) => t + qtyOf(i.id) * i.tp, 0);
   const discount = priced?.discount ?? 0;
   const blocked = Boolean(data?.existingOrder) || data?.allowed === false;
@@ -231,7 +232,7 @@ export function CreateRetailOrderView({ mode = "order" }: { mode?: keyof typeof 
                   setSpecialOfferId(e.target.value);
                   setPriced(null);
                 }}
-                options={options(data.specialDiscounts, (o) => o.name, (o) => o.id, data.specialDiscounts.length ? "None" : "No special discount today")}
+                options={options(data.specialDiscounts, (o) => o.name, (o) => o.id, !data.specialDiscounts.length ? "No special discount today" : data.specialDiscounts.some((o) => o.auto) ? "Auto (best that applies)" : "None")}
               />
               <TextField label="Remarks" className="min-w-48 flex-1" value={remarks} maxLength={500} onChange={(e) => setRemarks(e.target.value)} />
               <label className="relative w-full sm:w-64">
@@ -317,11 +318,16 @@ export function CreateRetailOrderView({ mode = "order" }: { mode?: keyof typeof 
                 <dd className="text-right tabular-nums">{money(subtotal)}</dd>
                 <dt className="text-ink-muted">Item offers</dt>
                 <dd className="text-right tabular-nums">{money(priced?.itemDiscount ?? 0)}</dd>
-                <dt className="text-ink-muted">Special discount</dt>
+                <dt className="text-ink-muted" title={priced?.special ? `${priced.special.name}${priced.special.auto ? " (auto applied)" : ""}` : undefined}>Special discount{priced?.special?.auto ? " (auto)" : ""}</dt>
                 <dd className="text-right tabular-nums">{money(priced?.special?.discount ?? 0)}</dd>
                 <dt className="font-semibold text-ink">Total</dt>
                 <dd className="text-right font-semibold tabular-nums">{money(subtotal - discount)}</dd>
               </dl>
+              {freeGoods.length > 0 && (
+                <div className="w-full rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800">
+                  <span className="font-semibold">Free goods (Offer):</span> {freeGoods.map((l) => `${l.name ?? "Item"} × ${fmtQty(l.qty)}`).join(", ")}
+                </div>
+              )}
             </div>
           </Card>
         </div>

@@ -619,7 +619,8 @@ model BusinessUnit {
   terms      TermsCondition[]
   userAccess UserBusinessUnitAccess[]
 
-  salesPersons     SalesPerson[]
+  salesPersons           SalesPerson[]
+  rtmEmployeeCashMemos   RtmEmployeeCashMemo[]
   customers        Customer[]
   items            Item[]
   salesDeliveries  SalesDelivery[]
@@ -873,8 +874,9 @@ model SalesPerson {
   targets      SalesTarget[]
   quotations   SalesQuotation[]
   salesOrders  SalesOrder[]
-  targetAssignments SalesTargetAssignment[]
-  commissions       SalesCommission[]
+  targetAssignments      SalesTargetAssignment[]
+  commissions            SalesCommission[]
+  rtmEmployeeCashMemos   RtmEmployeeCashMemo[]
 
   @@unique([businessUnitId, code])
   @@map("sales_persons")
@@ -1082,6 +1084,9 @@ model Item {
   rtmOffers            RtmOffer[]
   rtmTargets           RtmTarget[]
   @@unique([businessUnitId, code])
+  rtmChannelItems RtmChannelItem[] @relation("RtmChannelItems")
+  rtmOfferItems     RtmOfferItem[] @relation("RtmOfferItems")
+  rtmOfferFreeItems RtmOfferItem[] @relation("RtmOfferFreeItems")
   @@map("items")
 }
 
@@ -1517,6 +1522,8 @@ model SalesTarget {
 enum TargetBasis {
   AMOUNT
   QUANTITY
+  /// Sales target plans only: a collection target (taka collected).
+  COLLECTION
 }
 
 enum CommissionBasis {
@@ -1562,6 +1569,7 @@ model SalesTargetPlan {
   remarks           String?        @db.VarChar(500)
   /// Lines name customer groups instead of customers.
   customerGroupWise Boolean        @default(false)
+  domain            String         @default("SALES") @db.VarChar(10)
   status            SalesDocStatus @default(SUBMITTED)
   createdBy         String?        @db.VarChar(100)
   updatedBy         String?        @db.VarChar(100)
@@ -1575,6 +1583,7 @@ model SalesTargetPlan {
 
   @@unique([businessUnitId, number])
   @@index([officeId, startDate])
+  @@index([businessUnitId, domain, startDate])
   @@map("sales_target_plans")
 }
 
@@ -2059,6 +2068,7 @@ model SalesTerritoryLayer {
   businessUnit      BusinessUnit         @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   nodes             SalesTerritoryNode[]
   rtmLayerTransfers RtmLayerTransfer[]
+  rtmOffers         RtmOffer[]         @relation("RtmOfferLayer")
 
   @@unique([businessUnitId, level])
   @@unique([businessUnitId, code])
@@ -2088,6 +2098,7 @@ model SalesTerritoryNode {
   salesArea    SalesArea?               @relation(fields: [salesAreaId], references: [id], onDelete: SetNull)
   employees    SalesTerritoryEmployee[]
   rtmLayerTransfersOut RtmLayerTransfer[] @relation("RtmLayerTransferSource")
+  rtmOffers            RtmOffer[]         @relation("RtmOfferNode")
   rtmLayerTransfersIn  RtmLayerTransfer[] @relation("RtmLayerTransferDestination")
   rtmTourPlans         RtmTourPlan[]      @relation("RtmTourPlanPoint")
   rtmCalendarDays      RtmSrCalendarDay[] @relation("RtmSrCalendarRoute")
@@ -5430,15 +5441,35 @@ model RtmChannel {
   name           String   @db.VarChar(100)
   description    String?  @db.VarChar(300)
   isActive       Boolean  @default(true)
+  /// Who created / last saved the channel (Managerium "Action By").
+  createdBy      String?  @db.VarChar(150)
+  updatedBy      String?  @db.VarChar(150)
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
-  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  businessUnit BusinessUnit     @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   outlets      RtmOutlet[]
   offers       RtmOffer[]
+  items        RtmChannelItem[]
 
   @@unique([businessUnitId, code])
   @@map("rtm_channels")
+}
+
+/// Items (SKUs) sold through a distribution channel (Managerium Distribution Channel Setup).
+model RtmChannelItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  channelId String   @db.Uuid
+  itemId    String   @db.Uuid
+  lineNo    Int      @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  channel RtmChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  item    Item       @relation("RtmChannelItems", fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([channelId, itemId])
+  @@index([itemId])
+  @@map("rtm_channel_items")
 }
 
 /// A retail outlet served by one distributor on one route.
@@ -5499,6 +5530,7 @@ model RtmOutlet {
   collections  RtmCollection[]
   returns      RtmReturn[]
   visits       RtmVisit[]
+  offers       RtmOfferOutlet[]
 
   @@unique([businessUnitId, code])
   @@index([distributorId])
@@ -5581,6 +5613,8 @@ model RtmOrderLine {
   amount       Decimal @db.Decimal(14, 2)
   /// Item offer discount on this line (the order's `discount` includes it).
   discount     Decimal @default(0) @db.Decimal(14, 2)
+  /// Free goods from an Offer (rate 0).
+  isFree       Boolean @default(false)
   deliveredQty Decimal @default(0) @db.Decimal(14, 3)
 
   order RtmOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -5953,28 +5987,105 @@ model RtmVisit {
 }
 
 /// Trade offer on retail orders: a discount when the order meets the minimum.
+/// RTM Offer & Discount (Managerium). kind: SPECIAL = Special Discount (on the whole
+/// order, by order amount), PRODUCT = Product Discount (per item), OFFER = free items.
 model RtmOffer {
-  id              String   @id @default(uuid()) @db.Uuid
-  businessUnitId  String   @db.Uuid
-  name            String   @db.VarChar(150)
-  channelId       String?  @db.Uuid
-  itemId          String?  @db.Uuid
-  minQty          Decimal? @db.Decimal(14, 3)
-  minAmount       Decimal? @db.Decimal(14, 2)
-  discountPercent Decimal? @db.Decimal(5, 2)
-  discountAmount  Decimal? @db.Decimal(14, 2)
-  validFrom       DateTime @db.Date
-  validTo         DateTime @db.Date
-  isActive        Boolean  @default(true)
-  createdBy       String   @db.VarChar(150)
-  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  id              String    @id @default(uuid()) @db.Uuid
+  businessUnitId  String    @db.Uuid
+  kind            String    @default("PRODUCT") @db.VarChar(10)
+  code            String?   @db.VarChar(30)
+  name            String    @db.VarChar(150)
+  /// Layer / Layer Wise: the Sales Setup node the offer covers (and every node below); null = all.
+  layerId         String?   @db.Uuid
+  nodeId          String?   @db.Uuid
+  /// Outlet group (Distribution Channel); null = every channel.
+  channelId       String?   @db.Uuid
+  itemId          String?   @db.Uuid
+  minQty          Decimal?  @db.Decimal(14, 3)
+  /// Special Discount: From Amount / To Amount of the order.
+  minAmount       Decimal?  @db.Decimal(14, 2)
+  maxAmount       Decimal?  @db.Decimal(14, 2)
+  /// PERCENT or AMOUNT (Special Discount).
+  discountBy      String?   @db.VarChar(10)
+  discountPercent Decimal?  @db.Decimal(5, 2)
+  discountAmount  Decimal?  @db.Decimal(14, 2)
+  /// Product Discount: ALL, CASH or CREDIT.
+  paymentType     String?   @db.VarChar(10)
+  /// Offer: ITEM (buy items, get items free).
+  offerType       String?   @db.VarChar(20)
+  startAt         DateTime? @db.Timestamptz(3)
+  endAt           DateTime? @db.Timestamptz(3)
+  /// The days of startAt / endAt (Asia/Dhaka), for date filters and order pricing.
+  validFrom       DateTime  @db.Date
+  validTo         DateTime  @db.Date
+  isActive        Boolean   @default(true)
+  /// Special Discount: open to every outlet (no outlet list).
+  isOpen          Boolean   @default(false)
+  /// Special Discount: when it applies, item discounts are not given.
+  isOnlyDiscount  Boolean   @default(false)
+  /// Special Discount: applied without being picked on the order.
+  isAutoApplied   Boolean   @default(false)
+  remarks         String?   @db.VarChar(500)
+  attachmentKey   String?   @db.VarChar(300)
+  attachmentName  String?   @db.VarChar(255)
+  attachmentType  String?   @db.VarChar(100)
+  createdBy       String    @db.VarChar(150)
+  updatedBy       String?   @db.VarChar(150)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
 
-  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  channel      RtmChannel?  @relation(fields: [channelId], references: [id], onDelete: SetNull)
-  item         Item?        @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  businessUnit BusinessUnit         @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  layer        SalesTerritoryLayer? @relation("RtmOfferLayer", fields: [layerId], references: [id], onDelete: SetNull)
+  node         SalesTerritoryNode?  @relation("RtmOfferNode", fields: [nodeId], references: [id], onDelete: SetNull)
+  channel      RtmChannel?          @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  item         Item?                @relation(fields: [itemId], references: [id], onDelete: SetNull)
   orders       RtmOrder[]
+  items        RtmOfferItem[]
+  outlets      RtmOfferOutlet[]
 
+  @@index([businessUnitId, kind])
   @@map("rtm_offers")
+}
+
+/// An item of a Product Discount (discount per unit) or an Offer (buy qty, get free qty).
+model RtmOfferItem {
+  id              String   @id @default(uuid()) @db.Uuid
+  offerId         String   @db.Uuid
+  lineNo          Int
+  itemId          String   @db.Uuid
+  /// Product Discount: PERCENT (of the trade price) or AMOUNT (Tk per unit).
+  discountBy      String?  @db.VarChar(10)
+  discountValue   Decimal? @db.Decimal(14, 2)
+  internalPercent Decimal? @db.Decimal(5, 2)
+  supplierPercent Decimal? @db.Decimal(5, 2)
+  /// Product Discount: units per order the discount covers. Offer: most free units per order.
+  maxQty          Decimal? @db.Decimal(14, 3)
+  /// Offer: every buyQty of the item gives freeQty of freeItem (the item itself when null).
+  buyQty          Decimal? @db.Decimal(14, 3)
+  freeItemId      String?  @db.Uuid
+  freeQty         Decimal? @db.Decimal(14, 3)
+
+  offer    RtmOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  item     Item     @relation("RtmOfferItems", fields: [itemId], references: [id], onDelete: Restrict)
+  freeItem Item?    @relation("RtmOfferFreeItems", fields: [freeItemId], references: [id], onDelete: Restrict)
+
+  @@unique([offerId, itemId])
+  @@index([itemId])
+  @@map("rtm_offer_items")
+}
+
+/// Outlets a Special Discount is given to (Outlet Setup), unless it is open.
+model RtmOfferOutlet {
+  id       String @id @default(uuid()) @db.Uuid
+  offerId  String @db.Uuid
+  outletId String @db.Uuid
+
+  offer  RtmOffer  @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  outlet RtmOutlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@unique([offerId, outletId])
+  @@index([outletId])
+  @@map("rtm_offer_outlets")
 }
 
 /// Monthly target for a sales representative and / or distributor (optionally one item).
@@ -5997,6 +6108,28 @@ model RtmTarget {
 
   @@index([businessUnitId, month])
   @@map("rtm_targets")
+}
+
+/// Monthly cash memo target per sales force employee (RTM › RTM Sales Target › Employee Cash Memo).
+model RtmEmployeeCashMemo {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  salesPersonId  String   @db.Uuid
+  year           Int
+  month          Int
+  targetType     String   @default("QTY") @db.VarChar(20)
+  memoQty        Decimal  @default(0) @db.Decimal(14, 3)
+  createdBy      String?  @db.VarChar(100)
+  updatedBy      String?  @db.VarChar(100)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  salesPerson  SalesPerson  @relation(fields: [salesPersonId], references: [id], onDelete: Cascade)
+
+  @@unique([businessUnitId, salesPersonId, year, month, targetType])
+  @@index([businessUnitId, year, month])
+  @@map("rtm_employee_cash_memos")
 }
 
 /// RTM settings per business unit (Configuration page).

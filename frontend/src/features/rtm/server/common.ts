@@ -73,13 +73,16 @@ export const employeeInOffice = <K extends string>(name: K): Partial<Record<K, {
 };
 
 /** A distributor: a customer of type DISTRIBUTOR the actor can see. */
+/** A distributor: a customer of type Distributor, or one marked "Is Distributor" in its Customer Profile. */
+export const DISTRIBUTOR: Prisma.CustomerWhereInput = { OR: [{ customerType: "DISTRIBUTOR" }, { isDistributor: true }] };
+
 export async function requireDistributor(actor: Actor, id: string, client: Client = db()) {
   const units = await unitIds(actor);
   const d = await client.customer.findFirst({
-    where: { id, customerType: "DISTRIBUTOR", businessUnitId: { in: units } },
+    where: { id, AND: [DISTRIBUTOR], businessUnitId: { in: units } },
     select: { id: true, name: true, code: true, businessUnitId: true },
   });
-  if (!d) throw badRequest("Select a distributor (a customer of type Distributor).");
+  if (!d) throw badRequest("Select a distributor (a customer of type Distributor, or marked Is Distributor).");
   return d;
 }
 

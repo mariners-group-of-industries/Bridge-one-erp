@@ -35,6 +35,10 @@ export const get = (fn: (actor: Actor, q: Query) => Promise<unknown>) =>
 export const write = (fn: (actor: Actor, body: unknown) => Promise<unknown>, status = 200) =>
   apiHandler("sales:write", async (request, _c, actor) => ok((await fn(actor, await body(request))) ?? null, status));
 
+/** A read of one record (`/[id]`). */
+export const getId = (fn: (actor: Actor, id: string) => Promise<unknown>) =>
+  apiHandler<IdContext>("sales:read", async (_request, { params }, actor) => ok(await fn(actor, parseId((await params).id, "Record"))));
+
 export const writeId = (fn: (actor: Actor, id: string, body: unknown) => Promise<unknown>) =>
   apiHandler<IdContext>("sales:write", async (request, { params }, actor) => ok((await fn(actor, parseId((await params).id, "Record"), await body(request))) ?? null));
 

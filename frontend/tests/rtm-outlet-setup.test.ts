@@ -41,7 +41,7 @@ beforeEach(async () => {
   }
 });
 
-const outlet = (extra: Record<string, unknown> = {}) => ({ name: "Karim Store", nameBn: "করিম স্টোর", partnerCode: "P-100", distributorId, phone: "01711000000", salesPeriod: "MONTHLY", regularSales: "25000", areaNodeIds: [node["MKT-1"]], ...extra });
+const outlet = (extra: Record<string, unknown> = {}) => ({ name: "Karim Store", nameBn: "করিম স্টোর", partnerCode: "P-100", distributorId, phone: "01711000000", ownerName: "Abdul Karim", contactPerson: "Rafiq", salesPeriod: "MONTHLY", regularSales: "25000", areaNodeIds: [node["MKT-1"]], ...extra });
 
 describe("Outlet Setup", () => {
   it("creates an outlet waiting for approval, with its territory path in the list", async () => {
@@ -77,6 +77,22 @@ describe("Outlet Setup", () => {
     expect(row).toMatchObject({ areaNodeIds: [node["RTE-1"], node["MKT-1"]], route: "Route One", moreAreas: 1 });
     expect(row.market).toBeUndefined();
     await expect(saveOutlet(adminActor, outlet({ areaNodeIds: [node["MKT-1"], node["MKT-1"]] }), id)).rejects.toThrow(/added twice/);
+  });
+
+  it("requires contact number, owner name and contact person", async () => {
+    await expect(saveOutlet(adminActor, outlet({ phone: "" }))).rejects.toThrow(/contact number/);
+    await expect(saveOutlet(adminActor, outlet({ ownerName: "" }))).rejects.toThrow(/owner name/);
+    await expect(saveOutlet(adminActor, outlet({ contactPerson: "  " }))).rejects.toThrow(/contact person/);
+  });
+
+  it("takes the distributor of the main area's Base Point when none is selected", async () => {
+    // A customer marked "Is Distributor" (not of type Distributor) on Base Point One.
+    const onBase = (await testPrisma().customer.create({ data: { businessUnitId, code: "D-002", name: "Base Distributor", isDistributor: true, basePointId: node["BP-1"] } })).id;
+    const { id } = await saveOutlet(adminActor, outlet({ distributorId: "", partnerCode: "" }));
+    expect((await listOutlets(adminActor)).find((o) => o.id === id)?.distributorId).toBe(onBase);
+    await expect(saveOutlet(adminActor, outlet({ distributorId: "", partnerCode: "", areaNodeIds: [] }))).rejects.toThrow(/Add the outlet's Base Point/);
+    await testPrisma().customer.create({ data: { businessUnitId, code: "D-003", name: "Second Distributor", isDistributor: true, basePointId: node["BP-1"] } });
+    await expect(saveOutlet(adminActor, outlet({ distributorId: "", partnerCode: "" }))).rejects.toThrow(/2 distributors/);
   });
 
   it("stores, reads and removes the outlet image", async () => {

@@ -79,10 +79,10 @@ beforeEach(async () => {
   await db.standardPrice.create({ data: { businessUnitId: bu, itemId: item.ATTA, effectiveFrom: day("2026-12-01"), tradingPrice: 55, mrp: 70 } });
   await db.standardPrice.create({ data: { businessUnitId: bu, itemId: item.TRINK, effectiveFrom: day("2026-01-01"), tradingPrice: 3.96, mrp: 5 } });
 
-  // Offers: 10% on Atta from 10 pcs; a special discount of 20 Tk on orders of 500 Tk+.
+  // Offers: a Product Discount of 10% on Atta; a Special Discount of 20 Tk on orders of 500 Tk+ (every outlet).
   const offer = { businessUnitId: bu, validFrom: day("2026-12-01"), validTo: day("2026-12-31"), createdBy: "test" };
-  await db.rtmOffer.create({ data: { ...offer, name: "Atta 10%", itemId: item.ATTA, minQty: 10, discountPercent: 10 } });
-  specialId = (await db.rtmOffer.create({ data: { ...offer, name: "Big basket", minAmount: 500, discountAmount: 20 } })).id;
+  await db.rtmOffer.create({ data: { ...offer, kind: "PRODUCT", name: "Atta 10%", items: { create: [{ lineNo: 1, itemId: item.ATTA, discountBy: "PERCENT", discountValue: 10 }] } } });
+  specialId = (await db.rtmOffer.create({ data: { ...offer, kind: "SPECIAL", name: "Big basket", isOpen: true, minAmount: 500, discountBy: "AMOUNT", discountAmount: 20 } })).id;
 
   const newOutlet = async (code: string, market: string) => {
     const o = await db.rtmOutlet.create({ data: { businessUnitId: bu, code, name: `Outlet ${code}`, distributorId, createdBy: "test", areas: { create: [{ nodeId: node[market], lineNo: 1 }] } } });
@@ -120,7 +120,7 @@ describe("Create Retail Order", () => {
   it("shows only items priced in Standard Price Setup, at the TP and MRP of the order date", async () => {
     const form = await retailOrderForm(adminActor, { outletId: outlet["O-1"], date: DATE });
     expect(form.items.map((i) => [i.code, i.tp, i.mrp, i.minQty])).toEqual([
-      ["ATTA", 55, 70, 10],
+      ["ATTA", 55, 70, 0],
       ["TRINK", 3.96, 5, 0],
     ]);
     expect(form.items[0].offer).toMatch(/Atta 10%/);
@@ -138,8 +138,8 @@ describe("Create Retail Order", () => {
     expect(priced.lines.map((l) => l.discount)).toEqual([55, 0]);
     expect(priced.special?.discount).toBe(20);
     expect(priced.total).toBe(673);
-    // Below the minimum: no item offer; special discount refused.
-    await expect(previewRetailOrder(adminActor, { outletId: outlet["O-1"], orderDate: DATE, specialOfferId: specialId, lines: [{ itemId: item.ATTA, qty: 2 }] })).rejects.toThrow(/at least 500/);
+    // Below the From Amount: the special discount is refused.
+    await expect(previewRetailOrder(adminActor, { outletId: outlet["O-1"], orderDate: DATE, specialOfferId: specialId, lines: [{ itemId: item.ATTA, qty: 2 }] })).rejects.toThrow(/orders of 500/);
     await expect(previewRetailOrder(adminActor, { outletId: outlet["O-1"], orderDate: DATE, lines: [{ itemId: item.FOIL, qty: 1 }] })).rejects.toThrow(/Standard Price/);
   });
 
@@ -215,16 +215,16 @@ describe("Retail Collection", () => {
     const sheet = () => collectionSheet(adminActor, { ...area(), date: DATE });
     expect((await sheet()).map((r) => [r.outletCode, r.delivered, r.collected, r.rest, r.due, r.srId])).toEqual([
       ["O-1", 594, 0, 594, 594, srId],
-      ["O-2", 0, 0, 0, 110, srId],
+      ["O-2", 0, 0, 0, 99, srId], // 2 × 55 less the 10% Atta discount
     ]);
 
     await expect(createCollection(adminActor, { outletId: outlet["O-1"], collectionDate: DATE, amount: 600 })).rejects.toThrow(/owes 594/);
     await expect(createCollection(adminActor, { outletId: outlet["O-1"], collectionDate: DATE, amount: 100, method: "BANK" })).rejects.toThrow(/reference/);
     const paid = await createCollection(adminActor, { outletId: outlet["O-1"], collectionDate: DATE, amount: 400, srId });
-    await createCollection(adminActor, { outletId: outlet["O-2"], collectionDate: DATE, amount: 110, method: "MFS", reference: "BK-7781" });
+    await createCollection(adminActor, { outletId: outlet["O-2"], collectionDate: DATE, amount: 99, method: "MFS", reference: "BK-7781" });
     expect((await sheet()).map((r) => [r.outletCode, r.collected, r.rest, r.due, r.collections])).toEqual([
       ["O-1", 400, 194, 194, 1],
-      ["O-2", 110, 0, 0, 1],
+      ["O-2", 99, 0, 0, 1],
     ]);
     await expect(createCollection(adminActor, { outletId: outlet["O-2"], collectionDate: DATE, amount: 1 })).rejects.toThrow(/owes nothing/);
 

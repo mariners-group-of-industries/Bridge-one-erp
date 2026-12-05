@@ -2,7 +2,7 @@ import { z } from "zod";
 import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
-import { DATE, MONTH, actorName, fromDbDate, num, requireDistributor, requireEmployee, toDbDate, unitIds, inOffice, distributorInOffice, selectedOffice } from "./common";
+import { DISTRIBUTOR, MONTH, actorName, num, requireDistributor, requireEmployee, unitIds, inOffice, distributorInOffice, selectedOffice } from "./common";
 
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
 const uuid = z.guid();
@@ -76,7 +76,7 @@ export async function saveSettings(actor: Actor, raw: unknown) {
 export async function lookups(actor: Actor) {
   const units = await unitIds(actor);
   const [distributors, outlets, channels, routes, srs, items] = await Promise.all([
-    db().customer.findMany({ where: { businessUnitId: { in: units }, customerType: "DISTRIBUTOR", isActive: true, ...inOffice() }, select: { id: true, code: true, name: true, businessUnitId: true }, orderBy: { name: "asc" } }),
+    db().customer.findMany({ where: { businessUnitId: { in: units }, AND: [DISTRIBUTOR], isActive: true, ...inOffice() }, select: { id: true, code: true, name: true, businessUnitId: true }, orderBy: { name: "asc" } }),
     // Only approved outlets take orders (Outlet Setup Approval).
     db().rtmOutlet.findMany({ where: { businessUnitId: { in: units }, isActive: true, approvalStatus: "APPROVED", ...distributorInOffice() }, select: { id: true, code: true, name: true, distributorId: true, channelId: true, routeId: true }, orderBy: { name: "asc" } }),
     db().rtmChannel.findMany({ where: { businessUnitId: { in: units }, isActive: true }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } }),
@@ -96,108 +96,114 @@ export async function lookups(actor: Actor) {
 
 // ── Distribution channels ────────────────────────────────────────────────────
 
-const channelSchema = z.object({ code: z.string().trim().min(1).max(20), name: z.string().trim().min(1).max(100), description: text(300), isActive: z.boolean().default(true) });
+/**
+ * Distribution Channel (Managerium): a name and the items (SKUs) sold through it. The code
+ * is given automatically when left empty; "Action By" is whoever saved it last.
+ */
+const channelSchema = z.object({
+  code: z.string().trim().max(20).optional().transform((v) => v || undefined),
+  name: z.string().trim().min(1, "Enter the channel name.").max(100),
+  description: text(300),
+  isActive: z.boolean().default(true),
+  itemIds: z.array(z.guid()).min(1, "Add at least one item.").max(5000),
+});
 
 export async function listChannels(actor: Actor) {
   const units = await unitIds(actor);
-  const rows = await db().rtmChannel.findMany({ where: { businessUnitId: { in: units } }, include: { _count: { select: { outlets: true } } }, orderBy: { code: "asc" } });
-  return rows.map((c) => ({ id: c.id, code: c.code, name: c.name, description: c.description, isActive: c.isActive, outlets: c._count.outlets, updatedAt: c.updatedAt.toISOString() }));
+  const rows = await db().rtmChannel.findMany({ where: { businessUnitId: { in: units } }, include: { _count: { select: { outlets: true, items: true } } }, orderBy: { code: "asc" } });
+  return rows.map((c) => ({
+    id: c.id,
+    code: c.code,
+    name: c.name,
+    description: c.description,
+    isActive: c.isActive,
+    outlets: c._count.outlets,
+    items: c._count.items,
+    actionBy: c.updatedBy ?? c.createdBy,
+    updatedAt: c.updatedAt.toISOString(),
+  }));
+}
+
+/** Category › Sub Category › Minor Category names of each category id (levels 1–3). */
+export async function categoryPaths(units: string[]) {
+  const all = await db().itemCategory.findMany({ where: { businessUnitId: { in: units } }, select: { id: true, parentId: true, level: true, name: true } });
+  const byId = new Map(all.map((c) => [c.id, c]));
+  const paths = new Map<string, { category: string | null; subCategory: string | null; minorCategory: string | null; ids: string[] }>();
+  for (const c of all) {
+    const out = { category: null as string | null, subCategory: null as string | null, minorCategory: null as string | null, ids: [] as string[] };
+    for (let at: typeof c | undefined = c; at; at = at.parentId ? byId.get(at.parentId) : undefined) {
+      out.ids.push(at.id);
+      if (at.level === 1) out.category = at.name;
+      else if (at.level === 2) out.subCategory = at.name;
+      else if (at.level === 3) out.minorCategory = at.name;
+    }
+    paths.set(c.id, out);
+  }
+  return { all, paths };
+}
+
+export const itemRow = (i: { id: string; code: string; name: string; uom: string; itemType: string | null; categoryId: string | null }, paths: Awaited<ReturnType<typeof categoryPaths>>["paths"]) => {
+  const p = i.categoryId ? paths.get(i.categoryId) : undefined;
+  return { id: i.id, code: i.code, name: i.name, uom: i.uom, itemType: i.itemType, category: p?.category ?? null, subCategory: p?.subCategory ?? null, minorCategory: p?.minorCategory ?? null, categoryIds: p?.ids ?? [] };
+};
+export const ITEM_SELECT = { id: true, code: true, name: true, uom: true, itemType: true, categoryId: true } as const;
+
+/** One channel with its items (Distribution Channel Setup / view). */
+export async function getChannel(actor: Actor, id: string) {
+  const units = await unitIds(actor);
+  const c = await db().rtmChannel.findFirst({ where: { id, businessUnitId: { in: units } }, include: { items: { orderBy: { lineNo: "asc" }, select: { item: { select: ITEM_SELECT } } } } });
+  if (!c) throw notFound("Channel");
+  const { paths } = await categoryPaths([c.businessUnitId]);
+  return { id: c.id, code: c.code, name: c.name, description: c.description, isActive: c.isActive, actionBy: c.updatedBy ?? c.createdBy, items: c.items.map((ci) => itemRow(ci.item, paths)) };
+}
+
+/** Category tree and active items to pick from. */
+export async function channelOptions(actor: Actor) {
+  const units = [await primaryUnit(actor)];
+  const [{ all, paths }, items] = await Promise.all([categoryPaths(units), db().item.findMany({ where: { businessUnitId: { in: units }, isActive: true }, select: ITEM_SELECT, orderBy: { name: "asc" } })]);
+  return {
+    categories: all.map((c) => ({ id: c.id, parentId: c.parentId, level: c.level, name: c.name })).sort((a, b) => a.name.localeCompare(b.name)),
+    items: items.map((i) => itemRow(i, paths)),
+  };
 }
 
 export async function saveChannel(actor: Actor, raw: unknown, id?: string) {
   const input = channelSchema.parse(raw);
   const units = await unitIds(actor);
-  if (id) {
-    const existing = await db().rtmChannel.findFirst({ where: { id, businessUnitId: { in: units } } });
-    if (!existing) throw notFound("Channel");
-    await db().rtmChannel.update({ where: { id }, data: input });
-  } else {
-    await db().rtmChannel.create({ data: { ...input, businessUnitId: await primaryUnit(actor) } });
-  }
-  return listChannels(actor);
+  const itemIds = [...new Set(input.itemIds)];
+  const by = actorName(actor);
+  const newUnit = id ? undefined : await primaryUnit(actor);
+  return db().$transaction(async (tx) => {
+    let channel: { id: string; businessUnitId: string };
+    if (id) {
+      const existing = await tx.rtmChannel.findFirst({ where: { id, businessUnitId: { in: units } }, select: { id: true, businessUnitId: true, code: true } });
+      if (!existing) throw notFound("Channel");
+      channel = existing;
+    } else channel = { id: "", businessUnitId: newUnit! };
+    if ((await tx.item.count({ where: { id: { in: itemIds }, businessUnitId: channel.businessUnitId } })) !== itemIds.length) throw badRequest("Some items are not in this business unit.");
+    const clash = await tx.rtmChannel.findFirst({ where: { businessUnitId: channel.businessUnitId, name: { equals: input.name, mode: "insensitive" }, ...(id ? { id: { not: id } } : {}) }, select: { id: true } });
+    if (clash) throw badRequest(`A channel named "${input.name}" already exists.`);
+    const data = { name: input.name, description: input.description ?? null, isActive: input.isActive, updatedBy: by };
+    if (id) {
+      await tx.rtmChannel.update({ where: { id }, data: { ...data, ...(input.code ? { code: input.code } : {}) } });
+      await tx.rtmChannelItem.deleteMany({ where: { channelId: id } });
+    } else {
+      let code = input.code;
+      if (!code) for (let n = (await tx.rtmChannel.count({ where: { businessUnitId: channel.businessUnitId } })) + 1; ; n++) {
+        code = `CH-${String(n).padStart(3, "0")}`;
+        if (!(await tx.rtmChannel.findFirst({ where: { businessUnitId: channel.businessUnitId, code }, select: { id: true } }))) break;
+      }
+      else if (await tx.rtmChannel.findFirst({ where: { businessUnitId: channel.businessUnitId, code }, select: { id: true } })) throw badRequest(`Channel code ${code} is already used.`);
+      channel.id = (await tx.rtmChannel.create({ data: { ...data, code: code!, businessUnitId: channel.businessUnitId, createdBy: by }, select: { id: true } })).id;
+    }
+    await tx.rtmChannelItem.createMany({ data: itemIds.map((itemId, i) => ({ channelId: channel.id, itemId, lineNo: i + 1 })) });
+    return { id: channel.id };
+  }, { timeout: 60_000 });
 }
 
 // Outlets: see outlet.service.ts.
 
-// ── Offers and discounts ─────────────────────────────────────────────────────
-
-const offerSchema = z
-  .object({
-    name: z.string().trim().min(1).max(150),
-    channelId: optUuid,
-    itemId: optUuid,
-    minQty: optNum,
-    minAmount: optNum,
-    discountPercent: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().min(0).max(100).optional()),
-    discountAmount: optNum,
-    validFrom: z.string().regex(DATE),
-    validTo: z.string().regex(DATE),
-    isActive: z.boolean().default(true),
-  })
-  .refine((o) => o.validFrom <= o.validTo, { message: "The offer ends before it starts.", path: ["validTo"] })
-  .refine((o) => (o.discountPercent ?? 0) > 0 || (o.discountAmount ?? 0) > 0, { message: "Give a discount percent or amount.", path: ["discountPercent"] });
-
-export async function listOffers(actor: Actor) {
-  const units = await unitIds(actor);
-  const rows = await db().rtmOffer.findMany({
-    where: { businessUnitId: { in: units } },
-    include: { channel: { select: { name: true } }, item: { select: { name: true } } },
-    orderBy: { validFrom: "desc" },
-  });
-  return rows.map((o) => ({
-    id: o.id,
-    name: o.name,
-    channelId: o.channelId,
-    channel: o.channel?.name ?? "All channels",
-    itemId: o.itemId,
-    item: o.item?.name ?? "Whole order",
-    minQty: o.minQty === null ? null : num(o.minQty),
-    minAmount: o.minAmount === null ? null : num(o.minAmount),
-    discountPercent: o.discountPercent === null ? null : num(o.discountPercent),
-    discountAmount: o.discountAmount === null ? null : num(o.discountAmount),
-    validFrom: fromDbDate(o.validFrom),
-    validTo: fromDbDate(o.validTo),
-    isActive: o.isActive,
-    updatedAt: o.createdAt.toISOString(),
-  }));
-}
-
-export async function saveOffer(actor: Actor, raw: unknown, id?: string) {
-  const input = offerSchema.parse(raw);
-  const units = await unitIds(actor);
-  const data = { ...input, channelId: input.channelId ?? null, itemId: input.itemId ?? null, validFrom: toDbDate(input.validFrom), validTo: toDbDate(input.validTo) };
-  if (id) {
-    const existing = await db().rtmOffer.findFirst({ where: { id, businessUnitId: { in: units } } });
-    if (!existing) throw notFound("Offer");
-    await db().rtmOffer.update({ where: { id }, data });
-  } else {
-    await db().rtmOffer.create({ data: { ...data, businessUnitId: await primaryUnit(actor), createdBy: actorName(actor) } });
-  }
-  return listOffers(actor);
-}
-
-/**
- * The best active offer for an order: the one giving the largest discount among
- * offers valid on the date whose channel, item and minimums the order meets.
- */
-export async function bestOffer(
-  businessUnitId: string,
-  input: { date: string; channelId: string | null; lines: { itemId: string; qty: number; amount: number }[] },
-) {
-  const date = toDbDate(input.date);
-  const offers = await db().rtmOffer.findMany({ where: { businessUnitId, isActive: true, validFrom: { lte: date }, validTo: { gte: date } } });
-  let best: { id: string; name: string; discount: number } | null = null;
-  for (const o of offers) {
-    if (o.channelId && o.channelId !== input.channelId) continue;
-    const lines = o.itemId ? input.lines.filter((l) => l.itemId === o.itemId) : input.lines;
-    const qty = lines.reduce((t, l) => t + l.qty, 0);
-    const amount = lines.reduce((t, l) => t + l.amount, 0);
-    if (!lines.length || qty < num(o.minQty) || amount < num(o.minAmount)) continue;
-    const discount = Math.min(amount, Math.round((amount * num(o.discountPercent)) / 100 * 100) / 100 + num(o.discountAmount));
-    if (!best || discount > best.discount) best = { id: o.id, name: o.name, discount };
-  }
-  return best;
-}
+// Offers and discounts: see offer.service.ts.
 
 // ── Targets ──────────────────────────────────────────────────────────────────
 

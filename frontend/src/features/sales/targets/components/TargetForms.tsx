@@ -27,7 +27,9 @@ import {
   COMMISSION_BASES,
   COMMISSION_BASIS_LABELS,
   MONTH_NAMES,
-  PLAN_BASIS_LABELS,
+  planBasesOf,
+  planBasisLabel,
+  type PlanBasis,
   TARGET_BASES,
   TARGET_TYPES,
   TARGET_TYPE_LABELS,
@@ -37,8 +39,18 @@ import {
   planInputSchema,
   type CommissionBasis,
   type TargetBasis,
+  type TargetDomain,
+  type TargetPlanRoutes,
   type TargetType,
 } from "../schemas/target.schema";
+
+const SALES_PLAN_ROUTES: TargetPlanRoutes = {
+  list: paths.targetTab("sales-target"),
+  newPlan: paths.newPlan,
+  plan: paths.plan,
+  editPlan: paths.editPlan,
+  assignPlan: paths.assignPlan,
+};
 import {
   assignPlan,
   createBudget,
@@ -364,18 +376,38 @@ interface PlanLineValues {
   amount: string;
 }
 
-export function PlanFormView({ id }: { id?: string }) {
+export function PlanFormView({
+  id,
+  domain = "SALES",
+  routes = SALES_PLAN_ROUTES,
+}: {
+  id?: string;
+  domain?: TargetDomain;
+  routes?: TargetPlanRoutes;
+}) {
   const today = useToday();
   const lookups = useResource("sales-lookups", fetchSalesLookups);
   const plan = useResource(id ? `plan:${id}` : null, () => fetchPlan(id!));
   const title = id ? "Edit Sales Target" : "Sales Target";
-  const back = id ? paths.plan(id) : paths.targetTab("sales-target");
+  const back = id ? routes.plan(id) : routes.list;
   if (lookups.error || plan.error) return <Waiting title={title} back={back} error={lookups.error ?? plan.error} onRetry={lookups.reload} />;
   if (!today || !lookups.data || (id && !plan.data)) return <Waiting title={title} back={back} />;
-  return <PlanEditor key={plan.data?.updatedAt ?? "new"} today={today} lookups={lookups.data} existing={plan.data ?? null} />;
+  return <PlanEditor key={plan.data?.updatedAt ?? "new"} today={today} lookups={lookups.data} existing={plan.data ?? null} domain={domain} routes={routes} />;
 }
 
-function PlanEditor({ today, lookups, existing }: { today: string; lookups: SalesLookups; existing: Awaited<ReturnType<typeof fetchPlan>> | null }) {
+function PlanEditor({
+  today,
+  lookups,
+  existing,
+  domain,
+  routes,
+}: {
+  today: string;
+  lookups: SalesLookups;
+  existing: Awaited<ReturnType<typeof fetchPlan>> | null;
+  domain: TargetDomain;
+  routes: TargetPlanRoutes;
+}) {
   const router = useRouter();
   const listId = useId();
   const { busy, errors, fail, run, toast } = useSubmit();
@@ -435,9 +467,10 @@ function PlanEditor({ today, lookups, existing }: { today: string; lookups: Sale
   function save(thenAssign: boolean) {
     const input = {
       ...header,
-      basis: header.basis as TargetBasis,
+      basis: header.basis as PlanBasis,
       targetAmount: toNumber(header.targetAmount),
       customerGroupWise: groupWise,
+      domain,
       lines: lines.map((line) => ({
         customerId: groupWise ? null : line.partyId,
         customerGroupId: groupWise ? line.partyId : null,
@@ -452,7 +485,7 @@ function PlanEditor({ today, lookups, existing }: { today: string; lookups: Sale
     void run(async () => {
       const saved = existing ? await updatePlan(existing.id, existing.updatedAt, input) : await createPlan(input);
       toast.success(`${saved.name} saved.`);
-      router.replace(thenAssign ? paths.assignPlan(saved.id) : paths.plan(saved.id));
+      router.replace(thenAssign ? routes.assignPlan(saved.id) : routes.plan(saved.id));
     });
   }
   useSaveShortcut(() => save(false), true);
@@ -460,7 +493,7 @@ function PlanEditor({ today, lookups, existing }: { today: string; lookups: Sale
   return (
     <Frame
       title={existing ? `Edit ${existing.name}` : "Sales Target"}
-      back={existing ? paths.plan(existing.id) : paths.targetTab("sales-target")}
+      back={existing ? routes.plan(existing.id) : routes.list}
       actions={
         <Button variant="primary" onClick={() => save(false)} loading={busy}>
           Save
@@ -489,12 +522,12 @@ function PlanEditor({ today, lookups, existing }: { today: string; lookups: Sale
                 required
                 value={header.basis}
                 error={errors.basis}
-                options={[{ value: "", label: "Target Type" }, ...TARGET_BASES.map((value) => ({ value, label: PLAN_BASIS_LABELS[value] }))]}
-                onChange={(event) => set("basis", event.target.value as TargetBasis)}
+                options={[{ value: "", label: "Target Type" }, ...planBasesOf(domain).map((value) => ({ value, label: planBasisLabel(value, domain) }))]}
+                onChange={(event) => set("basis", event.target.value as PlanBasis)}
               />
               <TextField label="Target Name" required value={header.name} error={errors.name} onChange={(event) => set("name", event.target.value)} />
               <TextField
-                label={header.basis === "QUANTITY" ? "Sales Target Quantity" : "Sales Target Amount"}
+                label={header.basis === "QUANTITY" ? "Sales Target Quantity" : header.basis === "COLLECTION" ? "Collection Target Amount" : "Sales Target Amount"}
                 type="number"
                 min={0}
                 step="any"
@@ -644,19 +677,35 @@ interface AssignRow {
   minimumCollection: string;
 }
 
-export function AssignFormView() {
+export function AssignFormView({
+  domain = "SALES",
+  routes = SALES_PLAN_ROUTES,
+}: {
+  domain?: TargetDomain;
+  routes?: TargetPlanRoutes;
+}) {
   const params = useSearchParams();
   const lookups = useResource("sales-lookups", fetchSalesLookups);
-  const back = paths.targetTab("sales-target");
+  const back = routes.list;
   if (lookups.error) return <Waiting title="Target (Assign Sales Force)" back={back} error={lookups.error} onRetry={lookups.reload} />;
   if (!lookups.data) return <Waiting title="Target (Assign Sales Force)" back={back} />;
-  return <AssignEditor lookups={lookups.data} initialPlanId={params.get("plan") ?? ""} />;
+  return <AssignEditor lookups={lookups.data} initialPlanId={params.get("plan") ?? ""} domain={domain} routes={routes} />;
 }
 
-function AssignEditor({ lookups, initialPlanId }: { lookups: SalesLookups; initialPlanId: string }) {
+function AssignEditor({
+  lookups,
+  initialPlanId,
+  domain,
+  routes,
+}: {
+  lookups: SalesLookups;
+  initialPlanId: string;
+  domain: TargetDomain;
+  routes: TargetPlanRoutes;
+}) {
   const router = useRouter();
   const { busy, errors, fail, run, toast } = useSubmit();
-  const plans = useResource("target-plans:all", () => fetchPlans({}));
+  const plans = useResource(`target-plans:all:${domain}`, () => fetchPlans({ domain }));
   const [planId, setPlanId] = useState(initialPlanId);
   const plan = plans.data?.find((candidate) => candidate.id === planId);
   const [officeId, setOfficeId] = useState("");
@@ -717,7 +766,7 @@ function AssignEditor({ lookups, initialPlanId }: { lookups: SalesLookups; initi
     void run(async () => {
       const saved = await assignPlan(input);
       toast.success(`${saved.assigned} sales force assigned to ${saved.name}.`);
-      router.replace(paths.plan(saved.id));
+      router.replace(routes.plan(saved.id));
     });
   }
   useSaveShortcut(save, true);
@@ -725,7 +774,7 @@ function AssignEditor({ lookups, initialPlanId }: { lookups: SalesLookups; initi
   return (
     <Frame
       title="Target (Assign Sales Force)"
-      back={planId ? paths.plan(planId) : paths.targetTab("sales-target")}
+      back={planId ? routes.plan(planId) : routes.list}
       subtitle={plan ? `${plan.name} · ${plan.number} · target ${formatAmount(plan.targetAmount)}` : undefined}
       actions={
         <Button variant="primary" onClick={save} loading={busy} disabled={!planId || list.length === 0}>

@@ -16,8 +16,16 @@ import { cn } from "@/lib/cn";
 import { formatAmount, formatQty } from "../../dashboard/lib/format";
 import { formatDay } from "../../lib/use-today";
 import { paths } from "../../paths";
-import { BUDGET_BASIS_LABELS, COMMISSION_BASIS_LABELS, MONTH_NAMES, PLAN_BASIS_LABELS, TARGET_TYPE_LABELS, type BudgetDetail, type BudgetPerson } from "../schemas/target.schema";
-import { deleteAssignment, fetchBudget, fetchCommission, fetchPlan, saveBudgetPerson } from "../services/target.api";
+import { BUDGET_BASIS_LABELS, COMMISSION_BASIS_LABELS, MONTH_NAMES, planBasisLabel, TARGET_TYPE_LABELS, type BudgetDetail, type BudgetPerson, type PlanDetail, type TargetPlanRoutes } from "../schemas/target.schema";
+
+const SALES_PLAN_ROUTES: TargetPlanRoutes = {
+  list: paths.targetTab("sales-target"),
+  newPlan: paths.newPlan,
+  plan: paths.plan,
+  editPlan: paths.editPlan,
+  assignPlan: paths.assignPlan,
+};
+import { deleteAssignment, fetchBudget, fetchCommission, fetchPlan, fetchPlanReport, saveBudgetPerson } from "../services/target.api";
 
 const TH = "px-2 py-1.5 font-medium";
 
@@ -268,12 +276,12 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-export function PlanDetailView({ id }: { id: string }) {
+export function PlanDetailView({ id, routes = SALES_PLAN_ROUTES }: { id: string; routes?: TargetPlanRoutes }) {
   const toast = useToast();
   const plan = useResource(`plan:${id}`, () => fetchPlan(id));
   const [busy, setBusy] = useState<string | null>(null);
   const back = (
-    <Link href={paths.targetTab("sales-target")} aria-label="Back" className={buttonClasses("ghost", "icon")}>
+    <Link href={routes.list} aria-label="Back" className={buttonClasses("ghost", "icon")}>
       <ArrowLeft />
     </Link>
   );
@@ -319,11 +327,11 @@ export function PlanDetailView({ id }: { id: string }) {
         subtitle={`${data.number} · ${data.officeName} · ${formatDay(data.startDate)} – ${formatDay(data.endDate)}`}
         actions={
           <>
-            <Link href={paths.editPlan(data.id)} className={buttonClasses("secondary")}>
+            <Link href={routes.editPlan(data.id)} className={buttonClasses("secondary")}>
               <Pencil aria-hidden="true" />
               Edit
             </Link>
-            <Link href={paths.assignPlan(data.id)} className={buttonClasses("primary")}>
+            <Link href={routes.assignPlan(data.id)} className={buttonClasses("primary")}>
               <UserPlus aria-hidden="true" />
               Assign Sales Force
             </Link>
@@ -335,8 +343,8 @@ export function PlanDetailView({ id }: { id: string }) {
           <div className="grid gap-x-8 gap-y-1 md:grid-cols-2">
             <dl className="flex flex-col gap-1">
               <Detail label="Target Name" value={data.name} />
-              <Detail label="Target Type" value={PLAN_BASIS_LABELS[data.basis]} />
-              <Detail label="Sales Target" value={quantity ? `${formatQty(data.targetAmount)} units` : formatAmount(data.targetAmount)} />
+              <Detail label="Target Type" value={planBasisLabel(data.basis, data.domain)} />
+              <Detail label={data.basis === "COLLECTION" ? "Collection Target" : "Sales Target"} value={quantity ? `${formatQty(data.targetAmount)} units` : formatAmount(data.targetAmount)} />
               <Detail label="Remarks" value={data.remarks} />
             </dl>
             <dl className="flex flex-col gap-1">
@@ -385,7 +393,7 @@ export function PlanDetailView({ id }: { id: string }) {
           <h2 className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Assigned Sales Force</h2>
           {data.assignments.length === 0 ? (
             <EmptyState title="Nobody is assigned yet">
-              <Link href={paths.assignPlan(data.id)} className="text-ink underline underline-offset-2">
+              <Link href={routes.assignPlan(data.id)} className="text-ink underline underline-offset-2">
                 Assign the sales force
               </Link>
             </EmptyState>
@@ -425,7 +433,64 @@ export function PlanDetailView({ id }: { id: string }) {
             </div>
           )}
         </Card>
+
+        <PlanAchievement plan={data} />
       </div>
     </PageContainer>
+  );
+}
+
+/**
+ * Achievement of each assigned sales force against the target: sales (deliveries less
+ * returns), collection and the commission earned once the target and the minimum
+ * collection are both reached. RTM targets count RTM deliveries of the outlets under
+ * the sales person's Sales Setup node.
+ */
+function PlanAchievement({ plan }: { plan: PlanDetail }) {
+  const report = useResource(`plan-report:${plan.id}:${plan.updatedAt}`, () => fetchPlanReport({ planId: plan.id, domain: plan.domain }));
+  const quantity = plan.basis === "QUANTITY";
+  const fmt = (n: number) => (quantity ? formatQty(n) : formatAmount(n));
+  return (
+    <Card>
+      <h2 className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Achievement</h2>
+      {report.error ? (
+        <ErrorState message={errorMessage(report.error)} onRetry={report.reload} />
+      ) : !report.data ? (
+        <LoadingState />
+      ) : report.data.length === 0 ? (
+        <EmptyState title="Nothing to show yet" subtitle="Assign the sales force to see their achievement." />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] text-sm">
+            <thead className="bg-canvas text-xs text-ink-muted">
+              <tr className="border-b border-line">
+                {["SL", "Employee", "Target", "Achieved", "Achieved %", "Collection", "Min. Collection", "Commission"].map((label, index) => (
+                  <th key={label} scope="col" className={cn(TH, index >= 2 ? "text-right" : "text-left")}>
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {report.data.map((row, index) => (
+                <tr key={row.key}>
+                  <td className="px-2 py-1.5 text-ink-faint">{index + 1}</td>
+                  <td className="px-2 py-1.5 text-ink">
+                    {row.salesPersonName}
+                    {row.designation && <span className="text-ink-faint"> · {row.designation}</span>}
+                  </td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{fmt(row.targetAmount)}</td>
+                  <td className="px-2 py-1.5 text-right font-medium text-ink tabular-nums">{fmt(row.achieved)}</td>
+                  <td className={cn("px-2 py-1.5 text-right tabular-nums", row.percent >= 100 ? "text-success" : "text-ink-muted")}>{row.percent.toFixed(1)}%</td>
+                  <td className={cn("px-2 py-1.5 text-right tabular-nums", row.collection < row.minimumCollection && "text-danger")}>{formatAmount(row.collection)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{formatAmount(row.minimumCollection)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{row.earned ? <span className="font-medium text-success">{formatAmount(row.commission)}</span> : <span className="text-ink-faint">Not earned</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }
