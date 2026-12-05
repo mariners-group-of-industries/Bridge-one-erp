@@ -20,6 +20,7 @@ import {
   type EmployeeListRow,
 } from "../schemas/employee.schema";
 import { employeeApi, employeeListSearch } from "../services/employee.api";
+import { DeleteEmployeeDialog } from "./DeleteEmployeeDialog";
 import { EmployeeActionPanel, type OpenEmployeeAction } from "./EmployeeActionPanel";
 import { EmployeeDetailPanel } from "./EmployeeDetailPanel";
 import { EmployeeProfileDialog } from "./EmployeeProfileDialog";
@@ -93,6 +94,7 @@ export function EmployeeListView() {
   const [openAction, setOpenAction] = useState<OpenEmployeeAction | null>(null);
   const [detailEmployee, setDetailEmployee] = useState<EmployeeListRow | null>(null);
   const [profileTarget, setProfileTarget] = useState<EmployeeActionTarget | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<EmployeeActionTarget | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const base: EmployeeListParams = { page: 1, pageSize: 50, search: applied.search, ...applied.filters };
@@ -118,6 +120,7 @@ export function EmployeeListView() {
 
   const openEmployeeAction = (action: EmployeeActionDefinition, employee: EmployeeActionTarget) => {
     if (action.id === "profile-view") setProfileTarget(employee);
+    else if (action.id === "delete") setDeleteTarget(employee);
     else setOpenAction({ action, employee });
   };
 
@@ -235,6 +238,15 @@ export function EmployeeListView() {
       <EmployeeActionPanel current={openAction} onClose={() => setOpenAction(null)} />
       <EmployeeDetailPanel employee={detailEmployee} onClose={() => setDetailEmployee(null)} />
       <EmployeeProfileDialog employee={profileTarget} onClose={() => setProfileTarget(null)} />
+      <DeleteEmployeeDialog
+        employee={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onChanged={() => {
+          setDetailEmployee(null);
+          list.reload();
+          options.reload();
+        }}
+      />
 
       <BulkUploadDialog
         open={uploadOpen}

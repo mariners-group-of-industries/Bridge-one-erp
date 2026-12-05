@@ -90,7 +90,7 @@ const TH =
 const TD = "border-r border-b border-grid-line px-2.5 py-2";
 // SL and Action stay visible while scrolling sideways.
 const PIN_SL = "sticky left-0 z-[1] w-12";
-const PIN_ACTION = "sticky left-12 z-[1] w-56";
+const PIN_ACTION = "sticky left-12 z-[1] w-64";
 
 export function EmployeeTable({ rows, firstSerial, busy, onAction, onRowClick, end }: EmployeeTableProps) {
   return (
@@ -129,7 +129,7 @@ export function EmployeeTable({ rows, firstSerial, busy, onAction, onRowClick, e
               </td>
               <td className={cn(PIN_ACTION, TD, "bg-surface px-1.5 py-1 group-hover:bg-grid-hover")}>
                 <EmployeeActionMenu
-                  employee={{ employeeId: row.id, employeeCode: row.employeeCode, name: row.name }}
+                  employee={{ employeeId: row.id, employeeCode: row.employeeCode, name: row.name, isActive: row.isActive }}
                   onSelect={onAction}
                 />
               </td>

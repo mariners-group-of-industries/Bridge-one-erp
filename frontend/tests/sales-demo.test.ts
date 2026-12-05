@@ -63,7 +63,7 @@ describe("sales demo data", () => {
     expect(summary.bills).toHaveLength(1);
 
     const statuses = await prisma.salesOrder.findMany({ where: { createdBy: DEMO_ACTOR_ID }, select: { status: true } });
-    expect(statuses.map((row) => row.status).sort()).toEqual(["APPROVED", "APPROVED", "COMPLETED", "DRAFT"]);
+    expect(statuses.map((row) => row.status).sort()).toEqual(["APPROVED", "APPROVED", "COMPLETED", "PENDING_APPROVAL"]);
     const board = await getSalesDashboard(adminActor, { from: "2026-10-01", to: TODAY });
     expect(board.totals.sales).toBeGreaterThan(0);
     expect(board.totals.collection).toBeGreaterThan(0);

@@ -1,10 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { AlertCircle, Eye, EyeOff, Lock, Moon, Phone, Sun } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Lock, Moon, Phone, Presentation, Sun } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageLoader } from "@/components/ui/spinner";
 import { useSession } from "@/lib/auth/session";
+import { DEMO_LOGINS, DEMO_MODE } from "@/lib/demo";
 import { applyTheme, readTheme } from "@/lib/theme";
 
 const YEAR = new Date().getFullYear();
@@ -103,6 +104,33 @@ export default function LoginPage() {
             </div>
           )}
 
+          {/* Demo site: the shared logins, one click to fill in */}
+          {DEMO_MODE && (
+            <section aria-label="Demo login" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                <Presentation className="size-4" aria-hidden="true" />
+                Demo login
+              </p>
+              <ul className="mt-2 flex flex-col gap-2">
+                {DEMO_LOGINS.map((login) => (
+                  <li key={login.phone} className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 text-xs text-ink">
+                      <p className="font-medium">{login.access}</p>
+                      <p className="font-mono text-ink-muted">{login.phone} · {login.password}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { setPhone(login.phone); setPassword(login.password); setError(""); }}
+                      className="h-8 min-w-11 shrink-0 rounded-lg border border-amber-300 bg-surface px-3 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/30 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/15"
+                    >
+                      Fill in
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {/* Form */}
           <form onSubmit={handleSubmit} noValidate className="mt-6 flex flex-col gap-4">
             {/* Phone */}
@@ -179,7 +207,7 @@ export default function LoginPage() {
 
       {/* Footer */}
       <footer className="w-full text-center text-xs text-ink-faint">
-        © {YEAR} Mariners Group · BridgeOne ERP
+        © {YEAR} {DEMO_MODE ? "BridgeOne ERP" : "Mariners Group · BridgeOne ERP"}
       </footer>
     </div>
   );

@@ -79,6 +79,7 @@ export async function getPersonalInfo(id: string, actor: Actor): Promise<Persona
     permanentAddress: emp.permanentAddress,
     supervisor: emp.supervisor,
     lineManager: emp.lineManager,
+    officeId: emp.officeId,
     officeName: emp.office.name,
   };
 }
@@ -88,7 +89,15 @@ export async function updatePersonalInfo(
   actor: Actor,
   input: UpdatePersonalInfoInput,
 ): Promise<PersonalInfoDto> {
-  await loadEmployee(id, actor);
+  const current = await loadEmployee(id, actor);
+  // Moving to another office: it must be one the actor can see.
+  const newOfficeId = input.officeId && input.officeId !== current.officeId ? input.officeId : null;
+  if (newOfficeId) {
+    const office = await db().office.findUnique({ where: { id: newOfficeId }, select: { businessUnit: { select: { companyId: true } } } });
+    if (!office || (actor.companyScope !== "ALL" && !actor.companyScope.includes(office.businessUnit.companyId))) {
+      throw new AppError(400, "VALIDATION_ERROR", "Select a valid office.");
+    }
+  }
   // Only update employeeCode if a new value was provided
   const newCode = input.employeeCode?.trim() || null;
   if (newCode) {
@@ -103,6 +112,7 @@ export async function updatePersonalInfo(
     where: { id },
     data: {
       ...(newCode ? { employeeCode: newCode } : {}),
+      ...(newOfficeId ? { officeId: newOfficeId } : {}),
       name:              input.name,
       attendanceId:      orNull(input.attendanceId),
       designation:       orNull(input.designation),
