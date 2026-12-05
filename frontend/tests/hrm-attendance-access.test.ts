@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkApiAccess } from "@/lib/permissions/api-rules";
-import { grantsFromList, permissionKey } from "@/lib/permissions/registry";
+import { defaultGrantedKeys, grantsFromList, permissionKey } from "@/lib/permissions/registry";
 
 /**
  * Attendance access: an employee sees only their own attendance in Employee
@@ -12,8 +12,9 @@ const allowed = (grants: ReturnType<typeof grantsFromList>, method: string, path
 
 describe("Attendance permissions", () => {
   it("an employee with Employee Self Service only reaches their own attendance", () => {
-    // The ESS_BASE group: Leave & Movement and Profile, no HRM › Attendance.
-    const ess = grantsFromList([...keys("/hrm/self-service/leave-movement", ["view", "create", "edit"]), ...keys("/hrm/self-service/profile", ["view", "edit"])] as never);
+    // The ESS_BASE group (Leave & Movement and Profile, no HRM › Attendance) plus
+    // the My Workspace pages every login holds by default.
+    const ess = grantsFromList([...defaultGrantedKeys(), ...keys("/hrm/self-service/leave-movement", ["view", "create", "edit"]), ...keys("/hrm/self-service/profile", ["view", "edit"])] as never);
     expect(allowed(ess, "GET", "/api/ess/attendance")).toBe(true);
     expect(allowed(ess, "POST", "/api/ess/attendance-corrections")).toBe(true);
     expect(allowed(ess, "GET", "/api/hrm/self-service/attendance-requests")).toBe(true);
