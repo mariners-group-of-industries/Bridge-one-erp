@@ -273,6 +273,9 @@ export const API_RULES: Record<string, ApiRule> = {
   // Undoing "No Order" belongs with taking the order, not with deleting records.
   "/api/rtm/retail-order/no-order/*": { feature: "/rtm/retail-order", action: "create" },
   "/api/rtm/territory": { read: { anyViewIn: ["rtm"] } },
+  // Employee cash memos are a tab of RTM Sales Target.
+  "/api/rtm/cash-memos": { feature: "/rtm/sales-target" },
+  "/api/rtm/cash-memos/*": { feature: "/rtm/sales-target" },
   // Excel of the list on screen: reading the page's data, behind its Export permission.
   "/api/rtm/retail-order/export": { feature: "/rtm/retail-order", action: "view" },
   "/api/rtm/delivery/export": { feature: "/rtm/delivery", action: "view" },
