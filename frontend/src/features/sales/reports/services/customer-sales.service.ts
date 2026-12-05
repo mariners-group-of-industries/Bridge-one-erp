@@ -31,7 +31,40 @@ const VOUCHER_TYPES: Record<string, string> = {
   SALES_DELIVERY: "Sales (Auto)",
   SALES_RETURN: "Sales Return (Auto)",
   SALES_COLLECTION: "Collection (Auto)",
+  CUSTOMER_SALES: "Sales (Auto)",
+  CUSTOMER_SALES_RETURN: "Sales Return",
+  CUSTOMER_COLLECTION: "Bank Receive",
+  CUSTOMER_OPENING: "Partner Opening Balance",
+  CUSTOMER_VAT_AIT: "VAT Adjustment",
+  CUSTOMER_ADJUSTMENT: "Journal Voucher",
 };
+/**
+ * Posted vouchers not made from a sales document (manual journals, imported
+ * Managerium ledgers) with a line against a customer. Their transType says which
+ * report column they belong to; anything else counts as an adjustment.
+ */
+const glVoucherWhere = (officeId?: string): Prisma.JournalVoucherWhereInput => ({
+  status: "POSTED",
+  OR: [{ sourceType: null }, { sourceType: { notIn: [...SALES_SOURCES] } }],
+  ...(officeId ? { officeId } : {}),
+});
+type GlColumn = "opening" | "sales" | "returns" | "collection" | "vatAit" | "adjustment";
+function glColumn(voucher: { transType: string | null; journalType: string }): GlColumn {
+  switch (voucher.transType) {
+    case "CUSTOMER_OPENING":
+      return "opening";
+    case "CUSTOMER_SALES":
+      return "sales";
+    case "CUSTOMER_SALES_RETURN":
+      return "returns";
+    case "CUSTOMER_COLLECTION":
+      return "collection";
+    case "CUSTOMER_VAT_AIT":
+      return "vatAit";
+    default:
+      return voucher.journalType === "RECEIPT" ? "collection" : "adjustment";
+  }
+}
 
 type Totals = Omit<CustomerSalesRow, "customerId" | "code" | "name" | "customerGroup" | "salesForce" | "closing" | "overdue" | "netWeight" | "netQty" | "netSales"> & {
   weight: number;
@@ -123,6 +156,27 @@ export async function customerSalesReport(actor: Actor, raw: unknown): Promise<C
     if (row.adjustAccountId) value.adjustment += num(row.amount) - vatAit;
     else value.collection += num(row.amount) - vatAit;
   }
+  // Journal vouchers against the customers (manual journals, imported ledgers): before From Date into
+  // the opening balance, in the period into the column their type names (opening balances stay opening).
+  const glLines = customers.length
+    ? await db().journalVoucherLine.findMany({
+        where: {
+          partnerType: "CUSTOMER",
+          partnerId: { in: customers.map((customer) => customer.id) },
+          voucher: { ...glVoucherWhere(query.officeId), transactionDate: { lte: to } },
+        },
+        select: { partnerId: true, debit: true, credit: true, voucher: { select: { transactionDate: true, transType: true, journalType: true } } },
+      })
+    : [];
+  for (const line of glLines) {
+    const value = at(line.partnerId!);
+    const debit = num(line.debit);
+    const credit = num(line.credit);
+    const column = line.voucher.transactionDate < from ? "opening" : glColumn(line.voucher);
+    if (column === "opening") value.opening += debit - credit;
+    else if (column === "sales") value.sales += debit - credit;
+    else value[column] += credit - debit;
+  }
 
   const active = customers.filter((customer) => {
     const value = totals.get(customer.id);
@@ -207,13 +261,24 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
   const scope = { businessUnitId: { in: unitIds }, status: LIVE, customerId: query.customerId, ...(query.officeId ? { officeId: query.officeId } : {}) };
   const period = { gte: toDbDate(query.from), lte: toDbDate(query.to) };
   const office = { select: { name: true } } as const;
-  const [deliveries, returns, collections] = await Promise.all([
+  const [deliveries, returns, collections, glVouchers] = await Promise.all([
     db().salesDelivery.findMany({
       where: { ...scope, deliveryDate: period },
       select: { id: true, number: true, challanNo: true, deliveryDate: true, totalAmount: true, office, salesOrder: { select: { number: true } } },
     }),
     db().salesReturn.findMany({ where: { ...scope, returnDate: period }, select: { id: true, number: true, returnDate: true, totalAmount: true, office, delivery: { select: { number: true } } } }),
     db().salesCollection.findMany({ where: { ...scope, collectionDate: period }, select: { id: true, number: true, collectionDate: true, amount: true, method: true, reference: true, moneyReceiptNo: true, office } }),
+    db().journalVoucher.findMany({
+      where: { ...glVoucherWhere(query.officeId), transactionDate: period, lines: { some: { partnerType: "CUSTOMER", partnerId: query.customerId } } },
+      select: {
+        id: true,
+        voucherNumber: true,
+        transactionDate: true,
+        officeName: true,
+        narration: true,
+        lines: { select: { accountName: true, narration: true, debit: true, credit: true, partnerType: true, partnerId: true }, orderBy: { lineNo: "asc" } },
+      },
+    }),
   ]);
   const vouchers = await db().journalVoucher.findMany({
     where: { sourceType: { in: [...SALES_SOURCES] }, sourceId: { in: [...deliveries, ...returns, ...collections].map((row) => row.id) } },
@@ -259,6 +324,25 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
       debit: 0,
       credit: num(row.amount),
     })),
+    // Journal vouchers against the customer that no sales document made (manual, imported ledgers).
+    ...glVouchers.flatMap((voucher) => {
+      const own = voucher.lines.filter((line) => line.partnerType === "CUSTOMER" && line.partnerId === query.customerId);
+      const debit = own.reduce((sum, line) => sum + num(line.debit), 0);
+      const credit = own.reduce((sum, line) => sum + num(line.credit), 0);
+      const others = voucher.lines.filter((line) => !own.includes(line));
+      return [
+        {
+          date: fromDbDate(voucher.transactionDate),
+          office: voucher.officeName,
+          voucherId: voucher.id,
+          transactionNo: voucher.voucherNumber,
+          contraAccounts: [...new Set(others.map((line) => line.narration || line.accountName))].join(", "),
+          narration: voucher.narration,
+          debit: money(debit),
+          credit: money(credit),
+        },
+      ];
+    }),
   ].sort((a, b) => a.date.localeCompare(b.date) || b.debit - a.debit || a.transactionNo.localeCompare(b.transactionNo));
 
   let balance = 0;
@@ -275,36 +359,45 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
 export async function salesJournalDetail(actor: Actor, id: string): Promise<JournalDetail> {
   const unitIds = await scopedBusinessUnitIds(actor);
   const voucher = await db().journalVoucher.findFirst({
-    where: { id, sourceType: { in: [...SALES_SOURCES] } },
+    where: { id },
     select: {
       id: true,
       voucherNumber: true,
       transactionDate: true,
       journalType: true,
+      transType: true,
       sourceType: true,
       sourceId: true,
       officeName: true,
       narration: true,
       createdBy: true,
       preparedBy: true,
-      lines: { select: { accountCode: true, accountName: true, narration: true, debit: true, credit: true }, orderBy: { lineNo: "asc" } },
+      lines: { select: { accountCode: true, accountName: true, narration: true, debit: true, credit: true, partnerType: true, partnerId: true }, orderBy: { lineNo: "asc" } },
     },
   });
-  if (!voucher?.sourceId) throw notFound("Voucher");
-  const where = { id: voucher.sourceId, businessUnitId: { in: unitIds }, ...(await customerInArea(actor)) };
-  const owned =
-    voucher.sourceType === "SALES_DELIVERY"
-      ? await db().salesDelivery.count({ where })
-      : voucher.sourceType === "SALES_RETURN"
-        ? await db().salesReturn.count({ where })
-        : await db().salesCollection.count({ where });
+  if (!voucher) throw notFound("Voucher");
+  const area = await customerInArea(actor);
+  let owned: number;
+  if (SALES_SOURCES.includes(voucher.sourceType as (typeof SALES_SOURCES)[number]) && voucher.sourceId) {
+    const where = { id: voucher.sourceId, businessUnitId: { in: unitIds }, ...area };
+    owned =
+      voucher.sourceType === "SALES_DELIVERY"
+        ? await db().salesDelivery.count({ where })
+        : voucher.sourceType === "SALES_RETURN"
+          ? await db().salesReturn.count({ where })
+          : await db().salesCollection.count({ where });
+  } else {
+    // A journal against a customer of the actor's business units (and sales area).
+    const customerIds = voucher.lines.filter((line) => line.partnerType === "CUSTOMER" && line.partnerId).map((line) => line.partnerId!);
+    owned = customerIds.length ? await db().customer.count({ where: { id: { in: customerIds }, businessUnitId: { in: unitIds }, AND: [await customersInArea(actor)] } }) : 0;
+  }
   if (!owned) throw notFound("Voucher");
   const lines = voucher.lines.map((line) => ({ accountCode: line.accountCode, accountName: line.accountName, remarks: line.narration, debit: num(line.debit), credit: num(line.credit) }));
   return {
     id: voucher.id,
     voucherNumber: voucher.voucherNumber,
     date: fromDbDate(voucher.transactionDate),
-    voucherType: VOUCHER_TYPES[voucher.sourceType ?? ""] ?? voucher.journalType,
+    voucherType: VOUCHER_TYPES[voucher.sourceType ?? ""] ?? VOUCHER_TYPES[voucher.transType ?? ""] ?? voucher.journalType,
     officeName: voucher.officeName,
     narration: voucher.narration,
     createdBy: voucher.preparedBy ?? voucher.createdBy,

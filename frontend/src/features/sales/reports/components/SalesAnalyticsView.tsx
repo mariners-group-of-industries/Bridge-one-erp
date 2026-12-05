@@ -73,7 +73,7 @@ export function SalesAnalyticsPanel({ today, onExport }: { today: string; onExpo
           <form onSubmit={view} className="flex flex-col gap-3 p-4">
             <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {reportSelect}
-              <SelectField label="Office" required options={offices} {...field("officeId")} />
+              <SelectField label="Office" options={offices} {...field("officeId")} />
               <TextField label="From Date" type="date" required {...field("from")} />
               <TextField label="To Date" type="date" required {...field("to")} />
               <SelectField label={AREA_FILTER_LABELS.zone} options={areaOptions("ZONE")} {...field("zoneId")} />
