@@ -80,7 +80,10 @@ export async function allReturnPrices(actor: Actor, filter: ReturnPriceFilter, l
 }
 
 export async function getReturnPriceOptions(actor: Actor): Promise<ReturnPriceOptions> {
-  const scope: Prisma.BusinessUnitWhereInput = actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } };
+  const scope: Prisma.BusinessUnitWhereInput = {
+    ...(actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } }),
+    ...(actor.businessUnitScope ? { id: actor.businessUnitScope } : {}),
+  };
   const [businessUnits, categories] = await Promise.all([
     db().businessUnit.findMany({ where: scope, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db().itemCategory.findMany({

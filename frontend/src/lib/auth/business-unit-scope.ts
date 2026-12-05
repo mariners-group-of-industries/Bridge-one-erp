@@ -6,7 +6,9 @@ import { db } from "@/lib/prisma/client";
  * data to that unit (scopedBusinessUnitIds, HR office scope, purchase org scope).
  * No cookie (or "All business units") = every unit the user may access.
  */
-export const BUSINESS_UNIT_COOKIE = "erp_bu";
+import { BUSINESS_UNIT_COOKIE } from "./business-unit-cookie";
+
+export { BUSINESS_UNIT_COOKIE };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

@@ -20,7 +20,11 @@ type Tx = Prisma.TransactionClient;
 // ─── Scoping & helpers ────────────────────────────────────────────────────────
 
 function unitScope(actor: Actor): Prisma.BusinessUnitWhereInput {
-  return actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } };
+  // The business unit picked in the top bar narrows every list (and the default unit) to it.
+  return {
+    ...(actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } }),
+    ...(actor.businessUnitScope ? { id: actor.businessUnitScope } : {}),
+  };
 }
 
 /** Users the actor may pick: active, and (when scoped) with access to one of the actor's units. */

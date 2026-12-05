@@ -10,7 +10,7 @@ import { CONTROL, SelectField, TextAreaField, TextField } from "@/components/ui/
 import { Card, EmptyState, ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
-import { errorMessage } from "@/lib/api/client";
+import { apiRequest, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 import { options } from "../components/kit";
@@ -42,9 +42,19 @@ interface OrderForm {
   items: FormItem[];
   specialDiscounts: { id: string; name: string; auto?: boolean }[];
   existingOrder: { id: string; number: string } | null;
-  noOrder: { id: string; reason: string | null } | null;
+  noOrder: { id: string; reason: string | null; note: string | null; hasImage: boolean } | null;
+  /** Configuration › Order Configuration; empty = the SR writes the reason by hand. */
+  noOrderReasons?: NoOrderReason[];
   /** Direct deliveries allowed in RTM Configuration (Create Direct Delivery only). */
   allowed?: boolean;
+}
+
+interface NoOrderReason {
+  id: string;
+  label: string;
+  remarks: string;
+  isImageRequired: boolean;
+  isReasonRequired: boolean;
 }
 
 /** Create Retail Order takes an order; Create Direct Delivery delivers at once from the distributor's stock. */
@@ -89,6 +99,9 @@ export function CreateRetailOrderView({ mode = "order" }: { mode?: keyof typeof 
   const [busy, setBusy] = useState<"offer" | "save" | "none" | null>(null);
   const [noOrderOpen, setNoOrderOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [reasonId, setReasonId] = useState("");
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [noOrderError, setNoOrderError] = useState<string | null>(null);
 
   const data = form.data;
   const srOptions = useMemo(() => {
@@ -146,11 +159,23 @@ export function CreateRetailOrderView({ mode = "order" }: { mode?: keyof typeof 
       setBusy(null);
     }
   };
+  const reasons = data?.noOrderReasons ?? [];
+  const pickedReason = reasons.find((r) => r.id === reasonId);
   const noOrder = async () => {
+    // What the picked reason asks for (the server checks it again).
+    const missing = reasons.length && !pickedReason ? "Pick the No Order reason." : pickedReason?.isReasonRequired && !reason.trim() ? "Write the reason." : pickedReason?.isImageRequired && !photo ? "Take or attach a photo of the outlet." : null;
+    setNoOrderError(missing);
+    if (missing) return;
     setBusy("none");
     try {
       const position = await tryPosition();
-      await rtmApi.post("retail-order/no-order", { outletId, orderDate: date, srId: srId || undefined, reason: reason || undefined, latitude: position?.latitude, longitude: position?.longitude });
+      const payload = { outletId, orderDate: date, srId: srId || undefined, reasonId: pickedReason?.id, reason: reason.trim() || undefined, latitude: position?.latitude, longitude: position?.longitude };
+      if (photo) {
+        const body = new FormData();
+        body.append("data", JSON.stringify(payload));
+        body.append("image", photo);
+        await apiRequest("/api/rtm/retail-order/no-order", { method: "POST", body });
+      } else await rtmApi.post("retail-order/no-order", payload);
       toast.success(`${data?.outlet.name} marked No Order.`);
       router.push(back);
     } catch (error) {
@@ -211,7 +236,16 @@ export function CreateRetailOrderView({ mode = "order" }: { mode?: keyof typeof 
           )}
           {data.noOrder && !data.existingOrder && (
             <p role="status" className="rounded border border-line bg-surface px-4 py-2.5 text-[13px] text-ink-muted">
-              Marked No Order on {date}{data.noOrder.reason ? ` (${data.noOrder.reason})` : ""}. Saving an order replaces it.
+              Marked No Order on {date}
+              {data.noOrder.reason ? ` (${[data.noOrder.reason, data.noOrder.note].filter(Boolean).join(": ")})` : ""}. Saving an order replaces it.
+              {data.noOrder.hasImage && (
+                <>
+                  {" "}
+                  <a className="font-medium text-blue-600 underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:outline-none" href={`/api/rtm/retail-order/no-order/${data.noOrder.id}/image`} target="_blank" rel="noreferrer">
+                    View photo
+                  </a>
+                </>
+              )}
             </p>
           )}
           <Card>
@@ -348,7 +382,51 @@ export function CreateRetailOrderView({ mode = "order" }: { mode?: keyof typeof 
           </>
         }
       >
-        <TextAreaField label="Reason" value={reason} maxLength={300} placeholder="Shop closed, stock available, owner absent…" onChange={(e) => setReason(e.target.value)} />
+        <div className="flex flex-col gap-3">
+          {reasons.length > 0 && (
+            <SelectField
+              label="No Order Reason"
+              required
+              value={reasonId}
+              options={[{ value: "", label: "Select reason" }, ...reasons.map((r) => ({ value: r.id, label: r.label }))]}
+              hint={pickedReason?.remarks}
+              onChange={(e) => {
+                setReasonId(e.target.value);
+                setNoOrderError(null);
+              }}
+            />
+          )}
+          {(reasons.length === 0 || pickedReason) && (
+            <TextAreaField
+              label="Reason"
+              required={Boolean(pickedReason?.isReasonRequired)}
+              value={reason}
+              maxLength={reasons.length ? 500 : 300}
+              placeholder={reasons.length ? "Write what the outlet said…" : "Shop closed, stock available, owner absent…"}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
+          {pickedReason?.isImageRequired && (
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-ink-muted">
+                Outlet Photo <span className="text-rose-600">*</span>
+              </span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                capture="environment"
+                className={cn(CONTROL, "h-auto py-1.5 file:mr-3 file:rounded file:border-0 file:bg-blue-600/10 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700")}
+                onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+              />
+              <span className="text-xs text-ink-faint">PNG, JPEG or WebP, 5 MB at most.</span>
+            </label>
+          )}
+          {noOrderError && (
+            <p role="alert" className="text-xs font-medium text-rose-600">
+              {noOrderError}
+            </p>
+          )}
+        </div>
       </Dialog>
     </PageContainer>
   );

@@ -1,8 +1,11 @@
 "use client";
 
-import { Save } from "lucide-react";
+import { ArrowLeft, Save } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { PageContainer, PageHead } from "@/components/layout/page";
+import { BusinessUnitField } from "@/components/ui/business-unit-field";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { SelectField, TextField } from "@/components/ui/form-field";
 import { Card, ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
@@ -10,7 +13,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { configuration } from "../navigation";
 import { rtmApi } from "../services/rtm.api";
-import { RtmPage } from "../components/kit";
+import { rtmPaths } from "../paths";
 
 export { RtmSalesTargetView as SalesTargetView } from "./sales-target";
 
@@ -23,15 +26,26 @@ interface Settings {
   definitions: { key: string; label: string; hint: string; default: string }[];
 }
 
-export function RtmConfigurationView() {
+/** Configuration › RTM Settings: numbering, direct delivery, credit limit, holiday and work start time. */
+export function RtmSettingsView() {
   const [unit, setUnit] = useState<string | undefined>();
   const data = useResource(`rtm-settings-${unit ?? ""}`, () => rtmApi.get<Settings>("configuration", { businessUnitId: unit }));
   return (
-    <RtmPage page={configuration}>
+    <PageContainer full>
+      <PageHead
+        title="RTM Settings"
+        subtitle="Outlet numbering, direct delivery, credit limit, weekly holiday and work start time."
+        breadcrumbs={[{ label: configuration.label, href: rtmPaths.configuration }]}
+        actions={
+          <Link href={rtmPaths.configuration} className={buttonClasses()}>
+            <ArrowLeft /> Back
+          </Link>
+        }
+      />
       {data.error ? <ErrorState message={data.error.message} onRetry={data.reload} /> : !data.data ? <LoadingState /> : (
         <SettingsForm key={`${data.data.businessUnitId}-${JSON.stringify(data.data.settings)}`} data={data.data} onUnit={setUnit} onSaved={data.reload} />
       )}
-    </RtmPage>
+    </PageContainer>
   );
 }
 
@@ -55,9 +69,7 @@ function SettingsForm({ data, onUnit, onSaved }: { data: Settings; onUnit: (id: 
   return (
     <Card>
       <div className="flex flex-col gap-4 p-4">
-        {data.businessUnits.length > 1 && (
-          <SelectField label="Business unit" className="max-w-sm" value={data.businessUnitId} onChange={(e) => onUnit(e.target.value)} options={data.businessUnits.map((u) => ({ value: u.id, label: u.name }))} />
-        )}
+        <BusinessUnitField units={data.businessUnits} value={data.businessUnitId} onChange={onUnit} className="max-w-sm" />
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {data.definitions.map((d) =>
             d.default === "true" || d.default === "false" ? (

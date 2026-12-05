@@ -5,6 +5,10 @@ import { db } from "@/lib/prisma/client";
 import { DATE, actorName, distributorInOffice, fromDbDate, num, r2, r3, requireEmployee, requireOutlet, toDbDate, unitIds, type Client } from "./common";
 import { logOrderVisit } from "./field-day.service";
 import { territoryFilters } from "./territory.service";
+import { randomUUID } from "node:crypto";
+import { validateAttachment, type UploadedFile } from "@/features/configuration/entity-master-data/supplier/server/supplier.service";
+import { getStorage } from "@/lib/storage";
+import { activeNoOrderReasons } from "./no-order-reason.service";
 import { activeOffersFor, freeUnits, productDiscount, specialDiscount, specialText, type ActiveOffer } from "./offer.service";
 
 /**
@@ -182,7 +186,7 @@ export async function retailOrderSheet(actor: Actor, raw: unknown) {
         orderBy: { createdAt: "desc" },
         select: { id: true, number: true, status: true, total: true, srId: true, sr: { select: { name: true, employeeCode: true } }, lines: { select: { qty: true } } },
       },
-      noOrders: { where: { orderDate: day }, select: { id: true, reason: true, srId: true, sr: { select: { name: true, employeeCode: true } } } },
+      noOrders: { where: { orderDate: day }, select: { id: true, reason: true, note: true, srId: true, sr: { select: { name: true, employeeCode: true } } } },
     },
     orderBy: { name: "asc" },
     take: 3000,
@@ -218,7 +222,7 @@ export async function retailOrderSheet(actor: Actor, raw: unknown) {
       itemQty: order ? r3(order.lines.reduce((t, l) => t + num(l.qty), 0)) : 0,
       total: order ? num(order.total) : 0,
       noOrderId: none?.id ?? null,
-      noOrderReason: none?.reason ?? null,
+      noOrderReason: none ? noOrderText(none) : null,
     };
   });
   return f.srId ? rows.filter((r) => r.srIds.includes(f.srId!)) : rows;
@@ -232,7 +236,7 @@ const formSchema = z.object({ outletId: z.guid("Pick an outlet."), date });
 export async function retailOrderForm(actor: Actor, raw: unknown) {
   const f = formSchema.parse(raw);
   const outlet = await requireOutlet(actor, f.outletId);
-  const [detail, items, offers, territory, existing, none] = await Promise.all([
+  const [detail, items, offers, territory, existing, none, noOrderReasons] = await Promise.all([
     db().rtmOutlet.findUniqueOrThrow({
       where: { id: outlet.id },
       select: {
@@ -247,7 +251,8 @@ export async function retailOrderForm(actor: Actor, raw: unknown) {
     activeOffersFor(db(), { businessUnitId: outlet.businessUnitId, day: f.date, outletId: outlet.id, channelId: outlet.channelId }),
     territoryFilters(actor),
     db().rtmOrder.findFirst({ where: { outletId: outlet.id, orderDate: toDbDate(f.date), status: { not: "CANCELLED" } }, select: { id: true, number: true } }),
-    db().rtmNoOrder.findUnique({ where: { outletId_orderDate: { outletId: outlet.id, orderDate: toDbDate(f.date) } }, select: { id: true, reason: true } }),
+    db().rtmNoOrder.findUnique({ where: { outletId_orderDate: { outletId: outlet.id, orderDate: toDbDate(f.date) } }, select: { id: true, reason: true, note: true, imageKey: true } }),
+    activeNoOrderReasons(outlet.businessUnitId),
   ]);
   const names = new Map<string, string>();
   for (const l of territory.layers) for (const n of l.nodes) names.set(n.id, n.name);
@@ -290,7 +295,9 @@ export async function retailOrderForm(actor: Actor, raw: unknown) {
     }),
     specialDiscounts: offers.filter((o) => o.kind === "SPECIAL").map((o) => ({ id: o.id, name: specialText(o), auto: o.isAutoApplied })),
     existingOrder: existing,
-    noOrder: none,
+    noOrder: none ? { id: none.id, reason: none.reason, note: none.note, hasImage: Boolean(none.imageKey) } : null,
+    /** Configuration › Order Configuration; empty = the SR writes a free-text reason. */
+    noOrderReasons,
   };
 }
 
@@ -330,31 +337,79 @@ const noOrderSchema = z.object({
   outletId: z.guid("Pick an outlet."),
   orderDate: date,
   srId: optUuid,
-  reason: z.string().trim().max(300).optional().transform((v) => v || undefined),
+  /** One of the unit's No Order reasons (Configuration › Order Configuration). */
+  reasonId: optUuid,
+  /** Free text: the reason itself when the unit has no reasons set up, else the SR's note. */
+  reason: z.string().trim().max(500).optional().transform((v) => v || undefined),
   ...fieldPosition,
 });
 
-/** "No Order": the outlet was visited on the day and ordered nothing. */
-export async function markNoOrder(actor: Actor, raw: unknown) {
+/** A No Order's reason as lists show it: the reason's label, then what the SR wrote. */
+export const noOrderText = (n: { reason: string | null; note?: string | null }) => [n.reason, n.note].filter(Boolean).join(": ") || null;
+
+/**
+ * "No Order": the outlet was visited on the day and ordered nothing. When the unit has
+ * No Order reasons, one must be picked; it can ask for a written reason and a photo.
+ */
+export async function markNoOrder(actor: Actor, raw: unknown, image?: Required<UploadedFile>) {
   const input = noOrderSchema.parse(raw);
   const outlet = await requireOutlet(actor, input.outletId);
   if (input.srId) await requireEmployee(actor, input.srId);
   await assertNoOrderYet(db(), outlet.id, input.orderDate);
+  const reasons = await activeNoOrderReasons(outlet.businessUnitId);
+  let label: string | null = input.reason ?? null;
+  let note: string | null = null;
+  let reasonId: string | null = null;
+  if (reasons.length) {
+    const picked = reasons.find((r) => r.id === input.reasonId);
+    if (!picked) throw badRequest("Pick the No Order reason.");
+    if (picked.isReasonRequired && !input.reason) throw badRequest(`"${picked.label}" needs a written reason.`);
+    if (picked.isImageRequired && !image) throw badRequest(`"${picked.label}" needs a photo of the outlet.`);
+    reasonId = picked.id;
+    label = picked.label;
+    note = input.reason ?? null;
+  } else if (input.reasonId) throw badRequest("This business unit has no No Order reasons.");
+
+  let file: { imageKey: string; imageName: string; imageType: string } | null = null;
+  if (image) {
+    const mimeType = validateAttachment(image);
+    if (!mimeType.startsWith("image/")) throw badRequest("The photo must be a PNG, JPEG or WebP image.");
+    const key = `rtm-no-orders/${outlet.id}/${randomUUID()}`;
+    await getStorage().put(key, image.bytes);
+    file = { imageKey: key, imageName: (image.name.replace(/[\u0000-\u001f\u007f"\\/]/g, "_").trim() || "photo").slice(0, 255), imageType: mimeType };
+  }
+
   const day = toDbDate(input.orderDate);
-  await db().rtmNoOrder.upsert({
-    where: { outletId_orderDate: { outletId: outlet.id, orderDate: day } },
-    create: { businessUnitId: outlet.businessUnitId, outletId: outlet.id, orderDate: day, srId: input.srId ?? null, reason: input.reason ?? null, createdBy: actorName(actor) },
-    update: { srId: input.srId ?? null, reason: input.reason ?? null },
-  });
-  await logOrderVisit(actor, { srId: input.srId, outletId: outlet.id, latitude: input.latitude, longitude: input.longitude, remarks: `No Order${input.reason ? `: ${input.reason}` : ""}` });
+  const where = { outletId_orderDate: { outletId: outlet.id, orderDate: day } };
+  const old = await db().rtmNoOrder.findUnique({ where, select: { imageKey: true } });
+  const data = { srId: input.srId ?? null, reasonId, reason: label, note, ...(file ?? { imageKey: null, imageName: null, imageType: null }) };
+  try {
+    await db().rtmNoOrder.upsert({ where, create: { businessUnitId: outlet.businessUnitId, outletId: outlet.id, orderDate: day, createdBy: actorName(actor), ...data }, update: data });
+  } catch (error) {
+    if (file) await getStorage().delete(file.imageKey).catch(() => undefined);
+    throw error;
+  }
+  if (old?.imageKey && old.imageKey !== file?.imageKey) await getStorage().delete(old.imageKey).catch(() => undefined);
+  const text = noOrderText({ reason: label, note });
+  await logOrderVisit(actor, { srId: input.srId, outletId: outlet.id, latitude: input.latitude, longitude: input.longitude, remarks: `No Order${text ? `: ${text}` : ""}` });
   return { outletId: outlet.id, orderDate: input.orderDate };
+}
+
+/** The photo taken with a No Order. */
+export async function readNoOrderImage(actor: Actor, id: string) {
+  const row = await db().rtmNoOrder.findFirst({ where: { id, businessUnitId: { in: await unitIds(actor) } }, select: { imageKey: true, imageName: true, imageType: true } });
+  if (!row?.imageKey) throw notFound("No Order photo");
+  const bytes = await getStorage().get(row.imageKey);
+  if (!bytes) throw notFound("No Order photo");
+  return { bytes, mimeType: row.imageType ?? "application/octet-stream", originalName: row.imageName ?? "photo" };
 }
 
 /** Undo "No Order" so the outlet is Pending again. */
 export async function clearNoOrder(actor: Actor, id: string) {
   const units = await unitIds(actor);
-  const row = await db().rtmNoOrder.findFirst({ where: { id, businessUnitId: { in: units } }, select: { id: true, orderDate: true } });
+  const row = await db().rtmNoOrder.findFirst({ where: { id, businessUnitId: { in: units } }, select: { id: true, orderDate: true, imageKey: true } });
   if (!row) throw notFound("No Order");
   await db().rtmNoOrder.delete({ where: { id } });
+  if (row.imageKey) await getStorage().delete(row.imageKey).catch(() => undefined);
   return { orderDate: fromDbDate(row.orderDate) };
 }

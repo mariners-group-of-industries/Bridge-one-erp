@@ -683,6 +683,8 @@ model BusinessUnit {
   rtmOutlets           RtmOutlet[]
   rtmOrders            RtmOrder[]
   rtmNoOrders          RtmNoOrder[]
+  rtmNoOrderReasons    RtmNoOrderReason[]
+  rtmStockCheckItems   RtmStockCheckItem[]
   rtmDeliveries        RtmDelivery[]
   rtmCollections       RtmCollection[]
   rtmReturns           RtmReturn[]
@@ -1086,6 +1088,7 @@ model Item {
   @@unique([businessUnitId, code])
   rtmChannelItems RtmChannelItem[] @relation("RtmChannelItems")
   rtmOfferItems     RtmOfferItem[] @relation("RtmOfferItems")
+  rtmStockCheckItems RtmStockCheckItem[]
   rtmOfferFreeItems RtmOfferItem[] @relation("RtmOfferFreeItems")
   @@map("items")
 }
@@ -5631,17 +5634,65 @@ model RtmNoOrder {
   outletId       String   @db.Uuid
   orderDate      DateTime @db.Date
   srId           String?  @db.Uuid
+  /// The reason shown in lists: the configured reason's label (or free text when the unit has none).
   reason         String?  @db.VarChar(300)
+  /// The reason picked from Configuration › Order Configuration.
+  reasonId       String?  @db.Uuid
+  /// What the SR wrote (required when the reason says Is Reason Required).
+  note           String?  @db.VarChar(500)
+  /// Photo of the outlet (required when the reason says Is Image Required).
+  imageKey       String?  @db.VarChar(300)
+  imageName      String?  @db.VarChar(255)
+  imageType      String?  @db.VarChar(100)
   createdBy      String   @db.VarChar(150)
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
 
-  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  outlet       RtmOutlet    @relation(fields: [outletId], references: [id], onDelete: Cascade)
-  sr           Employee?    @relation("RtmNoOrderSr", fields: [srId], references: [id], onDelete: SetNull)
+  businessUnit  BusinessUnit      @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  outlet        RtmOutlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  sr            Employee?         @relation("RtmNoOrderSr", fields: [srId], references: [id], onDelete: SetNull)
+  noOrderReason RtmNoOrderReason? @relation(fields: [reasonId], references: [id], onDelete: SetNull)
 
   @@unique([outletId, orderDate])
   @@index([businessUnitId, orderDate])
   @@map("rtm_no_orders")
+}
+
+/// Configuration › Order Configuration ("No Order Sales"): the reasons an SR can give
+/// when an outlet orders nothing, and what each one asks for.
+model RtmNoOrderReason {
+  id               String   @id @default(uuid()) @db.Uuid
+  businessUnitId   String   @db.Uuid
+  label            String   @db.VarChar(150)
+  remarks          String   @db.VarChar(300)
+  isImageRequired  Boolean  @default(false)
+  isReasonRequired Boolean  @default(false)
+  isActive         Boolean  @default(true)
+  createdBy        String   @db.VarChar(150)
+  updatedBy        String?  @db.VarChar(150)
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  noOrders     RtmNoOrder[]
+
+  @@unique([businessUnitId, label])
+  @@map("rtm_no_order_reasons")
+}
+
+/// Configuration › Stock Check Configuration: the items the SR counts at an outlet (outlet stock check).
+model RtmStockCheckItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  itemId         String   @db.Uuid
+  createdBy      String   @db.VarChar(150)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  item         Item         @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([businessUnitId, itemId])
+  @@index([itemId])
+  @@map("rtm_stock_check_items")
 }
 
 /// Goods delivered to an outlet (against an order, or direct). Stock leaves the distributor.

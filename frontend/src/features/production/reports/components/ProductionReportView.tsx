@@ -11,6 +11,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import { Combobox } from "@/features/production/components/Combobox";
+import { BusinessUnitField, useUnitsAndOffices } from "@/features/production/components/UnitOfficeFilter";
 import { addDays, useToday } from "@/features/sales/lib/use-today";
 import { cellText } from "../lib/format";
 import {
@@ -221,6 +222,7 @@ function Reports({ today }: { today: string }) {
     }
   }
 
+  const businessUnits = useUnitsAndOffices().data?.businessUnits ?? [];
   const pick = (label: string, value: string, rows: readonly { value: string; label: string }[], onChange: (value: string) => void, extra?: { disabled?: boolean; placeholder?: string }) => (
     <Combobox key={label} label={label} placeholder={extra?.placeholder ?? label} value={value} options={rows} disabled={extra?.disabled} emptyText={`No ${label.toLowerCase()} matches.`} onChange={onChange} />
   );
@@ -272,7 +274,7 @@ function Reports({ today }: { today: string }) {
           pick("Section", filters.departmentSectionId, sections.map((section) => ({ value: section.id, label: section.name })), (departmentSectionId) => set({ departmentSectionId }), { placeholder: "All" }),
         ];
       case "office":
-        return pick("Office", filters.officeId, (options?.offices ?? []).map((office) => ({ value: office.id, label: office.name })), (officeId) => set({ officeId }), { placeholder: "All" });
+        return [<BusinessUnitField key="businessUnit" units={businessUnits} value="" emptyLabel="All business units" />, pick("Office", filters.officeId, (options?.offices ?? []).map((office) => ({ value: office.id, label: office.name })), (officeId) => set({ officeId }), { placeholder: "All" })];
       case "workCenter":
         return pick(
           "Work Center",

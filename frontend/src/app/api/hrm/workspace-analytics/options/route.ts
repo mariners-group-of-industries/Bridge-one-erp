@@ -6,7 +6,10 @@ export const GET = apiHandler("employees:read", async (_req, _ctx, actor) => {
   requireHr(actor);
 
   const ow = officeScope(actor);
-  const buWhere = actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } };
+  const buWhere = {
+    ...(actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } }),
+    ...(actor.businessUnitScope ? { id: actor.businessUnitScope } : {}),
+  };
 
   const [businessUnits, offices, deptRows] = await Promise.all([
     db().businessUnit.findMany({ where: buWhere, orderBy: { name: "asc" }, select: { id: true, name: true } }),

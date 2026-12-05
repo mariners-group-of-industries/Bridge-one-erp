@@ -17,6 +17,7 @@ import { MONTH_NAMES } from "../../targets/schemas/target.schema";
 import { REPORTS, reportQuerySchema, type ReportFilter, type ReportKey, type ReportQuery, type ReportResult } from "../schemas/report.schema";
 import { fetchReport } from "../services/report.api";
 import { ReportTable, reportExport, useReportExport } from "./ReportTable";
+import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 type Filters = Record<"officeId" | "priceListId" | "customerGroupId" | "customerId" | "salesPersonId" | "territoryId" | "categoryId" | "from" | "to" | "utilization" | "year" | "fromMonth" | "toMonth", string> & {
   summary: boolean;
@@ -111,6 +112,7 @@ export function SalesReportPanel({ today, onExport }: { today: string; onExport:
             }}
           />
           <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+            {shows("office") && <SalesUnitField officeId={filters.officeId} />}
             {shows("office") && <SelectField label="Office" options={offices} {...field("officeId")} />}
             {shows("priceList") && <SelectField label="Price Type" options={[all, ...(setup.data?.priceLists ?? []).map((list) => ({ value: list.id, label: list.name }))]} {...field("priceListId")} />}
             {shows("customerGroup") && <SelectField label="Customer Group" options={groups} {...field("customerGroupId")} />}

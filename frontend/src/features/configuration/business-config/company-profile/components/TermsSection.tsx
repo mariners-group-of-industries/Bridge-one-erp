@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { defaultUnitId } from "@/lib/auth/business-unit-cookie";
 import { Building2 } from "lucide-react";
 import { EmptyState, Section } from "@/components/ui/section";
 import type { TermsDomain } from "../schemas/terms.schema";
@@ -13,7 +14,7 @@ interface Props {
 }
 
 export function TermsSection({ units, domain }: Props) {
-  const [selectedId, setSelectedId] = useState<string>(units[0]?.id ?? "");
+  const [selectedId, setSelectedId] = useState<string>(() => defaultUnitId(units));
   const selected = units.find((u) => u.id === selectedId) ?? units[0] ?? null;
 
   const label = domain === "SALES" ? "Sales" : "Purchase";

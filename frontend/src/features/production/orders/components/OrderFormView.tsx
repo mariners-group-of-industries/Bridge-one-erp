@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/form-field";
+import { BusinessUnitField, useUnitsAndOffices } from "../../components/UnitOfficeFilter";
 import { Card, ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
@@ -170,6 +171,7 @@ function OrderForm({ lookups, today, record }: { lookups: OrderLookups; today: s
 
   const set = (patch: Partial<Values>) => setValues((current) => ({ ...current, ...patch }));
   const office = lookups.offices.find((row) => row.id === values.officeId);
+  const businessUnits = useUnitsAndOffices().data?.businessUnits ?? [];
   const unit = office?.businessUnitId;
   const items = lookups.items.filter((item) => !unit || item.businessUnitId === unit);
   const item = lookups.items.find((row) => row.itemId === values.itemId);
@@ -254,7 +256,8 @@ function OrderForm({ lookups, today, record }: { lookups: OrderLookups; today: s
       <div className="flex flex-col gap-4">
         <Card className="p-4">
           <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-            {/* The order belongs to an office: chosen first, its warehouse and work centers follow. */}
+            {/* The order belongs to an office: chosen first, its business unit, warehouse and work centers follow. */}
+            <BusinessUnitField units={businessUnits} value={office?.businessUnitId ?? ""} />
             <Combobox
               label="Office"
               required

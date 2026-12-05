@@ -1,6 +1,9 @@
 "use client";
 
+import { BusinessUnitField } from "@/components/ui/business-unit-field";
 import { SelectField } from "@/components/ui/form-field";
+
+export { BusinessUnitField };
 import { useResource } from "@/hooks/use-resource";
 import { apiRequest } from "@/lib/api/client";
 
@@ -16,28 +19,22 @@ export interface UnitOffice {
 
 export const useUnitsAndOffices = () => useResource("production-units-offices", () => apiRequest<UnitsAndOffices>("/api/production/offices"));
 
-/**
- * Business Unit and Office filters of the Production lists. The business unit shows
- * when the user has more than one; the office list follows the business unit.
- */
+/** Business Unit and Office filters of the Production lists; the office list follows the business unit. */
 export function UnitOfficeFilter({ value, onChange }: { value: UnitOffice; onChange: (next: UnitOffice) => void }) {
   const data = useUnitsAndOffices().data;
   const units = data?.businessUnits ?? [];
   const offices = (data?.offices ?? []).filter((office) => !value.businessUnitId || office.businessUnitId === value.businessUnitId);
   return (
     <>
-      {units.length > 1 && (
-        <SelectField
-          label="Business Unit"
-          value={value.businessUnitId}
-          options={[{ value: "", label: "All business units" }, ...units.map((unit) => ({ value: unit.id, label: unit.name }))]}
-          onChange={(event) => {
-            const businessUnitId = event.target.value;
-            const keep = (data?.offices ?? []).some((office) => office.id === value.officeId && (!businessUnitId || office.businessUnitId === businessUnitId));
-            onChange({ businessUnitId, officeId: keep ? value.officeId : "" });
-          }}
-        />
-      )}
+      <BusinessUnitField
+        units={units}
+        value={value.businessUnitId}
+        emptyLabel="All business units"
+        onChange={(businessUnitId) => {
+          const keep = (data?.offices ?? []).some((office) => office.id === value.officeId && (!businessUnitId || office.businessUnitId === businessUnitId));
+          onChange({ businessUnitId, officeId: keep ? value.officeId : "" });
+        }}
+      />
       <SelectField
         label="Office"
         value={value.officeId}

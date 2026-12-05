@@ -31,6 +31,7 @@ import type { EssNotifications } from "@/features/ess/types";
 import { useSession } from "@/lib/auth/session";
 import { applyTheme, readTheme } from "@/lib/theme";
 import { cn } from "@/lib/cn";
+import { BUSINESS_UNIT_COOKIE } from "@/lib/auth/business-unit-cookie";
 import { formatDateTime } from "@/lib/format";
 
 interface NavbarProps {
@@ -294,7 +295,6 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
 }
 
 /** Cookie the server reads to narrow every module to the chosen business unit (lib/auth/business-unit-scope.ts). */
-const BUSINESS_UNIT_COOKIE = "erp_bu";
 
 const BUSINESS_UNIT_LOGOS: Record<string, string> = {
   "mariners group": "/business-units/mariners-group.png",

@@ -8,6 +8,7 @@ import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { CheckboxField, CONTROL, SelectField, TextField } from "@/components/ui/form-field";
+import { BusinessUnitField } from "../../components/UnitOfficeFilter";
 import { Card, ErrorState, LoadingState } from "@/components/ui/section";
 import { Indicator } from "@/components/ui/indicator";
 import { Tabs } from "@/components/ui/tabs";
@@ -614,20 +615,20 @@ function BomForm({ lookups: loaded, source, copy }: { lookups: BomLookups; sourc
                 </label>
               ))}
             </fieldset>
-            {!record && lookups.businessUnits.length > 1 && (
-              <SelectField
-                label="Business Unit"
-                required
-                value={values.businessUnitId}
-                error={errors.businessUnitId}
-                options={[{ value: "", label: "Business Unit" }, ...lookups.businessUnits.map((bu) => ({ value: bu.id, label: bu.name }))]}
-                onChange={(event) => {
-                  const businessUnitId = event.target.value;
-                  const keepOffice = lookups.offices.some((office) => office.id === values.officeId && office.businessUnitId === businessUnitId);
-                  set({ businessUnitId, officeId: keepOffice ? values.officeId : "", departmentId: "", departmentSectionId: "", outputs: [], materials: [], wastages: [] });
-                }}
-              />
-            )}
+            <BusinessUnitField
+              units={lookups.businessUnits}
+              required
+              value={values.businessUnitId}
+              error={errors.businessUnitId}
+              onChange={
+                record
+                  ? undefined
+                  : (businessUnitId) => {
+                      const keepOffice = lookups.offices.some((office) => office.id === values.officeId && office.businessUnitId === businessUnitId);
+                      set({ businessUnitId, officeId: keepOffice ? values.officeId : "", departmentId: "", departmentSectionId: "", outputs: [], materials: [], wastages: [] });
+                    }
+              }
+            />
             <SelectField
               label="Office"
               required

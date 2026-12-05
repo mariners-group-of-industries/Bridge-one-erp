@@ -9,6 +9,7 @@ import { requiredNumber } from "../../lib/form";
 import type { OfficeOption } from "../../masters/schemas/masters.schema";
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type OrderType, type PaymentMethod } from "../../orders/schemas/order.schema";
 import type { DeliveryDetail, WarehouseOption } from "../schemas/delivery.schema";
+import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 /** Header fields shared by order, direct and exchange deliveries (form strings). */
 export interface HeaderValues {
@@ -250,6 +251,7 @@ export function TransportSection({ values, errors, set, offices, businessUnitId,
         <TextField label="Ref Customer PO Date" type="date" value={values.refCustomerPoDate} error={errors.refCustomerPoDate} onChange={(event) => set("refCustomerPoDate", event.target.value)} />
         <TextField label="Ref Invoice" value={values.refInvoice} error={errors.refInvoice} onChange={(event) => set("refInvoice", event.target.value)} />
         <TextField label="Project / Outlet / Ref" value={values.refProjectOutlet} error={errors.refProjectOutlet} onChange={(event) => set("refProjectOutlet", event.target.value)} />
+        <SalesUnitField officeId={values.officeId} emptyLabel="Business Unit" />
         <SelectField
           label="Office"
           required

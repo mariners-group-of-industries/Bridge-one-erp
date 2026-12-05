@@ -9,6 +9,7 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { SelectField, TextField } from "@/components/ui/form-field";
 import { Card, ErrorState, LoadingState } from "@/components/ui/section";
 import { EmptyState } from "@/features/production/components/EmptyState";
+import { BusinessUnitField, useUnitsAndOffices } from "@/features/production/components/UnitOfficeFilter";
 import { ORDER_STATUS_LABELS } from "@/features/production/orders/schemas/order.schema";
 import { paths } from "@/features/production/paths";
 import { StatTile, Widget } from "@/features/sales/dashboard/components/DashboardWidgets";
@@ -41,6 +42,7 @@ export function ProductionDashboardView() {
 
 function Dashboard({ today }: { today: string }) {
   const lookups = useResource("sales-lookups", fetchSalesLookups);
+  const businessUnits = useUnitsAndOffices().data?.businessUnits ?? [];
   const [form, setForm] = useState({ officeId: "", from: `${today.slice(0, 8)}01`, to: today });
   const [query, setQuery] = useState<ProductionDashboardQuery>({ from: form.from, to: form.to });
   const [formError, setFormError] = useState<string>();
@@ -61,7 +63,8 @@ function Dashboard({ today }: { today: string }) {
   return (
     <div className="flex flex-col gap-4">
       <Card className="p-4">
-        <form onSubmit={view} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+        <form onSubmit={view} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
+          <BusinessUnitField units={businessUnits} value="" emptyLabel="All business units" />
           <SelectField
             label="Office"
             value={form.officeId}

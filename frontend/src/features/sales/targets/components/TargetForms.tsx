@@ -64,6 +64,7 @@ import {
   updateCommission,
   updatePlan,
 } from "../services/target.api";
+import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 const toNumber = (value: string) => {
   const parsed = Number(value);
@@ -247,11 +248,11 @@ function BudgetEditor({ today, lookups, existing }: { today: string; lookups: Sa
               {ready && (
                 <>
                   <TextField label="Year" type="number" required min={2000} max={2100} value={year} error={errors.year} onChange={(event) => setYear(event.target.value)} />
-                  {units.length > 1 && (
+                  {units.length > 0 && (
                     <SelectField
                       label="Business Unit"
                       value={businessUnitId}
-                      disabled={!!existing}
+                      disabled={!!existing || units.length === 1}
                       options={units.map(([unitId, name]) => ({ value: unitId, label: name }))}
                       onChange={(event) => {
                         setBusinessUnitId(event.target.value);
@@ -505,6 +506,7 @@ function PlanEditor({
           <Section>
             <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-6">
               <TextField label="Create Date" type="date" required value={header.createDate} error={errors.createDate} onChange={(event) => set("createDate", event.target.value)} />
+              <SalesUnitField officeId={header.officeId} emptyLabel="Business Unit" />
               <SelectField
                 label="Office"
                 required
@@ -786,6 +788,7 @@ function AssignEditor({
         <Card>
           <Section>
             <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-6">
+              <SalesUnitField officeId={effectiveOffice} emptyLabel="Business Unit" />
               <SelectField
                 label="Office"
                 required
@@ -1049,11 +1052,11 @@ function CommissionEditor({ today, lookups, existing }: { today: string; lookups
               </label>
             </div>
             <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-5">
-              {units.length > 1 && (
+              {units.length > 0 && (
                 <SelectField
                   label="Business Unit"
                   value={businessUnitId}
-                  disabled={!!existing}
+                  disabled={!!existing || units.length === 1}
                   options={units.map(([unitId, name]) => ({ value: unitId, label: name }))}
                   onChange={(event) => {
                     setBusinessUnitId(event.target.value);

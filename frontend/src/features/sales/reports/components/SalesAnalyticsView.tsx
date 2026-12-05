@@ -15,6 +15,7 @@ import { ANALYTICS, AREA_FILTER_LABELS, reportQuerySchema, type ReportKey, type 
 import { fetchReport } from "../services/report.api";
 import { CUSTOMER_SALES_KEY, CUSTOMER_SALES_LABEL, CustomerSalesPanel } from "./CustomerSalesView";
 import { ReportTable, reportExport, useReportExport } from "./ReportTable";
+import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 /** Report Type choices, alphabetical as in Managerium (Customer Sales (Details) has its own view). */
 const REPORT_TYPES = [...ANALYTICS.map((report) => ({ value: report.key as string, label: report.label })), { value: CUSTOMER_SALES_KEY, label: CUSTOMER_SALES_LABEL }].sort((a, b) =>
@@ -73,6 +74,7 @@ export function SalesAnalyticsPanel({ today, onExport }: { today: string; onExpo
           <form onSubmit={view} className="flex flex-col gap-3 p-4">
             <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {reportSelect}
+              <SalesUnitField officeId={filters.officeId} />
               <SelectField label="Office" options={offices} {...field("officeId")} />
               <TextField label="From Date" type="date" required {...field("from")} />
               <TextField label="To Date" type="date" required {...field("to")} />
