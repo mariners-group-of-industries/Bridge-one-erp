@@ -160,13 +160,14 @@ export async function seedSalesDemo(today: string, log: (line: string) => void =
       remarks: "Demo order",
       lines: lines.map(([index, qty]) => ({ itemId: item(index).id, qty, unitPrice: rate(index), discountPercent: 0, vatPercent: vat(index), aitPercent: 0 })),
     });
+  // New orders start as Pending approval; "clear" approves every remaining stage at once.
   const submit = async (draft: Awaited<ReturnType<typeof order>>, offset: number) =>
-    changeOrderStatus(actor, draft.id, { action: "submit", version: draft.updatedAt, today: day(offset) });
+    changeOrderStatus(actor, draft.id, { action: "clear", version: draft.updatedAt, today: day(offset) });
 
   const fromQuotation = await submit(await order(2, [[0, 100], [3, 140]], -19, "CASH", orderedApproved.id), -19); // fully delivered below
   const partial = await submit(await order(0, [[0, 200], [1, 120]], -12, "CREDIT"), -12); // partly delivered
   const waiting = await submit(await order(1, [[2, 150]], -5, "CREDIT"), -5); // approved, not delivered
-  const draft = await order(3 % customers.length, [[1, 60]], -1, "CASH"); // still a draft
+  const draft = await order(3 % customers.length, [[1, 60]], -1, "CASH"); // still pending approval
   summary.orders.push(fromQuotation.number, partial.number, waiting.number, draft.number);
   log(`Orders: ${summary.orders.join(", ")}.`);
 

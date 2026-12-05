@@ -6,6 +6,8 @@ import { UUID_PATTERN } from "@/lib/validation/fields";
 export const updatePersonalInfoSchema = z.object({
   employeeCode:     z.string().trim().max(30).optional().or(z.literal("")),
   name:             z.string().trim().min(1).max(150),
+  /** Moves the employee to another office; blank keeps the current one. */
+  officeId:         z.string().regex(UUID_PATTERN, { message: "Select the office." }).optional().or(z.literal("")),
   attendanceId:     z.string().trim().max(30).optional().or(z.literal("")),
   designation:      z.string().trim().max(100).optional().or(z.literal("")),
   hrPosition:       z.string().trim().max(100).optional().or(z.literal("")),
@@ -66,6 +68,7 @@ export interface PersonalInfoDto {
   permanentAddress: string | null;
   supervisor: string | null;
   lineManager: string | null;
+  officeId: string;
   officeName: string;
 }
 

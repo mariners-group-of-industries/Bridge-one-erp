@@ -8,39 +8,39 @@ import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import type { OrgAccessDto, OrgOptionsDto } from "../schemas/personal-info.schema";
 import { personalInfoApi } from "../services/personal-info.api";
-import { CONTROL_CLASS, Field, Panel, SaveState, Select, TABLE } from "./kit";
+import { Field, Panel, SaveState, Select, TABLE } from "./kit";
 
 /**
  * Edit Profile › Personal Info › User Permission: the business units, offices
- * and warehouses this user may work with. Pick a type and a value (or "All")
- * and add it; nothing is stored until Save.
+ * and warehouses this user may work with. Pick a business unit, then optionally
+ * an office and a warehouse in it (each field has "All"), and add the row;
+ * nothing is stored until Save.
  */
 
-type Kind = "businessUnitIds" | "officeIds" | "warehouseIds";
-type AllFlag = "allBusinessUnits" | "allOffices" | "allWarehouses";
-const KINDS: { id: Kind; all: AllFlag; label: string; plural: string }[] = [
-  { id: "businessUnitIds", all: "allBusinessUnits", label: "Business Unit", plural: "Business Units" },
-  { id: "officeIds", all: "allOffices", label: "Office", plural: "Offices" },
-  { id: "warehouseIds", all: "allWarehouses", label: "Warehouse", plural: "Warehouses" },
-];
-const ALL = "__all__";
-
-interface Item {
-  id: string;
-  name: string;
-  /** The unit it belongs to (business unit of an office, office of a warehouse). */
-  parent: string | null;
-}
-
-function itemsOf(kind: Kind, options: OrgOptionsDto): Item[] {
-  const unitName = new Map(options.businessUnits.map((u) => [u.id, u.name]));
-  const officeName = new Map(options.offices.map((o) => [o.id, o.name]));
-  if (kind === "businessUnitIds") return options.businessUnits.map((u) => ({ id: u.id, name: u.name, parent: null }));
-  if (kind === "officeIds") return options.offices.map((o) => ({ id: o.id, name: o.name, parent: unitName.get(o.businessUnitId) ?? null }));
-  return options.warehouses.map((w) => ({ id: w.id, name: w.name, parent: officeName.get(w.officeId) ?? null }));
-}
-
+const unique = (ids: string[]) => [...new Set(ids)];
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
+const FLAGS = [
+  ["businessUnitIds", "allBusinessUnits"],
+  ["officeIds", "allOffices"],
+  ["warehouseIds", "allWarehouses"],
+] as const;
+
+function AllToggle({ checked, disabled, onChange, label }: { checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; label: string }) {
+  return (
+    <label className={cn("flex h-8 shrink-0 items-center gap-1.5 px-1 text-[13px]", disabled ? "cursor-not-allowed text-ink-faint" : "cursor-pointer text-ink")}>
+      <input type="checkbox" className="size-4 accent-(--accent-strong)" checked={checked} disabled={disabled} aria-label={label} onChange={(e) => onChange(e.target.checked)} />
+      All
+    </label>
+  );
+}
+
+interface Row {
+  key: string;
+  unit: string;
+  office: string;
+  warehouses: string;
+  remove: (v: OrgAccessDto) => OrgAccessDto;
+}
 
 export function UserPermissionSection({
   employeeId,
@@ -55,25 +55,53 @@ export function UserPermissionSection({
 }) {
   const toast = useToast();
   const [value, setValue] = useState<OrgAccessDto>(saved);
-  const [kind, setKind] = useState<Kind>("businessUnitIds");
-  const [pick, setPick] = useState("");
   const [saving, setSaving] = useState(false);
-  const dirty = KINDS.some((k) => value[k.all] !== saved[k.all] || (!value[k.all] && !sameIds(value[k.id], saved[k.id])));
+  const dirty = FLAGS.some(([ids, all]) => value[all] !== saved[all] || (!value[all] && !sameIds(value[ids], saved[ids])));
 
-  const kindLabel = KINDS.find((k) => k.id === kind)!;
-  const items = itemsOf(kind, options);
-  const available = value[kindLabel.all] ? [] : items.filter((i) => !value[kind].includes(i.id));
+  // ── Picker ──────────────────────────────────────────────────────────────────
+  const [unit, setUnit] = useState("");
+  const [unitAll, setUnitAll] = useState(false);
+  const [office, setOffice] = useState("");
+  const [officeAll, setOfficeAll] = useState(false);
+  const [warehouse, setWarehouse] = useState("");
+  const [warehouseAll, setWarehouseAll] = useState(false);
+
+  const hasUnit = unitAll || !!unit;
+  const officeChoices = unitAll ? options.offices : options.offices.filter((o) => o.businessUnitId === unit);
+  const hasOffice = officeAll ? officeChoices.length > 0 : !!office;
+  const officeScope = officeAll ? officeChoices.map((o) => o.id) : office ? [office] : [];
+  const warehouseChoices = options.warehouses.filter((w) => officeScope.includes(w.officeId));
+  const officeName = new Map(options.offices.map((o) => [o.id, o.name]));
+  const unitName = new Map(options.businessUnits.map((u) => [u.id, u.name]));
+
+  function resetPicker() {
+    setUnit(""); setUnitAll(false);
+    setOffice(""); setOfficeAll(false);
+    setWarehouse(""); setWarehouseAll(false);
+  }
+  const pickUnit = (id: string) => { setUnit(id); setOffice(""); setOfficeAll(false); setWarehouse(""); setWarehouseAll(false); };
+  const pickUnitAll = (on: boolean) => { setUnitAll(on); setUnit(""); setOffice(""); setOfficeAll(false); setWarehouse(""); setWarehouseAll(false); };
+  const pickOffice = (id: string) => { setOffice(id); setWarehouse(""); setWarehouseAll(false); };
+  const pickOfficeAll = (on: boolean) => { setOfficeAll(on); setOffice(""); setWarehouse(""); setWarehouseAll(false); };
+  const pickWarehouseAll = (on: boolean) => { setWarehouseAll(on); setWarehouse(""); };
 
   function add() {
-    if (!pick) return;
-    if (pick === ALL) setValue({ ...value, [kind]: items.map((i) => i.id), [kindLabel.all]: true });
-    else setValue({ ...value, [kind]: [...new Set([...value[kind], pick])] });
-    setPick("");
+    if (!hasUnit) return;
+    const next = { ...value };
+    // "All" in every field above (and this one) is the open-ended grant that also covers new ones.
+    if (unitAll) next.allBusinessUnits = true;
+    next.businessUnitIds = unique([...next.businessUnitIds, ...(unitAll ? options.businessUnits.map((u) => u.id) : [unit])]);
+    if (hasOffice) {
+      if (unitAll && officeAll) next.allOffices = true;
+      next.officeIds = unique([...next.officeIds, ...officeScope]);
+    }
+    if (warehouseAll || warehouse) {
+      if (unitAll && officeAll && warehouseAll) next.allWarehouses = true;
+      next.warehouseIds = unique([...next.warehouseIds, ...(warehouseAll ? warehouseChoices.map((w) => w.id) : [warehouse])]);
+    }
+    setValue(next);
+    resetPicker();
   }
-
-  /** Removing anything from an "All" grant turns it back into a list. */
-  const remove = (k: (typeof KINDS)[number], ids: string[]) =>
-    setValue({ ...value, [k.id]: value[k.id].filter((id) => !ids.includes(id)), [k.all]: false });
 
   async function save() {
     setSaving(true);
@@ -88,21 +116,73 @@ export function UserPermissionSection({
     }
   }
 
-  // One row per granted value; an "All" grant shows as a single row.
-  const rows = KINDS.flatMap((k) => {
-    const all = itemsOf(k.id, options);
-    if (value[k.all]) {
-      return [{ key: `${k.id}:all`, kind: k, name: `All ${k.plural} (${all.length} now, new ones included)`, parent: null, ids: all.map((i) => i.id) }];
+  // ── Table: one row per office (with its warehouses), or per unit without offices ──
+  const grantedUnits = value.allBusinessUnits ? options.businessUnits.map((u) => u.id) : value.businessUnitIds;
+  const grantedOffices = value.allOffices ? options.offices.map((o) => o.id) : value.officeIds;
+  const grantedWarehouses = value.allWarehouses ? options.warehouses.map((w) => w.id) : value.warehouseIds;
+  const warehouseOffice = new Map(options.warehouses.map((w) => [w.id, w.officeId]));
+  const officeUnit = new Map(options.offices.map((o) => [o.id, o.businessUnitId]));
+  const officeSet = new Set([...grantedOffices, ...grantedWarehouses.flatMap((id) => warehouseOffice.get(id) ?? [])]);
+  const unitSet = new Set([...grantedUnits, ...[...officeSet].flatMap((id) => officeUnit.get(id) ?? [])]);
+
+  const rows: Row[] = [];
+  const everything = value.allBusinessUnits && value.allOffices && value.allWarehouses;
+  if (everything) {
+    rows.push({
+      key: "all",
+      unit: `All Business Units (${options.businessUnits.length})`,
+      office: `All Offices (${options.offices.length})`,
+      warehouses: `All Warehouses (${options.warehouses.length})`,
+      remove: () => ({ businessUnitIds: [], officeIds: [], warehouseIds: [], allBusinessUnits: false, allOffices: false, allWarehouses: false }),
+    });
+  } else {
+    for (const u of options.businessUnits.filter((bu) => unitSet.has(bu.id))) {
+      const unitOffices = options.offices.filter((o) => o.businessUnitId === u.id && officeSet.has(o.id));
+      if (unitOffices.length === 0) {
+        rows.push({
+          key: u.id, unit: u.name, office: "—", warehouses: "—",
+          remove: (v) => ({ ...v, allBusinessUnits: false, businessUnitIds: v.businessUnitIds.filter((id) => id !== u.id) }),
+        });
+        continue;
+      }
+      for (const o of unitOffices) {
+        const all = options.warehouses.filter((w) => w.officeId === o.id);
+        const granted = all.filter((w) => grantedWarehouses.includes(w.id));
+        const ids = new Set(all.map((w) => w.id));
+        rows.push({
+          key: o.id,
+          unit: u.name,
+          office: o.name,
+          warehouses: granted.length === 0 ? "—" : granted.length === all.length && all.length > 1 ? `All (${granted.map((w) => w.name).join(", ")})` : granted.map((w) => w.name).join(", "),
+          remove: (v) => {
+            const officeIds = v.officeIds.filter((id) => id !== o.id);
+            // The unit goes too once none of its offices is left.
+            const unitStays = officeIds.some((id) => officeUnit.get(id) === u.id);
+            return {
+              ...v,
+              officeIds,
+              warehouseIds: v.warehouseIds.filter((id) => !ids.has(id)),
+              businessUnitIds: unitStays ? v.businessUnitIds : v.businessUnitIds.filter((id) => id !== u.id),
+              allBusinessUnits: unitStays && v.allBusinessUnits,
+              allOffices: false,
+              allWarehouses: v.allWarehouses && granted.length === 0,
+            };
+          },
+        });
+      }
     }
-    const granted = all.filter((i) => value[k.id].includes(i.id));
-    if (granted.length === 0) return [];
-    return granted.map((i) => ({ key: `${k.id}:${i.id}`, kind: k, name: i.name, parent: i.parent, ids: [i.id] }));
-  });
+  }
+
+  const allNotes = [
+    value.allBusinessUnits && "business units",
+    value.allOffices && "offices",
+    value.allWarehouses && "warehouses",
+  ].filter(Boolean);
 
   return (
     <Panel
       title="User Permission"
-      description="Business units, offices and warehouses this user may work with. Add each one, or choose All, then save."
+      description="Business units, offices and warehouses this user may work with. Choose them (or All), click Add, then save."
       footer={
         <>
           <SaveState dirty={dirty} />
@@ -116,65 +196,97 @@ export function UserPermissionSection({
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Permission Type" className="w-full sm:w-48">
+        <div className="grid gap-3 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
+          <Field label="Business Unit">
             {(id) => (
-              <Select
-                id={id}
-                value={kind}
-                placeholder={false}
-                options={KINDS.map((k) => ({ value: k.id, label: `${k.label} (${itemsOf(k.id, options).length})` }))}
-                onChange={(e) => (setKind(e.target.value as Kind), setPick(""))}
-              />
+              <div className="flex items-center gap-2">
+                <Select
+                  id={id}
+                  value={unit}
+                  disabled={unitAll || options.businessUnits.length === 0}
+                  placeholder={unitAll ? "All business units" : "Select business unit…"}
+                  options={options.businessUnits.map((u) => ({ value: u.id, label: u.name }))}
+                  onChange={(e) => pickUnit(e.target.value)}
+                />
+                <AllToggle label="All business units" checked={unitAll} disabled={options.businessUnits.length === 0} onChange={pickUnitAll} />
+              </div>
             )}
           </Field>
-          <Field label={kindLabel.label} className="w-full sm:w-72">
+          <Field label="Office">
             {(id) => (
-              <select id={id} value={pick} disabled={value[kindLabel.all] || items.length === 0} onChange={(e) => setPick(e.target.value)} className={cn(CONTROL_CLASS, "pr-7")}>
-                <option value="">
-                  {items.length === 0 ? `No ${kindLabel.plural.toLowerCase()} set up` : value[kindLabel.all] ? `All ${kindLabel.plural.toLowerCase()} added` : `Select ${kindLabel.label.toLowerCase()}…`}
-                </option>
-                {!value[kindLabel.all] && items.length > 0 && <option value={ALL}>All {kindLabel.plural} (includes new ones)</option>}
-                {available.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.parent ? `${i.name} (${i.parent})` : i.name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2">
+                <Select
+                  id={id}
+                  value={office}
+                  disabled={!hasUnit || officeAll || officeChoices.length === 0}
+                  placeholder={officeAll ? "All offices" : !hasUnit ? "Choose a business unit first" : officeChoices.length === 0 ? "No offices" : "Select office…"}
+                  options={officeChoices.map((o) => ({ value: o.id, label: unitAll ? `${o.name} (${unitName.get(o.businessUnitId) ?? "—"})` : o.name }))}
+                  onChange={(e) => pickOffice(e.target.value)}
+                />
+                <AllToggle label="All offices" checked={officeAll} disabled={!hasUnit || officeChoices.length === 0} onChange={pickOfficeAll} />
+              </div>
             )}
           </Field>
-          <Button variant="accent-soft" disabled={!pick} onClick={add}>
+          <Field label="Warehouse">
+            {(id) => (
+              <div className="flex items-center gap-2">
+                <Select
+                  id={id}
+                  value={warehouse}
+                  disabled={!hasOffice || warehouseAll || warehouseChoices.length === 0}
+                  placeholder={warehouseAll ? "All warehouses" : !hasOffice ? "Choose an office first" : warehouseChoices.length === 0 ? "No warehouses" : "Select warehouse…"}
+                  options={warehouseChoices.map((w) => ({ value: w.id, label: officeAll ? `${w.name} (${officeName.get(w.officeId) ?? "—"})` : w.name }))}
+                  onChange={(e) => setWarehouse(e.target.value)}
+                />
+                <AllToggle label="All warehouses" checked={warehouseAll} disabled={!hasOffice || warehouseChoices.length === 0} onChange={pickWarehouseAll} />
+              </div>
+            )}
+          </Field>
+          <Button variant="accent-soft" disabled={!hasUnit} onClick={add}>
             <Plus /> Add
           </Button>
         </div>
+
+        {allNotes.length > 0 && (
+          <p className="text-xs text-ink-muted">
+            All {allNotes.join(", ")}: new ones created later are included automatically.
+          </p>
+        )}
 
         <div className={TABLE.wrap}>
           <table className={TABLE.table}>
             <thead className={TABLE.head}>
               <tr>
                 <th scope="col" className={`${TABLE.th} w-12 text-right`}>SL</th>
-                <th scope="col" className={TABLE.th}>Type</th>
-                <th scope="col" className={TABLE.th}>Value</th>
-                <th scope="col" className={TABLE.th}>Belongs To</th>
-                <th scope="col" className={`${TABLE.th} w-16 text-center`}>Remove</th>
+                <th scope="col" className={TABLE.th}>Business Unit</th>
+                <th scope="col" className={TABLE.th}>Office</th>
+                <th scope="col" className={TABLE.th}>Warehouse</th>
+                <th scope="col" className={`${TABLE.th} w-16 text-center`}>Action</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-4 py-6 text-center text-sm text-ink-faint">
-                    No user permissions yet. Choose a type and a value, then click Add.
+                    No user permissions yet. Choose a business unit (and office, warehouse), then click Add.
                   </td>
                 </tr>
               )}
               {rows.map((r, i) => (
                 <tr key={r.key} className={TABLE.row}>
                   <td className={`${TABLE.td} text-right text-ink-faint tabular-nums`}>{i + 1}</td>
-                  <td className={`${TABLE.td} text-ink-muted`}>{r.kind.label}</td>
-                  <td className={`${TABLE.td} font-medium`}>{r.name}</td>
-                  <td className={`${TABLE.td} text-ink-muted`}>{r.parent ?? "—"}</td>
+                  <td className={`${TABLE.td} font-medium`}>{r.unit}</td>
+                  <td className={TABLE.td}>{r.office}</td>
+                  <td className={`${TABLE.td} text-ink-muted`}>{r.warehouses}</td>
                   <td className={`${TABLE.td} text-center`}>
-                    <Button variant="ghost" size="icon" className="size-7 hover:text-danger" aria-label={`Remove ${r.kind.label} ${r.name}`} title="Remove" onClick={() => remove(r.kind, r.ids)}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 hover:text-danger"
+                      aria-label={`Remove ${r.unit}${r.office !== "—" ? ` / ${r.office}` : ""}`}
+                      title="Remove"
+                      onClick={() => setValue(r.remove(value))}
+                    >
                       <Trash2 />
                     </Button>
                   </td>

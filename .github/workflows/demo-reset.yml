@@ -1,0 +1,47 @@
+name: Demo site reset
+
+# Rebuilds the customer demo database ("BridgeOne Demo") every night, so whatever
+# prospects changed during the day is wiped and the sample data is dated to today.
+# Uses only the DEMO_DATABASE_URL secret; the reset refuses any database that
+# holds a company other than "BridgeOne Demo". See docs/demo-site.md.
+
+on:
+  schedule:
+    - cron: "0 18 * * *" # 00:00 in Dhaka (UTC+6)
+  workflow_dispatch: # "Run workflow" button for an on-demand reset
+
+concurrency:
+  group: demo-reset
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    name: Reset and reseed the demo database
+    runs-on: ubuntu-latest
+    if: ${{ vars.DEMO_RESET_ENABLED == 'true' }}
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      DEMO_DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: development
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci --include=optional
+
+      - name: Safety check (demo database only)
+        run: npm run demo:site -- check
+
+      - name: Drop, migrate and reseed
+        run: npm run demo:site -- reset

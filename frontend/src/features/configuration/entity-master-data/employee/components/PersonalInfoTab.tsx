@@ -23,6 +23,7 @@ function toForm(d: PersonalInfoDto): UpdatePersonalInfoInput {
     // Blank keeps the current Employee ID; typing a value changes it.
     employeeCode: "",
     name: d.name,
+    officeId: d.officeId,
     attendanceId: d.attendanceId ?? "",
     designation: d.designation ?? "",
     hrPosition: d.hrPosition ?? "",
@@ -159,7 +160,21 @@ export function PersonalInfoTab({ employeeId, data, onSaved }: PersonalInfoTabPr
                 )}
               </Field>
               <ReadValue label="Attendance ID" value={data.attendanceId} />
-              <ReadValue label="Office" value={data.officeName} />
+              <Field label="Office" required error={e.officeId} hint={v.officeId !== data.officeId ? `Moves from ${data.officeName} when saved.` : undefined}>
+                {(id) => (
+                  <Select
+                    id={id}
+                    placeholder={false}
+                    value={v.officeId ?? data.officeId}
+                    onChange={(ev) => set("officeId", ev.target.value)}
+                    options={
+                      opts?.offices.some((o) => o.id === data.officeId)
+                        ? opts.offices.map((o) => ({ value: o.id, label: o.name }))
+                        : [{ value: data.officeId, label: data.officeName }, ...(opts?.offices ?? []).map((o) => ({ value: o.id, label: o.name }))]
+                    }
+                  />
+                )}
+              </Field>
               {addable("designation", "Designation", opts?.designations)}
               {addable("hrPosition", "HR Position", opts?.hrPositions)}
               {addable("department", "Department", opts?.departments)}
