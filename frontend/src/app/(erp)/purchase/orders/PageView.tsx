@@ -1253,6 +1253,7 @@ export default function PurchaseOrdersPage() {
                   { header: "Order Qty", align: "right", widthClass: "w-20" },
                   { header: "Unit Rate", align: "right", widthClass: "w-24" },
                   { header: "VAT %", align: "right", widthClass: "w-16" },
+                  { header: "Specification", align: "left", widthClass: "w-44" },
                   { header: "Amount (BDT)", align: "right", widthClass: "w-28" },
                 ]}
                 rows={printPO.items.map((it, i) => [
@@ -1263,9 +1264,10 @@ export default function PurchaseOrdersPage() {
                   fmtPrintNum(it.orderedQuantity),
                   fmtPrintNum(it.unitPrice),
                   fmtPrintNum(it.taxPercentage ?? 0),
+                  it.remarks || "-",
                   fmtPrintNum(it.lineTotal),
                 ])}
-                totalRows={[["", "", "", "Total", fmtPrintNum(totalQty), "", "", fmtPrintNum(printPO.totalAmount)]]}
+                totalRows={[["", "", "", "Total", fmtPrintNum(totalQty), "", "", "", fmtPrintNum(printPO.totalAmount)]]}
                 signatures={[
                   { roleLabel: "Prepared By", name: printPO.createdBy },
                   { roleLabel: "Approved By", name: approvedEntry?.actorName },

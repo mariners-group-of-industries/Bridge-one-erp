@@ -98,8 +98,8 @@ export function PurchaseOrderDetails({
   const exportExcel = () =>
     downloadCsv(
       `${po.poNumber}.csv`,
-      ["SL", "Code/SKU", "Item Name", "UoM", "Order Quantity", "Unit Price", "Discount %", "VAT %", "Total"],
-      po.items.map((it, i) => [i + 1, it.itemCode, it.itemName, it.uom, it.orderedQuantity, it.unitPrice, it.discountPercentage, it.taxPercentage, it.lineTotal]),
+      ["SL", "Code/SKU", "Item Name", "UoM", "Order Quantity", "Unit Price", "Discount %", "VAT %", "Specification", "Total"],
+      po.items.map((it, i) => [i + 1, it.itemCode, it.itemName, it.uom, it.orderedQuantity, it.unitPrice, it.discountPercentage, it.taxPercentage, it.remarks ?? "", it.lineTotal]),
     );
 
   const tabCls = (t: Tab) =>
