@@ -171,13 +171,20 @@ export interface DevicePunch {
   state: number | null;
 }
 
+/** Devices whose punches record attendance normally without triggering WhatsApp group alerts. */
+export function isSilentNotificationDevice(device: { name?: string | null; serialNumber?: string | null }): boolean {
+  const name = device.name?.trim().toLowerCase() ?? "";
+  const sn = device.serialNumber?.trim().toLowerCase() ?? "";
+  return name.includes("mg-68") || name.includes("mg68") || sn.includes("mg-68") || sn.includes("mg68");
+}
+
 /**
  * Stores punches of a device (from the agent upload or the device's own push),
  * once each, links them to employees, updates the device's sync status and
  * sends the attendance notifications for new ones.
  */
 export async function storePunches(
-  device: { id: string; serialNumber: string | null; lastSyncCount: number | null; office: { businessUnitId: string } | null },
+  device: { id: string; name?: string | null; serialNumber: string | null; lastSyncCount: number | null; office: { businessUnitId: string } | null },
   punches: DevicePunch[],
   status: { error?: string; serialNumber?: string } = {},
 ): Promise<PunchUploadResult> {
@@ -207,7 +214,7 @@ export async function storePunches(
       ...(status.serialNumber && !device.serialNumber ? { serialNumber: status.serialNumber } : {}),
     },
   });
-  if (inserted > 0 && mappedPunches.length > 0) {
+  if (inserted > 0 && mappedPunches.length > 0 && !isSilentNotificationDevice(device)) {
     await handleNewAttendancePunches(mappedPunches);
   }
   const unmatched = await db().attendancePunch.count({ where: { deviceId, employeeId: null } });
