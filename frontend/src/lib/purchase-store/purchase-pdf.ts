@@ -7,6 +7,7 @@ import { db } from "@/lib/prisma/client";
 import { purchaseStore } from "./store";
 import { listSupplierPayables } from "./payables";
 import { assertPlaceInScope, type PurchaseActor } from "./governance";
+import { amountInWords } from "@/features/sales/lib/amount-in-words";
 
 export interface SignatureSlot {
   roleLabel: string;
@@ -40,6 +41,8 @@ export interface CorporatePdfSpec {
   columns: PdfTableColumn[];
   rows: string[][];
   totalRows?: string[][];
+  notes?: [string, string][];
+  summaryRows?: { label: string; value: string; bold?: boolean }[];
   signatures?: [SignatureSlot, SignatureSlot, SignatureSlot];
   landscape?: boolean;
 }
@@ -406,6 +409,52 @@ export async function renderCorporatePurchasePdf(spec: CorporatePdfSpec): Promis
     }
   }
 
+  // 4b. AMOUNT IN WORDS / REMARKS (LEFT) + SUMMARY TOTALS (RIGHT)
+  if (spec.notes?.length || spec.summaryRows?.length) {
+    y -= 10;
+    const noteSize = 7.6;
+    const noteLineH = 10.5;
+    const summaryW = spec.summaryRows?.length ? 165 : 0;
+    const leftW = summaryW ? contentWidth - summaryW - 18 : contentWidth;
+    const noteLines: Array<{ label: string; lines: string[] }> = [];
+    for (const [label, value] of spec.notes ?? []) {
+      noteLines.push({ label: `${latin(label)}: `, lines: wrapLines(latin(value), font, noteSize, Math.max(80, leftW - 95)) });
+    }
+    const leftH = noteLines.reduce((sum, n) => sum + Math.max(1, n.lines.length) * noteLineH, 0);
+    const rightH = (spec.summaryRows?.length ?? 0) * noteLineH + 6;
+    const blockH = Math.max(leftH, rightH, noteLineH);
+    if (y - blockH < marginBottom + 70) {
+      page = createPage();
+      y = pageHeight - marginTop;
+    }
+    let ly = y;
+    for (const n of noteLines) {
+      page.drawText(n.label, { x: marginX, y: ly, size: noteSize, font: bold, color: black });
+      const lw = bold.widthOfTextAtSize(n.label, noteSize);
+      n.lines.forEach((line, idx) => {
+        page.drawText(line, { x: idx === 0 ? marginX + lw : marginX + lw, y: ly - idx * noteLineH, size: noteSize, font, color: ink });
+      });
+      ly -= Math.max(1, n.lines.length) * noteLineH;
+    }
+    if (spec.summaryRows?.length) {
+      const rx = marginX + contentWidth - summaryW;
+      let ry = y;
+      for (const sr of spec.summaryRows) {
+        if (sr.bold) {
+          page.drawLine({ start: { x: rx, y: ry + 7 }, end: { x: rx + summaryW, y: ry + 7 }, thickness: 0.6, color: black });
+          ry -= 2;
+        }
+        const f = sr.bold ? bold : font;
+        page.drawText(latin(`${sr.label}:`), { x: rx, y: ry, size: noteSize, font: f, color: black });
+        const val = latin(sr.value);
+        const vw = f.widthOfTextAtSize(val, noteSize);
+        page.drawText(val, { x: rx + summaryW - vw, y: ry, size: noteSize, font: f, color: black });
+        ry -= noteLineH;
+      }
+    }
+    y -= blockH + 4;
+  }
+
   // 5. 3-COLUMN SIGNATURE FOOTER BLOCK
   if (spec.signatures) {
     // Signatures sit at the foot of the last page, just above the footer line; when the
@@ -654,6 +703,17 @@ export async function purchaseOrderPdf(id: string, actor?: PurchaseActor): Promi
     ]),
     totalRows: [
       ["", "", "", "Total", fmtNum(totalQty, 2), "", "", "", fmtNum(po.totalAmount, 2)],
+    ],
+    notes: [
+      ["Amount In Word (Taka)", amountInWords(po.totalAmount)],
+      ...(po.notes ? ([["Remarks", po.notes]] as [string, string][]) : []),
+    ],
+    summaryRows: [
+      { label: "Item Price", value: fmtNum(po.subtotal, 2) },
+      { label: "Discount", value: fmtNum(po.totalDiscount, 2) },
+      ...(Number(po.totalTax || 0) > 0 ? [{ label: "VAT", value: fmtNum(po.totalTax, 2) }] : []),
+      { label: "Other Delivery Charge", value: fmtNum(po.shippingFee ?? 0, 2) },
+      { label: "Purchase Total", value: fmtNum(po.totalAmount, 2), bold: true },
     ],
     signatures: [
       { roleLabel: "Prepared By", ...prep },

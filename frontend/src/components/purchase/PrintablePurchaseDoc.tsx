@@ -51,6 +51,8 @@ export interface PrintablePurchaseDocProps {
   totalRows?: (string | number)[][];
   /** "Label: value" lines under the table (e.g. Amount in Words). */
   notes?: [string, string][];
+  /** Right-aligned summary totals under the table (e.g. Item Price, Discount, Purchase Total). */
+  summaryRows?: { label: string; value: string; bold?: boolean }[];
   signatures?: [PrintableSignature, PrintableSignature, PrintableSignature];
 }
 
@@ -83,6 +85,7 @@ export function PrintablePurchaseDoc({
   rows,
   totalRows,
   notes,
+  summaryRows,
   signatures = [
     { roleLabel: "Prepared By" },
     { roleLabel: "Approved By" },
@@ -216,13 +219,28 @@ export function PrintablePurchaseDoc({
         </table>
       </div>
 
-      {notes && notes.length > 0 && (
-        <div className="space-y-0.5 text-[11px] text-slate-900">
-          {notes.map(([label, value]) => (
-            <p key={label}>
-              <span className="font-semibold">{label}:</span> {value}
-            </p>
-          ))}
+      {((notes && notes.length > 0) || (summaryRows && summaryRows.length > 0)) && (
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pt-1 text-[11px] text-slate-900">
+          <div className="space-y-0.5 flex-1">
+            {notes?.map(([label, value]) => (
+              <p key={label}>
+                <span className="font-semibold">{label}:</span> {value}
+              </p>
+            ))}
+          </div>
+          {summaryRows && summaryRows.length > 0 && (
+            <div className="w-64 shrink-0 space-y-0.5 text-[11px] sm:ml-auto">
+              {summaryRows.map((row) => (
+                <div
+                  key={row.label}
+                  className={`flex justify-between gap-4 ${row.bold ? "border-t border-slate-800 pt-1 mt-1 font-bold text-slate-950" : ""}`}
+                >
+                  <span className={row.bold ? "font-bold" : "font-medium text-slate-700"}>{row.label}:</span>
+                  <span className="tabular-nums font-mono text-right">{row.value}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

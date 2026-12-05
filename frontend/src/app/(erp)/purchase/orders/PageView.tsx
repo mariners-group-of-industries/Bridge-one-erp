@@ -28,6 +28,7 @@ import { useMultilayerFeature } from "@/features/approvals/hooks/use-active-appr
 import { MultilayerApprovalLink } from "@/features/approvals/components/MultilayerApprovalLink";
 import type { Item, Office, PurchaseOrder, PurchaseRequisition, Supplier, Warehouse } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { amountInWords } from "@/features/sales/lib/amount-in-words";
 import { InfiniteScrollFooter, useGrowingList } from "@/components/ui/infinite-scroll";
 
 type Tab = "LOCAL_PO" | "REQUISITION_SUMMARY" | "PURCHASE_METHOD";
@@ -1268,6 +1269,17 @@ export default function PurchaseOrdersPage() {
                   fmtPrintNum(it.lineTotal),
                 ])}
                 totalRows={[["", "", "", "Total", fmtPrintNum(totalQty), "", "", "", fmtPrintNum(printPO.totalAmount)]]}
+                notes={[
+                  ["Amount In Word (Taka)", amountInWords(printPO.totalAmount)],
+                  ...(printPO.notes ? ([["Remarks", printPO.notes]] as [string, string][]) : []),
+                ]}
+                summaryRows={[
+                  { label: "Item Price", value: fmtPrintNum(printPO.subtotal) },
+                  { label: "Discount", value: fmtPrintNum(printPO.totalDiscount) },
+                  ...(Number(printPO.totalTax || 0) > 0 ? [{ label: "VAT", value: fmtPrintNum(printPO.totalTax) }] : []),
+                  { label: "Other Delivery Charge", value: fmtPrintNum(printPO.shippingFee ?? 0) },
+                  { label: "Purchase Total", value: fmtPrintNum(printPO.totalAmount), bold: true },
+                ]}
                 signatures={[
                   { roleLabel: "Prepared By", name: printPO.createdBy },
                   { roleLabel: "Approved By", name: approvedEntry?.actorName },
