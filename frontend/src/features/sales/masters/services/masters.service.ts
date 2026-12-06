@@ -8,6 +8,7 @@ import { customerBalances } from "../../lib/receivables";
 import { assertCustomerInArea, customersInArea, requireBusinessUnit, scopedBusinessUnitIds } from "../../lib/scope";
 import { formatNumber, nextNumber } from "../../lib/sequence";
 import { packingOf } from "../../orders/lib/packing";
+import { STANDARD_PRICE_TYPES } from "../../pricing/schemas/pricing.schema";
 import {
   customerGroupInputSchema,
   deliveryReasonInputSchema,
@@ -109,6 +110,8 @@ export async function getSalesLookups(actor: Actor): Promise<SalesLookups> {
 export async function getSetupLookups(actor: Actor, businessUnitId?: string): Promise<SetupLookups> {
   const unitIds = await scopedBusinessUnitIds(actor, businessUnitId);
   const where = { businessUnitId: { in: unitIds } };
+  // An order form loads one unit's setup: its Price Type list must hold the Standard Price types.
+  if (businessUnitId && unitIds.length === 1) await ensureStandardPriceTypes(unitIds[0]);
   const [customerGroups, areas, categories, priceLists, salesPersons, deliveryReasons, returnReasons] = await Promise.all([
     // Groups only: sub groups (Customer Profile) hang under a group and are not picked on their own.
     db().customerGroup.findMany({ where: { ...where, parentId: null, isActive: true }, select: { id: true, businessUnitId: true, name: true }, orderBy: { name: "asc" } }),
@@ -129,7 +132,7 @@ export async function getSetupLookups(actor: Actor, businessUnitId?: string): Pr
     }),
     db().salesPerson.findMany({
       where: { ...where, isActive: true },
-      select: { id: true, businessUnitId: true, name: true, code: true, designation: true },
+      select: { id: true, businessUnitId: true, name: true, code: true, designation: true, phone: true },
       orderBy: { name: "asc" },
     }),
     db().deliveryPendingReason.findMany({ where, select: { id: true, businessUnitId: true, name: true }, orderBy: { name: "asc" } }),
@@ -265,11 +268,44 @@ export async function listCustomers(actor: Actor, businessUnitId: string, includ
   await requireBusinessUnit(actor, businessUnitId);
   const customers = await db().customer.findMany({
     where: { businessUnitId, ...(includeInactive ? {} : { isActive: true }), AND: [await customersInArea(actor)] },
-    select: customerSelect,
+    select: { ...customerSelect, basePointId: true },
     orderBy: { name: "asc" },
     take: OPTION_LIMIT,
   });
-  return customers.map(toCustomer);
+  const areaRep = await areaSalesPersons(businessUnitId);
+  return customers.map(({ basePointId, ...customer }) => ({ ...toCustomer(customer), areaSalesPersonId: basePointId ? (areaRep(basePointId) ?? null) : null }));
+}
+
+/** Finds the sales person of a Sales Setup node: the first active one linked to it, else to the nearest node above. */
+async function areaSalesPersons(businessUnitId: string) {
+  const [nodes, persons] = await Promise.all([
+    db().salesTerritoryNode.findMany({ where: { businessUnitId }, select: { id: true, parentId: true } }),
+    db().salesPerson.findMany({
+      where: { businessUnitId, isActive: true, territoryNodeId: { not: null } },
+      select: { id: true, territoryNodeId: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+  const parentOf = new Map(nodes.map((node) => [node.id, node.parentId]));
+  const personAt = new Map<string, string>();
+  for (const person of persons) if (!personAt.has(person.territoryNodeId!)) personAt.set(person.territoryNodeId!, person.id);
+  return (nodeId: string) => {
+    const seen = new Set<string>();
+    for (let at: string | null | undefined = nodeId; at && !seen.has(at); at = parentOf.get(at)) {
+      seen.add(at);
+      const found = personAt.get(at);
+      if (found) return found;
+    }
+    return undefined;
+  };
+}
+
+/** The price types an order offers (one per Standard Price column) exist in the unit. */
+async function ensureStandardPriceTypes(businessUnitId: string) {
+  await db().priceList.createMany({
+    data: STANDARD_PRICE_TYPES.map((type) => ({ businessUnitId, name: type.name })),
+    skipDuplicates: true,
+  });
 }
 
 export async function createCustomer(actor: Actor, raw: unknown): Promise<CustomerOption> {

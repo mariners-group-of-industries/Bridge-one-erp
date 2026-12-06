@@ -22,8 +22,18 @@ export interface PricingContext {
   offerId?: string | null;
 }
 
-/** Dealer price for a "Dealer"/"DP" price type, trading price otherwise. */
-export const tierOf = (priceListName: string | null | undefined): PriceTier => (priceListName && /dealer|\bdp\b|d\.p/i.test(priceListName) ? "DP" : "TP");
+/** Standard Price column of a price type: EDP, ETP, retail (MRP), dealer, else trading. */
+export function tierOf(priceListName: string | null | undefined): PriceTier {
+  const name = priceListName ?? "";
+  if (/\bedp\b/i.test(name)) return "EDP";
+  if (/\betp\b/i.test(name)) return "ETP";
+  if (/retail|\bmrp\b/i.test(name)) return "RETAIL";
+  if (/dealer|\bdp\b|d\.p/i.test(name)) return "DP";
+  return "TP";
+}
+
+/** Standard Price column read for each tier. */
+const STANDARD_COLUMN = { DP: "dealerPrice", TP: "tradingPrice", RETAIL: "mrp", ETP: "etpPrice", EDP: "edpPrice" } as const;
 
 async function customerScope(ctx: PricingContext) {
   const customer = await db().customer.findFirst({
@@ -67,12 +77,14 @@ async function resolvePrices(ctx: PricingContext, scope: Scope, qtyOf: Map<strin
       : [],
     db().standardPrice.findMany({
       where: { itemId: { in: itemIds }, businessUnitId: ctx.businessUnitId, effectiveFrom: { lte: day } },
-      select: { itemId: true, dealerPrice: true, tradingPrice: true, minSalesPrice: true, mrp: true },
+      select: { itemId: true, dealerPrice: true, tradingPrice: true, etpPrice: true, edpPrice: true, minSalesPrice: true, mrp: true },
       orderBy: { effectiveFrom: "desc" },
     }),
     scope.priceListId ? db().itemPrice.findMany({ where: { priceListId: scope.priceListId, itemId: { in: itemIds } }, select: { itemId: true, rate: true } }) : [],
   ]);
 
+  // Customer and group setups hold dealer and trading prices only; retail, ETP and EDP come from Standard Price.
+  const setupTier = scope.tier === "DP" || scope.tier === "TP";
   const pick = (row: { dpPrice: Prisma.Decimal; tpPrice: Prisma.Decimal }) => (scope.tier === "DP" ? row.dpPrice : row.tpPrice).toNumber();
   const first = <T extends { itemId: string }>(rows: T[]) => {
     const map = new Map<string, T>();
@@ -91,13 +103,13 @@ async function resolvePrices(ctx: PricingContext, scope: Scope, qtyOf: Map<strin
   for (const item of items) {
     const qty = qtyOf.get(item.id) ?? 0;
     const std = standard.get(item.id);
-    const stdRate = std ? num(scope.tier === "DP" ? std.dealerPrice : std.tradingPrice) : null;
+    const stdRate = std ? num(std[STANDARD_COLUMN[scope.tier]]) : null;
     const group = groupLines.find(
       (line) => line.itemId === item.id && (line.fromQty === null || qty >= line.fromQty.toNumber()) && (line.toQty === null || qty <= line.toQty.toNumber()),
     );
     const candidates: [ResolvedPrice["source"], number | null | undefined][] = [
-      ["CUSTOMER", customerPrice.has(item.id) ? pick(customerPrice.get(item.id)!) : null],
-      ["CUSTOMER_GROUP", group ? pick(group) : null],
+      ["CUSTOMER", setupTier && customerPrice.has(item.id) ? pick(customerPrice.get(item.id)!) : null],
+      ["CUSTOMER_GROUP", setupTier && group ? pick(group) : null],
       ["STANDARD", stdRate],
       ["PRICE_TYPE", typePrice.get(item.id)],
       ["ITEM", item.salesRate.toNumber()],

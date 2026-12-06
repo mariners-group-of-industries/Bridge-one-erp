@@ -1,3 +1,4 @@
+import { assertAttendanceIdFree, queueEmployeeOnDevices } from "@/features/configuration/gateways/attendance-device/server/device-users.service";
 import * as argon2 from "argon2";
 import { AppError, conflict, notFound } from "@/lib/api/errors";
 import { actorUserId, type Actor } from "@/lib/auth/actor";
@@ -107,6 +108,9 @@ export async function updatePersonalInfo(
     });
     if (codeConflict) throw conflict("An employee with this Employee ID already exists.");
   }
+  // A new Attendance ID must be free: two employees with one device number would share punches.
+  const newAttendanceId = orNull(input.attendanceId);
+  if (newAttendanceId && newAttendanceId !== current.attendanceId) await assertAttendanceIdFree(db(), newAttendanceId, id);
   const toDate = (s?: string) => (s ? new Date(s) : null);
   await db().employee.update({
     where: { id },
@@ -143,6 +147,8 @@ export async function updatePersonalInfo(
       updatedById:       actorUserId(actor),
     },
   });
+  // A new Attendance ID or name: add/update the user on the attendance devices.
+  if (newAttendanceId && (newAttendanceId !== current.attendanceId || input.name !== current.name)) await queueEmployeeOnDevices(id);
   return getPersonalInfo(id, actor);
 }
 

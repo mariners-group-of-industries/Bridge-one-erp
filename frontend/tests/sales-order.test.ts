@@ -182,13 +182,15 @@ describe("sales orders", () => {
     it("lists setup records and refuses to delete ones in use", async () => {
       const lookups = await getSetupLookups(adminActor, businessUnitId);
       expect(lookups.areas.map((area) => [area.kind, area.name])).toEqual([["TERRITORY", "Nabinagar"]]);
-      expect(lookups.priceLists).toMatchObject([{ name: "Dealer Price", isDefault: true }]);
+      // The five Standard Price types are added once; Dealer Price stays the default.
+      expect(lookups.priceLists.map((list) => list.name).sort()).toEqual(["Dealer Price", "EDP Price", "ETP Price", "Retail Price", "Trade Price"]);
+      expect(lookups.priceLists.filter((list) => list.isDefault).map((list) => list.name)).toEqual(["Dealer Price"]);
       await expect(deleteSetupRecord(adminActor, "areas", territoryId)).rejects.toMatchObject({ status: 409 });
 
       // A second default price type takes the default over.
-      await createSetupRecord(adminActor, "price-lists", { businessUnitId, name: "Retail Price", isDefault: true });
+      await createSetupRecord(adminActor, "price-lists", { businessUnitId, name: "Super Shop Price", isDefault: true });
       const after = await getSetupLookups(adminActor, businessUnitId);
-      expect(after.priceLists.filter((list) => list.isDefault).map((list) => list.name)).toEqual(["Retail Price"]);
+      expect(after.priceLists.filter((list) => list.isDefault).map((list) => list.name)).toEqual(["Super Shop Price"]);
     });
 
     it("limits categories to three levels", async () => {

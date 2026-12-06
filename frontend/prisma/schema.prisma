@@ -51,32 +51,32 @@ model Role {
 }
 
 model User {
-  id           String    @id @default(uuid()) @db.Uuid
-  name         String    @db.VarChar(150)
-  phone        String    @unique @db.VarChar(30)
-  passwordHash String    @db.VarChar(500)
-  role         UserRole  @default(STAFF)
-  roleId       String?   @db.Uuid
-  isMaster     Boolean   @default(false)
-  isActive     Boolean   @default(true)
+  id               String     @id @default(uuid()) @db.Uuid
+  name             String     @db.VarChar(150)
+  phone            String     @unique @db.VarChar(30)
+  passwordHash     String     @db.VarChar(500)
+  role             UserRole   @default(STAFF)
+  roleId           String?    @db.Uuid
+  isMaster         Boolean    @default(false)
+  isActive         Boolean    @default(true)
   /// May sign in to the ERP. New accounts start without access (and without permissions).
-  erpAccess    Boolean    @default(false)
-  status       UserStatus @default(ACTIVE)
+  erpAccess        Boolean    @default(false)
+  status           UserStatus @default(ACTIVE)
   /// User Permission "All": every business unit / office / warehouse, including ones created later.
-  allBusinessUnits Boolean @default(false)
-  allOffices       Boolean @default(false)
-  allWarehouses    Boolean @default(false)
+  allBusinessUnits Boolean    @default(false)
+  allOffices       Boolean    @default(false)
+  allWarehouses    Boolean    @default(false)
   /// Sales users with this set do not see stock levels in the Sales module.
-  hideStockInSales Boolean @default(false)
-  lastLoginAt  DateTime? @db.Timestamptz(3)
-  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+  hideStockInSales Boolean    @default(false)
+  lastLoginAt      DateTime?  @db.Timestamptz(3)
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @db.Timestamptz(3)
 
   sessions    UserSession[]
   dynamicRole Role?         @relation(fields: [roleId], references: [id], onDelete: SetNull)
 
-  employee            Employee?  @relation("EmployeeUser")
-  employeeLastActions Employee[] @relation("EmployeeLastActionBy")
+  employee            Employee?          @relation("EmployeeUser")
+  employeeLastActions Employee[]         @relation("EmployeeLastActionBy")
   notifications       UserNotification[]
 
   businessUnitAccess UserBusinessUnitAccess[]
@@ -179,18 +179,18 @@ model ApprovalPipeline {
 /// A stage of a pipeline. `approvalOrder` ANY (any `requiredCount` approvers)
 /// or SEQUENTIAL (in list order).
 model ApprovalStage {
-  id            String   @id @default(uuid()) @db.Uuid
-  pipelineId    String   @db.Uuid
-  stageNo       Int
-  name          String   @db.VarChar(150)
-  approvalOrder String   @db.VarChar(20)
-  requiredCount Int      @default(1)
+  id             String   @id @default(uuid()) @db.Uuid
+  pipelineId     String   @db.Uuid
+  stageNo        Int
+  name           String   @db.VarChar(150)
+  approvalOrder  String   @db.VarChar(20)
+  requiredCount  Int      @default(1)
   /// When set, the stage applies only to documents whose amount is within [thresholdMin, thresholdMax] (max empty = no upper limit).
   allowThreshold Boolean  @default(false)
   thresholdMin   Decimal? @db.Decimal(18, 2)
   thresholdMax   Decimal? @db.Decimal(18, 2)
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
   pipeline  ApprovalPipeline        @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
   approvers ApprovalStageApprover[]
@@ -294,10 +294,10 @@ model PermissionGroup {
   /// Grants every permission (the migrated "Legacy Full Access" group); only the master account can assign it.
   fullAccess    Boolean               @default(false)
   createdByName String?               @db.VarChar(150)
-  updatedById   String?  @db.VarChar(100)
-  updatedByName String?  @db.VarChar(150)
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  updatedById   String?               @db.VarChar(100)
+  updatedByName String?               @db.VarChar(150)
+  createdAt     DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @db.Timestamptz(3)
 
   entries PermissionGroupEntry[]
   users   UserPermissionGroup[]
@@ -439,11 +439,38 @@ model AttendanceDevice {
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
-  office  Office?           @relation(fields: [officeId], references: [id], onDelete: SetNull)
-  punches AttendancePunch[]
+  office   Office?                   @relation(fields: [officeId], references: [id], onDelete: SetNull)
+  punches  AttendancePunch[]
+  commands AttendanceDeviceCommand[]
 
   @@unique([ipAddress, port])
   @@map("attendance_devices")
+}
+
+/// A command for a push (ADMS) device, e.g. add or update a user (PIN = Attendance ID).
+/// Sent on the device's next /iclock/getrequest poll as "C:<seq>:<command>"; the
+/// device reports the result to /iclock/devicecmd (Return=0 is success).
+model AttendanceDeviceCommand {
+  id         String    @id @default(uuid()) @db.Uuid
+  /// Number the device echoes back with the result.
+  seq        Int       @unique @default(autoincrement())
+  deviceId   String    @db.Uuid
+  employeeId String?   @db.Uuid
+  command    String    @db.VarChar(500)
+  /// PENDING → SENT → DONE / FAILED.
+  status     String    @default("PENDING") @db.VarChar(10)
+  returnCode Int?
+  attempts   Int       @default(0)
+  sentAt     DateTime? @db.Timestamptz(3)
+  doneAt     DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  device   AttendanceDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  employee Employee?        @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  @@index([deviceId, status])
+  @@index([employeeId])
+  @@map("attendance_device_commands")
 }
 
 /// One punch from a device. `deviceUserId` is the user number on the device and
@@ -602,105 +629,106 @@ model Company {
 }
 
 model BusinessUnit {
-  id            String     @id @default(uuid()) @db.Uuid
-  companyId     String     @db.Uuid
-  name          String     @db.VarChar(150)
-  address       String     @db.VarChar(500)
-  contactNumber String     @db.VarChar(30)
-  email         String     @db.VarChar(254)
-  dateFormat    DateFormat @default(DD_MM_YYYY_SLASH)
+  id              String     @id @default(uuid()) @db.Uuid
+  companyId       String     @db.Uuid
+  name            String     @db.VarChar(150)
+  address         String     @db.VarChar(500)
+  contactNumber   String     @db.VarChar(30)
+  email           String     @db.VarChar(254)
+  dateFormat      DateFormat @default(DD_MM_YYYY_SLASH)
   /// Modules switched off for this unit (workspace ids: "sales", "rtm", …); see src/lib/navigation/business-unit-modules.ts.
-  disabledModules String[]  @default([])
-  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
+  disabledModules String[]   @default([])
+  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
 
   company    Company                  @relation(fields: [companyId], references: [id], onDelete: Restrict)
   offices    Office[]
   terms      TermsCondition[]
   userAccess UserBusinessUnitAccess[]
 
-  salesPersons           SalesPerson[]
-  rtmEmployeeCashMemos   RtmEmployeeCashMemo[]
-  customers        Customer[]
-  items            Item[]
-  salesDeliveries  SalesDelivery[]
-  salesReturns     SalesReturn[]
-  salesCollections SalesCollection[]
-  salesTargets     SalesTarget[]
-  salesQuotations  SalesQuotation[]
-  sequences        DocumentSequence[]
-  salesAreas       SalesArea[]
-  customerGroups   CustomerGroup[]
-  itemCategories   ItemCategory[]
-  priceLists       PriceList[]
-  salesOrders      SalesOrder[]
-  deliveryReasons  DeliveryPendingReason[]
-  vehicles         Vehicle[]
-  stockEntries     StockEntry[]
-  returnReasons    SalesReturnReason[]
-  salesBills       SalesBill[]
+  salesPersons         SalesPerson[]
+  rtmEmployeeCashMemos RtmEmployeeCashMemo[]
+  customers            Customer[]
+  items                Item[]
+  salesDeliveries      SalesDelivery[]
+  salesReturns         SalesReturn[]
+  salesCollections     SalesCollection[]
+  salesTargets         SalesTarget[]
+  salesQuotations      SalesQuotation[]
+  sequences            DocumentSequence[]
+  salesAreas           SalesArea[]
+  customerGroups       CustomerGroup[]
+  itemCategories       ItemCategory[]
+  priceLists           PriceList[]
+  salesOrders          SalesOrder[]
+  deliveryReasons      DeliveryPendingReason[]
+  vehicles             Vehicle[]
+  stockEntries         StockEntry[]
+  returnReasons        SalesReturnReason[]
+  salesBills           SalesBill[]
 
-  suppliers            Supplier[]
-  purchaseRequisitions PurchaseRequisition[]
-  purchaseOrders       PurchaseOrder[]
-  goodsReceipts        GoodsReceipt[]
-  purchaseReturns      PurchaseReturn[]
-  supplierPayments     SupplierPayment[]
-  supplierBills        SupplierBill[]
-  inventoryDocuments   InventoryDocument[]
-  posCounters          PosCounter[]
-  posSales             PosSale[]
-  posSetupRecords      PosSetupRecord[]
-  posActivationKeys    PosActivationKey[]
-  posActivityLogs      PosActivityLog[]
-  payrollBatches       PayrollBatch[]
-  supplierGroups       SupplierGroup[]
-  taxBrackets          TaxBracket[]
-  itemDivisions        ItemDivision[]
-  itemUoms             ItemUom[]
-  salesOffers          SalesOffer[]
-  customerPriceSetups  CustomerPriceSetup[]
-  standardPrices       StandardPrice[]
-  salesWallets         SalesWallet[]
-  salesReturnPrices    SalesReturnPrice[]
-  approvalApprovers   ApprovalStageApprover[]
-  groupPriceSetups     CustomerGroupPriceSetup[]
-  openingStockReceipts OpeningStockReceipt[]
-  territoryLayers      SalesTerritoryLayer[]
-  territoryNodes       SalesTerritoryNode[]
-  workCenters       ProductionWorkCenter[]
-  productionEntries ProductionEntry[]
-  productionProcesses ProductionProcess[]
-  workCenterTypes        ProductionWorkCenterType[]
-  productionDepartments  ProductionDepartment[]
-  productionBoms         ProductionBom[]
-  productionOrders       ProductionOrder[]
-  targetBudgets    SalesTargetBudget[]
-  targetPlans      SalesTargetPlan[]
-  commissions      SalesCommission[]
+  suppliers             Supplier[]
+  purchaseRequisitions  PurchaseRequisition[]
+  purchaseOrders        PurchaseOrder[]
+  goodsReceipts         GoodsReceipt[]
+  purchaseReturns       PurchaseReturn[]
+  supplierPayments      SupplierPayment[]
+  supplierBills         SupplierBill[]
+  inventoryDocuments    InventoryDocument[]
+  posCounters           PosCounter[]
+  posSales              PosSale[]
+  posSetupRecords       PosSetupRecord[]
+  posActivationKeys     PosActivationKey[]
+  posActivityLogs       PosActivityLog[]
+  payrollBatches        PayrollBatch[]
+  supplierGroups        SupplierGroup[]
+  taxBrackets           TaxBracket[]
+  itemDivisions         ItemDivision[]
+  itemUoms              ItemUom[]
+  salesOffers           SalesOffer[]
+  customerPriceSetups   CustomerPriceSetup[]
+  standardPrices        StandardPrice[]
+  salesWallets          SalesWallet[]
+  salesReturnPrices     SalesReturnPrice[]
+  approvalApprovers     ApprovalStageApprover[]
+  groupPriceSetups      CustomerGroupPriceSetup[]
+  openingStockReceipts  OpeningStockReceipt[]
+  territoryLayers       SalesTerritoryLayer[]
+  territoryNodes        SalesTerritoryNode[]
+  workCenters           ProductionWorkCenter[]
+  productionEntries     ProductionEntry[]
+  productionProcesses   ProductionProcess[]
+  workCenterTypes       ProductionWorkCenterType[]
+  productionDepartments ProductionDepartment[]
+  productionBoms        ProductionBom[]
+  productionOrders      ProductionOrder[]
+  targetBudgets         SalesTargetBudget[]
+  targetPlans           SalesTargetPlan[]
+  commissions           SalesCommission[]
 
-  rtmChannels          RtmChannel[]
-  rtmOutlets           RtmOutlet[]
-  rtmOrders            RtmOrder[]
-  rtmNoOrders          RtmNoOrder[]
-  rtmNoOrderReasons    RtmNoOrderReason[]
-  rtmStockCheckItems   RtmStockCheckItem[]
-  rtmDamageRates       RtmDamageRate[]
-  rtmReturnReasons     RtmReturnReason[]
-  rtmBranchCalendar    RtmCalendarDay[]
-  rtmDeliveries        RtmDelivery[]
-  rtmCollections       RtmCollection[]
-  rtmReturns           RtmReturn[]
-  rtmStockEntries      RtmStockEntry[]
-  rtmStockTransfers    RtmStockTransfer[]
-  rtmStockAdjustments  RtmStockAdjustment[]
-  rtmCalendarDays      RtmSrCalendarDay[]
-  rtmTourPlans         RtmTourPlan[]
-  rtmVisits            RtmVisit[]
-  rtmOffers            RtmOffer[]
-  rtmLayerTransfers    RtmLayerTransfer[]
-  rtmTargets           RtmTarget[]
-  rtmSettings          RtmSetting[]
+  rtmChannels         RtmChannel[]
+  rtmOutlets          RtmOutlet[]
+  rtmOrders           RtmOrder[]
+  rtmNoOrders         RtmNoOrder[]
+  rtmNoOrderReasons   RtmNoOrderReason[]
+  rtmStockCheckItems  RtmStockCheckItem[]
+  rtmDamageRates      RtmDamageRate[]
+  rtmReturnReasons    RtmReturnReason[]
+  rtmBranchCalendar   RtmCalendarDay[]
+  rtmDeliveries       RtmDelivery[]
+  rtmCollections      RtmCollection[]
+  rtmReturns          RtmReturn[]
+  rtmStockEntries     RtmStockEntry[]
+  rtmStockTransfers   RtmStockTransfer[]
+  rtmStockAdjustments RtmStockAdjustment[]
+  rtmCalendarDays     RtmSrCalendarDay[]
+  rtmTourPlans        RtmTourPlan[]
+  rtmVisits           RtmVisit[]
+  rtmOffers           RtmOffer[]
+  rtmLayerTransfers   RtmLayerTransfer[]
+  rtmTargets          RtmTarget[]
+  rtmSettings         RtmSetting[]
+
   @@unique([companyId, name])
   @@map("business_units")
 }
@@ -717,41 +745,41 @@ model Office {
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
-  businessUnit BusinessUnit       @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  warehouses   Warehouse[]
-  productionBoms ProductionBom[]
-  assets       OfficeAsset[]
+  businessUnit        BusinessUnit         @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  warehouses          Warehouse[]
+  productionBoms      ProductionBom[]
+  assets              OfficeAsset[]
   salesTerritoryNodes SalesTerritoryNode[]
-  employees    Employee[]
-  overtimeEntries OvertimeEntry[]
-  userAccess   UserOfficeAccess[]
-  quotations   SalesQuotation[]
-  salesOrders  SalesOrder[]
-  deliveries   SalesDelivery[]
-  returns      SalesReturn[]
-  collections  SalesCollection[]
-  bills        SalesBill[]
+  employees           Employee[]
+  overtimeEntries     OvertimeEntry[]
+  userAccess          UserOfficeAccess[]
+  quotations          SalesQuotation[]
+  salesOrders         SalesOrder[]
+  deliveries          SalesDelivery[]
+  returns             SalesReturn[]
+  collections         SalesCollection[]
+  bills               SalesBill[]
 
-  purchaseRequisitions PurchaseRequisition[]
-  purchaseOrders       PurchaseOrder[]
-  goodsReceipts        GoodsReceipt[]
-  purchaseReturns      PurchaseReturn[]
-  supplierPayments     SupplierPayment[]
-  suppliers            Supplier[]
-  customers            Customer[]
-  openingStockReceipts OpeningStockReceipt[]
-  groupPriceSetups     CustomerGroupPriceSetup[]
+  purchaseRequisitions         PurchaseRequisition[]
+  purchaseOrders               PurchaseOrder[]
+  goodsReceipts                GoodsReceipt[]
+  purchaseReturns              PurchaseReturn[]
+  supplierPayments             SupplierPayment[]
+  suppliers                    Supplier[]
+  customers                    Customer[]
+  openingStockReceipts         OpeningStockReceipt[]
+  groupPriceSetups             CustomerGroupPriceSetup[]
   salesWallets                 SalesWallet[]
   attendanceDevices            AttendanceDevice[]
   attendanceNotificationRoutes AttendanceNotificationRoute[]
   payrollRuns                  PayrollRun[]
-  payrollBatches       PayrollBatch[]
-  bonusRuns            BonusRun[]
-  hrPolicyRecords      HrPolicyRecord[]
-  workCenters       ProductionWorkCenter[]
-  productionEntries ProductionEntry[]
-  productionOrders  ProductionOrder[]
-  targetPlans  SalesTargetPlan[]
+  payrollBatches               PayrollBatch[]
+  bonusRuns                    BonusRun[]
+  hrPolicyRecords              HrPolicyRecord[]
+  workCenters                  ProductionWorkCenter[]
+  productionEntries            ProductionEntry[]
+  productionOrders             ProductionOrder[]
+  targetPlans                  SalesTargetPlan[]
 
   @@unique([businessUnitId, name])
   @@map("offices")
@@ -773,19 +801,20 @@ model Warehouse {
   purchaseReturns      PurchaseReturn[]
   openingStockReceipts OpeningStockReceipt[]
 
-  deliveries   SalesDelivery[]
-  returns      SalesReturn[]
-  stockEntries StockEntry[]
-  productionWorkCenters ProductionWorkCenter[]
+  deliveries                SalesDelivery[]
+  returns                   SalesReturn[]
+  stockEntries              StockEntry[]
+  productionWorkCenters     ProductionWorkCenter[]
   productionWorkCenterLinks ProductionWorkCenterWarehouse[]
-  productionOrders ProductionOrder[]
-  productionSourceEntries ProductionEntry[] @relation("EntrySourceWarehouse")
-  productionOutputEntries ProductionEntry[] @relation("EntryOutputWarehouse")
+  productionOrders          ProductionOrder[]
+  productionSourceEntries   ProductionEntry[]               @relation("EntrySourceWarehouse")
+  productionOutputEntries   ProductionEntry[]               @relation("EntryOutputWarehouse")
 
-  inventoryDocuments   InventoryDocument[] @relation("InventoryDocumentWarehouse")
-  inventoryInbound     InventoryDocument[] @relation("InventoryDocumentToWarehouse")
-  posCounters          PosCounter[]
-  posSales             PosSale[]
+  inventoryDocuments InventoryDocument[] @relation("InventoryDocumentWarehouse")
+  inventoryInbound   InventoryDocument[] @relation("InventoryDocumentToWarehouse")
+  posCounters        PosCounter[]
+  posSales           PosSale[]
+
   @@unique([officeId, name])
   @@map("warehouses")
 }
@@ -858,30 +887,30 @@ enum CollectionMethod {
 }
 
 model SalesPerson {
-  id             String   @id @default(uuid()) @db.Uuid
-  businessUnitId String   @db.Uuid
-  code           String   @db.VarChar(30)
-  name           String   @db.VarChar(150)
-  designation    String?  @db.VarChar(100)
-  phone          String?  @db.VarChar(30)
+  id              String   @id @default(uuid()) @db.Uuid
+  businessUnitId  String   @db.Uuid
+  code            String   @db.VarChar(30)
+  name            String   @db.VarChar(150)
+  designation     String?  @db.VarChar(100)
+  phone           String?  @db.VarChar(30)
   /// Sales Setup node the representative covers (SR: Base Point, TSM: Territory, RSM: Division …).
-  territoryNodeId String? @db.Uuid
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  territoryNodeId String?  @db.Uuid
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
 
-  businessUnit BusinessUnit      @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  territoryNode SalesTerritoryNode? @relation("SalesPersonNode", fields: [territoryNodeId], references: [id], onDelete: SetNull)
-  customers    Customer[]
-  deliveries   SalesDelivery[]
-  returns      SalesReturn[]
-  collections  SalesCollection[]
-  targets      SalesTarget[]
-  quotations   SalesQuotation[]
-  salesOrders  SalesOrder[]
-  targetAssignments      SalesTargetAssignment[]
-  commissions            SalesCommission[]
-  rtmEmployeeCashMemos   RtmEmployeeCashMemo[]
+  businessUnit         BusinessUnit            @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  territoryNode        SalesTerritoryNode?     @relation("SalesPersonNode", fields: [territoryNodeId], references: [id], onDelete: SetNull)
+  customers            Customer[]
+  deliveries           SalesDelivery[]
+  returns              SalesReturn[]
+  collections          SalesCollection[]
+  targets              SalesTarget[]
+  quotations           SalesQuotation[]
+  salesOrders          SalesOrder[]
+  targetAssignments    SalesTargetAssignment[]
+  commissions          SalesCommission[]
+  rtmEmployeeCashMemos RtmEmployeeCashMemo[]
 
   @@unique([businessUnitId, code])
   @@map("sales_persons")
@@ -952,43 +981,44 @@ model Customer {
   bankName                   String?   @db.VarChar(100)
   bankRoutingNo              String?   @db.VarChar(30)
 
-  businessUnit  BusinessUnit      @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  salesPerson   SalesPerson?      @relation(fields: [salesPersonId], references: [id], onDelete: SetNull)
-  basePoint     SalesTerritoryNode? @relation("CustomerBasePoint", fields: [basePointId], references: [id], onDelete: SetNull)
-  deliveries    SalesDelivery[]
-  returns       SalesReturn[]
-  collections   SalesCollection[]
-  bills         SalesBill[]
-  quotations    SalesQuotation[]
-  salesOrders   SalesOrder[]
-  addresses     CustomerAddress[]
-  customerGroup CustomerGroup?    @relation(fields: [customerGroupId], references: [id], onDelete: Restrict)
-  zone          SalesArea?        @relation("CustomerZone", fields: [zoneId], references: [id], onDelete: Restrict)
-  territory     SalesArea?        @relation("CustomerTerritory", fields: [territoryId], references: [id], onDelete: Restrict)
-  route         SalesArea?        @relation("CustomerRoute", fields: [routeId], references: [id], onDelete: Restrict)
-  section       SalesArea?        @relation("CustomerSection", fields: [sectionId], references: [id], onDelete: Restrict)
-  office        Office?           @relation(fields: [officeId], references: [id], onDelete: Restrict)
-  subGroup      CustomerGroup?    @relation("CustomerSubGroup", fields: [subGroupId], references: [id], onDelete: SetNull)
-  priceList     PriceList?        @relation(fields: [priceListId], references: [id], onDelete: SetNull)
-  district      District?         @relation(fields: [districtId], references: [id], onDelete: SetNull)
-  thana         Thana?            @relation(fields: [thanaId], references: [id], onDelete: SetNull)
-  taxBracket    TaxBracket?       @relation(fields: [taxBracketId], references: [id], onDelete: SetNull)
-  attachments   CustomerAttachment[]
-  priceSetups   CustomerPriceSetup[]
+  businessUnit     BusinessUnit          @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  salesPerson      SalesPerson?          @relation(fields: [salesPersonId], references: [id], onDelete: SetNull)
+  basePoint        SalesTerritoryNode?   @relation("CustomerBasePoint", fields: [basePointId], references: [id], onDelete: SetNull)
+  deliveries       SalesDelivery[]
+  returns          SalesReturn[]
+  collections      SalesCollection[]
+  bills            SalesBill[]
+  quotations       SalesQuotation[]
+  salesOrders      SalesOrder[]
+  addresses        CustomerAddress[]
+  customerGroup    CustomerGroup?        @relation(fields: [customerGroupId], references: [id], onDelete: Restrict)
+  zone             SalesArea?            @relation("CustomerZone", fields: [zoneId], references: [id], onDelete: Restrict)
+  territory        SalesArea?            @relation("CustomerTerritory", fields: [territoryId], references: [id], onDelete: Restrict)
+  route            SalesArea?            @relation("CustomerRoute", fields: [routeId], references: [id], onDelete: Restrict)
+  section          SalesArea?            @relation("CustomerSection", fields: [sectionId], references: [id], onDelete: Restrict)
+  office           Office?               @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  subGroup         CustomerGroup?        @relation("CustomerSubGroup", fields: [subGroupId], references: [id], onDelete: SetNull)
+  priceList        PriceList?            @relation(fields: [priceListId], references: [id], onDelete: SetNull)
+  district         District?             @relation(fields: [districtId], references: [id], onDelete: SetNull)
+  thana            Thana?                @relation(fields: [thanaId], references: [id], onDelete: SetNull)
+  taxBracket       TaxBracket?           @relation(fields: [taxBracketId], references: [id], onDelete: SetNull)
+  attachments      CustomerAttachment[]
+  priceSetups      CustomerPriceSetup[]
   productionOrders ProductionOrder[]
-  targetPlanLines SalesTargetPlanLine[]
+  targetPlanLines  SalesTargetPlanLine[]
 
-  rtmOutlets           RtmOutlet[]           @relation("RtmOutletDistributor")
-  rtmOrders            RtmOrder[]            @relation("RtmOrderDistributor")
-  rtmDeliveries        RtmDelivery[]         @relation("RtmDeliveryDistributor")
-  rtmCollections       RtmCollection[]       @relation("RtmCollectionDistributor")
-  rtmReturns           RtmReturn[]           @relation("RtmReturnDistributor")
-  rtmStockEntries      RtmStockEntry[]       @relation("RtmStockDistributor")
-  rtmTransfersOut      RtmStockTransfer[]    @relation("RtmTransferFrom")
-  rtmTransfersIn       RtmStockTransfer[]    @relation("RtmTransferTo")
-  rtmAdjustments       RtmStockAdjustment[]  @relation("RtmAdjustmentDistributor")
-  rtmTourPlans         RtmTourPlan[]         @relation("RtmTourPlanDistributor")
-  rtmTargets           RtmTarget[]           @relation("RtmTargetDistributor")
+  rtmOutlets      RtmOutlet[]          @relation("RtmOutletDistributor")
+  rtmOrders       RtmOrder[]           @relation("RtmOrderDistributor")
+  rtmDeliveries   RtmDelivery[]        @relation("RtmDeliveryDistributor")
+  rtmCollections  RtmCollection[]      @relation("RtmCollectionDistributor")
+  rtmReturns      RtmReturn[]          @relation("RtmReturnDistributor")
+  rtmStockEntries RtmStockEntry[]      @relation("RtmStockDistributor")
+  rtmTransfersOut RtmStockTransfer[]   @relation("RtmTransferFrom")
+  rtmTransfersIn  RtmStockTransfer[]   @relation("RtmTransferTo")
+  rtmAdjustments  RtmStockAdjustment[] @relation("RtmAdjustmentDistributor")
+  rtmTourPlans    RtmTourPlan[]        @relation("RtmTourPlanDistributor")
+  rtmTargets      RtmTarget[]          @relation("RtmTargetDistributor")
+
   @@unique([businessUnitId, code])
   @@index([businessUnitId, name])
   @@index([officeId])
@@ -1017,68 +1047,68 @@ model Item {
 
   // Item Profile (Configuration / Entity Master Data). `code`/`name` are the master
   // item code and name, `salesRate` the selling price and `mrp` the retail price.
-  printedCode    String?  @db.VarChar(30)
-  printedName    String?  @db.VarChar(200)
-  itemType       String?  @db.VarChar(30)
-  divisionId     String?  @db.Uuid
-  barcode        String?  @db.VarChar(60)
-  brand          String?  @db.VarChar(100)
-  dealerPrice    Decimal? @db.Decimal(14, 2)
-  tradingPrice   Decimal? @db.Decimal(14, 2)
-  purchasePrice  Decimal? @db.Decimal(14, 2)
-  netWeight      Decimal? @db.Decimal(14, 3)
-  netWeightUnit  String?  @db.VarChar(20)
-  restrictedAge  String?  @db.VarChar(10)
+  printedCode         String?  @db.VarChar(30)
+  printedName         String?  @db.VarChar(200)
+  itemType            String?  @db.VarChar(30)
+  divisionId          String?  @db.Uuid
+  barcode             String?  @db.VarChar(60)
+  brand               String?  @db.VarChar(100)
+  dealerPrice         Decimal? @db.Decimal(14, 2)
+  tradingPrice        Decimal? @db.Decimal(14, 2)
+  purchasePrice       Decimal? @db.Decimal(14, 2)
+  netWeight           Decimal? @db.Decimal(14, 3)
+  netWeightUnit       String?  @db.VarChar(20)
+  restrictedAge       String?  @db.VarChar(10)
   /// NONE or BATCH (batch tracking).
   tracking            String   @default("NONE") @db.VarChar(10)
   /// Empty = accessible in all warehouses; non-empty = restricted to these warehouse IDs only.
   allowedWarehouseIds String[] @default([])
   autoBarcode         Boolean  @default(false)
-  canBeSold      Boolean  @default(true)
-  canBePurchased Boolean  @default(true)
-  canBeProduced  Boolean  @default(false)
-  canBeRented    Boolean  @default(false)
-  noDecimal      Boolean  @default(false)
-  allowEbt       Boolean  @default(false)
-  isDefault      Boolean  @default(false)
+  canBeSold           Boolean  @default(true)
+  canBePurchased      Boolean  @default(true)
+  canBeProduced       Boolean  @default(false)
+  canBeRented         Boolean  @default(false)
+  noDecimal           Boolean  @default(false)
+  allowEbt            Boolean  @default(false)
+  isDefault           Boolean  @default(false)
 
-  businessUnit   BusinessUnit         @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  category       ItemCategory?        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  division       ItemDivision?        @relation(fields: [divisionId], references: [id], onDelete: SetNull)
-  openingStockLines OpeningStockLine[]
-  offerSellingLines  SalesOfferItemLine[]     @relation("OfferSellingItem")
-  offerFreeLines     SalesOfferItemLine[]     @relation("OfferFreeItem")
-  offerPairLines     SalesOfferPairLine[]     @relation("OfferPairItem")
-  offerBonusLines    SalesOfferBonusLine[]    @relation("OfferBonusItem")
-  offerDiscountLines SalesOfferDiscountLine[] @relation("OfferDiscountItem")
+  businessUnit            BusinessUnit             @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  category                ItemCategory?            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  division                ItemDivision?            @relation(fields: [divisionId], references: [id], onDelete: SetNull)
+  openingStockLines       OpeningStockLine[]
+  offerSellingLines       SalesOfferItemLine[]     @relation("OfferSellingItem")
+  offerFreeLines          SalesOfferItemLine[]     @relation("OfferFreeItem")
+  offerPairLines          SalesOfferPairLine[]     @relation("OfferPairItem")
+  offerBonusLines         SalesOfferBonusLine[]    @relation("OfferBonusItem")
+  offerDiscountLines      SalesOfferDiscountLine[] @relation("OfferDiscountItem")
   customerPriceLines      CustomerPriceLine[]
   customerGroupPriceLines CustomerGroupPriceLine[]
   standardPrices          StandardPrice[]
   salesReturnPrices       SalesReturnPrice[]
-  prices         ItemPrice[]
-  orderLines     SalesOrderLine[]
-  stockEntries   StockEntry[]
-  deliveryLines  SalesDeliveryLine[]
-  returnLines    SalesReturnLine[]
-  quotationLines SalesQuotationLine[]
+  prices                  ItemPrice[]
+  orderLines              SalesOrderLine[]
+  stockEntries            StockEntry[]
+  deliveryLines           SalesDeliveryLine[]
+  returnLines             SalesReturnLine[]
+  quotationLines          SalesQuotationLine[]
 
-  requisitionLines    PurchaseRequisitionLine[]
-  purchaseOrderLines  PurchaseOrderLine[]
-  goodsReceiptLines   GoodsReceiptLine[]
-  purchaseReturnLines PurchaseReturnLine[]
-  productionEntries ProductionEntry[]
-  bomOutputs   ProductionBomOutput[]
-  bomMaterials ProductionBomMaterial[]
-  bomWastages  ProductionBomWastage[]
-  productionOrders        ProductionOrder[]
+  requisitionLines         PurchaseRequisitionLine[]
+  purchaseOrderLines       PurchaseOrderLine[]
+  goodsReceiptLines        GoodsReceiptLine[]
+  purchaseReturnLines      PurchaseReturnLine[]
+  productionEntries        ProductionEntry[]
+  bomOutputs               ProductionBomOutput[]
+  bomMaterials             ProductionBomMaterial[]
+  bomWastages              ProductionBomWastage[]
+  productionOrders         ProductionOrder[]
   productionOrderMaterials ProductionOrderMaterial[]
   productionEntryMaterials ProductionEntryMaterial[]
   productionEntryWastages  ProductionEntryWastage[]
-  targetPlanLines SalesTargetPlanLine[]
-  commissionLines SalesCommissionLine[]
+  targetPlanLines          SalesTargetPlanLine[]
+  commissionLines          SalesCommissionLine[]
 
-  inventoryLines       InventoryDocumentLine[] @relation("InventoryLineItem")
-  inventoryTargetLines InventoryDocumentLine[] @relation("InventoryLineTargetItem")
+  inventoryLines       InventoryDocumentLine[]  @relation("InventoryLineItem")
+  inventoryTargetLines InventoryDocumentLine[]  @relation("InventoryLineTargetItem")
   posSaleLines         PosSaleLine[]
   rtmOrderLines        RtmOrderLine[]
   rtmDeliveryLines     RtmDeliveryLine[]
@@ -1088,12 +1118,13 @@ model Item {
   rtmAdjustmentLines   RtmStockAdjustmentLine[]
   rtmOffers            RtmOffer[]
   rtmTargets           RtmTarget[]
+  rtmChannelItems      RtmChannelItem[]         @relation("RtmChannelItems")
+  rtmOfferItems        RtmOfferItem[]           @relation("RtmOfferItems")
+  rtmStockCheckItems   RtmStockCheckItem[]
+  rtmDamageRates       RtmDamageRate[]
+  rtmOfferFreeItems    RtmOfferItem[]           @relation("RtmOfferFreeItems")
+
   @@unique([businessUnitId, code])
-  rtmChannelItems RtmChannelItem[] @relation("RtmChannelItems")
-  rtmOfferItems     RtmOfferItem[] @relation("RtmOfferItems")
-  rtmStockCheckItems RtmStockCheckItem[]
-  rtmDamageRates     RtmDamageRate[]
-  rtmOfferFreeItems RtmOfferItem[] @relation("RtmOfferFreeItems")
   @@map("items")
 }
 
@@ -1420,63 +1451,63 @@ model SalesReturnReason {
 
 /// Payment received from a customer against their receivable.
 model SalesCollection {
-  id             String           @id @default(uuid()) @db.Uuid
-  businessUnitId String           @db.Uuid
-  number         String           @db.VarChar(30)
-  customerId     String           @db.Uuid
-  salesPersonId  String?          @db.Uuid
-  collectionDate DateTime         @db.Date
-  method         CollectionMethod @default(CASH)
-  amount         Decimal          @db.Decimal(14, 2)
-  reference      String?          @db.VarChar(100)
-  status         SalesDocStatus   @default(DRAFT)
-  remarks        String?          @db.VarChar(500)
+  id               String           @id @default(uuid()) @db.Uuid
+  businessUnitId   String           @db.Uuid
+  number           String           @db.VarChar(30)
+  customerId       String           @db.Uuid
+  salesPersonId    String?          @db.Uuid
+  collectionDate   DateTime         @db.Date
+  method           CollectionMethod @default(CASH)
+  amount           Decimal          @db.Decimal(14, 2)
+  reference        String?          @db.VarChar(100)
+  status           SalesDocStatus   @default(DRAFT)
+  remarks          String?          @db.VarChar(500)
   /// Set when the money was collected on a delivery.
-  deliveryId     String?          @db.Uuid
+  deliveryId       String?          @db.Uuid
   /// INVOICE: settles invoices (allocations). ADVANCE: on account, adjusted later.
-  kind           CollectionKind   @default(INVOICE)
-  officeId       String?          @db.Uuid
-  bankName       String?          @db.VarChar(100)
+  kind             CollectionKind   @default(INVOICE)
+  officeId         String?          @db.Uuid
+  bankName         String?          @db.VarChar(100)
   /// Money Receipt No (Due Collection).
-  moneyReceiptNo String?          @db.VarChar(60)
+  moneyReceiptNo   String?          @db.VarChar(60)
   /// Cash Type on Due Collection (e.g. Cash in Hand, Petty Cash).
-  cashType       String?          @db.VarChar(30)
+  cashType         String?          @db.VarChar(30)
   /// "Adjust With GL": the GL the collection is posted against.
-  adjustAccountId String?         @db.Uuid
+  adjustAccountId  String?          @db.Uuid
   /// Advance Collection voucher: Cash / Bank Receive, cash account, project, narration.
-  voucherType    String?          @db.VarChar(30)
-  cashAccountId  String?          @db.Uuid
-  cashRemarks    String?          @db.VarChar(300)
-  project        String?          @db.VarChar(150)
-  narration      String?          @db.VarChar(500)
-  controlAmount  Decimal?         @db.Decimal(14, 2)
+  voucherType      String?          @db.VarChar(30)
+  cashAccountId    String?          @db.Uuid
+  cashRemarks      String?          @db.VarChar(300)
+  project          String?          @db.VarChar(150)
+  narration        String?          @db.VarChar(500)
+  controlAmount    Decimal?         @db.Decimal(14, 2)
   /// Advance row: part of the amount adjusted at once.
-  adjustmentAmount Decimal        @default(0) @db.Decimal(14, 2)
+  adjustmentAmount Decimal          @default(0) @db.Decimal(14, 2)
   /// Advance taken against a sales order (SO No).
-  salesOrderId   String?          @db.Uuid
+  salesOrderId     String?          @db.Uuid
   /// Employee who took the advance.
-  employeeId     String?          @db.Uuid
+  employeeId       String?          @db.Uuid
   /// Bank charges deducted from the money received (sum of deductions).
-  deductionAmount Decimal         @default(0) @db.Decimal(14, 2)
-  createdBy      String?          @db.VarChar(100)
-  cancelledAt    DateTime?        @db.Timestamptz(3)
-  cancelledBy    String?          @db.VarChar(100)
-  cancelReason   String?          @db.VarChar(500)
-  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+  deductionAmount  Decimal          @default(0) @db.Decimal(14, 2)
+  createdBy        String?          @db.VarChar(100)
+  cancelledAt      DateTime?        @db.Timestamptz(3)
+  cancelledBy      String?          @db.VarChar(100)
+  cancelReason     String?          @db.VarChar(500)
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
 
-  businessUnit BusinessUnit                @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  customer     Customer                    @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  salesPerson  SalesPerson?                @relation(fields: [salesPersonId], references: [id], onDelete: Restrict)
-  delivery     SalesDelivery?              @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
-  office       Office?                     @relation(fields: [officeId], references: [id], onDelete: Restrict)
-  adjustAccount Account?                   @relation("CollectionAdjustAccount", fields: [adjustAccountId], references: [id], onDelete: SetNull)
-  cashAccount   Account?                   @relation("CollectionCashAccount", fields: [cashAccountId], references: [id], onDelete: SetNull)
-  salesOrder    SalesOrder?                @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
-  employee      Employee?                  @relation("CollectionEmployee", fields: [employeeId], references: [id], onDelete: SetNull)
-  allocations  SalesCollectionAllocation[]
-  deductions   SalesCollectionDeduction[]
-  attachments  SalesCollectionAttachment[]
+  businessUnit  BusinessUnit                @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  customer      Customer                    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  salesPerson   SalesPerson?                @relation(fields: [salesPersonId], references: [id], onDelete: Restrict)
+  delivery      SalesDelivery?              @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
+  office        Office?                     @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  adjustAccount Account?                    @relation("CollectionAdjustAccount", fields: [adjustAccountId], references: [id], onDelete: SetNull)
+  cashAccount   Account?                    @relation("CollectionCashAccount", fields: [cashAccountId], references: [id], onDelete: SetNull)
+  salesOrder    SalesOrder?                 @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
+  employee      Employee?                   @relation("CollectionEmployee", fields: [employeeId], references: [id], onDelete: SetNull)
+  allocations   SalesCollectionAllocation[]
+  deductions    SalesCollectionDeduction[]
+  attachments   SalesCollectionAttachment[]
 
   @@unique([businessUnitId, number])
   @@index([businessUnitId, status, collectionDate])
@@ -1708,47 +1739,47 @@ enum QuotationStatus {
 
 /// Price offer to a customer. Amounts are computed by the server from the lines.
 model SalesQuotation {
-  id             String          @id @default(uuid()) @db.Uuid
-  businessUnitId String          @db.Uuid
-  officeId       String          @db.Uuid
-  number         String          @db.VarChar(30)
-  customerId     String          @db.Uuid
-  salesPersonId  String?         @db.Uuid
-  quotationDate  DateTime        @db.Date
-  validTill      DateTime        @db.Date
-  status         QuotationStatus @default(DRAFT)
+  id                   String          @id @default(uuid()) @db.Uuid
+  businessUnitId       String          @db.Uuid
+  officeId             String          @db.Uuid
+  number               String          @db.VarChar(30)
+  customerId           String          @db.Uuid
+  salesPersonId        String?         @db.Uuid
+  quotationDate        DateTime        @db.Date
+  validTill            DateTime        @db.Date
+  status               QuotationStatus @default(DRAFT)
   /// Customer's mobile at the time of the quotation (editable per document).
-  contactMobile  String?         @db.VarChar(30)
-  billingAddress       String?   @db.VarChar(500)
-  billingContactPerson String?   @db.VarChar(150)
-  billingContactNo     String?   @db.VarChar(30)
-  reference            String?   @db.VarChar(150)
-  subject              String?   @db.VarChar(300)
-  quotationType        String    @default("Quotation") @db.VarChar(30)
+  contactMobile        String?         @db.VarChar(30)
+  billingAddress       String?         @db.VarChar(500)
+  billingContactPerson String?         @db.VarChar(150)
+  billingContactNo     String?         @db.VarChar(30)
+  reference            String?         @db.VarChar(150)
+  subject              String?         @db.VarChar(300)
+  quotationType        String          @default("Quotation") @db.VarChar(30)
   /// Unit prices include VAT (VAT is taken out of them instead of added).
-  includingVat         Boolean   @default(false)
+  includingVat         Boolean         @default(false)
   /// Rich text (editor JSON document) shown above and below the items.
   remarksBody          Json?
   remarksFooter        Json?
   /// Numbered terms: [{ text, optional }].
   termsList            Json?
-  totalQty       Decimal         @default(0) @db.Decimal(14, 3)
+  totalQty             Decimal         @default(0) @db.Decimal(14, 3)
   /// Sum of qty × rate before discounts.
-  subTotal       Decimal         @default(0) @db.Decimal(14, 2)
+  subTotal             Decimal         @default(0) @db.Decimal(14, 2)
   /// Sum of the line discounts.
-  discountAmount Decimal         @default(0) @db.Decimal(14, 2)
-  vatAmount      Decimal         @default(0) @db.Decimal(14, 2)
-  aitAmount      Decimal         @default(0) @db.Decimal(14, 2)
-  grandTotal     Decimal         @default(0) @db.Decimal(14, 2)
+  discountAmount       Decimal         @default(0) @db.Decimal(14, 2)
+  vatAmount            Decimal         @default(0) @db.Decimal(14, 2)
+  aitAmount            Decimal         @default(0) @db.Decimal(14, 2)
+  grandTotal           Decimal         @default(0) @db.Decimal(14, 2)
   /// Reject reason (status LOST).
-  lostReason     String?         @db.VarChar(500)
+  lostReason           String?         @db.VarChar(500)
   /// Approved (status SUBMITTED) by and when.
-  approvedBy     String?         @db.VarChar(100)
-  submittedAt    DateTime?       @db.Timestamptz(3)
-  cancelledAt    DateTime?       @db.Timestamptz(3)
-  createdBy      String          @db.VarChar(100)
-  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+  approvedBy           String?         @db.VarChar(100)
+  submittedAt          DateTime?       @db.Timestamptz(3)
+  cancelledAt          DateTime?       @db.Timestamptz(3)
+  createdBy            String          @db.VarChar(100)
+  createdAt            DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime        @updatedAt @db.Timestamptz(3)
 
   businessUnit BusinessUnit         @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   office       Office               @relation(fields: [officeId], references: [id], onDelete: Restrict)
@@ -1765,23 +1796,23 @@ model SalesQuotation {
 }
 
 model SalesQuotationLine {
-  id              String  @id @default(uuid()) @db.Uuid
-  quotationId     String  @db.Uuid
+  id              String    @id @default(uuid()) @db.Uuid
+  quotationId     String    @db.Uuid
   lineNo          Int
-  itemId          String  @db.Uuid
-  description     String? @db.VarChar(500)
-  uom             String  @db.VarChar(20)
-  qty             Decimal @db.Decimal(14, 3)
-  rate            Decimal @db.Decimal(14, 2)
-  discountPercent Decimal @default(0) @db.Decimal(5, 2)
-  discountAmount  Decimal @default(0) @db.Decimal(14, 2)
-  vatPercent      Decimal @default(0) @db.Decimal(5, 2)
-  vatAmount       Decimal @default(0) @db.Decimal(14, 2)
-  aitPercent      Decimal @default(0) @db.Decimal(5, 2)
-  aitAmount       Decimal @default(0) @db.Decimal(14, 2)
+  itemId          String    @db.Uuid
+  description     String?   @db.VarChar(500)
+  uom             String    @db.VarChar(20)
+  qty             Decimal   @db.Decimal(14, 3)
+  rate            Decimal   @db.Decimal(14, 2)
+  discountPercent Decimal   @default(0) @db.Decimal(5, 2)
+  discountAmount  Decimal   @default(0) @db.Decimal(14, 2)
+  vatPercent      Decimal   @default(0) @db.Decimal(5, 2)
+  vatAmount       Decimal   @default(0) @db.Decimal(14, 2)
+  aitPercent      Decimal   @default(0) @db.Decimal(5, 2)
+  aitAmount       Decimal   @default(0) @db.Decimal(14, 2)
   /// Line total: (qty × rate − discount) + VAT (unless prices include it) + AIT.
-  amount          Decimal @db.Decimal(14, 2)
-  warranty        String? @db.VarChar(100)
+  amount          Decimal   @db.Decimal(14, 2)
+  warranty        String?   @db.VarChar(100)
   deliveryDate    DateTime? @db.Date
 
   quotation SalesQuotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
@@ -1819,44 +1850,45 @@ model SalesArea {
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
 
-  businessUnit       BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  zoneCustomers      Customer[]   @relation("CustomerZone")
-  territoryCustomers Customer[]   @relation("CustomerTerritory")
-  routeCustomers     Customer[]   @relation("CustomerRoute")
-  sectionCustomers   Customer[]   @relation("CustomerSection")
-  sectionAddresses   CustomerAddress[] @relation("CustomerAddressSection")
+  businessUnit       BusinessUnit        @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  zoneCustomers      Customer[]          @relation("CustomerZone")
+  territoryCustomers Customer[]          @relation("CustomerTerritory")
+  routeCustomers     Customer[]          @relation("CustomerRoute")
+  sectionCustomers   Customer[]          @relation("CustomerSection")
+  sectionAddresses   CustomerAddress[]   @relation("CustomerAddressSection")
   territoryNode      SalesTerritoryNode?
 
-  rtmOutlets           RtmOutlet[]
-  rtmTourPlans         RtmTourPlan[]
+  rtmOutlets   RtmOutlet[]
+  rtmTourPlans RtmTourPlan[]
+
   @@unique([businessUnitId, kind, name])
   @@map("sales_areas")
 }
 
 model CustomerGroup {
-  id             String   @id @default(uuid()) @db.Uuid
-  businessUnitId String   @db.Uuid
-  name           String   @db.VarChar(100)
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  id                   String   @id @default(uuid()) @db.Uuid
+  businessUnitId       String   @db.Uuid
+  name                 String   @db.VarChar(100)
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(3)
   /// Set for a Sub Group (Customer Profile).
-  parentId       String?  @db.Uuid
+  parentId             String?  @db.Uuid
   /// The Sales Setup node this group mirrors: a Division (Partner Group) or a Base (Sub Group).
-  salesTerritoryNodeId String? @unique @db.Uuid
+  salesTerritoryNodeId String?  @unique @db.Uuid
 
-  businessUnit      BusinessUnit    @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  salesTerritoryNode SalesTerritoryNode? @relation(fields: [salesTerritoryNodeId], references: [id], onDelete: SetNull)
-  parent            CustomerGroup?  @relation("CustomerGroupTree", fields: [parentId], references: [id], onDelete: Cascade)
-  children          CustomerGroup[] @relation("CustomerGroupTree")
-  customers         Customer[]
-  subGroupCustomers Customer[]      @relation("CustomerSubGroup")
-  offers            SalesOffer[]            @relation("OfferCustomerGroup")
-  offerSpecialLines SalesOfferSpecialLine[] @relation("OfferSpecialGroup")
-  groupPriceSetups  CustomerGroupPriceSetup[]
-  targetPlanLines   SalesTargetPlanLine[]
-  targetAssignments SalesTargetAssignment[]
-  commissions       SalesCommission[]
+  businessUnit       BusinessUnit              @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  salesTerritoryNode SalesTerritoryNode?       @relation(fields: [salesTerritoryNodeId], references: [id], onDelete: SetNull)
+  parent             CustomerGroup?            @relation("CustomerGroupTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children           CustomerGroup[]           @relation("CustomerGroupTree")
+  customers          Customer[]
+  subGroupCustomers  Customer[]                @relation("CustomerSubGroup")
+  offers             SalesOffer[]              @relation("OfferCustomerGroup")
+  offerSpecialLines  SalesOfferSpecialLine[]   @relation("OfferSpecialGroup")
+  groupPriceSetups   CustomerGroupPriceSetup[]
+  targetPlanLines    SalesTargetPlanLine[]
+  targetAssignments  SalesTargetAssignment[]
+  commissions        SalesCommission[]
 
   @@unique([businessUnitId, name])
   @@map("customer_groups")
@@ -1873,22 +1905,22 @@ model CustomerAddress {
   updatedAt  DateTime @updatedAt @db.Timestamptz(3)
 
   // Shipping Details of the Customer Profile (label = Ref/Outlet).
-  code          String?  @db.VarChar(30)
-  gps           String?  @db.VarChar(100)
-  contactPerson String?  @db.VarChar(150)
-  contactNo     String?  @db.VarChar(30)
-  vatRegNo      String?  @db.VarChar(50)
+  code          String? @db.VarChar(30)
+  gps           String? @db.VarChar(100)
+  contactPerson String? @db.VarChar(150)
+  contactNo     String? @db.VarChar(30)
+  vatRegNo      String? @db.VarChar(50)
   districtId    Int?
-  thanaId       String?  @db.Uuid
-  sectionId     String?  @db.Uuid
-  sortOrder     Int      @default(0)
+  thanaId       String? @db.Uuid
+  sectionId     String? @db.Uuid
+  sortOrder     Int     @default(0)
 
-  customer    Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer    Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
   salesOrders SalesOrder[]
   deliveries  SalesDelivery[]
-  district    District?    @relation(fields: [districtId], references: [id], onDelete: SetNull)
-  thana       Thana?       @relation(fields: [thanaId], references: [id], onDelete: SetNull)
-  section     SalesArea?   @relation("CustomerAddressSection", fields: [sectionId], references: [id], onDelete: SetNull)
+  district    District?       @relation(fields: [districtId], references: [id], onDelete: SetNull)
+  thana       Thana?          @relation(fields: [thanaId], references: [id], onDelete: SetNull)
+  section     SalesArea?      @relation("CustomerAddressSection", fields: [sectionId], references: [id], onDelete: SetNull)
 
   @@index([customerId])
   @@map("customer_addresses")
@@ -1920,10 +1952,10 @@ model ItemCategory {
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
   description    String?  @db.VarChar(300)
 
-  businessUnit BusinessUnit   @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  parent       ItemCategory?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children     ItemCategory[] @relation("CategoryTree")
-  items        Item[]
+  businessUnit   BusinessUnit         @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  parent         ItemCategory?        @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children       ItemCategory[]       @relation("CategoryTree")
+  items          Item[]
   offers         SalesOffer[]         @relation("OfferCategory")
   offerPairLines SalesOfferPairLine[] @relation("OfferPairCategory")
 
@@ -2010,11 +2042,11 @@ model PriceList {
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
-  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  prices       ItemPrice[]
-  salesOrders  SalesOrder[]
-  customers    Customer[]
-  offers       SalesOffer[]
+  businessUnit        BusinessUnit              @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  prices              ItemPrice[]
+  salesOrders         SalesOrder[]
+  customers           Customer[]
+  offers              SalesOffer[]
   customerPriceSetups CustomerPriceSetup[]
   groupPriceSetups    CustomerGroupPriceSetup[]
 
@@ -2044,10 +2076,10 @@ model SalesOffer {
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
 
-  businessUnit  BusinessUnit   @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  customerGroup CustomerGroup? @relation("OfferCustomerGroup", fields: [customerGroupId], references: [id], onDelete: SetNull)
-  priceList     PriceList?     @relation(fields: [priceListId], references: [id], onDelete: SetNull)
-  category      ItemCategory?  @relation("OfferCategory", fields: [categoryId], references: [id], onDelete: SetNull)
+  businessUnit  BusinessUnit             @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  customerGroup CustomerGroup?           @relation("OfferCustomerGroup", fields: [customerGroupId], references: [id], onDelete: SetNull)
+  priceList     PriceList?               @relation(fields: [priceListId], references: [id], onDelete: SetNull)
+  category      ItemCategory?            @relation("OfferCategory", fields: [categoryId], references: [id], onDelete: SetNull)
   itemLines     SalesOfferItemLine[]
   pairLines     SalesOfferPairLine[]
   bonusLines    SalesOfferBonusLine[]
@@ -2075,7 +2107,7 @@ model SalesTerritoryLayer {
   businessUnit      BusinessUnit         @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   nodes             SalesTerritoryNode[]
   rtmLayerTransfers RtmLayerTransfer[]
-  rtmOffers         RtmOffer[]         @relation("RtmOfferLayer")
+  rtmOffers         RtmOffer[]           @relation("RtmOfferLayer")
 
   @@unique([businessUnitId, level])
   @@unique([businessUnitId, code])
@@ -2097,23 +2129,23 @@ model SalesTerritoryNode {
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
-  businessUnit BusinessUnit             @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  layer        SalesTerritoryLayer      @relation(fields: [layerId], references: [id], onDelete: Restrict)
-  office       Office?                  @relation(fields: [officeId], references: [id], onDelete: Restrict)
-  parent       SalesTerritoryNode?      @relation("TerritoryTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children     SalesTerritoryNode[]     @relation("TerritoryTree")
-  salesArea    SalesArea?               @relation(fields: [salesAreaId], references: [id], onDelete: SetNull)
-  employees    SalesTerritoryEmployee[]
-  rtmLayerTransfersOut RtmLayerTransfer[] @relation("RtmLayerTransferSource")
-  rtmOffers            RtmOffer[]         @relation("RtmOfferNode")
-  rtmLayerTransfersIn  RtmLayerTransfer[] @relation("RtmLayerTransferDestination")
-  rtmTourPlans         RtmTourPlan[]      @relation("RtmTourPlanPoint")
-  rtmCalendarDays      RtmSrCalendarDay[] @relation("RtmSrCalendarRoute")
-  rtmOutletAreas       RtmOutletArea[]    @relation("RtmOutletAreaNode")
+  businessUnit         BusinessUnit             @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  layer                SalesTerritoryLayer      @relation(fields: [layerId], references: [id], onDelete: Restrict)
+  office               Office?                  @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  parent               SalesTerritoryNode?      @relation("TerritoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children             SalesTerritoryNode[]     @relation("TerritoryTree")
+  salesArea            SalesArea?               @relation(fields: [salesAreaId], references: [id], onDelete: SetNull)
+  employees            SalesTerritoryEmployee[]
+  rtmLayerTransfersOut RtmLayerTransfer[]       @relation("RtmLayerTransferSource")
+  rtmOffers            RtmOffer[]               @relation("RtmOfferNode")
+  rtmLayerTransfersIn  RtmLayerTransfer[]       @relation("RtmLayerTransferDestination")
+  rtmTourPlans         RtmTourPlan[]            @relation("RtmTourPlanPoint")
+  rtmCalendarDays      RtmSrCalendarDay[]       @relation("RtmSrCalendarRoute")
+  rtmOutletAreas       RtmOutletArea[]          @relation("RtmOutletAreaNode")
   customerGroup        CustomerGroup?
-  basePointCustomers   Customer[]         @relation("CustomerBasePoint")
-  salesPersons         SalesPerson[]      @relation("SalesPersonNode")
-  rtmTargets           RtmTarget[]        @relation("RtmTargetRoute")
+  basePointCustomers   Customer[]               @relation("CustomerBasePoint")
+  salesPersons         SalesPerson[]            @relation("SalesPersonNode")
+  rtmTargets           RtmTarget[]              @relation("RtmTargetRoute")
 
   @@unique([businessUnitId, code])
   @@index([parentId])
@@ -2257,16 +2289,16 @@ model StandardPrice {
 
 /// Dated return rates of an item; the latest `effectiveFrom` is the current one.
 model SalesReturnPrice {
-  id                String   @id @default(uuid()) @db.Uuid
-  businessUnitId    String   @db.Uuid
-  itemId            String   @db.Uuid
-  effectiveFrom     DateTime @db.Date
-  damageRate        Decimal  @default(0) @db.Decimal(14, 2)
-  expireRate        Decimal  @default(0) @db.Decimal(14, 2)
-  damageExpireRate  Decimal  @default(0) @db.Decimal(14, 2)
-  soundStockRate    Decimal  @default(0) @db.Decimal(14, 2)
-  createdAt         DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+  id               String   @id @default(uuid()) @db.Uuid
+  businessUnitId   String   @db.Uuid
+  itemId           String   @db.Uuid
+  effectiveFrom    DateTime @db.Date
+  damageRate       Decimal  @default(0) @db.Decimal(14, 2)
+  expireRate       Decimal  @default(0) @db.Decimal(14, 2)
+  damageExpireRate Decimal  @default(0) @db.Decimal(14, 2)
+  soundStockRate   Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
 
   businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   item         Item         @relation(fields: [itemId], references: [id], onDelete: Cascade)
@@ -2532,22 +2564,22 @@ model SalesOrder {
   createdAt               DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt               DateTime         @updatedAt @db.Timestamptz(3)
 
-  businessUnit          BusinessUnit           @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  office                Office                 @relation(fields: [officeId], references: [id], onDelete: Restrict)
-  customer              Customer               @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  salesPerson           SalesPerson?           @relation(fields: [salesPersonId], references: [id], onDelete: Restrict)
-  quotation             SalesQuotation?        @relation(fields: [quotationId], references: [id], onDelete: Restrict)
-  priceList             PriceList?             @relation(fields: [priceListId], references: [id], onDelete: Restrict)
-  shipTo                CustomerAddress?       @relation(fields: [shipToAddressId], references: [id], onDelete: SetNull)
+  businessUnit          BusinessUnit            @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  office                Office                  @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  customer              Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  salesPerson           SalesPerson?            @relation(fields: [salesPersonId], references: [id], onDelete: Restrict)
+  quotation             SalesQuotation?         @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+  priceList             PriceList?              @relation(fields: [priceListId], references: [id], onDelete: Restrict)
+  shipTo                CustomerAddress?        @relation(fields: [shipToAddressId], references: [id], onDelete: SetNull)
   lines                 SalesOrderLine[]
   events                SalesOrderEvent[]
-  offer                 SalesOffer?            @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  offer                 SalesOffer?             @relation(fields: [offerId], references: [id], onDelete: SetNull)
   attachments           SalesOrderAttachment[]
   deliveries            SalesDelivery[]
-  deliveryPendingReason DeliveryPendingReason? @relation(fields: [deliveryPendingReasonId], references: [id], onDelete: SetNull)
-  productionOrders ProductionOrder[]
-  pendingNotes     SalesOrderPendingNote[]
-  advanceCollections SalesCollection[]
+  deliveryPendingReason DeliveryPendingReason?  @relation(fields: [deliveryPendingReasonId], references: [id], onDelete: SetNull)
+  productionOrders      ProductionOrder[]
+  pendingNotes          SalesOrderPendingNote[]
+  advanceCollections    SalesCollection[]
 
   @@unique([businessUnitId, number])
   @@index([businessUnitId, orderDate])
@@ -2785,11 +2817,11 @@ model SalesBill {
 }
 
 model SalesBillLine {
-  id         String  @id @default(uuid()) @db.Uuid
-  billId     String  @db.Uuid
-  deliveryId String  @db.Uuid
+  id             String    @id @default(uuid()) @db.Uuid
+  billId         String    @db.Uuid
+  deliveryId     String    @db.Uuid
   /// The invoice's due when billed.
-  amount     Decimal @db.Decimal(14, 2)
+  amount         Decimal   @db.Decimal(14, 2)
   /// Challan no as written on the customer's copy.
   challanManual  String?   @db.VarChar(60)
   grnNumber      String?   @db.VarChar(60)
@@ -2845,22 +2877,22 @@ model Supplier {
   taxBracketId               String?  @db.Uuid
   remarks                    String?  @db.VarChar(1000)
 
-  businessUnit   BusinessUnit      @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  office         Office?           @relation(fields: [officeId], references: [id], onDelete: Restrict)
-  group          SupplierGroup?    @relation("SupplierGroup", fields: [groupId], references: [id], onDelete: SetNull)
-  subGroup       SupplierGroup?    @relation("SupplierSubGroup", fields: [subGroupId], references: [id], onDelete: SetNull)
-  district       District?         @relation(fields: [districtId], references: [id], onDelete: SetNull)
-  thana          Thana?            @relation(fields: [thanaId], references: [id], onDelete: SetNull)
-  taxBracket     TaxBracket?       @relation(fields: [taxBracketId], references: [id], onDelete: SetNull)
-  details        SupplierDetail[]
-  attachments    SupplierAttachment[]
+  businessUnit       BusinessUnit             @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  office             Office?                  @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  group              SupplierGroup?           @relation("SupplierGroup", fields: [groupId], references: [id], onDelete: SetNull)
+  subGroup           SupplierGroup?           @relation("SupplierSubGroup", fields: [subGroupId], references: [id], onDelete: SetNull)
+  district           District?                @relation(fields: [districtId], references: [id], onDelete: SetNull)
+  thana              Thana?                   @relation(fields: [thanaId], references: [id], onDelete: SetNull)
+  taxBracket         TaxBracket?              @relation(fields: [taxBracketId], references: [id], onDelete: SetNull)
+  details            SupplierDetail[]
+  attachments        SupplierAttachment[]
   offerDiscountLines SalesOfferDiscountLine[] @relation("OfferDiscountSupplier")
   offerSpecialLines  SalesOfferSpecialLine[]  @relation("OfferSpecialSupplier")
-  purchaseOrders PurchaseOrder[]
-  goodsReceipts  GoodsReceipt[]
-  returns        PurchaseReturn[]
-  payments       SupplierPayment[]
-  bills          SupplierBill[]
+  purchaseOrders     PurchaseOrder[]
+  goodsReceipts      GoodsReceipt[]
+  returns            PurchaseReturn[]
+  payments           SupplierPayment[]
+  bills              SupplierBill[]
 
   @@unique([businessUnitId, code])
   @@index([businessUnitId, name])
@@ -2888,9 +2920,9 @@ model SupplierGroup {
 
 /// Bangladesh districts (reference data, seeded by the migration).
 model District {
-  id        Int        @id
-  name      String     @unique @db.VarChar(50)
-  division  String     @db.VarChar(30)
+  id                Int               @id
+  name              String            @unique @db.VarChar(50)
+  division          String            @db.VarChar(30)
   thanas            Thana[]
   suppliers         Supplier[]
   customers         Customer[]
@@ -3001,11 +3033,11 @@ model PurchaseRequisition {
   createdAt       DateTime                    @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime                    @updatedAt @db.Timestamptz(3)
 
-  businessUnit    BusinessUnit                @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  office          Office                      @relation(fields: [officeId], references: [id], onDelete: Restrict)
-  warehouse       Warehouse?                  @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
-  lines           PurchaseRequisitionLine[]
-  purchaseOrders  PurchaseOrder[]
+  businessUnit   BusinessUnit              @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  office         Office                    @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  warehouse      Warehouse?                @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  lines          PurchaseRequisitionLine[]
+  purchaseOrders PurchaseOrder[]
 
   @@unique([businessUnitId, number])
   @@index([businessUnitId, status, requisitionDate])
@@ -3013,20 +3045,20 @@ model PurchaseRequisition {
 }
 
 model PurchaseRequisitionLine {
-  id                 String              @id @default(uuid()) @db.Uuid
-  requisitionId      String              @db.Uuid
+  id                 String  @id @default(uuid()) @db.Uuid
+  requisitionId      String  @db.Uuid
   lineNo             Int
-  itemId             String?             @db.Uuid
-  itemCode           String              @db.VarChar(50)
-  itemName           String              @db.VarChar(200)
-  uom                String              @default("Pcs") @db.VarChar(20)
-  quantity           Decimal             @db.Decimal(14, 3)
-  estimatedUnitPrice Decimal             @default(0) @db.Decimal(14, 2)
-  lineTotal          Decimal             @default(0) @db.Decimal(14, 2)
-  remarks            String?             @db.VarChar(500)
+  itemId             String? @db.Uuid
+  itemCode           String  @db.VarChar(50)
+  itemName           String  @db.VarChar(200)
+  uom                String  @default("Pcs") @db.VarChar(20)
+  quantity           Decimal @db.Decimal(14, 3)
+  estimatedUnitPrice Decimal @default(0) @db.Decimal(14, 2)
+  lineTotal          Decimal @default(0) @db.Decimal(14, 2)
+  remarks            String? @db.VarChar(500)
 
-  requisition        PurchaseRequisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
-  item               Item?               @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  requisition PurchaseRequisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+  item        Item?               @relation(fields: [itemId], references: [id], onDelete: SetNull)
 
   @@unique([requisitionId, lineNo])
   @@map("purchase_requisition_lines")
@@ -3067,15 +3099,15 @@ model PurchaseOrder {
   createdAt            DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime            @updatedAt @db.Timestamptz(3)
 
-  businessUnit         BusinessUnit        @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  office               Office              @relation(fields: [officeId], references: [id], onDelete: Restrict)
-  warehouse            Warehouse?          @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
-  supplier             Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  requisition          PurchaseRequisition? @relation(fields: [requisitionId], references: [id], onDelete: SetNull)
-  lines                PurchaseOrderLine[]
-  goodsReceipts        GoodsReceipt[]
-  returns              PurchaseReturn[]
-  payments             SupplierPayment[]
+  businessUnit  BusinessUnit         @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  office        Office               @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  warehouse     Warehouse?           @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  supplier      Supplier             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  requisition   PurchaseRequisition? @relation(fields: [requisitionId], references: [id], onDelete: SetNull)
+  lines         PurchaseOrderLine[]
+  goodsReceipts GoodsReceipt[]
+  returns       PurchaseReturn[]
+  payments      SupplierPayment[]
 
   @@unique([businessUnitId, number])
   @@index([businessUnitId, status, orderDate])
@@ -3084,23 +3116,23 @@ model PurchaseOrder {
 }
 
 model PurchaseOrderLine {
-  id               String        @id @default(uuid()) @db.Uuid
-  orderId          String        @db.Uuid
+  id               String  @id @default(uuid()) @db.Uuid
+  orderId          String  @db.Uuid
   lineNo           Int
-  itemId           String?       @db.Uuid
-  itemCode         String        @db.VarChar(50)
-  itemName         String        @db.VarChar(200)
-  uom              String        @default("Pcs") @db.VarChar(20)
-  quantity         Decimal       @db.Decimal(14, 3)
-  unitPrice        Decimal       @db.Decimal(14, 2)
-  discountPercent  Decimal       @default(0) @db.Decimal(5, 2)
-  vatPercent       Decimal       @default(0) @db.Decimal(5, 2)
-  lineTotal        Decimal       @db.Decimal(14, 2)
-  receivedQuantity Decimal       @default(0) @db.Decimal(14, 3)
-  remarks          String?       @db.VarChar(500)
+  itemId           String? @db.Uuid
+  itemCode         String  @db.VarChar(50)
+  itemName         String  @db.VarChar(200)
+  uom              String  @default("Pcs") @db.VarChar(20)
+  quantity         Decimal @db.Decimal(14, 3)
+  unitPrice        Decimal @db.Decimal(14, 2)
+  discountPercent  Decimal @default(0) @db.Decimal(5, 2)
+  vatPercent       Decimal @default(0) @db.Decimal(5, 2)
+  lineTotal        Decimal @db.Decimal(14, 2)
+  receivedQuantity Decimal @default(0) @db.Decimal(14, 3)
+  remarks          String? @db.VarChar(500)
 
-  order            PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  item             Item?         @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  order PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item  Item?         @relation(fields: [itemId], references: [id], onDelete: SetNull)
 
   @@unique([orderId, lineNo])
   @@map("purchase_order_lines")
@@ -3114,38 +3146,38 @@ enum GoodsReceiptStatus {
 }
 
 model GoodsReceipt {
-  id               String             @id @default(uuid()) @db.Uuid
-  businessUnitId   String             @db.Uuid
-  officeId         String             @db.Uuid
-  warehouseId      String?            @db.Uuid
-  orderId          String             @db.Uuid
-  supplierId       String             @db.Uuid
-  number           String             @db.VarChar(30)
-  challanNumber    String?            @db.VarChar(100)
-  challanDate      DateTime?          @db.Date
-  receiveDate      DateTime           @db.Date
-  gatePassNumber   String?            @db.VarChar(100)
-  supplierInvoiceNumber String?       @db.VarChar(100)
-  vatChallanNumber String?            @db.VarChar(100)
-  status           GoodsReceiptStatus @default(RECEIVED)
-  totalReceivedQty Decimal            @default(0) @db.Decimal(14, 3)
-  totalAcceptedQty Decimal            @default(0) @db.Decimal(14, 3)
-  totalRejectedQty Decimal            @default(0) @db.Decimal(14, 3)
-  totalAmount      Decimal            @default(0) @db.Decimal(14, 2)
-  remarks          String?            @db.VarChar(1000)
-  receivedBy       String             @db.VarChar(150)
-  createdAt        DateTime           @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime           @updatedAt @db.Timestamptz(3)
+  id                    String             @id @default(uuid()) @db.Uuid
+  businessUnitId        String             @db.Uuid
+  officeId              String             @db.Uuid
+  warehouseId           String?            @db.Uuid
+  orderId               String             @db.Uuid
+  supplierId            String             @db.Uuid
+  number                String             @db.VarChar(30)
+  challanNumber         String?            @db.VarChar(100)
+  challanDate           DateTime?          @db.Date
+  receiveDate           DateTime           @db.Date
+  gatePassNumber        String?            @db.VarChar(100)
+  supplierInvoiceNumber String?            @db.VarChar(100)
+  vatChallanNumber      String?            @db.VarChar(100)
+  status                GoodsReceiptStatus @default(RECEIVED)
+  totalReceivedQty      Decimal            @default(0) @db.Decimal(14, 3)
+  totalAcceptedQty      Decimal            @default(0) @db.Decimal(14, 3)
+  totalRejectedQty      Decimal            @default(0) @db.Decimal(14, 3)
+  totalAmount           Decimal            @default(0) @db.Decimal(14, 2)
+  remarks               String?            @db.VarChar(1000)
+  receivedBy            String             @db.VarChar(150)
+  createdAt             DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime           @updatedAt @db.Timestamptz(3)
 
-  businessUnit     BusinessUnit       @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  office           Office             @relation(fields: [officeId], references: [id], onDelete: Restrict)
-  warehouse        Warehouse?         @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
-  order            PurchaseOrder      @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  supplier         Supplier           @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  lines            GoodsReceiptLine[]
-  returns          PurchaseReturn[]
-  bill             SupplierBill?
-  payments         SupplierPayment[]
+  businessUnit BusinessUnit       @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  office       Office             @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  warehouse    Warehouse?         @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  order        PurchaseOrder      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  supplier     Supplier           @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  lines        GoodsReceiptLine[]
+  returns      PurchaseReturn[]
+  bill         SupplierBill?
+  payments     SupplierPayment[]
 
   @@unique([businessUnitId, number])
   @@index([businessUnitId, status, receiveDate])
@@ -3154,23 +3186,23 @@ model GoodsReceipt {
 }
 
 model GoodsReceiptLine {
-  id          String       @id @default(uuid()) @db.Uuid
-  receiptId   String       @db.Uuid
+  id          String  @id @default(uuid()) @db.Uuid
+  receiptId   String  @db.Uuid
   lineNo      Int
-  itemId      String?      @db.Uuid
-  itemCode    String       @db.VarChar(50)
-  itemName    String       @db.VarChar(200)
-  uom         String       @default("Pcs") @db.VarChar(20)
-  orderedQty  Decimal      @db.Decimal(14, 3)
-  receivedQty Decimal      @db.Decimal(14, 3)
-  acceptedQty Decimal      @default(0) @db.Decimal(14, 3)
-  rejectedQty Decimal      @default(0) @db.Decimal(14, 3)
-  unitPrice   Decimal      @default(0) @db.Decimal(14, 2)
-  lineTotal   Decimal      @default(0) @db.Decimal(14, 2)
-  remarks     String?      @db.VarChar(500)
+  itemId      String? @db.Uuid
+  itemCode    String  @db.VarChar(50)
+  itemName    String  @db.VarChar(200)
+  uom         String  @default("Pcs") @db.VarChar(20)
+  orderedQty  Decimal @db.Decimal(14, 3)
+  receivedQty Decimal @db.Decimal(14, 3)
+  acceptedQty Decimal @default(0) @db.Decimal(14, 3)
+  rejectedQty Decimal @default(0) @db.Decimal(14, 3)
+  unitPrice   Decimal @default(0) @db.Decimal(14, 2)
+  lineTotal   Decimal @default(0) @db.Decimal(14, 2)
+  remarks     String? @db.VarChar(500)
 
-  receipt     GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
-  item        Item?        @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  receipt GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  item    Item?        @relation(fields: [itemId], references: [id], onDelete: SetNull)
 
   @@unique([receiptId, lineNo])
   @@map("goods_receipt_lines")
@@ -3201,13 +3233,13 @@ model PurchaseReturn {
   createdAt      DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
 
-  businessUnit   BusinessUnit         @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  office         Office               @relation(fields: [officeId], references: [id], onDelete: Restrict)
-  warehouse      Warehouse?           @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
-  receipt        GoodsReceipt?        @relation(fields: [receiptId], references: [id], onDelete: SetNull)
-  order          PurchaseOrder?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  supplier       Supplier             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  lines          PurchaseReturnLine[]
+  businessUnit BusinessUnit         @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  office       Office               @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  warehouse    Warehouse?           @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  receipt      GoodsReceipt?        @relation(fields: [receiptId], references: [id], onDelete: SetNull)
+  order        PurchaseOrder?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  supplier     Supplier             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  lines        PurchaseReturnLine[]
 
   @@unique([businessUnitId, number])
   @@index([businessUnitId, status, returnDate])
@@ -3215,20 +3247,20 @@ model PurchaseReturn {
 }
 
 model PurchaseReturnLine {
-  id        String         @id @default(uuid()) @db.Uuid
-  returnId  String         @db.Uuid
+  id        String  @id @default(uuid()) @db.Uuid
+  returnId  String  @db.Uuid
   lineNo    Int
-  itemId    String?        @db.Uuid
-  itemCode  String         @db.VarChar(50)
-  itemName  String         @db.VarChar(200)
-  uom       String         @default("Pcs") @db.VarChar(20)
-  qty       Decimal        @db.Decimal(14, 3)
-  unitPrice Decimal        @db.Decimal(14, 2)
-  amount    Decimal        @db.Decimal(14, 2)
-  reason    String?        @db.VarChar(500)
+  itemId    String? @db.Uuid
+  itemCode  String  @db.VarChar(50)
+  itemName  String  @db.VarChar(200)
+  uom       String  @default("Pcs") @db.VarChar(20)
+  qty       Decimal @db.Decimal(14, 3)
+  unitPrice Decimal @db.Decimal(14, 2)
+  amount    Decimal @db.Decimal(14, 2)
+  reason    String? @db.VarChar(500)
 
-  ret       PurchaseReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
-  item      Item?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  ret  PurchaseReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  item Item?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
 
   @@unique([returnId, lineNo])
   @@map("purchase_return_lines")
@@ -3272,14 +3304,14 @@ model SupplierPayment {
   createdAt       DateTime              @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime              @updatedAt @db.Timestamptz(3)
 
-  businessUnit    BusinessUnit          @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  supplier        Supplier              @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  order           PurchaseOrder?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  receipt         GoodsReceipt?         @relation(fields: [receiptId], references: [id], onDelete: SetNull)
-  bill            SupplierBill?         @relation(fields: [billId], references: [id], onDelete: SetNull)
-  office          Office?               @relation(fields: [officeId], references: [id], onDelete: SetNull)
-  bankAccount     BankAccount?          @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
-  cashAccount     Account?              @relation("SupplierPaymentCashAccount", fields: [cashAccountId], references: [id], onDelete: SetNull)
+  businessUnit BusinessUnit   @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  supplier     Supplier       @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  order        PurchaseOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  receipt      GoodsReceipt?  @relation(fields: [receiptId], references: [id], onDelete: SetNull)
+  bill         SupplierBill?  @relation(fields: [billId], references: [id], onDelete: SetNull)
+  office       Office?        @relation(fields: [officeId], references: [id], onDelete: SetNull)
+  bankAccount  BankAccount?   @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
+  cashAccount  Account?       @relation("SupplierPaymentCashAccount", fields: [cashAccountId], references: [id], onDelete: SetNull)
 
   @@unique([businessUnitId, number])
   @@index([businessUnitId, paymentDate])
@@ -3326,33 +3358,34 @@ model SupplierBill {
 // ─── Accounts Module Models ──────────────────────────────────────────────────
 
 model Account {
-  id             String    @id @default(uuid()) @db.Uuid
-  code           String    @unique @db.VarChar(50)
-  name           String    @db.VarChar(150)
-  parentCode     String?   @db.VarChar(50)
-  accountType    String    @db.VarChar(50)
-  accountSubtype String    @db.VarChar(100)
-  tierLevel      String?   @db.VarChar(50)
-  normalBalance  String    @db.VarChar(20)
-  description    String?   @db.VarChar(500)
-  openingBalance Decimal   @default(0) @db.Decimal(14, 2)
-  currentBalance Decimal   @default(0) @db.Decimal(14, 2)
-  currency       String    @default("BDT") @db.VarChar(10)
-  isGroup        Boolean   @default(false)
-  status         String    @default("ACTIVE") @db.VarChar(30)
-  officeId       String?   @db.Uuid
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+  id             String   @id @default(uuid()) @db.Uuid
+  code           String   @unique @db.VarChar(50)
+  name           String   @db.VarChar(150)
+  parentCode     String?  @db.VarChar(50)
+  accountType    String   @db.VarChar(50)
+  accountSubtype String   @db.VarChar(100)
+  tierLevel      String?  @db.VarChar(50)
+  normalBalance  String   @db.VarChar(20)
+  description    String?  @db.VarChar(500)
+  openingBalance Decimal  @default(0) @db.Decimal(14, 2)
+  currentBalance Decimal  @default(0) @db.Decimal(14, 2)
+  currency       String   @default("BDT") @db.VarChar(10)
+  isGroup        Boolean  @default(false)
+  status         String   @default("ACTIVE") @db.VarChar(30)
+  officeId       String?  @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
-  voucherLines   JournalVoucherLine[]
-  productionBomOverheads ProductionBomOverhead[]
+  voucherLines             JournalVoucherLine[]
+  productionBomOverheads   ProductionBomOverhead[]
   collectionCashAccounts   SalesCollection[]          @relation("CollectionCashAccount")
   collectionAdjustAccounts SalesCollection[]          @relation("CollectionAdjustAccount")
   collectionDeductions     SalesCollectionDeduction[]
   supplierPaymentCash      SupplierPayment[]          @relation("SupplierPaymentCashAccount")
 
-  postingRoles             PostingAccount[]
-  coaPermissions           CoaPermission[]
+  postingRoles   PostingAccount[]
+  coaPermissions CoaPermission[]
+
   @@map("accounts")
 }
 
@@ -3370,70 +3403,70 @@ model CostCenter {
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
 
-  voucherLines   JournalVoucherLine[]
+  voucherLines JournalVoucherLine[]
 
   @@map("cost_centers")
 }
 
 model JournalVoucher {
-  id              String               @id @default(uuid()) @db.Uuid
-  voucherNumber   String               @unique @db.VarChar(50)
-  transactionDate DateTime             @db.Date
-  officeId        String?              @db.Uuid
-  officeName      String?              @db.VarChar(150)
-  fiscalYear      String               @db.VarChar(30)
-  journalType     String               @db.VarChar(30)
-  transType       String?              @db.VarChar(50)
-  narration       String               @db.VarChar(1000)
-  referenceNumber String?              @db.VarChar(100)
-  totalDebit      Decimal              @default(0) @db.Decimal(14, 2)
-  totalCredit     Decimal              @default(0) @db.Decimal(14, 2)
-  amount          Decimal?             @db.Decimal(14, 2)
-  status          String               @default("POSTED") @db.VarChar(30)
-  reversalOfId    String?              @db.Uuid
-  reversedById    String?              @db.Uuid
+  id              String    @id @default(uuid()) @db.Uuid
+  voucherNumber   String    @unique @db.VarChar(50)
+  transactionDate DateTime  @db.Date
+  officeId        String?   @db.Uuid
+  officeName      String?   @db.VarChar(150)
+  fiscalYear      String    @db.VarChar(30)
+  journalType     String    @db.VarChar(30)
+  transType       String?   @db.VarChar(50)
+  narration       String    @db.VarChar(1000)
+  referenceNumber String?   @db.VarChar(100)
+  totalDebit      Decimal   @default(0) @db.Decimal(14, 2)
+  totalCredit     Decimal   @default(0) @db.Decimal(14, 2)
+  amount          Decimal?  @db.Decimal(14, 2)
+  status          String    @default("POSTED") @db.VarChar(30)
+  reversalOfId    String?   @db.Uuid
+  reversedById    String?   @db.Uuid
   /// Document this voucher was posted from automatically ("SALES_DELIVERY", "POS_SALE" …); null for manual vouchers.
-  sourceType      String?              @db.VarChar(40)
-  sourceId        String?              @db.Uuid
-  createdBy       String               @db.VarChar(150)
-  preparedBy      String?              @db.VarChar(150)
-  approvedBy      String?              @db.VarChar(150)
-  postedAt        DateTime?            @db.Timestamptz(3)
+  sourceType      String?   @db.VarChar(40)
+  sourceId        String?   @db.Uuid
+  createdBy       String    @db.VarChar(150)
+  preparedBy      String?   @db.VarChar(150)
+  approvedBy      String?   @db.VarChar(150)
+  postedAt        DateTime? @db.Timestamptz(3)
   /// Manual vouchers (iBOS Journal Voucher Create): the employee the voucher is for, the project (a cost center) and one attached file.
-  employeeId      String?              @db.Uuid
-  employeeName    String?              @db.VarChar(150)
-  projectId       String?              @db.Uuid
-  projectName     String?              @db.VarChar(150)
-  attachmentId    String?              @db.Uuid
-  createdAt       DateTime             @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime             @updatedAt @db.Timestamptz(3)
+  employeeId      String?   @db.Uuid
+  employeeName    String?   @db.VarChar(150)
+  projectId       String?   @db.Uuid
+  projectName     String?   @db.VarChar(150)
+  attachmentId    String?   @db.Uuid
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
 
-  lines           JournalVoucherLine[]
-  attachment      AccountsAttachment?  @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
+  lines      JournalVoucherLine[]
+  attachment AccountsAttachment?  @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
 
   @@unique([sourceType, sourceId])
   @@map("journal_vouchers")
 }
 
 model JournalVoucherLine {
-  id           String         @id @default(uuid()) @db.Uuid
-  voucherId    String         @db.Uuid
-  lineNo       Int            @default(1)
-  accountId    String?        @db.Uuid
-  accountCode  String         @db.VarChar(50)
-  accountName  String         @db.VarChar(150)
-  debit        Decimal        @default(0) @db.Decimal(14, 2)
-  credit       Decimal        @default(0) @db.Decimal(14, 2)
-  narration    String?        @db.VarChar(500)
-  costCenterId String?        @db.Uuid
+  id           String  @id @default(uuid()) @db.Uuid
+  voucherId    String  @db.Uuid
+  lineNo       Int     @default(1)
+  accountId    String? @db.Uuid
+  accountCode  String  @db.VarChar(50)
+  accountName  String  @db.VarChar(150)
+  debit        Decimal @default(0) @db.Decimal(14, 2)
+  credit       Decimal @default(0) @db.Decimal(14, 2)
+  narration    String? @db.VarChar(500)
+  costCenterId String? @db.Uuid
   /// The customer, supplier or employee the line is for (iBOS Customer/Supplier/Employee column).
-  partnerType  String?        @db.VarChar(20)
-  partnerId    String?        @db.Uuid
-  partnerName  String?        @db.VarChar(150)
+  partnerType  String? @db.VarChar(20)
+  partnerId    String? @db.Uuid
+  partnerName  String? @db.VarChar(150)
 
-  voucher      JournalVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
-  account      Account?       @relation(fields: [accountId], references: [id], onDelete: SetNull)
-  costCenter   CostCenter?    @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
+  voucher    JournalVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  account    Account?       @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  costCenter CostCenter?    @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
 
   @@map("journal_voucher_lines")
 }
@@ -3471,26 +3504,26 @@ model ExpenseRecord {
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
 
-  lines           ExpenseLine[]
-  attachment      AccountsAttachment? @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
+  lines      ExpenseLine[]
+  attachment AccountsAttachment? @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
 
   @@map("expense_records")
 }
 
 /// One GL line of an expense (iBOS Create Expense grid); the expense amount is their total.
 model ExpenseLine {
-  id          String        @id @default(uuid()) @db.Uuid
-  expenseId   String        @db.Uuid
-  lineNo      Int           @default(1)
-  date        DateTime      @db.Date
-  accountId   String?       @db.Uuid
-  accountCode String        @db.VarChar(50)
-  accountName String        @db.VarChar(150)
-  subGl       String?       @db.VarChar(150)
-  remarks     String?       @db.VarChar(500)
-  amount      Decimal       @db.Decimal(14, 2)
+  id          String   @id @default(uuid()) @db.Uuid
+  expenseId   String   @db.Uuid
+  lineNo      Int      @default(1)
+  date        DateTime @db.Date
+  accountId   String?  @db.Uuid
+  accountCode String   @db.VarChar(50)
+  accountName String   @db.VarChar(150)
+  subGl       String?  @db.VarChar(150)
+  remarks     String?  @db.VarChar(500)
+  amount      Decimal  @db.Decimal(14, 2)
 
-  expense     ExpenseRecord @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  expense ExpenseRecord @relation(fields: [expenseId], references: [id], onDelete: Cascade)
 
   @@index([expenseId])
   @@map("expense_lines")
@@ -3498,13 +3531,13 @@ model ExpenseLine {
 
 /// A file attached to a journal voucher or an expense; the bytes live in object storage.
 model AccountsAttachment {
-  id           String           @id @default(uuid()) @db.Uuid
-  storageKey   String           @unique @db.VarChar(300)
-  originalName String           @db.VarChar(255)
-  mimeType     String           @db.VarChar(100)
+  id           String   @id @default(uuid()) @db.Uuid
+  storageKey   String   @unique @db.VarChar(300)
+  originalName String   @db.VarChar(255)
+  mimeType     String   @db.VarChar(100)
   size         Int
-  createdBy    String           @db.VarChar(150)
-  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  createdBy    String   @db.VarChar(150)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
 
   journalVouchers JournalVoucher[]
   expenses        ExpenseRecord[]
@@ -3546,45 +3579,45 @@ model FundTransfer {
 }
 
 model ChequeBook {
-  id                 String        @id @default(uuid()) @db.Uuid
-  bookName           String        @db.VarChar(150)
-  bankAccountId      String?       @db.Uuid
-  bankName           String        @db.VarChar(150)
-  branchName         String?       @db.VarChar(150)
-  accountNumber      String        @db.VarChar(50)
-  startChequeNumber  String        @db.VarChar(50)
-  endChequeNumber    String        @db.VarChar(50)
-  totalLeaves        Int           @default(25)
-  usedLeaves         Int           @default(0)
-  remainingLeaves    Int           @default(25)
-  status             String        @default("Running") @db.VarChar(30)
-  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+  id                String   @id @default(uuid()) @db.Uuid
+  bookName          String   @db.VarChar(150)
+  bankAccountId     String?  @db.Uuid
+  bankName          String   @db.VarChar(150)
+  branchName        String?  @db.VarChar(150)
+  accountNumber     String   @db.VarChar(50)
+  startChequeNumber String   @db.VarChar(50)
+  endChequeNumber   String   @db.VarChar(50)
+  totalLeaves       Int      @default(25)
+  usedLeaves        Int      @default(0)
+  remainingLeaves   Int      @default(25)
+  status            String   @default("Running") @db.VarChar(30)
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
 
-  cheques            ChequeIssue[]
+  cheques ChequeIssue[]
 
   @@map("cheque_books")
 }
 
 model ChequeIssue {
-  id                 String      @id @default(uuid()) @db.Uuid
-  chequeBookId       String?     @db.Uuid
-  chequeNumber       String      @db.VarChar(50)
-  bankAccountId      String?     @db.Uuid
-  bankName           String      @db.VarChar(150)
-  transactionNumber  String      @unique @db.VarChar(50)
-  payeeName          String      @db.VarChar(150)
-  issueDate          DateTime    @db.Date
-  chequeDate         DateTime    @db.Date
-  amount             Decimal     @db.Decimal(14, 2)
-  purpose            String      @db.VarChar(500)
-  referenceVoucher   String?     @db.VarChar(50)
-  status             String      @default("ISSUED") @db.VarChar(30)
-  cancellationReason String?     @db.VarChar(500)
-  createdAt          DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime    @updatedAt @db.Timestamptz(3)
+  id                 String   @id @default(uuid()) @db.Uuid
+  chequeBookId       String?  @db.Uuid
+  chequeNumber       String   @db.VarChar(50)
+  bankAccountId      String?  @db.Uuid
+  bankName           String   @db.VarChar(150)
+  transactionNumber  String   @unique @db.VarChar(50)
+  payeeName          String   @db.VarChar(150)
+  issueDate          DateTime @db.Date
+  chequeDate         DateTime @db.Date
+  amount             Decimal  @db.Decimal(14, 2)
+  purpose            String   @db.VarChar(500)
+  referenceVoucher   String?  @db.VarChar(50)
+  status             String   @default("ISSUED") @db.VarChar(30)
+  cancellationReason String?  @db.VarChar(500)
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
 
-  chequeBook         ChequeBook? @relation(fields: [chequeBookId], references: [id], onDelete: SetNull)
+  chequeBook ChequeBook? @relation(fields: [chequeBookId], references: [id], onDelete: SetNull)
 
   @@map("cheque_issues")
 }
@@ -3608,57 +3641,57 @@ model ReceivedCheque {
 }
 
 model Budget {
-  id                String       @id @default(uuid()) @db.Uuid
-  budgetCode        String       @unique @db.VarChar(50)
-  budgetName        String       @db.VarChar(150)
-  budgetYear        String       @db.VarChar(100)
-  createDate        String?      @db.VarChar(50)
-  financialPeriod   String       @db.VarChar(100)
-  officeId          String?      @db.Uuid
-  officeName        String?      @db.VarChar(150)
-  costCenterId      String?      @db.Uuid
-  costCenterName    String?      @db.VarChar(150)
-  budgetType        String       @db.VarChar(100)
-  accountId         String?      @db.Uuid
-  accountName       String?      @db.VarChar(150)
-  allocatedAmount   Decimal      @db.Decimal(14, 2)
-  totalBudgetAmount Decimal?     @db.Decimal(14, 2)
-  revisedAmount     Decimal      @default(0) @db.Decimal(14, 2)
-  utilizedAmount    Decimal      @default(0) @db.Decimal(14, 2)
-  committedAmount   Decimal      @default(0) @db.Decimal(14, 2)
-  remainingAmount   Decimal      @default(0) @db.Decimal(14, 2)
-  approvalStatus    String       @default("Approved") @db.VarChar(50)
-  status            String       @default("Approved") @db.VarChar(50)
-  version           Int          @default(1)
-  createdBy         String       @db.VarChar(150)
+  id                String    @id @default(uuid()) @db.Uuid
+  budgetCode        String    @unique @db.VarChar(50)
+  budgetName        String    @db.VarChar(150)
+  budgetYear        String    @db.VarChar(100)
+  createDate        String?   @db.VarChar(50)
+  financialPeriod   String    @db.VarChar(100)
+  officeId          String?   @db.Uuid
+  officeName        String?   @db.VarChar(150)
+  costCenterId      String?   @db.Uuid
+  costCenterName    String?   @db.VarChar(150)
+  budgetType        String    @db.VarChar(100)
+  accountId         String?   @db.Uuid
+  accountName       String?   @db.VarChar(150)
+  allocatedAmount   Decimal   @db.Decimal(14, 2)
+  totalBudgetAmount Decimal?  @db.Decimal(14, 2)
+  revisedAmount     Decimal   @default(0) @db.Decimal(14, 2)
+  utilizedAmount    Decimal   @default(0) @db.Decimal(14, 2)
+  committedAmount   Decimal   @default(0) @db.Decimal(14, 2)
+  remainingAmount   Decimal   @default(0) @db.Decimal(14, 2)
+  approvalStatus    String    @default("Approved") @db.VarChar(50)
+  status            String    @default("Approved") @db.VarChar(50)
+  version           Int       @default(1)
+  createdBy         String    @db.VarChar(150)
   /// iBOS Create Budget: the period the budget covers and its remarks.
-  fromPeriod        DateTime?    @db.Date
-  toPeriod          DateTime?    @db.Date
-  remarks           String?      @db.VarChar(500)
-  createdAt         DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime     @updatedAt @db.Timestamptz(3)
+  fromPeriod        DateTime? @db.Date
+  toPeriod          DateTime? @db.Date
+  remarks           String?   @db.VarChar(500)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
 
-  items             BudgetLine[]
+  items BudgetLine[]
 
   @@map("budgets")
 }
 
 model BudgetLine {
-  id              String   @id @default(uuid()) @db.Uuid
-  budgetId        String   @db.Uuid
-  accountCode     String   @db.VarChar(50)
-  accountName     String   @db.VarChar(150)
-  costCenterName  String?  @db.VarChar(150)
-  allocatedAmount Decimal  @db.Decimal(14, 2)
-  utilizedAmount  Decimal  @default(0) @db.Decimal(14, 2)
-  remainingAmount Decimal  @default(0) @db.Decimal(14, 2)
-  remarks         String?  @db.VarChar(500)
+  id              String  @id @default(uuid()) @db.Uuid
+  budgetId        String  @db.Uuid
+  accountCode     String  @db.VarChar(50)
+  accountName     String  @db.VarChar(150)
+  costCenterName  String? @db.VarChar(150)
+  allocatedAmount Decimal @db.Decimal(14, 2)
+  utilizedAmount  Decimal @default(0) @db.Decimal(14, 2)
+  remainingAmount Decimal @default(0) @db.Decimal(14, 2)
+  remarks         String? @db.VarChar(500)
   /// iBOS budget line: the account head (group) the expense GL sits under, and the amount per month ("2026-11": 1000, …).
-  headCode        String?  @db.VarChar(50)
-  headName        String?  @db.VarChar(150)
+  headCode        String? @db.VarChar(50)
+  headName        String? @db.VarChar(150)
   monthlyAmounts  Json?
 
-  budget          Budget   @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  budget Budget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
 
   @@map("budget_lines")
 }
@@ -3744,93 +3777,95 @@ model BankFacility {
 // ─── Configuration › Entity Master Data › Employee ──────────────────────────
 
 model Employee {
-  id                   String    @id @default(uuid()) @db.Uuid
-  officeId             String    @db.Uuid
-  employeeCode         String    @db.VarChar(30)
-  attendanceId         String?   @db.VarChar(30)
-  name                 String    @db.VarChar(150)
-  designation          String?   @db.VarChar(100)
-  hrPosition           String?   @db.VarChar(100)
-  department           String?   @db.VarChar(100)
-  departmentSection    String?   @db.VarChar(100)
-  employeeType         String?   @db.VarChar(50)
-  serviceCategory      String?   @db.VarChar(100)
-  employeePolicy       String?   @db.VarChar(100)
-  location             String?   @db.VarChar(150)
-  joiningDate          DateTime  @db.Date
-  confirmationDate     DateTime? @db.Date
-  terminationDate      DateTime? @db.Date
-  mobile               String?   @db.VarChar(30)
-  email                String?   @db.VarChar(254)
-  officialContact      String?   @db.VarChar(30)
-  religion             String?   @db.VarChar(50)
-  gender               String?   @db.VarChar(20)
-  bloodGroup           String?   @db.VarChar(10)
-  dateOfBirth          DateTime? @db.Date
-  fathersName          String?   @db.VarChar(150)
-  mothersName          String?   @db.VarChar(150)
-  nidNumber            String?   @db.VarChar(30)
-  presentAddress       String?   @db.VarChar(500)
-  permanentAddress     String?   @db.VarChar(500)
-  supervisor           String?   @db.VarChar(150)
-  lineManager          String?   @db.VarChar(150)
-  signatureKey         String?   @db.VarChar(300)
-  profileImageKey      String?   @db.VarChar(300)
+  id                  String    @id @default(uuid()) @db.Uuid
+  officeId            String    @db.Uuid
+  employeeCode        String    @db.VarChar(30)
+  attendanceId        String?   @db.VarChar(30)
+  name                String    @db.VarChar(150)
+  designation         String?   @db.VarChar(100)
+  hrPosition          String?   @db.VarChar(100)
+  department          String?   @db.VarChar(100)
+  departmentSection   String?   @db.VarChar(100)
+  employeeType        String?   @db.VarChar(50)
+  serviceCategory     String?   @db.VarChar(100)
+  employeePolicy      String?   @db.VarChar(100)
+  location            String?   @db.VarChar(150)
+  joiningDate         DateTime  @db.Date
+  confirmationDate    DateTime? @db.Date
+  terminationDate     DateTime? @db.Date
+  mobile              String?   @db.VarChar(30)
+  email               String?   @db.VarChar(254)
+  officialContact     String?   @db.VarChar(30)
+  religion            String?   @db.VarChar(50)
+  gender              String?   @db.VarChar(20)
+  bloodGroup          String?   @db.VarChar(10)
+  dateOfBirth         DateTime? @db.Date
+  fathersName         String?   @db.VarChar(150)
+  mothersName         String?   @db.VarChar(150)
+  nidNumber           String?   @db.VarChar(30)
+  presentAddress      String?   @db.VarChar(500)
+  permanentAddress    String?   @db.VarChar(500)
+  supervisor          String?   @db.VarChar(150)
+  lineManager         String?   @db.VarChar(150)
+  signatureKey        String?   @db.VarChar(300)
+  profileImageKey     String?   @db.VarChar(300)
   // flags
-  holdSalary           Boolean   @default(false)
-  departmentApproval   Boolean   @default(false)
-  isService            Boolean   @default(false)
-  holdPayment          Boolean   @default(false)
-  isReseller           Boolean   @default(false)
-  isUser               Boolean   @default(false)
-  isMasterUser         Boolean   @default(false)
-  loginWithEmployeeId  Boolean   @default(false)
-  isAllCustomerView    Boolean   @default(false)
-  isSR                 Boolean   @default(false)
-  userId               String?   @unique @db.Uuid
-  isActive             Boolean   @default(true)
-  updatedById          String?   @db.Uuid
-  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
+  holdSalary          Boolean   @default(false)
+  departmentApproval  Boolean   @default(false)
+  isService           Boolean   @default(false)
+  holdPayment         Boolean   @default(false)
+  isReseller          Boolean   @default(false)
+  isUser              Boolean   @default(false)
+  isMasterUser        Boolean   @default(false)
+  loginWithEmployeeId Boolean   @default(false)
+  isAllCustomerView   Boolean   @default(false)
+  isSR                Boolean   @default(false)
+  userId              String?   @unique @db.Uuid
+  isActive            Boolean   @default(true)
+  updatedById         String?   @db.Uuid
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
 
   office    Office @relation(fields: [officeId], references: [id], onDelete: Restrict)
   user      User?  @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
   updatedBy User?  @relation("EmployeeLastActionBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
-  documents   EmployeeDocument[]
-  salary      EmployeeSalary?
-  adjustments EmployeeSalaryAdjustment[]
-  academics   EmployeeAcademic[]
-  employmentHistories EmploymentHistory[]
-  territoryAssignments SalesTerritoryEmployee[]
-  superApproverOf      ApprovalPipeline[]      @relation("PipelineSuperEmployee")
-  drivenVehicles       Vehicle[]               @relation("VehicleDriver")
-  drivenDeliveries     SalesDelivery[]         @relation("DeliveryDriver")
-  advanceCollections   SalesCollection[]       @relation("CollectionEmployee")
-  approverOf           ApprovalStageApprover[] @relation("ApproverEmployee")
-  attendancePunches    AttendancePunch[]
-  leaveApplications    LeaveApplication[]
-  movementApplications MovementApplication[]
+  documents             EmployeeDocument[]
+  salary                EmployeeSalary?
+  adjustments           EmployeeSalaryAdjustment[]
+  academics             EmployeeAcademic[]
+  employmentHistories   EmploymentHistory[]
+  territoryAssignments  SalesTerritoryEmployee[]
+  superApproverOf       ApprovalPipeline[]             @relation("PipelineSuperEmployee")
+  drivenVehicles        Vehicle[]                      @relation("VehicleDriver")
+  drivenDeliveries      SalesDelivery[]                @relation("DeliveryDriver")
+  advanceCollections    SalesCollection[]              @relation("CollectionEmployee")
+  approverOf            ApprovalStageApprover[]        @relation("ApproverEmployee")
+  attendancePunches     AttendancePunch[]
+  deviceCommands        AttendanceDeviceCommand[]
+  leaveApplications     LeaveApplication[]
+  movementApplications  MovementApplication[]
   attendanceAdjustments AttendanceAdjustment[]
   calendarDays          EmployeeCalendarDay[]
-  overtimeEntries      OvertimeEntry[]
-  payrollRunLines      PayrollRunLine[]
-  payrollBatchLines    PayrollBatchLine[]
-  bonusLines           BonusLine[]
-  salaryIncrements     SalaryIncrement[]
-  hrPolicyRecords      HrPolicyRecord[]
-  workCenterOperators ProductionWorkCenterOperator[]
+  overtimeEntries       OvertimeEntry[]
+  payrollRunLines       PayrollRunLine[]
+  payrollBatchLines     PayrollBatchLine[]
+  bonusLines            BonusLine[]
+  salaryIncrements      SalaryIncrement[]
+  hrPolicyRecords       HrPolicyRecord[]
+  workCenterOperators   ProductionWorkCenterOperator[]
 
-  rtmOrders            RtmOrder[]            @relation("RtmOrderSr")
-  rtmNoOrders          RtmNoOrder[]          @relation("RtmNoOrderSr")
-  rtmDeliveries        RtmDelivery[]         @relation("RtmDeliverySr")
-  rtmCollections       RtmCollection[]       @relation("RtmCollectionSr")
-  rtmCalendarDays      RtmSrCalendarDay[]
-  rtmTourPlans         RtmTourPlan[]         @relation("RtmTourPlanSr")
-  rtmVisits            RtmVisit[]
-  rtmLayerTransfers    RtmLayerTransfer[]    @relation("RtmLayerTransferEmployee")
-  rtmTargets           RtmTarget[]           @relation("RtmTargetSr")
-  coaPermissions       CoaPermission[]
+  rtmOrders         RtmOrder[]         @relation("RtmOrderSr")
+  rtmNoOrders       RtmNoOrder[]       @relation("RtmNoOrderSr")
+  rtmDeliveries     RtmDelivery[]      @relation("RtmDeliverySr")
+  rtmCollections    RtmCollection[]    @relation("RtmCollectionSr")
+  rtmCalendarDays   RtmSrCalendarDay[]
+  rtmTourPlans      RtmTourPlan[]      @relation("RtmTourPlanSr")
+  rtmVisits         RtmVisit[]
+  rtmLayerTransfers RtmLayerTransfer[] @relation("RtmLayerTransferEmployee")
+  rtmTargets        RtmTarget[]        @relation("RtmTargetSr")
+  coaPermissions    CoaPermission[]
+
   @@index([officeId])
   @@index([employeeCode])
   @@index([attendanceId])
@@ -3858,20 +3893,20 @@ model EmployeeDocument {
 model EmployeeSalary {
   id               String   @id @default(uuid()) @db.Uuid
   employeeId       String   @unique @db.Uuid
-  salaryType       String   @db.VarChar(20)   // regular | day-basis
-  salaryOption     String   @db.VarChar(20)   // gross | structure-basic | structure-gross
-  grossOnly        Decimal? @db.Decimal(14,2)
-  structBasic      Decimal? @db.Decimal(14,2)
-  structGross      Decimal? @db.Decimal(14,2)
-  sgGross          Decimal? @db.Decimal(14,2)
-  sgBasic          Decimal? @db.Decimal(14,2)
-  sgHouseRent      Decimal? @db.Decimal(14,2)
-  sgMedical        Decimal? @db.Decimal(14,2)
-  sgConveyance     Decimal? @db.Decimal(14,2)
-  sgMobile         Decimal? @db.Decimal(14,2)
-  sgFood           Decimal? @db.Decimal(14,2)
-  sgExtra          Decimal? @db.Decimal(14,2)
-  disbursementMode String   @db.VarChar(20)   // cash | bank | mfs | multiple
+  salaryType       String   @db.VarChar(20) // regular | day-basis
+  salaryOption     String   @db.VarChar(20) // gross | structure-basic | structure-gross
+  grossOnly        Decimal? @db.Decimal(14, 2)
+  structBasic      Decimal? @db.Decimal(14, 2)
+  structGross      Decimal? @db.Decimal(14, 2)
+  sgGross          Decimal? @db.Decimal(14, 2)
+  sgBasic          Decimal? @db.Decimal(14, 2)
+  sgHouseRent      Decimal? @db.Decimal(14, 2)
+  sgMedical        Decimal? @db.Decimal(14, 2)
+  sgConveyance     Decimal? @db.Decimal(14, 2)
+  sgMobile         Decimal? @db.Decimal(14, 2)
+  sgFood           Decimal? @db.Decimal(14, 2)
+  sgExtra          Decimal? @db.Decimal(14, 2)
+  disbursementMode String   @db.VarChar(20) // cash | bank | mfs | multiple
   eligibleOT       Boolean  @default(false)
   eligiblePF       Boolean  @default(false)
   bankName         String?  @db.VarChar(150)
@@ -3893,10 +3928,10 @@ model EmployeeSalary {
 model EmployeeSalaryAdjustment {
   id         String   @id @default(uuid()) @db.Uuid
   employeeId String   @db.Uuid
-  fromMonth  String   @db.VarChar(7)    // YYYY-MM
-  toMonth    String   @db.VarChar(7)    // YYYY-MM
-  type       String   @db.VarChar(10)   // addition | deduction
-  amount     Decimal  @db.Decimal(14,2)
+  fromMonth  String   @db.VarChar(7) // YYYY-MM
+  toMonth    String   @db.VarChar(7) // YYYY-MM
+  type       String   @db.VarChar(10) // addition | deduction
+  amount     Decimal  @db.Decimal(14, 2)
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
@@ -3971,12 +4006,12 @@ model ProductionWorkCenter {
   createdAt            DateTime @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime @updatedAt @db.Timestamptz(3)
 
-  businessUnit      BusinessUnit                   @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  office            Office?                        @relation(fields: [officeId], references: [id], onDelete: Restrict)
-  type              ProductionWorkCenterType       @relation(fields: [typeId], references: [id], onDelete: Restrict)
-  department        ProductionDepartment?          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  departmentSection ProductionDepartmentSection?   @relation(fields: [departmentSectionId], references: [id], onDelete: Restrict)
-  warehouse         Warehouse?                     @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  businessUnit      BusinessUnit                    @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  office            Office?                         @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  type              ProductionWorkCenterType        @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  department        ProductionDepartment?           @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  departmentSection ProductionDepartmentSection?    @relation(fields: [departmentSectionId], references: [id], onDelete: Restrict)
+  warehouse         Warehouse?                      @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   operators         ProductionWorkCenterOperator[]
   warehouses        ProductionWorkCenterWarehouse[]
   entries           ProductionEntry[]
@@ -4091,8 +4126,8 @@ model ProductionDepartment {
   businessUnit BusinessUnit                  @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   sections     ProductionDepartmentSection[]
   workCenters  ProductionWorkCenter[]
-  boms        ProductionBom[]
-  entries     ProductionEntry[]
+  boms         ProductionBom[]
+  entries      ProductionEntry[]
 
   @@unique([businessUnitId, name])
   @@map("production_departments")
@@ -4198,21 +4233,21 @@ model ProductionBom {
 
 /// Finished / semi-finished item produced by a BOM ("Production Items").
 model ProductionBomOutput {
-  id          String               @id @default(uuid()) @db.Uuid
-  bomId       String               @db.Uuid
-  lineNo      Int
-  itemId      String               @db.Uuid
-  outputType  ProductionOutputType
-  netWeight   Decimal              @default(0) @db.Decimal(14, 4)
-  lotSizeQty  Decimal              @db.Decimal(14, 3)
+  id               String               @id @default(uuid()) @db.Uuid
+  bomId            String               @db.Uuid
+  lineNo           Int
+  itemId           String               @db.Uuid
+  outputType       ProductionOutputType
+  netWeight        Decimal              @default(0) @db.Decimal(14, 4)
+  lotSizeQty       Decimal              @db.Decimal(14, 3)
   /// netWeight × lotSizeQty.
-  totalWeight Decimal              @default(0) @db.Decimal(16, 4)
+  totalWeight      Decimal              @default(0) @db.Decimal(16, 4)
   /// Share of the BOM cost carried by this output (outputs add up to 100).
-  costPercent Decimal              @default(100) @db.Decimal(5, 2)
+  costPercent      Decimal              @default(100) @db.Decimal(5, 2)
   /// Allowed variance of this item's actual output, in %.
-  tolerancePercent Decimal?        @db.Decimal(5, 2)
+  tolerancePercent Decimal?             @db.Decimal(5, 2)
   /// The BOM's main output (exactly one per BOM); its tolerance is the BOM's.
-  isPrimary   Boolean              @default(false)
+  isPrimary        Boolean              @default(false)
 
   bom  ProductionBom @relation(fields: [bomId], references: [id], onDelete: Cascade)
   item Item          @relation(fields: [itemId], references: [id], onDelete: Restrict)
@@ -4260,19 +4295,19 @@ enum ProductionWastageType {
 
 /// Scrap, by-product, runner, rework or defect coming out of one lot ("Other/Wastage Output").
 model ProductionBomWastage {
-  id                  String                @id @default(uuid()) @db.Uuid
-  bomId               String                @db.Uuid
-  lineNo              Int
-  itemId              String                @db.Uuid
-  itemType            String?               @db.VarChar(50)
-  uom                 String                @db.VarChar(20)
-  outputType          ProductionWastageType
+  id                    String                @id @default(uuid()) @db.Uuid
+  bomId                 String                @db.Uuid
+  lineNo                Int
+  itemId                String                @db.Uuid
+  itemType              String?               @db.VarChar(50)
+  uom                   String                @db.VarChar(20)
+  outputType            ProductionWastageType
   /// Expected output as % of the base (output net weight, or input material quantity).
-  ratioPercent        Decimal               @db.Decimal(6, 2)
-  isMandatory         Boolean               @default(false)
+  ratioPercent          Decimal               @db.Decimal(6, 2)
+  isMandatory           Boolean               @default(false)
   /// Base is the production items' total net weight instead of the input material quantity.
-  calcWithNetWeight   Boolean               @default(false)
-  calcWithProcessRunner Boolean             @default(false)
+  calcWithNetWeight     Boolean               @default(false)
+  calcWithProcessRunner Boolean               @default(false)
 
   bom  ProductionBom @relation(fields: [bomId], references: [id], onDelete: Cascade)
   item Item          @relation(fields: [itemId], references: [id], onDelete: Restrict)
@@ -4648,18 +4683,18 @@ model OvertimeEntry {
 
 /// HRM › Payroll: a processed (locked) payroll for one office and month. Unprocessed months are calculated live.
 model PayrollRun {
-  id              String    @id @default(uuid()) @db.Uuid
-  officeId        String    @db.Uuid
+  id              String   @id @default(uuid()) @db.Uuid
+  officeId        String   @db.Uuid
   /// YYYY-MM
-  month           String    @db.VarChar(7)
-  fromDate        DateTime  @db.Date
-  toDate          DateTime  @db.Date
+  month           String   @db.VarChar(7)
+  fromDate        DateTime @db.Date
+  toDate          DateTime @db.Date
   employeeCount   Int
-  grossAmount     Decimal   @db.Decimal(14, 2)
-  netAmount       Decimal   @db.Decimal(14, 2)
-  status          String    @default("Processed") @db.VarChar(20)
-  processedByName String?   @db.VarChar(150)
-  processedAt     DateTime  @default(now()) @db.Timestamptz(3)
+  grossAmount     Decimal  @db.Decimal(14, 2)
+  netAmount       Decimal  @db.Decimal(14, 2)
+  status          String   @default("Processed") @db.VarChar(20)
+  processedByName String?  @db.VarChar(150)
+  processedAt     DateTime @default(now()) @db.Timestamptz(3)
 
   office Office           @relation(fields: [officeId], references: [id], onDelete: Restrict)
   lines  PayrollRunLine[]
@@ -4935,8 +4970,8 @@ model HrPolicyRecord {
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
-  office   Office?   @relation(fields: [officeId], references: [id], onDelete: Restrict)
-  employee Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  office       Office?               @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  employee     Employee?             @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   /// Calendar Setup records: the days employees are assigned to this calendar.
   calendarDays EmployeeCalendarDay[]
 
@@ -4944,8 +4979,6 @@ model HrPolicyRecord {
   @@index([employeeId])
   @@map("hr_policy_records")
 }
-
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // BRG CONNECT: Realtime Enterprise Collaboration & Messaging
@@ -4995,9 +5028,9 @@ model ConnectConversation {
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
 
-  members     ConnectConversationMember[]
-  messages    ConnectMessage[]
-  calls       ConnectCall[]
+  members  ConnectConversationMember[]
+  messages ConnectMessage[]
+  calls    ConnectCall[]
 
   @@map("connect_conversations")
 }
@@ -5015,7 +5048,7 @@ model ConnectConversationMember {
   joinedAt          DateTime          @default(now()) @db.Timestamptz(3)
   leftAt            DateTime?         @db.Timestamptz(3)
 
-  conversation      ConnectConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation ConnectConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@unique([conversationId, userId])
   @@index([userId, isMuted])
@@ -5032,18 +5065,18 @@ model ConnectMessage {
   type           ConnectMessageType @default(TEXT)
   body           String             @db.Text
   replyToId      String?            @db.Uuid
-  
+
   // Embedded ERP Entity (PO, Requisition, Invoice, Item)
-  erpRecordType  String?            @db.VarChar(50)
-  erpRecordId    String?            @db.VarChar(100)
-  erpRecordData  Json?
+  erpRecordType String? @db.VarChar(50)
+  erpRecordId   String? @db.VarChar(100)
+  erpRecordData Json?
 
-  editedAt       DateTime?          @db.Timestamptz(3)
-  deletedAt      DateTime?          @db.Timestamptz(3)
-  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  editedAt  DateTime? @db.Timestamptz(3)
+  deletedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
 
-  conversation   ConnectConversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  attachments    ConnectAttachment[]
+  conversation ConnectConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  attachments  ConnectAttachment[]
 
   @@index([conversationId, createdAt(sort: Desc)])
   @@index([clientMsgId])
@@ -5053,16 +5086,16 @@ model ConnectMessage {
 
 /// Files, images, and audio attachments stored in S3/MinIO
 model ConnectAttachment {
-  id         String   @id @default(uuid()) @db.Uuid
-  messageId  String   @db.Uuid
-  fileKey    String   @db.VarChar(500)
-  fileName   String   @db.VarChar(255)
-  mimeType   String   @db.VarChar(100)
-  sizeBytes  Int
-  cdnUrl     String   @db.VarChar(1000)
-  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  id        String   @id @default(uuid()) @db.Uuid
+  messageId String   @db.Uuid
+  fileKey   String   @db.VarChar(500)
+  fileName  String   @db.VarChar(255)
+  mimeType  String   @db.VarChar(100)
+  sizeBytes Int
+  cdnUrl    String   @db.VarChar(1000)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 
-  message    ConnectMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  message ConnectMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
   @@index([messageId])
   @@map("connect_attachments")
@@ -5079,8 +5112,8 @@ model ConnectCall {
   endedAt        DateTime?         @db.Timestamptz(3)
   durationSec    Int               @default(0)
 
-  conversation   ConnectConversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  participants   ConnectCallParticipant[]
+  conversation ConnectConversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  participants ConnectCallParticipant[]
 
   @@index([conversationId, startedAt(sort: Desc)])
   @@map("connect_calls")
@@ -5094,7 +5127,7 @@ model ConnectCallParticipant {
   joinedAt DateTime  @default(now()) @db.Timestamptz(3)
   leftAt   DateTime? @db.Timestamptz(3)
 
-  call     ConnectCall @relation(fields: [callId], references: [id], onDelete: Cascade)
+  call ConnectCall @relation(fields: [callId], references: [id], onDelete: Cascade)
 
   @@unique([callId, userId])
   @@index([userId])
@@ -5615,20 +5648,20 @@ model RtmChannelItem {
 
 /// A retail outlet served by one distributor on one route.
 model RtmOutlet {
-  id             String   @id @default(uuid()) @db.Uuid
-  businessUnitId String   @db.Uuid
-  code           String   @db.VarChar(30)
-  name           String   @db.VarChar(150)
-  ownerName      String?  @db.VarChar(150)
-  phone          String?  @db.VarChar(30)
-  address        String?  @db.VarChar(300)
-  channelId      String?  @db.Uuid
-  distributorId  String   @db.Uuid
-  routeId        String?  @db.Uuid
-  latitude       Decimal? @db.Decimal(10, 7)
-  longitude      Decimal? @db.Decimal(10, 7)
-  creditLimit    Decimal? @db.Decimal(14, 2)
-  isActive       Boolean  @default(true)
+  id              String       @id @default(uuid()) @db.Uuid
+  businessUnitId  String       @db.Uuid
+  code            String       @db.VarChar(30)
+  name            String       @db.VarChar(150)
+  ownerName       String?      @db.VarChar(150)
+  phone           String?      @db.VarChar(30)
+  address         String?      @db.VarChar(300)
+  channelId       String?      @db.Uuid
+  distributorId   String       @db.Uuid
+  routeId         String?      @db.Uuid
+  latitude        Decimal?     @db.Decimal(10, 7)
+  longitude       Decimal?     @db.Decimal(10, 7)
+  creditLimit     Decimal?     @db.Decimal(14, 2)
+  isActive        Boolean      @default(true)
   // ── Outlet profile (Outlet Setup) ──
   nameBn          String?      @db.VarChar(150)
   partnerCode     String?      @db.VarChar(30)
@@ -5653,16 +5686,16 @@ model RtmOutlet {
   /// Outlet Setup Approval: new outlets wait for approval before they can order.
   approvalStatus  RtmDocStatus @default(APPROVED)
   approvedBy      String?      @db.VarChar(150)
-  createdBy      String   @db.VarChar(150)
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  createdBy       String       @db.VarChar(150)
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
 
-  businessUnit BusinessUnit    @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  channel      RtmChannel?     @relation(fields: [channelId], references: [id], onDelete: SetNull)
-  distributor  Customer        @relation("RtmOutletDistributor", fields: [distributorId], references: [id], onDelete: Restrict)
-  route        SalesArea?      @relation(fields: [routeId], references: [id], onDelete: SetNull)
-  district     District?       @relation(fields: [districtId], references: [id], onDelete: SetNull)
-  thana        Thana?          @relation(fields: [thanaId], references: [id], onDelete: SetNull)
+  businessUnit BusinessUnit          @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  channel      RtmChannel?           @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  distributor  Customer              @relation("RtmOutletDistributor", fields: [distributorId], references: [id], onDelete: Restrict)
+  route        SalesArea?            @relation(fields: [routeId], references: [id], onDelete: SetNull)
+  district     District?             @relation(fields: [districtId], references: [id], onDelete: SetNull)
+  thana        Thana?                @relation(fields: [thanaId], references: [id], onDelete: SetNull)
   areas        RtmOutletArea[]
   attachments  RtmOutletAttachment[]
   orders       RtmOrder[]
@@ -6102,10 +6135,10 @@ model RtmStockAdjustment {
 }
 
 model RtmStockAdjustmentLine {
-  id           String  @id @default(uuid()) @db.Uuid
-  adjustmentId String  @db.Uuid
+  id           String   @id @default(uuid()) @db.Uuid
+  adjustmentId String   @db.Uuid
   lineNo       Int
-  itemId       String  @db.Uuid
+  itemId       String   @db.Uuid
   /// + found / opening, − lost.
   qty          Decimal  @db.Decimal(14, 3)
   /// Dealer price when the adjustment was made (valuation impact = qty × rate).
@@ -6167,8 +6200,8 @@ model RtmTourPlan {
   businessUnit BusinessUnit        @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   employee     Employee            @relation("RtmTourPlanSr", fields: [employeeId], references: [id], onDelete: Cascade)
   point        SalesTerritoryNode? @relation("RtmTourPlanPoint", fields: [pointNodeId], references: [id], onDelete: SetNull)
-  route        SalesArea?   @relation(fields: [routeId], references: [id], onDelete: SetNull)
-  distributor  Customer?    @relation("RtmTourPlanDistributor", fields: [distributorId], references: [id], onDelete: SetNull)
+  route        SalesArea?          @relation(fields: [routeId], references: [id], onDelete: SetNull)
+  distributor  Customer?           @relation("RtmTourPlanDistributor", fields: [distributorId], references: [id], onDelete: SetNull)
 
   @@index([employeeId, planDate])
   @@map("rtm_tour_plans")
@@ -6401,7 +6434,6 @@ model RtmSetting {
   @@map("rtm_settings")
 }
 
-
 // ============================================================================
 // ASSET MANAGEMENT MODULE (Phase 1 Core MVP)
 // ============================================================================
@@ -6597,35 +6629,34 @@ model AssetActivityLog {
   @@map("asset_activity_logs")
 }
 
-
 // ============================================================================
 // ASSET MANAGEMENT MODULE (Phase 2 Operational Management)
 // ============================================================================
 
 model AssetRequisition {
-  id               String    @id @default(uuid()) @db.Uuid
-  businessUnitId   String    @db.Uuid
-  requisitionNo    String    @unique @db.VarChar(50)
-  officeId         String?   @db.Uuid
-  department       String?   @db.VarChar(120)
-  requestedById    String?   @db.Uuid
-  requestedByName  String    @db.VarChar(150)
-  categoryId       String?   @db.Uuid
-  categoryName     String?   @db.VarChar(120)
-  itemName         String    @db.VarChar(200)
-  specification    String?   @db.Text
-  quantity         Int       @default(1)
-  estimatedBudget  Decimal   @default(0) @db.Decimal(14, 2)
-  priority         String    @default("NORMAL") @db.VarChar(20)
-  purpose          String?   @db.Text
-  requiredDate     DateTime? @db.Date
-  stockAvailable   Boolean   @default(false)
-  status           String    @default("PENDING") @db.VarChar(30)
-  approvedBy       String?   @db.VarChar(150)
-  approvedAt       DateTime? @db.Timestamptz(3)
-  rejectionReason  String?   @db.Text
-  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+  id              String    @id @default(uuid()) @db.Uuid
+  businessUnitId  String    @db.Uuid
+  requisitionNo   String    @unique @db.VarChar(50)
+  officeId        String?   @db.Uuid
+  department      String?   @db.VarChar(120)
+  requestedById   String?   @db.Uuid
+  requestedByName String    @db.VarChar(150)
+  categoryId      String?   @db.Uuid
+  categoryName    String?   @db.VarChar(120)
+  itemName        String    @db.VarChar(200)
+  specification   String?   @db.Text
+  quantity        Int       @default(1)
+  estimatedBudget Decimal   @default(0) @db.Decimal(14, 2)
+  priority        String    @default("NORMAL") @db.VarChar(20)
+  purpose         String?   @db.Text
+  requiredDate    DateTime? @db.Date
+  stockAvailable  Boolean   @default(false)
+  status          String    @default("PENDING") @db.VarChar(30)
+  approvedBy      String?   @db.VarChar(150)
+  approvedAt      DateTime? @db.Timestamptz(3)
+  rejectionReason String?   @db.Text
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
 
   /// One line per requested asset. The header itemName/quantity/estimatedBudget/categoryId
   /// summarise the lines (first item name, total quantity, total budget, first category).
@@ -6767,24 +6798,24 @@ model AssetMaintenanceSchedule {
 }
 
 model AssetWarrantyInsurance {
-  id             String    @id @default(uuid()) @db.Uuid
-  businessUnitId String    @db.Uuid
-  assetId        String    @db.Uuid
-  assetTag       String    @db.VarChar(50)
-  assetName      String    @db.VarChar(200)
-  recordType     String    @default("WARRANTY") @db.VarChar(20)
-  provider       String    @db.VarChar(150)
-  policyNumber   String?   @db.VarChar(100)
-  coverageAmount Decimal   @default(0) @db.Decimal(14, 2)
-  premiumAmount  Decimal   @default(0) @db.Decimal(14, 2)
-  startDate      DateTime  @db.Date
-  expiryDate     DateTime  @db.Date
-  claimStatus    String    @default("NONE") @db.VarChar(30)
-  claimNotes     String?   @db.Text
-  status         String    @default("ACTIVE") @db.VarChar(20)
-  createdBy      String?   @db.VarChar(150)
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  assetId        String   @db.Uuid
+  assetTag       String   @db.VarChar(50)
+  assetName      String   @db.VarChar(200)
+  recordType     String   @default("WARRANTY") @db.VarChar(20)
+  provider       String   @db.VarChar(150)
+  policyNumber   String?  @db.VarChar(100)
+  coverageAmount Decimal  @default(0) @db.Decimal(14, 2)
+  premiumAmount  Decimal  @default(0) @db.Decimal(14, 2)
+  startDate      DateTime @db.Date
+  expiryDate     DateTime @db.Date
+  claimStatus    String   @default("NONE") @db.VarChar(30)
+  claimNotes     String?  @db.Text
+  status         String   @default("ACTIVE") @db.VarChar(20)
+  createdBy      String?  @db.VarChar(150)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
   @@index([businessUnitId, expiryDate])
   @@index([assetId])
@@ -6792,20 +6823,20 @@ model AssetWarrantyInsurance {
 }
 
 model AssetAudit {
-  id             String    @id @default(uuid()) @db.Uuid
-  businessUnitId String    @db.Uuid
-  auditNo        String    @unique @db.VarChar(50)
-  title          String    @db.VarChar(200)
-  officeId       String?   @db.Uuid
-  officeName     String?   @db.VarChar(150)
-  locationId     String?   @db.Uuid
-  locationName   String?   @db.VarChar(150)
-  auditDate      DateTime  @db.Date
-  auditorName    String    @db.VarChar(150)
-  status         String    @default("IN_PROGRESS") @db.VarChar(30)
-  remarks        String?   @db.Text
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  auditNo        String   @unique @db.VarChar(50)
+  title          String   @db.VarChar(200)
+  officeId       String?  @db.Uuid
+  officeName     String?  @db.VarChar(150)
+  locationId     String?  @db.Uuid
+  locationName   String?  @db.VarChar(150)
+  auditDate      DateTime @db.Date
+  auditorName    String   @db.VarChar(150)
+  status         String   @default("IN_PROGRESS") @db.VarChar(30)
+  remarks        String?  @db.Text
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
   items AssetAuditItem[]
 
@@ -6831,7 +6862,6 @@ model AssetAuditItem {
   @@index([auditId, result])
   @@map("asset_audit_items")
 }
-
 
 // ============================================================================
 // ASSET MANAGEMENT MODULE (Phase 3 Financial Management)

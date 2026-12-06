@@ -46,6 +46,8 @@ import { fetchQuotation, fetchQuotations } from "../../quotations/services/quota
 import { entityMasterDataPaths } from "@/features/configuration/entity-master-data/paths";
 import { ManagedInConfigurationDialog } from "../../components/ManagedInConfigurationDialog";
 import { SearchPick } from "../../components/SearchPick";
+import { ComboPick } from "../../components/ComboPick";
+import { STANDARD_PRICE_TYPES } from "../../pricing/schemas/pricing.schema";
 import { altQty, orderTotals } from "../lib/order-totals";
 import {
   EDITABLE_ORDER_STATUSES,
@@ -308,6 +310,17 @@ function toInput(values: Values, quotationId: string | null): OrderInput {
 /** Rate of an item for a price type (falls back to the item's default rate). */
 const rateFor = (item: ItemOption, priceListId: string) => item.prices[priceListId] ?? item.salesRate;
 
+/** "20062411116 - 1000 Limited-Savar (01750683604)", as Managerium lists customers. */
+const customerLabel = (customer: CustomerOption) => `${customer.code} - ${customer.name}${customer.phone ? ` (${customer.phone})` : ""}`;
+
+/** Price Type choices: the Standard Price types in their order, plus the order's own type if it is another. */
+function priceTypeOptions(lists: SetupLookups["priceLists"], keepId: string) {
+  const byName = new Map(lists.map((list) => [list.name.trim().toLowerCase(), list]));
+  const standard = STANDARD_PRICE_TYPES.flatMap((type) => byName.get(type.name.toLowerCase()) ?? []);
+  const kept = keepId && !standard.some((list) => list.id === keepId) ? lists.filter((list) => list.id === keepId) : [];
+  return [...standard, ...kept];
+}
+
 // ─── Editor ──────────────────────────────────────────────────────────────────
 
 interface EditorProps {
@@ -358,9 +371,9 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
     fetchCustomerCredit(values.customerId, today),
   );
 
-  // Default price type once the masters arrive (new orders only).
-  const defaultPriceList = setup?.priceLists.find((list) => list.isDefault)?.id ?? "";
-  const priceListId = values.priceListId || (order ? "" : defaultPriceList);
+  // Price Type: the Standard Price types. As in Managerium it starts empty and is chosen before the items.
+  const priceTypes = useMemo(() => priceTypeOptions(setup?.priceLists ?? [], order?.priceListId ?? ""), [setup, order]);
+  const priceListId = values.priceListId;
 
   const totals = orderTotals(
     values.lines.map((line) => ({
@@ -497,12 +510,15 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
     );
   }
 
+  /** A customer brings its Sales Force (its own, else its base point's in Sales Setup), ship-to address and contact. */
   function selectCustomer(next: CustomerOption | undefined) {
     setValues((current) => ({
       ...current,
       customerId: next?.id ?? "",
-      salesPersonId: next?.salesPersonId ?? current.salesPersonId,
+      salesPersonId: next ? (next.salesPersonId ?? next.areaSalesPersonId ?? "") : "",
       shipToAddressId: next?.addresses.find((address) => address.isDefault)?.id ?? "",
+      // Without saved shipping addresses, the customer's own address is where goods go.
+      shippingAddress: next && next.addresses.length === 0 ? (next.address ?? "") : "",
       contactPerson: next?.contactPerson ?? "",
       paymentTermDays: String(next?.creditDays ?? 0),
       paymentMethod: next && next.creditDays > 0 ? "CREDIT" : current.paymentMethod,
@@ -657,7 +673,7 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
                   )}
                   {credit.data && (
                     <>
-                      <Indicator color="blue">Cr Lmt: {credit.data.creditLimit === null ? "No limit" : formatAmount(credit.data.creditLimit)}</Indicator>
+                      <Indicator color="blue">Cr Lmt: {formatAmount(credit.data.creditLimit ?? 0)}</Indicator>
                       <Indicator color={credit.data.overdue > 0 ? "red" : "blue"}>OD: {formatAmount(credit.data.overdue)}</Indicator>
                       {credit.data.available !== null && (
                         <Indicator color={credit.data.available < totals.salesTotal ? "red" : "green"}>CL: {formatAmount(credit.data.available)}</Indicator>
@@ -685,18 +701,20 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
                 onChange={(event) => changeOffice(event.target.value)}
               />
               <div className="flex items-end gap-1.5 lg:col-span-1">
-                <SearchPick
-                  key={customers.length}
+                <ComboPick
                   label="Customer"
+                  className="flex-1"
                   required
+                  clearable
                   error={err("customerId")}
-                  disabled={!businessUnitId || masters.loading}
-                  placeholder={masters.loading ? "Loading…" : "Select/Search Customer"}
+                  disabled={!businessUnitId}
+                  loading={masters.loading}
+                  placeholder="Select/Search Customer"
                   options={[
                     ...(order && !customers.some((candidate) => candidate.id === order.customerId)
                       ? [{ id: order.customerId, label: order.customerName }]
                       : []),
-                    ...customers.map((candidate) => ({ id: candidate.id, label: `${candidate.name} (${candidate.code})` })),
+                    ...customers.map((candidate) => ({ id: candidate.id, label: customerLabel(candidate) })),
                   ]}
                   selectedId={values.customerId}
                   onPick={(id) => selectCustomer(customers.find((candidate) => candidate.id === id))}
@@ -783,12 +801,16 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
                 />
               )}
               <TextField label="Contact To" value={values.contactPerson} error={err("contactPerson")} onChange={(event) => set("contactPerson", event.target.value)} />
-              <SelectField
+              {/* Filled from the customer (changes with it); searchable and clearable, "name (phone)" as in Managerium. */}
+              <ComboPick
                 label="Sales Force"
-                value={values.salesPersonId}
+                clearable
                 error={err("salesPersonId")}
-                options={[{ value: "", label: "None" }, ...persons.map((person) => ({ value: person.id, label: person.name }))]}
-                onChange={(event) => set("salesPersonId", event.target.value)}
+                loading={masters.loading}
+                placeholder="Select Sales Force"
+                options={persons.map((person) => ({ id: person.id, label: person.phone ? `${person.name} (${person.phone})` : person.name }))}
+                selectedId={values.salesPersonId}
+                onPick={(id) => set("salesPersonId", id ?? "")}
               />
               <SelectField
                 label="Type"
@@ -852,10 +874,7 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
                 label="Price Type"
                 value={priceListId}
                 error={err("priceListId")}
-                options={[
-                  { value: "", label: "Default sales rate" },
-                  ...(setup?.priceLists ?? []).map((list) => ({ value: list.id, label: list.name })),
-                ]}
+                options={[{ value: "", label: "Select Price Type" }, ...priceTypes.map((list) => ({ value: list.id, label: list.name }))]}
                 onChange={(event) => changePriceList(event.target.value)}
               />
               <div className="flex items-end gap-1.5">
@@ -949,12 +968,27 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
               items={items}
               setup={setup}
               priceListId={priceListId}
-              disabled={!businessUnitId || masters.loading}
+              disabled={!businessUnitId || masters.loading || !values.customerId || !priceListId}
+              disabledHint={!values.customerId ? "Select a customer first" : !priceListId ? "Select a price type first" : undefined}
               warehouseId={warehouseId}
               existingItemIds={existingItemIds}
               onAdd={addLine}
+              // Rate and MRP come from Sales Config (Standard Price for the price type) and cannot be typed.
+              priceKey={`${values.officeId}:${values.customerId}:${priceListId}:${values.orderDate}`}
+              priceOf={async (itemId) => {
+                const result = await fetchPricing({
+                  officeId: values.officeId,
+                  customerId: values.customerId,
+                  priceListId: priceListId || null,
+                  date: values.orderDate,
+                  lines: [{ itemId, qty: 0 }],
+                });
+                const price = result.prices.find((row) => row.itemId === itemId);
+                return { rate: price?.rate ?? null, mrp: price?.mrp ?? null };
+              }}
             />
             <LinesGrid
+              lockPrice
               lines={values.lines}
               itemById={itemById}
               storedLines={order?.lines ?? []}
@@ -1101,6 +1135,9 @@ export function ItemEntry({
   warehouseId,
   filterExtra,
   existingItemIds,
+  disabledHint,
+  priceOf,
+  priceKey = "",
 }: {
   items: ItemOption[];
   setup: SetupLookups | undefined;
@@ -1112,14 +1149,19 @@ export function ItemEntry({
   filterExtra?: ReactNode;
   /** Items already on the form: when provided, picking a duplicate is blocked with a red error. */
   existingItemIds?: ReadonlySet<string>;
+  /** Placeholder of the item box while disabled. */
+  disabledHint?: string;
+  /** Sales Config rate and MRP of an item. When given, Rate is read-only and comes from here. */
+  priceOf?: (itemId: string) => Promise<{ rate: number | null; mrp: number | null }>;
+  /** Changes when what `priceOf` depends on changes (customer, price type, date). */
+  priceKey?: string;
 }) {
-  const listId = useId();
   // Only items ticked "Can be Sold" in the Item Profile can be picked; lines already on the order stay.
   const items = useMemo(() => allItems.filter((candidate) => candidate.canBeSold), [allItems]);
   const [category, setCategory] = useState<[string, string, string]>(["", "", ""]);
   const [itemType, setItemType] = useState("");
   const itemTypes = useMemo(() => itemTypeList(items), [items]);
-  const [itemText, setItemText] = useState("");
+  const [itemId, setItemId] = useState("");
   const [entry, setEntry] = useState({ qty: "", unitPrice: "", discountPercent: "0", vatPercent: "0", aitPercent: "0" });
   const [warning, setWarning] = useState<string>();
   /** Quantity in the item's packing unit (Ctn, Bag …); sets Quantity = packs × pieces per pack. */
@@ -1152,7 +1194,12 @@ export function ItemEntry({
   /** The item's code and name, then its unit from the Item Profile (PCS, KG, JAR …). */
   const label = (item: ItemOption) =>
     `${byCustomer ? `${item.printedCode || item.code} — ${item.printedName || item.name}` : `${item.code} — ${item.name}`}${item.uom ? ` [${item.uom}]` : ""}`;
-  const item = visible.find((candidate) => label(candidate) === itemText) ?? items.find((candidate) => label(candidate) === itemText);
+  const item = items.find((candidate) => candidate.id === itemId);
+  const itemChoices = [...visible, ...(item && !visible.includes(item) ? [item] : [])].map((candidate) => ({ id: candidate.id, label: label(candidate) }));
+  const price = useResource(item && priceOf ? `price:${item.id}:${priceKey}` : null, () => priceOf!(item!.id));
+  /** Rate on the entry row: the Sales Config rate when it is read-only, else what was typed. */
+  const unitPrice = priceOf ? (price.data?.rate === null || price.data?.rate === undefined ? "" : String(price.data.rate)) : entry.unitPrice;
+  const mrp = (priceOf ? price.data?.mrp : undefined) ?? item?.mrp ?? null;
   const pending = useResource(item ? `pending:${item.id}` : null, () => fetchItemPending(item!.id));
   // ERP Login "Hide Stock In Sales": no stock is read or shown for this user.
   const hideStock = useSession().user?.hideStockInSales ?? false;
@@ -1163,31 +1210,24 @@ export function ItemEntry({
   const duplicateMessage = (candidate: ItemOption) =>
     `${candidate.code} — ${candidate.name} is already added. You cannot select the same item twice.`;
 
-  function pick(text: string) {
-    const match = items.find((candidate) => label(candidate) === text);
+  function pick(id: string | null) {
+    const match = id ? items.find((candidate) => candidate.id === id) : undefined;
     if (match && existingItemIds?.has(match.id)) {
-      setItemText("");
+      setItemId("");
       setEntry((current) => ({ ...current, qty: "", unitPrice: "", vatPercent: "0" }));
       setPack("");
       setError(duplicateMessage(match));
       return;
     }
-    setItemText(text);
-    if (match) {
-      setError(undefined);
-      // Packed items (Bag, Ctn …) default to one pack; loose items to one piece.
-      const qty = String(match.altUomFactor || 1);
-      setEntry((current) => ({
-        ...current,
-        qty,
-        unitPrice: String(rateFor(match, priceListId)),
-        vatPercent: String(match.vatPercent),
-      }));
-      setPack(match.altUomFactor ? String(Math.round((orZero(qty) / match.altUomFactor) * 1000) / 1000) : "");
-    } else {
-      if (!text) setError(undefined);
-      setPack("");
-    }
+    setItemId(match?.id ?? "");
+    setError(undefined);
+    setPack("");
+    // Quantity starts empty: the user types it.
+    setEntry((current) =>
+      match
+        ? { ...current, qty: "", unitPrice: String(rateFor(match, priceListId)), vatPercent: String(match.vatPercent) }
+        : { ...current, qty: "", unitPrice: "", vatPercent: "0" },
+    );
   }
 
   function add() {
@@ -1196,7 +1236,7 @@ export function ItemEntry({
       return;
     }
     if (existingItemIds?.has(item.id)) {
-      setItemText("");
+      setItemId("");
       setEntry((current) => ({ ...current, qty: "", unitPrice: "", vatPercent: "0" }));
       setPack("");
       setError(duplicateMessage(item));
@@ -1206,11 +1246,15 @@ export function ItemEntry({
       setError("Quantity must be more than 0.");
       return;
     }
+    if (priceOf && !unitPrice) {
+      setError(price.loading ? "Wait for the rate to load." : price.error ? errorMessage(price.error) : `${item.code} has no price for this price type in Standard Price Setup.`);
+      return;
+    }
     // Orders may exceed stock (production plans from them); the shortfall is only flagged.
     const available = stock.data?.[0]?.qty;
     const shortfall = available !== undefined && orZero(entry.qty) > available;
-    onAdd({ itemId: item.id, ...entry });
-    setItemText("");
+    onAdd({ itemId: item.id, ...entry, unitPrice });
+    setItemId("");
     setEntry({ qty: "", unitPrice: "", discountPercent: "0", vatPercent: "0", aitPercent: "0" });
     setPack("");
     setError(undefined);
@@ -1236,7 +1280,7 @@ export function ItemEntry({
     );
   };
 
-  const entryTotal = orZero(entry.qty) * orZero(entry.unitPrice) * (1 - orZero(entry.discountPercent) / 100);
+  const entryTotal = orZero(entry.qty) * orZero(unitPrice) * (1 - orZero(entry.discountPercent) / 100);
 
   return (
     <div className="flex flex-col gap-3 rounded-lg bg-canvas p-3">
@@ -1265,40 +1309,23 @@ export function ItemEntry({
           }
         }}
       >
-        <div className="flex flex-col gap-1 sm:col-span-4 lg:col-span-1">
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor={`${listId}-item`} className="text-xs text-ink-muted">
-              Item <span className="text-danger">*</span>
-            </label>
-            <label className="flex items-center gap-1 text-xs text-ink-muted" title="Search by the printed / customer item code and name">
-              <input
-                type="checkbox"
-                checked={byCustomer}
-                disabled={disabled}
-                onChange={(event) => {
-                  setByCustomer(event.target.checked);
-                  setItemText("");
-                }}
-              />
+        <ComboPick
+          label="Item"
+          required
+          clearable
+          className="sm:col-span-4 lg:col-span-1"
+          options={itemChoices}
+          selectedId={itemId}
+          disabled={disabled}
+          placeholder={disabled ? (disabledHint ?? "Select an office first") : byCustomer ? "Select/Search customer item code / name" : "Select/Search item"}
+          onPick={pick}
+          labelAside={
+            <label className="flex min-h-6 items-center gap-1 text-xs text-ink-muted" title="Search by the printed / customer item code and name">
+              <input type="checkbox" checked={byCustomer} disabled={disabled} onChange={(event) => setByCustomer(event.target.checked)} />
               is Customer
             </label>
-          </div>
-          <input
-            id={`${listId}-item`}
-            list={listId}
-            value={itemText}
-            disabled={disabled}
-            aria-invalid={Boolean(error) || undefined}
-            placeholder={disabled ? "Select an office first" : byCustomer ? "Select/Search customer item code / name" : "Select/Search item"}
-            onChange={(event) => pick(event.target.value)}
-            className={cn(CONTROL, "h-7", error && "border-danger ring-1 ring-danger")}
-          />
-          <datalist id={listId}>
-            {visible.map((candidate) => (
-              <option key={candidate.id} value={label(candidate)} />
-            ))}
-          </datalist>
-        </div>
+          }
+        />
         {/* Packed item (Bag, Ctn …): enter packs first, pieces follow — e.g. 2 Bag (40 PCS) = 80 PCS. */}
         {packed && item && (
           <TextField
@@ -1327,9 +1354,20 @@ export function ItemEntry({
             setPack(packed && event.target.value ? String(Math.round((orZero(event.target.value) / item!.altUomFactor!) * 1000) / 1000) : "");
           }}
         />
-        <TextField label="Rate" type="number" min={0} step="any" value={entry.unitPrice} disabled={disabled} onChange={(event) => setEntry({ ...entry, unitPrice: event.target.value })} />
-        <TextField label="MRP" value={item?.mrp === null || !item ? "" : formatAmount(item.mrp)} readOnly tabIndex={-1} />
-        <TextField label="Total Amount" value={entryTotal ? formatAmount(entryTotal) : ""} readOnly tabIndex={-1} />
+        {priceOf ? (
+          <TextField
+            label="Rate"
+            value={unitPrice ? formatAmount(orZero(unitPrice)) : item && price.loading ? "…" : ""}
+            readOnly
+            tabIndex={-1}
+            title="From Standard Price Setup for the chosen price type"
+            className="[&_input]:bg-control"
+          />
+        ) : (
+          <TextField label="Rate" type="number" min={0} step="any" value={entry.unitPrice} disabled={disabled} onChange={(event) => setEntry({ ...entry, unitPrice: event.target.value })} />
+        )}
+        <TextField label="MRP" value={mrp === null || !item ? "" : formatAmount(mrp)} readOnly tabIndex={-1} className={priceOf ? "[&_input]:bg-control" : undefined} />
+        <TextField label="Total Amount" value={entryTotal ? formatAmount(entryTotal) : ""} readOnly tabIndex={-1} className={priceOf ? "[&_input]:bg-control" : undefined} />
         <TextField
           label="Discount (%)"
           type="number"
@@ -1389,6 +1427,7 @@ export function LinesGrid({
   errors,
   onChange,
   onRemove,
+  lockPrice,
 }: {
   lines: LineValues[];
   itemById: Map<string, ItemOption>;
@@ -1397,6 +1436,8 @@ export function LinesGrid({
   errors: Record<string, string>;
   onChange: (key: string, patch: Partial<LineValues>) => void;
   onRemove: (key: string) => void;
+  /** Unit prices come from Sales Config and are shown, not typed. */
+  lockPrice?: boolean;
 }) {
   const storedById = new Map(storedLines.map((line) => [line.itemId, line]));
   let altTotal = 0;
@@ -1458,7 +1499,11 @@ export function LinesGrid({
                 <td className="w-24 px-2 py-1.5">{input("qty", "Quantity")}</td>
                 <td className="px-2 py-1.5 pt-2.5 text-ink-muted">{item?.altUom ?? stored?.altUom ?? "—"}</td>
                 <td className="px-2 py-1.5 pt-2.5 text-right tabular-nums">{alt === null ? "—" : formatQty(alt)}</td>
-                <td className="w-28 px-2 py-1.5">{input("unitPrice", "Unit price")}</td>
+                {lockPrice ? (
+                  <td className="w-28 px-2 py-1.5 pt-2.5 text-right tabular-nums">{formatAmount(orZero(line.unitPrice))}</td>
+                ) : (
+                  <td className="w-28 px-2 py-1.5">{input("unitPrice", "Unit price")}</td>
+                )}
                 <td className="w-20 px-2 py-1.5">{input("discountPercent", "Discount percent")}</td>
                 <td className="px-2 py-1.5 pt-2.5 text-right tabular-nums">{amounts ? amounts.netUnitPrice.toFixed(2) : "—"}</td>
                 <td className="w-20 px-2 py-1.5">{input("vatPercent", "VAT percent")}</td>

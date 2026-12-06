@@ -1,13 +1,15 @@
 import { db } from "@/lib/prisma/client";
 import { processPendingAttendanceNotificationsDetailed } from "../../attendance-notifications/server/attendance-notification.service";
 import { storePunches, type DevicePunch } from "./attendance-device.service";
+import { commandsForPoll, recordCommandResults } from "./device-users.service";
 
 // ZKTeco "ADMS" push (Device › Comm. › Cloud Server Setting): the device itself
 // sends its punches to the ERP over HTTP, so no PC agent and no other cloud
 // service sits in between. The device calls, with ?SN=<serial number>:
 //   GET  /iclock/cdata          handshake: the ERP answers with the upload options
 //   POST /iclock/cdata?table=ATTLOG  punches, one per line (tab separated)
-//   GET  /iclock/getrequest     polls for commands (heartbeat)
+//   GET  /iclock/getrequest     polls for commands (heartbeat): the ERP answers with
+//                               queued commands (add/update employees as users), else OK
 //   POST /iclock/devicecmd      command results
 // A device is accepted only when it is registered (and Active) in Attendance
 // Devices with that serial number.
@@ -118,7 +120,7 @@ export async function admsUpload(sn: string | null, table: string | null, body: 
   return `OK: ${punches.length + skipped}`;
 }
 
-/** GET /iclock/getrequest: heartbeat. No commands are sent to the device. */
+/** GET /iclock/getrequest: heartbeat; answers with any queued commands (else "OK"). */
 export async function admsPoll(sn: string | null) {
   const device = await pushDevice(sn);
   if (!device.lastSyncAt || Date.now() - device.lastSyncAt.getTime() > HEARTBEAT_WRITE_MS || device.lastError) {
@@ -126,11 +128,12 @@ export async function admsPoll(sn: string | null) {
     // Flush any scheduled notifications (e.g. pre-5:30 PM check-outs held until 8:00 PM Dhaka).
     await processPendingAttendanceNotificationsDetailed(25).catch(() => {});
   }
-  return "OK";
+  return commandsForPoll(device.id);
 }
 
-/** POST /iclock/devicecmd: command results (the ERP sends none). */
-export async function admsCommandResult(sn: string | null) {
-  await pushDevice(sn);
+/** POST /iclock/devicecmd: results of the commands handed out on polls. */
+export async function admsCommandResult(sn: string | null, body = "") {
+  const device = await pushDevice(sn);
+  await recordCommandResults(device.id, body);
   return "OK";
 }
