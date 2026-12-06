@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { InfiniteScrollFooter, ScrollSentinel, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
@@ -95,6 +96,8 @@ export function EmployeeListView() {
   const [detailEmployee, setDetailEmployee] = useState<EmployeeListRow | null>(null);
   const [profileTarget, setProfileTarget] = useState<EmployeeActionTarget | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  /** Employee whose Active switch was clicked, waiting for confirmation. */
+  const [confirmToggle, setConfirmToggle] = useState<EmployeeActionTarget | null>(null);
   // Employee Id ascending (in number order) until a column header is clicked.
   const [sort, setSort] = useState<EmployeeSort>({ field: "employeeCode", order: "asc" });
   const [exporting, setExporting] = useState(false);
@@ -133,6 +136,7 @@ export function EmployeeListView() {
     try {
       await employeeApi.setActive(employee.employeeId, next);
       toast.success(`${employee.name} is now ${next ? "active" : "inactive"}.`);
+      setConfirmToggle(null);
       list.reload();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -140,6 +144,7 @@ export function EmployeeListView() {
       setTogglingId(null);
     }
   };
+  const confirmActivate = confirmToggle?.isActive === false;
 
   const handleExport = async () => {
     setExporting(true);
@@ -247,7 +252,7 @@ export function EmployeeListView() {
               sort={sort}
               onSortChange={setSort}
               onAction={openEmployeeAction}
-              onToggleActive={toggleActive}
+              onToggleActive={setConfirmToggle}
               togglingId={togglingId}
               onRowClick={setDetailEmployee}
             />
@@ -271,6 +276,30 @@ export function EmployeeListView() {
       <EmployeeActionPanel current={openAction} onClose={() => setOpenAction(null)} />
       <EmployeeDetailPanel employee={detailEmployee} onClose={() => setDetailEmployee(null)} />
       <EmployeeProfileDialog employee={profileTarget} onClose={() => setProfileTarget(null)} />
+
+      <ConfirmDialog
+        open={!!confirmToggle}
+        title={confirmActivate ? "Mark employee active?" : "Mark employee inactive?"}
+        message={
+          confirmToggle &&
+          (confirmActivate ? (
+            <>
+              <strong className="text-ink">{confirmToggle.name}</strong> ({confirmToggle.employeeCode}) will be active again. Their ERP login stays
+              locked until it is reopened in ERP Access.
+            </>
+          ) : (
+            <>
+              <strong className="text-ink">{confirmToggle.name}</strong> ({confirmToggle.employeeCode}) will be marked inactive and leave the Active
+              list. Their ERP login, if any, is locked.
+            </>
+          ))
+        }
+        confirmLabel={confirmActivate ? "Mark Active" : "Mark Inactive"}
+        tone={confirmActivate ? "accent" : "danger"}
+        busy={!!togglingId}
+        onConfirm={() => confirmToggle && toggleActive(confirmToggle)}
+        onClose={() => setConfirmToggle(null)}
+      />
 
       <BulkUploadDialog
         open={uploadOpen}

@@ -196,6 +196,8 @@ export interface ConfirmDialogProps {
   busy?: boolean;
   onConfirm: () => void;
   onClose: () => void;
+  /** Confirm button style: "danger" (default) for destructive actions, "accent" otherwise. */
+  tone?: "danger" | "accent";
 }
 
 export function ConfirmDialog({
@@ -206,6 +208,7 @@ export function ConfirmDialog({
   busy,
   onConfirm,
   onClose,
+  tone = "danger",
 }: ConfirmDialogProps) {
   return (
     <Dialog
@@ -217,7 +220,7 @@ export function ConfirmDialog({
           <Button onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="danger" onClick={onConfirm} loading={busy}>
+          <Button variant={tone} onClick={onConfirm} loading={busy}>
             {confirmLabel}
           </Button>
         </>

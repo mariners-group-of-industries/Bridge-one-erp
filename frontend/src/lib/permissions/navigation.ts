@@ -4,10 +4,10 @@ import { pathAllowed, type AccessGrants } from "./registry";
 /**
  * The menus a user may see: pages they can view, and modules with at least one
  * such page. Planned modules stay (greyed out). Hiding is only a convenience —
- * the server checks every request.
+ * the server checks every request. Links marked `hidden` are never shown.
  */
 export function visibleWorkspaces(list: readonly Workspace[], grants: AccessGrants | undefined): Workspace[] {
-  const keep = (links: readonly NavLink[] | undefined) => links?.filter((link) => pathAllowed(grants, link.href));
+  const keep = (links: readonly NavLink[] | undefined) => links?.filter((link) => !link.hidden && pathAllowed(grants, link.href));
   return list.flatMap((workspace) => {
     if (workspace.status !== "active") return [workspace];
     if (workspace.href.startsWith("http")) return [workspace];
