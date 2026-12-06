@@ -8,6 +8,11 @@ export interface NavLink {
   keywords?: readonly string[];
   /** Highlight in the sidebar only on this exact path (not on pages under it). */
   exact?: boolean;
+  /**
+   * Kept out of the sidebar, the module page and search, but still a permission
+   * feature (its APIs and the pages that link to it keep working).
+   */
+  hidden?: boolean;
 }
 
 /** A titled group of links, shown as a card on the workspace page. */

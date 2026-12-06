@@ -1204,7 +1204,7 @@ export default function ChequeSetupPage() {
           <div className="flex-1 min-h-0 flex flex-col print:block">
             <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
               <table className="w-full text-left text-xs">
-                <thead className="bg-canvas border-b border-line text-[12px] font-bold text-ink-muted uppercase tracking-wide">
+                <thead className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                   <tr>
                     <th className="px-3.5 py-2.5 w-12">SL</th>
                     <th className="px-3 py-2.5 w-16 text-center">Action</th>
@@ -1294,7 +1294,7 @@ export default function ChequeSetupPage() {
             ) : (
               <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-canvas border-b border-line text-[12px] font-bold text-ink-muted uppercase tracking-wide">
+                  <thead className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                     <tr>
                       <th className="px-3.5 py-2.5 w-12">SL</th>
                       <th className="px-3.5 py-2.5">Cheque No</th>
@@ -1348,7 +1348,7 @@ export default function ChequeSetupPage() {
             ) : (
               <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-canvas border-b border-line text-[12px] font-bold text-ink-muted uppercase tracking-wide">
+                  <thead className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                     <tr>
                       <th className="px-3.5 py-2.5 w-12">SL</th>
                       <th className="px-3.5 py-2.5">Cheque No</th>
@@ -1394,7 +1394,7 @@ export default function ChequeSetupPage() {
             ) : (
               <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-canvas border-b border-line text-[12px] font-bold text-ink-muted uppercase tracking-wide">
+                  <thead className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                     <tr>
                       <th className="px-3.5 py-2.5 w-12">SL</th>
                       <th className="px-3.5 py-2.5">Cheque No</th>

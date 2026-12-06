@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import {
-  ArrowLeft,
   Bell,
   Building2,
   ChevronDown,
@@ -21,7 +20,7 @@ import {
   User,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Kbd } from "@/components/ui/kbd";
 import { useResource } from "@/hooks/use-resource";
@@ -31,7 +30,7 @@ import type { EssNotifications } from "@/features/ess/types";
 import { useSession } from "@/lib/auth/session";
 import { applyTheme, readTheme } from "@/lib/theme";
 import { cn } from "@/lib/cn";
-import { BUSINESS_UNIT_COOKIE } from "@/lib/auth/business-unit-cookie";
+import { ALL_BUSINESS_UNITS, BUSINESS_UNIT_COOKIE } from "@/lib/auth/business-unit-cookie";
 import { formatDateTime } from "@/lib/format";
 
 interface NavbarProps {
@@ -68,8 +67,6 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
       >
         <PanelLeft className="size-4" />
       </NavIconBtn>
-
-      <BackButton />
 
       {/* Logo */}
       <Link href="/" className="flex shrink-0 items-center rounded-lg px-1 focus-visible:outline-2" title="BridgeOne ERP">
@@ -323,10 +320,14 @@ function BusinessUnitSwitcher() {
   const units = list.data?.units ?? [];
   const selected = units.find((u) => u.id === list.data?.selected) ?? null;
 
-  // A unit the user can no longer access: drop the stale cookie.
+  // Keep the cookie in step with the unit the server used: write the default unit
+  // (Mariners Group) when nothing was chosen yet, and turn a unit the user can no
+  // longer access into "All Business Units".
   useEffect(() => {
-    if (list.data && !list.data.selected && document.cookie.includes(`${BUSINESS_UNIT_COOKIE}=`)) {
-      document.cookie = `${BUSINESS_UNIT_COOKIE}=; path=/; max-age=0; samesite=lax`;
+    if (!list.data) return;
+    const value = list.data.selected ?? ALL_BUSINESS_UNITS;
+    if (!document.cookie.split(";").some((part) => part.trim() === `${BUSINESS_UNIT_COOKIE}=${encodeURIComponent(value)}`)) {
+      document.cookie = `${BUSINESS_UNIT_COOKIE}=${encodeURIComponent(value)}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
     }
   }, [list.data]);
 
@@ -335,9 +336,8 @@ function BusinessUnitSwitcher() {
     setOpen(false);
     if (id === (selected?.id ?? null)) return;
     setSwitching(true);
-    document.cookie = id
-      ? `${BUSINESS_UNIT_COOKIE}=${encodeURIComponent(id)}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`
-      : `${BUSINESS_UNIT_COOKIE}=; path=/; max-age=0; samesite=lax`;
+    // "All Business Units" is saved as "all": no cookie means the default unit (Mariners Group).
+    document.cookie = `${BUSINESS_UNIT_COOKIE}=${encodeURIComponent(id ?? ALL_BUSINESS_UNITS)}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
     // Full reload to Dashboard drops all in-memory stores/caches from the previous Business Unit.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = "/";
@@ -395,28 +395,6 @@ function BusinessUnitSwitcher() {
         </Popover>
       )}
     </div>
-  );
-}
-
-/**
- * Back on every page: the previous page in this tab, or Home when the page was
- * opened directly (new tab, bookmark, link). Hidden on Home itself.
- */
-function BackButton() {
-  const router = useRouter();
-  const pathname = usePathname();
-  if (pathname === "/") return null;
-  return (
-    <button
-      type="button"
-      aria-label="Go back"
-      title="Back (Alt+←)"
-      onClick={() => (window.history.length > 1 ? router.back() : router.push("/"))}
-      className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 text-ink-faint transition-colors hover:bg-control hover:text-ink focus-visible:outline-2 sm:h-8 sm:min-w-8 sm:pr-2.5"
-    >
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      <span className="hidden text-xs font-medium sm:inline">Back</span>
-    </button>
   );
 }
 

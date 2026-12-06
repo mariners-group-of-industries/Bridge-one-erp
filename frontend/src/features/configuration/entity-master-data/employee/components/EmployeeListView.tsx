@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { InfiniteScrollFooter, ScrollSentinel, useInfiniteRows } from "@/components/ui/infinite-scroll";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
@@ -20,12 +21,11 @@ import {
   type EmployeeListRow,
 } from "../schemas/employee.schema";
 import { employeeApi, employeeListSearch } from "../services/employee.api";
-import { DeleteEmployeeDialog } from "./DeleteEmployeeDialog";
 import { EmployeeActionPanel, type OpenEmployeeAction } from "./EmployeeActionPanel";
 import { EmployeeDetailPanel } from "./EmployeeDetailPanel";
 import { EmployeeProfileDialog } from "./EmployeeProfileDialog";
-import { EmployeeTable } from "./EmployeeTable";
-import { EmployeeStatusTabs, EmployeeToolbar, type EmployeeFilters } from "./EmployeeToolbar";
+import { EmployeeTable, type EmployeeSort } from "./EmployeeTable";
+import { EmployeeStatusTabs, EmployeeToolbar, VIEW_BY_KEYS, type EmployeeFilters, type EmployeeViewBy } from "./EmployeeToolbar";
 import { EmptyBlock } from "./kit";
 import { BulkUploadDialog } from "../../components/BulkUploadDialog";
 
@@ -90,14 +90,19 @@ export function EmployeeListView() {
   // the list is only queried when the user clicks View, not on every change.
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<EmployeeFilters>({});
+  const [viewBy, setViewBy] = useState<EmployeeViewBy | "">("");
   const [applied, setApplied] = useState<AppliedQuery>({ search: "", filters: {} });
   const [openAction, setOpenAction] = useState<OpenEmployeeAction | null>(null);
   const [detailEmployee, setDetailEmployee] = useState<EmployeeListRow | null>(null);
   const [profileTarget, setProfileTarget] = useState<EmployeeActionTarget | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<EmployeeActionTarget | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  /** Employee whose Active switch was clicked, waiting for confirmation. */
+  const [confirmToggle, setConfirmToggle] = useState<EmployeeActionTarget | null>(null);
+  // Employee Id ascending (in number order) until a column header is clicked.
+  const [sort, setSort] = useState<EmployeeSort>({ field: "employeeCode", order: "asc" });
   const [exporting, setExporting] = useState(false);
 
-  const base: EmployeeListParams = { page: 1, pageSize: 50, search: applied.search, ...applied.filters };
+  const base: EmployeeListParams = { page: 1, pageSize: 50, search: applied.search, ...applied.filters, sort: sort.field, order: sort.order };
   // New search or filters are a new key, so the list starts again from the top.
   const list = useInfiniteRows(`employees?${employeeListSearch(base)}`, (page, pageSize) =>
     employeeApi.list({ ...base, page, pageSize }).then((result) => ({ rows: result.rows, total: result.pagination.totalRecords })),
@@ -114,15 +119,32 @@ export function EmployeeListView() {
   const filtered = queryKey(applied) !== "" || queryKey(draft) !== "";
   const clearAll = () => {
     setSearch("");
+    setViewBy("");
     setFilters({});
     apply({ search: "", filters: {} });
   };
 
   const openEmployeeAction = (action: EmployeeActionDefinition, employee: EmployeeActionTarget) => {
     if (action.id === "profile-view") setProfileTarget(employee);
-    else if (action.id === "delete") setDeleteTarget(employee);
     else setOpenAction({ action, employee });
   };
+
+  /** Active ⇄ Inactive; the list reloads so the row leaves a status view it no longer matches. */
+  const toggleActive = async (employee: EmployeeActionTarget) => {
+    const next = employee.isActive === false;
+    setTogglingId(employee.employeeId);
+    try {
+      await employeeApi.setActive(employee.employeeId, next);
+      toast.success(`${employee.name} is now ${next ? "active" : "inactive"}.`);
+      setConfirmToggle(null);
+      list.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setTogglingId(null);
+    }
+  };
+  const confirmActivate = confirmToggle?.isActive === false;
 
   const handleExport = async () => {
     setExporting(true);
@@ -132,6 +154,8 @@ export function EmployeeListView() {
         pageSize: EMPLOYEE_EXPORT_PAGE_SIZE,
         search: applied.search,
         ...applied.filters,
+        sort: sort.field,
+        order: sort.order,
       });
       downloadCsv(result.rows);
     } catch (error) {
@@ -178,6 +202,16 @@ export function EmployeeListView() {
         <EmployeeToolbar
           search={search}
           onSearchChange={setSearch}
+          viewBy={viewBy}
+          onViewByChange={(next) => {
+            // Only the chosen View By's filter applies: drop the previous one's value.
+            if (viewBy) {
+              const rest = { ...filters };
+              for (const key of VIEW_BY_KEYS[viewBy]) delete rest[key];
+              setFilters(rest);
+            }
+            setViewBy(next);
+          }}
           filters={filters}
           onFiltersChange={setFilters}
           onApply={() => apply(draft)}
@@ -215,7 +249,11 @@ export function EmployeeListView() {
               rows={shown.rows}
               firstSerial={1}
               end={<ScrollSentinel shown={shown.rows.length} hasMore={list.hasMore} loading={list.loadingMore} onLoadMore={list.loadMore} />}
+              sort={sort}
+              onSortChange={setSort}
               onAction={openEmployeeAction}
+              onToggleActive={setConfirmToggle}
+              togglingId={togglingId}
               onRowClick={setDetailEmployee}
             />
           )}
@@ -238,14 +276,29 @@ export function EmployeeListView() {
       <EmployeeActionPanel current={openAction} onClose={() => setOpenAction(null)} />
       <EmployeeDetailPanel employee={detailEmployee} onClose={() => setDetailEmployee(null)} />
       <EmployeeProfileDialog employee={profileTarget} onClose={() => setProfileTarget(null)} />
-      <DeleteEmployeeDialog
-        employee={deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        onChanged={() => {
-          setDetailEmployee(null);
-          list.reload();
-          options.reload();
-        }}
+
+      <ConfirmDialog
+        open={!!confirmToggle}
+        title={confirmActivate ? "Mark employee active?" : "Mark employee inactive?"}
+        message={
+          confirmToggle &&
+          (confirmActivate ? (
+            <>
+              <strong className="text-ink">{confirmToggle.name}</strong> ({confirmToggle.employeeCode}) will be active again. Their ERP login stays
+              locked until it is reopened in ERP Access.
+            </>
+          ) : (
+            <>
+              <strong className="text-ink">{confirmToggle.name}</strong> ({confirmToggle.employeeCode}) will be marked inactive and leave the Active
+              list. Their ERP login, if any, is locked.
+            </>
+          ))
+        }
+        confirmLabel={confirmActivate ? "Mark Active" : "Mark Inactive"}
+        tone={confirmActivate ? "accent" : "danger"}
+        busy={!!togglingId}
+        onConfirm={() => confirmToggle && toggleActive(confirmToggle)}
+        onClose={() => setConfirmToggle(null)}
       />
 
       <BulkUploadDialog

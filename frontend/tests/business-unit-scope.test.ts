@@ -12,7 +12,11 @@ describe("business unit switcher scope", () => {
     expect(businessUnitCookie(req(`a=1; erp_bu=${BU}; b=2`))).toBe(BU);
     expect(businessUnitCookie(req("erp_bu=not-a-uuid"))).toBeNull();
     expect(businessUnitCookie(req("erp_bu=' OR 1=1"))).toBeNull();
-    expect(businessUnitCookie(req())).toBeNull();
+    // "all" is an explicit All Business Units choice; no cookie means nothing chosen yet (default unit).
+    expect(businessUnitCookie(req("erp_bu=all"))).toBeNull();
+    expect(businessUnitCookie(req())).toBeUndefined();
+    expect(businessUnitCookie(req("a=1"))).toBeUndefined();
+    expect(businessUnitCookie(req("erp_bu="))).toBeUndefined();
   });
 
   it("limits HR office and employee scope to the chosen unit", () => {

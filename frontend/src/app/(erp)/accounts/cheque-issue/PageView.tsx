@@ -489,7 +489,7 @@ export default function ChequeIssuePage() {
       <div className="bg-surface border-t border-b border-line overflow-hidden shadow-2xs flex-1 min-h-0 flex flex-col print:block">
         <div className="flex-1 min-h-0 overflow-auto print:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
           <table className="w-full text-left text-xs">
-            <thead className="bg-grid-head border-b border-blue-200/80 dark:border-blue-500/30 text-[12px] font-bold text-ink uppercase tracking-wide">
+            <thead className="bg-grid-head border-b border-line text-[12px] font-semibold text-ink">
               <tr>
                 <th className="px-3.5 py-2.5 w-12 text-center">SL</th>
                 <th className="px-3.5 py-2.5 text-center w-24">Action</th>

@@ -3,7 +3,6 @@ import {
   CalendarClock,
   IdCard,
   KeyRound,
-  Trash2,
   UserRound,
   Users,
   Wallet,
@@ -18,7 +17,7 @@ export interface EmployeeActionTarget {
   employeeId: string;
   employeeCode: string;
   name: string;
-  /** Known when opened from the list; used by Delete to offer "Mark Inactive". */
+  /** Known when opened from the list; drives the Active switch. */
   isActive?: boolean;
 }
 
@@ -29,8 +28,7 @@ export type EmployeeActionId =
   | "salary-information"
   | "update-leave-balance"
   | "permissions"
-  | "permission-groups"
-  | "delete";
+  | "permission-groups";
 
 /** Tab key on the profile page this action opens. Undefined = opens a panel instead. */
 export type ProfileTab =
@@ -66,7 +64,6 @@ const salaryInformation: EmployeeActionDefinition   = { id: "salary-information"
 const updateLeaveBalance: EmployeeActionDefinition  = { id: "update-leave-balance", label: "Update Leave Balance", icon: CalendarClock,                                   Panel: ActionPlaceholder };
 const permissions: EmployeeActionDefinition         = { id: "permissions",          label: "Permissions",          icon: KeyRound,       href: entityMasterDataPaths.employeePermissions, Panel: ActionPlaceholder };
 const permissionGroups: EmployeeActionDefinition    = { id: "permission-groups",    label: "Permission Groups",    icon: Users,                                           Panel: PermissionGroupsPanel };
-const deleteEmployee: EmployeeActionDefinition      = { id: "delete",               label: "Delete Employee",      icon: Trash2,       danger: true,                      Panel: ActionPlaceholder };
 
 export const EMPLOYEE_ACTIONS: readonly EmployeeActionDefinition[] = [
   profileView,
@@ -76,5 +73,4 @@ export const EMPLOYEE_ACTIONS: readonly EmployeeActionDefinition[] = [
   updateLeaveBalance,
   permissions,
   permissionGroups,
-  deleteEmployee,
 ];

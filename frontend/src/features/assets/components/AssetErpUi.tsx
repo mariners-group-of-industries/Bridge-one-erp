@@ -286,7 +286,7 @@ export function AssetDataTable<T extends { id: string }>({
   return (
     <div className="overflow-x-auto rounded border border-line dark:border-slate-800 bg-surface dark:bg-slate-900">
       <table className="w-full text-left text-xs text-ink-muted dark:text-slate-300 border-collapse">
-        <thead className="bg-grid-head dark:bg-slate-800 border-b border-line dark:border-slate-700 text-[11px] font-semibold text-ink dark:text-slate-100 uppercase tracking-wider">
+        <thead className="bg-grid-head dark:bg-slate-800 border-b border-line dark:border-slate-700 text-[11px] font-semibold text-ink dark:text-slate-100">
           <tr>
             {showSl && <th className="py-2.5 px-3 w-12 text-center">SL</th>}
             {columns.map((col) => (
