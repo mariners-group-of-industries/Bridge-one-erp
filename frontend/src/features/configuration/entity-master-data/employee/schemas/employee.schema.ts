@@ -11,7 +11,11 @@ export const DEFAULT_EMPLOYEE_PAGE_SIZE = 100;
 export const EMPLOYEE_STATUSES = ["active", "inactive"] as const;
 export type EmployeeStatus = (typeof EMPLOYEE_STATUSES)[number];
 
-export const EMPLOYEE_SORT_FIELDS = ["employeeCode", "name", "joiningDate", "updatedAt"] as const;
+export const EMPLOYEE_SORT_FIELDS = [
+  "employeeCode", "attendanceId", "name", "designation", "department", "office",
+  "joiningDate", "mobile", "employeeType", "userRole", "createdAt", "updatedAt",
+] as const;
+export type EmployeeSortField = (typeof EMPLOYEE_SORT_FIELDS)[number];
 
 export interface FilterOption {
   value: string;

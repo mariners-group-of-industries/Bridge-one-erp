@@ -20,14 +20,15 @@ interface EmployeeActionMenuProps {
   toggling?: boolean;
 }
 
-const ACTION_BUTTON = cn(buttonClasses("ghost", "icon"), "hover:bg-accent-soft hover:text-accent-strong");
-const DANGER_BUTTON = cn(buttonClasses("ghost", "icon"), "hover:bg-danger/10 hover:text-danger");
+// 28px icon buttons: compact enough for the list to show 12+ columns, above the 24px hit-target minimum.
+const ACTION_BUTTON = cn(buttonClasses("ghost", "icon"), "size-7 text-ink-muted hover:bg-accent-soft hover:text-accent-strong");
+const DANGER_BUTTON = cn(buttonClasses("ghost", "icon"), "size-7 hover:bg-danger/10 hover:text-danger");
 
 /** Row actions: every action as an icon button, in the required order. */
 export function EmployeeActionMenu({ employee, onSelect, onToggleActive, toggling }: EmployeeActionMenuProps) {
   const active = employee.isActive !== false;
   return (
-    <div role="group" aria-label={`Actions for ${employee.name}`} className="flex items-center justify-center gap-0.5">
+    <div role="group" aria-label={`Actions for ${employee.name}`} className="flex items-center justify-center gap-0">
       {EMPLOYEE_ACTIONS.map((action) => {
         const Icon = action.icon;
         const label = `${action.label}: ${employee.name}`;
@@ -63,7 +64,7 @@ export function EmployeeActionMenu({ employee, onSelect, onToggleActive, togglin
         title={active ? "Active: click to make inactive" : "Inactive: click to make active"}
         disabled={toggling}
         onClick={() => onToggleActive(employee)}
-        className="ml-1 inline-flex h-7 items-center rounded px-0.5 focus-visible:outline-2 disabled:cursor-wait"
+        className="ml-0.5 inline-flex h-7 items-center rounded px-0.5 focus-visible:outline-2 disabled:cursor-wait"
       >
         <span
           aria-hidden="true"

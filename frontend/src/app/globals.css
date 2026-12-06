@@ -39,11 +39,11 @@
   --danger: #e11d48;
   --success: #059669;
   --warning: #d97706;
-  /* Data grid (list tables): blue header band and full cell borders. */
-  --grid-head: #dbeafe;
-  --grid-head-ink: #1e3a8a;
-  --grid-head-line: #93c5fd;
-  --grid-head-rule: #60a5fa;
+  /* Table header band: light grey with dark semibold text (Employee list style). */
+  --grid-head: #f1f5f9;
+  --grid-head-ink: #0f172a;
+  --grid-head-line: #e2e8f0;
+  --grid-head-rule: #cbd5e1;
   --grid-line: #cbd5e1;
   --grid-hover: #f1f5f9;
   color-scheme: light;
@@ -70,10 +70,10 @@
   --danger: #fb7185;
   --success: #34d399;
   --warning: #fbbf24;
-  --grid-head: #172554;
-  --grid-head-ink: #bfdbfe;
-  --grid-head-line: #1e40af;
-  --grid-head-rule: #2563eb;
+  --grid-head: #1e293b;
+  --grid-head-ink: #f1f5f9;
+  --grid-head-line: #334155;
+  --grid-head-rule: #475569;
   --grid-line: #334155;
   --grid-hover: #1e293b;
   color-scheme: dark;
@@ -477,7 +477,7 @@
 }
 
 /*
- * Same grid look for tables that set their own cell padding/alignment: blue
+ * Same grid look for tables that set their own cell padding/alignment: grey
  * header band, borders on every cell, 12px text. Spacing stays with the table.
  */
 .data-grid {
@@ -489,10 +489,10 @@
 .data-grid th {
   background-color: var(--grid-head);
   color: var(--grid-head-ink);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.025em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
   white-space: nowrap;
   border-top: 1px solid var(--grid-head-line);
   border-right: 1px solid var(--grid-head-line);

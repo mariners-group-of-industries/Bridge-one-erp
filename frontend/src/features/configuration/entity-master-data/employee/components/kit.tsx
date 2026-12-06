@@ -293,8 +293,8 @@ export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md"
 export const TABLE = {
   wrap: "overflow-x-auto rounded border border-grid-line",
   table: "w-full border-collapse text-[13px]",
-  head: "border-b-2 border-grid-head-rule bg-grid-head text-left text-[12px] tracking-wide text-grid-head-ink uppercase",
-  th: "border-r border-grid-head-line px-2.5 py-2 font-bold whitespace-nowrap last:border-r-0",
+  head: "border-b-2 border-grid-head-rule bg-grid-head text-left text-[12px] text-grid-head-ink",
+  th: "border-r border-grid-head-line px-2.5 py-2 font-semibold whitespace-nowrap last:border-r-0",
   row: "border-t border-grid-line hover:bg-grid-hover",
   td: "border-r border-grid-line px-2.5 py-2 text-ink last:border-r-0",
 } as const;

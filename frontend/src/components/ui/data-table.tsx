@@ -209,7 +209,7 @@ export function DataTable<T>({
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-[13px]">
-            <thead className={cn("bg-grid-head text-grid-head-ink", sheet ? "text-xs" : "text-[12px] tracking-wide uppercase")}>
+            <thead className={cn("bg-grid-head text-grid-head-ink", sheet ? "text-xs" : "text-[12px]")}>
               <tr className={sheet ? "border-y border-grid-head-line" : "border-b-2 border-grid-head-rule"}>
                 {!sheet && (
                   <th scope="col" className="w-10 border-r border-grid-head-line px-2.5 py-2">
@@ -226,7 +226,7 @@ export function DataTable<T>({
                     scope="col"
                     aria-sort={sheet && column.sortValue && sortBy === column.id ? (descending ? "descending" : "ascending") : undefined}
                     className={cn(
-                      "border-r border-grid-head-line px-2.5 py-2 font-bold whitespace-nowrap",
+                      "border-r border-grid-head-line px-2.5 py-2 font-semibold whitespace-nowrap",
                       sheet && "first:border-l last:border-r",
                       column.hideBelow && HIDE[column.hideBelow],
                       column.className,

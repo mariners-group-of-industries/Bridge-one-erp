@@ -1637,7 +1637,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
             <div className="mt-4 pt-3 border-t border-line dark:border-slate-800">
               <div className="overflow-x-auto rounded border border-line dark:border-slate-800">
                 <table className="w-full text-left text-xs text-ink-muted dark:text-slate-300">
-                  <thead className="bg-grid-head dark:bg-slate-800 border-b border-line dark:border-slate-700 text-[12px] font-semibold text-ink dark:text-slate-100 uppercase tracking-wider">
+                  <thead className="bg-grid-head dark:bg-slate-800 border-b border-line dark:border-slate-700 text-[12px] font-semibold text-ink dark:text-slate-100">
                     <tr>
                       <th className="py-2.5 px-3 w-12 text-center">SL</th>
                       <th className="py-2.5 px-3 w-16 text-center">Action</th>

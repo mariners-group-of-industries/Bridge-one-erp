@@ -23,7 +23,7 @@ import { employeeApi, employeeListSearch } from "../services/employee.api";
 import { EmployeeActionPanel, type OpenEmployeeAction } from "./EmployeeActionPanel";
 import { EmployeeDetailPanel } from "./EmployeeDetailPanel";
 import { EmployeeProfileDialog } from "./EmployeeProfileDialog";
-import { EmployeeTable } from "./EmployeeTable";
+import { EmployeeTable, type EmployeeSort } from "./EmployeeTable";
 import { EmployeeStatusTabs, EmployeeToolbar, VIEW_BY_KEYS, type EmployeeFilters, type EmployeeViewBy } from "./EmployeeToolbar";
 import { EmptyBlock } from "./kit";
 import { BulkUploadDialog } from "../../components/BulkUploadDialog";
@@ -95,9 +95,11 @@ export function EmployeeListView() {
   const [detailEmployee, setDetailEmployee] = useState<EmployeeListRow | null>(null);
   const [profileTarget, setProfileTarget] = useState<EmployeeActionTarget | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  // Employee Id ascending (in number order) until a column header is clicked.
+  const [sort, setSort] = useState<EmployeeSort>({ field: "employeeCode", order: "asc" });
   const [exporting, setExporting] = useState(false);
 
-  const base: EmployeeListParams = { page: 1, pageSize: 50, search: applied.search, ...applied.filters };
+  const base: EmployeeListParams = { page: 1, pageSize: 50, search: applied.search, ...applied.filters, sort: sort.field, order: sort.order };
   // New search or filters are a new key, so the list starts again from the top.
   const list = useInfiniteRows(`employees?${employeeListSearch(base)}`, (page, pageSize) =>
     employeeApi.list({ ...base, page, pageSize }).then((result) => ({ rows: result.rows, total: result.pagination.totalRecords })),
@@ -147,6 +149,8 @@ export function EmployeeListView() {
         pageSize: EMPLOYEE_EXPORT_PAGE_SIZE,
         search: applied.search,
         ...applied.filters,
+        sort: sort.field,
+        order: sort.order,
       });
       downloadCsv(result.rows);
     } catch (error) {
@@ -240,6 +244,8 @@ export function EmployeeListView() {
               rows={shown.rows}
               firstSerial={1}
               end={<ScrollSentinel shown={shown.rows.length} hasMore={list.hasMore} loading={list.loadingMore} onLoadMore={list.loadMore} />}
+              sort={sort}
+              onSortChange={setSort}
               onAction={openEmployeeAction}
               onToggleActive={toggleActive}
               togglingId={togglingId}

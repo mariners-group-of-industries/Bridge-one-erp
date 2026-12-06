@@ -499,7 +499,7 @@ export default function AssetPurchaseOrdersPage() {
         >
           <div className="overflow-x-auto rounded border border-line dark:border-slate-800">
             <table className="w-full border-collapse text-xs">
-              <thead className="bg-grid-head dark:bg-slate-800 border-b border-line text-[11px] font-semibold uppercase tracking-wider text-ink">
+              <thead className="bg-grid-head dark:bg-slate-800 border-b border-line text-[11px] font-semibold text-ink">
                 <tr>
                   <th className="py-2 px-2.5 text-center w-10">SL</th>
                   <th className="py-2 px-2.5 min-w-[140px]">Category</th>

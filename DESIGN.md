@@ -28,6 +28,7 @@ Grounding design tokens and engineering rules inspired by Linear, Stripe, and mo
 - **Labels & Captions**: `text-xs font-medium text-ink-muted`
 - **Micro Badges & Metas**: `text-[11px] font-semibold tracking-wide`
 - **Code & Identifiers**: `font-mono text-xs font-semibold`
+- **Table Headers**: light grey band (`bg-grid-head`, #f1f5f9) with `text-[13px] font-semibold text-grid-head-ink`, normal case: never `uppercase` or letter-spaced.
 
 ## 3. Anti-Slop & Craft Governance
 - **No generic purple-to-blue gradient text**: Keep typography crisp and readable using solid semantic tokens.
