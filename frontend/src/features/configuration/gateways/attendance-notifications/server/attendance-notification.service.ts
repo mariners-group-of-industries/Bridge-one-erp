@@ -38,7 +38,7 @@ const RETRY_DELAYS_MS = [60_000, 3 * 60_000, 10 * 60_000, 30 * 60_000, 60 * 60_0
 const PROCESSING_STALE_MS = 2 * 60_000;
 
 /** Employee codes permanently excluded from attendance WhatsApp In/Out alerts. */
-export const EXCLUDED_NOTIFICATION_EMPLOYEE_CODES = new Set(["10000", "10025", "10041", "10023"]);
+export const EXCLUDED_NOTIFICATION_EMPLOYEE_CODES = new Set(["10000", "10025", "10041", "10023", "MG-68"]);
 /** Check-out punches at or after 17:50 (5:50 PM Asia/Dhaka) send immediately; earlier check-outs wait until 22:00 (10:00 PM). */
 export const CHECK_OUT_IMMEDIATE_MINUTES = 17 * 60 + 50;
 export const CHECK_OUT_DELAYED_TIME_DHAKA = "22:00:00+06:00";
