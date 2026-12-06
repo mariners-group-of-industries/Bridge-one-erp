@@ -8,7 +8,10 @@ import { createBusinessUnit } from "@/features/configuration/business-config/com
 import { saveCompany } from "@/features/configuration/business-config/company-profile/server/company.service";
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import { createDevice, deleteDevice, listDevices, updateDevice, uploadPunches } from "@/features/configuration/gateways/attendance-device/server/attendance-device.service";
-import { admsHandshake, admsPoll, admsUpload, deviceTime, parseAttlog } from "@/features/configuration/gateways/attendance-device/server/adms.service";
+import { admsCommandResult, admsHandshake, admsPoll, admsUpload, deviceTime, parseAttlog } from "@/features/configuration/gateways/attendance-device/server/adms.service";
+import { parseCommandResults, userInfoCommand } from "@/features/configuration/gateways/attendance-device/server/device-users.service";
+import { createEmployeeSchema } from "@/features/configuration/entity-master-data/employee/schemas/employee.schema";
+import { createEmployee } from "@/features/configuration/entity-master-data/employee/server/employee.service";
 import { getDailyAttendance, submitAttendanceAdjustment } from "@/features/hrm/attendance/services/attendance.service";
 import { decidePending, pendingApprovals } from "@/features/hrm/governance/server/governance.service";
 import { createPolicyRecord } from "@/features/hrm/governance/server/policy-records.service";
@@ -228,5 +231,43 @@ describe("direct device push (ZKTeco ADMS)", () => {
   it("refuses a serial number already used by another device", async () => {
     await pushDevice();
     await expect(createDevice(adminActor, { name: "Back door", ipAddress: "192.168.0.120", serialNumber: "cqz7233160457", officeId })).rejects.toThrow(/serial number/);
+  });
+});
+
+describe("employees on push devices (auto Attendance ID)", () => {
+  const pushDevice = () => createDevice(adminActor, { name: "Gate", ipAddress: "192.168.0.119", port: 4370, serialNumber: "CQZ7233160457", officeId });
+  const newEmployee = (employeeCode: string, extra: Record<string, unknown> = {}) =>
+    createEmployee(adminActor, createEmployeeSchema.parse({ employeeCode, name: "Md. Rashed\tUl Karim", officeId, joiningDate: "2026-12-01", ...extra }));
+
+  it("builds the user command and reads device results", () => {
+    expect(userInfoCommand("7", "A\tB")).toBe("DATA UPDATE USERINFO PIN=7\tName=A B\tPri=0\tPasswd=\tCard=\tGrp=1\tTZ=0000000000000000\tVerify=0");
+    expect(userInfoCommand("7", "x".repeat(40))).toContain(`Name=${"x".repeat(24)}\t`);
+    expect(parseCommandResults("ID=12&Return=0&CMD=DATA\r\nID=13&Return=-1&CMD=DATA\ngarbage\n")).toEqual([
+      { seq: 12, returnCode: 0 },
+      { seq: 13, returnCode: -1 },
+    ]);
+  });
+
+  it("gives a blank Attendance ID the next number, refuses a taken one and sends the user to the device", async () => {
+    const { id: deviceId } = await pushDevice();
+    const created = await newEmployee("E-2");
+    const saved = await testPrisma().employee.findUniqueOrThrow({ where: { id: created.id } });
+    expect(saved.attendanceId).toBe("102");
+    await expect(newEmployee("E-3", { attendanceId: "101" })).rejects.toThrow(/already belongs to Rahim/);
+
+    const poll = await admsPoll("CQZ7233160457");
+    const [, seq, command] = poll.match(/^C:(\d+):(.*)$/)!;
+    expect(command).toBe(userInfoCommand("102", "Md. Rashed Ul Karim"));
+    // Sent, not yet confirmed: not sent again on the next poll.
+    expect(await admsPoll("CQZ7233160457")).toBe("OK");
+    await admsCommandResult("CQZ7233160457", `ID=${seq}&Return=0&CMD=DATA`);
+    const row = await testPrisma().attendanceDeviceCommand.findFirstOrThrow({ where: { deviceId } });
+    expect([row.status, row.returnCode, row.employeeId]).toEqual(["DONE", 0, created.id]);
+  });
+
+  it("keeps a typed Attendance ID and saves employees without devices", async () => {
+    const created = await newEmployee("E-4", { attendanceId: "5000" });
+    expect((await testPrisma().employee.findUniqueOrThrow({ where: { id: created.id } })).attendanceId).toBe("5000");
+    expect(await testPrisma().attendanceDeviceCommand.count()).toBe(0);
   });
 });

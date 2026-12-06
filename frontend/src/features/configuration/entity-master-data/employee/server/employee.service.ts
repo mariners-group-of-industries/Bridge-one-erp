@@ -1,3 +1,4 @@
+import { assertAttendanceIdFree, nextAttendanceId, queueEmployeeOnDevices } from "@/features/configuration/gateways/attendance-device/server/device-users.service";
 import type { Prisma } from "@/generated/prisma/client";
 import { actorUserId, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
@@ -244,13 +245,21 @@ export async function employeeFormOptions(actor: Actor): Promise<EmployeeFormOpt
   };
 }
 
+/**
+ * Creates the employee. A blank Attendance ID gets the next free number, and the
+ * employee is queued as a user on the attendance devices (ZKTeco push).
+ */
 export async function createEmployee(actor: Actor, input: CreateEmployeeInput): Promise<CreateEmployeeResult> {
   const toDate = (s?: string) => (s ? new Date(s) : undefined);
-  const record = await db().employee.create({
+  return db().$transaction(async (tx) => {
+  const typed = input.attendanceId?.trim();
+  if (typed) await assertAttendanceIdFree(tx, typed);
+  const attendanceId = typed || (await nextAttendanceId(tx));
+  const record = await tx.employee.create({
     data: {
       officeId:           input.officeId,
       employeeCode:       input.employeeCode,
-      attendanceId:       input.attendanceId || null,
+      attendanceId,
       name:               input.name,
       designation:        input.designation || null,
       hrPosition:         input.hrPosition || null,
@@ -287,5 +296,7 @@ export async function createEmployee(actor: Actor, input: CreateEmployeeInput): 
     },
     select: { id: true, employeeCode: true },
   });
+  await queueEmployeeOnDevices(record.id, tx);
   return record;
+  });
 }
