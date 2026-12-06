@@ -152,6 +152,17 @@ function accountOpening(
   return own === office ? Number(acc.openingBalance || 0) : 0;
 }
 
+/** Opening balance for the offices picked in the report (none picked = all offices). */
+function openingForOffices(
+  acc: { openingBalance?: number; officeId?: string | null } | undefined,
+  picked: string[],
+  offices: { id: string; name: string }[],
+): number {
+  if (picked.length === 0) return accountOpening(acc, "ALL", offices);
+  // An account belongs to one office at most, so this counts its opening once.
+  return picked.reduce((sum, office) => sum + accountOpening(acc, office, offices), 0);
+}
+
 export default function FinancialReportsPage() {
   const perms = useFeaturePermissions("/accounts/financial-reports");
   const accounts = useAccountingStore((s) => s.accounts);
@@ -513,11 +524,7 @@ export default function FinancialReportsPage() {
         accountId: acc.id,
         code: acc.code,
         name: acc.name,
-<<<<<<< HEAD
-        opening: activeReport.offices.length === 0 ? Number(acc.openingBalance || 0) : 0,
-=======
-        opening: accountOpening(acc, activeReport.office, offices),
->>>>>>> origin/development
+        opening: openingForOffices(acc, activeReport.offices, offices),
         debit: 0,
         credit: 0,
         closing: 0,
@@ -850,13 +857,8 @@ export default function FinancialReportsPage() {
   const cashFlow = useMemo(() => {
     const cashIds = new Set(accounts.filter(isCashOrBank).map((a) => a.id));
     const byId = new Map(accounts.map((a) => [a.id, a]));
-<<<<<<< HEAD
     const officeOk = (name: string) => activeReport.offices.length === 0 || activeReport.offices.includes(name);
-    let opening = accounts.filter(isCashOrBank).reduce((s2, a) => s2 + (a.openingBalance || 0), 0);
-=======
-    const officeOk = (name: string) => activeReport.office === "ALL" || name === activeReport.office;
-    let opening = accounts.filter(isCashOrBank).reduce((s2, a) => s2 + accountOpening(a, activeReport.office, offices), 0);
->>>>>>> origin/development
+    let opening = accounts.filter(isCashOrBank).reduce((s2, a) => s2 + openingForOffices(a, activeReport.offices, offices), 0);
     const sections = { Operating: new Map<string, number>(), Investing: new Map<string, number>(), Financing: new Map<string, number>() };
     for (const v of vouchers) {
       if (v.status !== "POSTED" || !officeOk(v.officeName)) continue;
