@@ -122,6 +122,21 @@ describe("purchase, inventory and accounts stay connected", () => {
     expect(Number(voucher.lines.find((l) => l.accountId === acc.STOCK_ADJUSTMENT)!.debit)).toBe(500);
   });
 
+  it("an asset purchase order takes its supplier from the Purchase supplier master", async () => {
+    const { preparePurchaseOrder } = await import("@/features/assets/server/purchase-order");
+    const unitIds = [(await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } })).businessUnitId];
+    const line = { itemName: "Laptop", quantity: 1, unitPrice: 80000 };
+
+    const order = await preparePurchaseOrder(prisma, unitIds, { supplierId, supplierName: "typed name", lines: [line] });
+    expect(order.header).toMatchObject({ supplierId, supplierName: "Link Traders" });
+
+    // A supplier of another business unit (or a made-up id) is refused.
+    const otherCompany = (await prisma.company.create({ data: { ...companyInput, name: "Other Co" } })).id;
+    const otherUnit = (await prisma.businessUnit.create({ data: { ...businessUnitInput, name: "Other BU", companyId: otherCompany } })).id;
+    const foreign = (await prisma.supplier.create({ data: { businessUnitId: otherUnit, code: "SUP-O1", name: "Foreign Traders" } })).id;
+    await expect(preparePurchaseOrder(prisma, unitIds, { supplierId: foreign, supplierName: "x", lines: [line] })).rejects.toThrow(/Supplier not found/);
+  });
+
   it("every posted voucher balances and posting again adds nothing", async () => {
     const vouchers = await prisma.journalVoucher.findMany({ include: { lines: true } });
     for (const v of vouchers) {

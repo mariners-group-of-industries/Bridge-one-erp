@@ -261,5 +261,6 @@ export async function ownerOverview(actor: Actor, raw: unknown): Promise<OwnerOv
       .slice(0, 8)
       .map((i) => ({ ...i, qty: r2(i.qty), amount: r2(i.amount) })),
     alerts: alerts.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50),
+    live,
   };
 }
