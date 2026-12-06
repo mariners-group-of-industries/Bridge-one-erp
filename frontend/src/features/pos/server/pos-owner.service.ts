@@ -241,6 +241,7 @@ export async function ownerOverview(actor: Actor, raw: unknown): Promise<OwnerOv
     asOf: now.toISOString(),
     units,
     businessUnitId: q.businessUnitId ?? null,
+    live,
     sales: {
       net: r2(totals.net),
       bills: totals.bills,

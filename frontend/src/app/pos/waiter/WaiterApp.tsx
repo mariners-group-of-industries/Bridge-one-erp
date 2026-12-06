@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   BellRing,
@@ -14,8 +14,8 @@ import {
   Plus,
   Search,
   Users,
+  UtensilsCrossed,
   WifiOff,
-
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { api, ApiError, Centered, focusRing, IconButton, LoginScreen, PrimaryButton, Screen, TopBar, tk } from "../_mobile/ui";
@@ -194,12 +194,10 @@ export default function WaiterApp() {
   }, [phase, counterId, loadBoard, handleAuthError, say]);
 
   // ── Actions ──
-  async function signIn(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+  async function signIn(phone: string, password: string) {
     setBusy("login");
     try {
-      await api("/api/auth/login", { method: "POST", body: { phone: String(fd.get("phone") ?? "").trim(), password: String(fd.get("password") ?? "") } });
+      await api("/api/auth/login", { method: "POST", body: { phone, password } });
       await start();
     } catch (err) {
       say(err instanceof Error ? err.message : "Sign in failed.", "error");
@@ -298,7 +296,7 @@ export default function WaiterApp() {
       </Centered>
     );
   } else if (phase === "login") {
-    body = <LoginScreen busy={busy === "login"} onSubmit={signIn} />;
+    body = <LoginScreen title="Waiter App" icon={<UtensilsCrossed className="size-5" aria-hidden="true" />} busy={busy === "login"} onSubmit={signIn} />;
   } else if (phase === "denied") {
     body = (
       <Centered>
