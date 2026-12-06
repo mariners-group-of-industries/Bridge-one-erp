@@ -215,7 +215,7 @@ export interface SetupLookups {
   priceLists: PriceListOption[];
   deliveryReasons: NamedOption[];
   returnReasons: NamedOption[];
-  salesPersons: (NamedOption & { code: string; designation: string | null })[];
+  salesPersons: (NamedOption & { code: string; designation: string | null; phone?: string | null })[];
   /** Sales Setup tree nodes above the Territory layer (Region, …): a list filter on one covers every territory below. */
   territoryGroups: (NamedOption & { layer: string })[];
 }
@@ -249,6 +249,8 @@ export interface CustomerOption {
   /** The walk-in customer (direct deliveries default to it). */
   isAnonymous: boolean;
   addresses: AddressOption[];
+  /** Sales person linked to the customer's base point in Sales Setup (else the nearest node above it); fills Sales Force when the customer has none. */
+  areaSalesPersonId?: string | null;
 }
 
 export interface ItemOption {
