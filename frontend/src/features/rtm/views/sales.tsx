@@ -1127,7 +1127,6 @@ const RETURN_STATUS: Record<ReturnableDelivery["returnStatus"], { label: string;
   PARTLY: { label: "Partly returned", variant: "warning" },
   FULL: { label: "Fully returned", variant: "success" },
 };
-const RETURN_REASONS = ["Damaged", "Expired", "Near expiry", "Wrong item", "Not sold", "Other"].map((r) => ({ value: r, label: r }));
 
 /**
  * Sales Return as on Managerium: Delivery Type, Base Point › Route › Market,
@@ -1235,13 +1234,17 @@ export function SalesReturnView() {
 function ReturnDialog({ delivery: d, onClose, onDone }: { delivery: ReturnableDelivery; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const [date, setDate] = useState(today() < d.deliveryDate ? d.deliveryDate : today());
-  const [reason, setReason] = useState("Damaged");
+  /** Configuration › Return Reason Setup; none set up yet means the reason is typed. */
+  const reasons = useResource(`rtm-return-reasons:${d.id}`, () => rtmApi.get<{ reasons: string[] }>("sales-return/reasons", { deliveryId: d.id }));
+  const options = reasons.data?.reasons ?? [];
+  const [reason, setReason] = useState("");
   const [qtys, setQtys] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const qtyOf = (id: string) => Math.max(0, Number(qtys[id]) || 0);
   const value = d.returnLines.reduce((t, l) => t + qtyOf(l.itemId) * l.rate, 0);
   const submit = async () => {
     const lines = d.returnLines.filter((l) => qtyOf(l.itemId) > 0).map((l) => ({ itemId: l.itemId, qty: qtyOf(l.itemId) }));
+    if (options.length && !options.includes(reason)) return toast.error("Pick a return reason.");
     if (!lines.length) return toast.error("Enter a quantity to return.");
     setSaving(true);
     try {
@@ -1275,7 +1278,28 @@ function ReturnDialog({ delivery: d, onClose, onDone }: { delivery: ReturnableDe
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-3">
           <TextField label="Return date" required type="date" value={date} min={d.deliveryDate} onChange={(e) => setDate(e.target.value)} className="w-44" />
-          <SelectField label="Reason" className="w-48" value={reason} onChange={(e) => setReason(e.target.value)} options={RETURN_REASONS} />
+          {!reasons.data && !reasons.error ? (
+            <TextField label="Reason" className="w-56" disabled placeholder="Loading reasons…" value="" onChange={() => undefined} />
+          ) : options.length ? (
+            <SelectField
+              label="Reason"
+              required
+              className="w-56"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              options={[{ value: "", label: "Select reason" }, ...options.map((r) => ({ value: r, label: r }))]}
+            />
+          ) : (
+            <TextField
+              label="Reason"
+              className="w-56"
+              maxLength={300}
+              placeholder="Why the goods came back"
+              hint="Set up the list in Configuration › Return Reason Setup."
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
         </div>
         <div className="overflow-x-auto rounded border border-line">
           <table className="w-full text-[13px]">

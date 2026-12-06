@@ -685,6 +685,9 @@ model BusinessUnit {
   rtmNoOrders          RtmNoOrder[]
   rtmNoOrderReasons    RtmNoOrderReason[]
   rtmStockCheckItems   RtmStockCheckItem[]
+  rtmDamageRates       RtmDamageRate[]
+  rtmReturnReasons     RtmReturnReason[]
+  rtmBranchCalendar    RtmCalendarDay[]
   rtmDeliveries        RtmDelivery[]
   rtmCollections       RtmCollection[]
   rtmReturns           RtmReturn[]
@@ -1089,6 +1092,7 @@ model Item {
   rtmChannelItems RtmChannelItem[] @relation("RtmChannelItems")
   rtmOfferItems     RtmOfferItem[] @relation("RtmOfferItems")
   rtmStockCheckItems RtmStockCheckItem[]
+  rtmDamageRates     RtmDamageRate[]
   rtmOfferFreeItems RtmOfferItem[] @relation("RtmOfferFreeItems")
   @@map("items")
 }
@@ -2109,6 +2113,7 @@ model SalesTerritoryNode {
   customerGroup        CustomerGroup?
   basePointCustomers   Customer[]         @relation("CustomerBasePoint")
   salesPersons         SalesPerson[]      @relation("SalesPersonNode")
+  rtmTargets           RtmTarget[]        @relation("RtmTargetRoute")
 
   @@unique([businessUnitId, code])
   @@index([parentId])
@@ -2228,6 +2233,9 @@ model StandardPrice {
   costPrice      Decimal? @db.Decimal(14, 2)
   increaseType   String   @default("PERCENT") @db.VarChar(10)
   increaseValue  Decimal? @db.Decimal(14, 2)
+  /// EDP: Cost Price + Price Increase (worked out on screen, can be typed over).
+  edpPrice       Decimal? @db.Decimal(14, 2)
+  /// ETP: entered by hand (Managerium's column before Trading Price).
   etpPrice       Decimal? @db.Decimal(14, 2)
   dealerPrice    Decimal? @db.Decimal(14, 2)
   tradingPrice   Decimal? @db.Decimal(14, 2)
@@ -5695,6 +5703,68 @@ model RtmStockCheckItem {
   @@map("rtm_stock_check_items")
 }
 
+/// RTM Configuration › Damage Rate (Managerium): what a damaged unit of an item is worth
+/// when an outlet returns it, as a percentage of the price or a fixed amount.
+model RtmDamageRate {
+  id             String            @id @default(uuid()) @db.Uuid
+  businessUnitId String            @db.Uuid
+  itemId         String            @db.Uuid
+  rateType       RtmDamageRateType
+  rate           Decimal           @db.Decimal(14, 4)
+  isActive       Boolean           @default(true)
+  createdBy      String            @db.VarChar(150)
+  updatedBy      String?           @db.VarChar(150)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  item         Item         @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([businessUnitId, itemId])
+  @@index([itemId])
+  @@map("rtm_damage_rates")
+}
+
+enum RtmDamageRateType {
+  PERCENTAGE
+  FIXED
+}
+
+/// RTM Configuration › Return Reason Setup (Managerium): the reasons offered on Sales Return.
+/// A return keeps the reason's text (RtmReturn.reason), so renaming one leaves past returns as they were.
+model RtmReturnReason {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  name           String   @db.VarChar(150)
+  isActive       Boolean  @default(true)
+  createdBy      String   @db.VarChar(150)
+  updatedBy      String?  @db.VarChar(150)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+
+  @@unique([businessUnitId, name])
+  @@map("rtm_return_reasons")
+}
+
+/// RTM Configuration › Calendar Setup (Managerium): one day of a branch's (business unit's) working calendar.
+model RtmCalendarDay {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  day            DateTime @db.Date
+  isOffDay       Boolean  @default(false)
+  createdBy      String   @db.VarChar(150)
+  updatedBy      String?  @db.VarChar(150)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+
+  @@unique([businessUnitId, day])
+  @@map("rtm_calendar_days")
+}
+
 /// Goods delivered to an outlet (against an order, or direct). Stock leaves the distributor.
 model RtmDelivery {
   id             String       @id @default(uuid()) @db.Uuid
@@ -6146,18 +6216,22 @@ model RtmTarget {
   month          String   @db.VarChar(7)
   employeeId     String?  @db.Uuid
   distributorId  String?  @db.Uuid
+  /// Route Wise targets (Configuration › Target Setup): a Route-layer node of Sales Setup.
+  routeNodeId    String?  @db.Uuid
   itemId         String?  @db.Uuid
   targetQty      Decimal? @db.Decimal(14, 3)
   targetValue    Decimal? @db.Decimal(14, 2)
   createdBy      String   @db.VarChar(150)
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
 
-  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  employee     Employee?    @relation("RtmTargetSr", fields: [employeeId], references: [id], onDelete: Cascade)
-  distributor  Customer?    @relation("RtmTargetDistributor", fields: [distributorId], references: [id], onDelete: Cascade)
-  item         Item?        @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  businessUnit BusinessUnit        @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  employee     Employee?           @relation("RtmTargetSr", fields: [employeeId], references: [id], onDelete: Cascade)
+  distributor  Customer?           @relation("RtmTargetDistributor", fields: [distributorId], references: [id], onDelete: Cascade)
+  routeNode    SalesTerritoryNode? @relation("RtmTargetRoute", fields: [routeNodeId], references: [id], onDelete: Cascade)
+  item         Item?               @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
   @@index([businessUnitId, month])
+  @@index([routeNodeId])
   @@map("rtm_targets")
 }
 

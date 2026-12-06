@@ -59,6 +59,7 @@ export const standardPriceRowSchema = z
     costPrice: optionalPrice("Cost Price"),
     increaseType: z.enum(["PERCENT", "AMOUNT"]).optional().default("PERCENT"),
     increaseValue: optionalPrice("Price Increase"),
+    edpPrice: optionalPrice("EDP Price"),
     etpPrice: optionalPrice("ETP Price"),
     dealerPrice: optionalPrice("Dealer Price"),
     tradingPrice: optionalPrice("Trading Price"),
@@ -85,13 +86,13 @@ export const saveStandardPricesSchema = z
 export type StandardPriceRowInput = z.input<typeof standardPriceRowSchema>;
 export type SaveStandardPricesInput = z.input<typeof saveStandardPricesSchema>;
 
-/** ETP = cost + increase (% of cost, or a flat amount); "" when there is no cost. */
-export function etpOf(costPrice: string, increaseType: string, increaseValue: string): string {
+/** EDP = cost + increase (% of cost, or a flat amount); "" when there is no cost. */
+export function edpOf(costPrice: string, increaseType: string, increaseValue: string): string {
   if (costPrice === "" || Number.isNaN(Number(costPrice))) return "";
   const cost = Number(costPrice);
   const value = Number(increaseValue || 0);
-  const etp = increaseType === "AMOUNT" ? cost + value : cost + (cost * value) / 100;
-  return (Math.round(etp * 100) / 100).toFixed(2);
+  const edp = increaseType === "AMOUNT" ? cost + value : cost + (cost * value) / 100;
+  return (Math.round(edp * 100) / 100).toFixed(2);
 }
 
 // ─── DTOs ─────────────────────────────────────────────────────────────────────
@@ -108,6 +109,9 @@ export interface StandardPriceRow {
   costPrice: string;
   increaseType: IncreaseType;
   increaseValue: string;
+  /** Cost Price + Price Increase. */
+  edpPrice: string;
+  /** Entered by hand. */
   etpPrice: string;
   dealerPrice: string;
   tradingPrice: string;

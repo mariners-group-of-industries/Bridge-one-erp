@@ -292,6 +292,10 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/rtm/distributor-stock-adjustment/*/rollback": { feature: "/rtm/distributor-stock-adjustment", action: "delete" },
   "/api/rtm/distributor-stock-adjustment/bulk": { feature: "/rtm/distributor-stock-adjustment", action: "create" },
   "/api/rtm/distributor-stock-adjustment/bulk/template": { feature: "/rtm/distributor-stock-adjustment", action: "create" },
+  "/api/rtm/distributor-stock-adjustment/opening-stock": { feature: "/rtm/distributor-stock-adjustment", action: "create" },
+  "/api/rtm/distributor-stock-adjustment/opening-stock/template": { feature: "/rtm/distributor-stock-adjustment", action: "create" },
+  "/api/rtm/distributor-stock-adjustment/opening-stock/upload": { feature: "/rtm/distributor-stock-adjustment", action: "create" },
+  "/api/rtm/distributor-stock-adjustment/opening-stock/items": { feature: "/rtm/distributor-stock-adjustment", action: "create" },
 
   // ── Inventory (/api/inventory/<page>/… maps to its page automatically) ──
   "/api/inventory/stock": { read: { anyViewIn: ["inventory"] } },

@@ -4,7 +4,7 @@ import { cellText, describe } from "@/features/configuration/entity-master-data/
 import { AppError, badRequest } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
-import { etpOf, type StandardPriceFilter, type StandardPriceImportResult, type StandardPriceRow, type StandardPriceRowInput } from "../schemas/standard-price.schema";
+import { edpOf, type StandardPriceFilter, type StandardPriceImportResult, type StandardPriceRow, type StandardPriceRowInput } from "../schemas/standard-price.schema";
 import { allStandardPrices, loadUnit, saveStandardPrices } from "./standard-price.service";
 import { loadWorkbook } from "@/lib/excel/load-workbook";
 
@@ -21,8 +21,9 @@ const COLUMNS = [
   { key: "costPrice", header: "Cost Price", width: 12 },
   { key: "increaseValue", header: "Price Increase", width: 13 },
   { key: "increaseType", header: "(%)/Amount", width: 11 },
-  { key: "etpPrice", header: "ETP Price", width: 12 },
+  { key: "edpPrice", header: "EDP Price", width: 12 },
   { key: "dealerPrice", header: "Dealer Price", width: 12 },
+  { key: "etpPrice", header: "ETP Price", width: 12 },
   { key: "tradingPrice", header: "Trading Price", width: 13 },
   { key: "mrp", header: "Retail Price (MRP)", width: 16 },
   { key: "minSalesPrice", header: "Minimum Sales Price", width: 18 },
@@ -46,7 +47,7 @@ export async function exportStandardPrices(actor: Actor, filter: StandardPriceFi
   [
     "Edit the prices and upload this file back with Bulk Upload. Columns marked * are required; Item Name and UoM are for reading only.",
     "Each row is saved as the item's price from its Effective From date. The same item and date updates that price; a new date adds one.",
-    "(%)/Amount: % or Amount. An empty ETP Price is worked out as Cost Price + Price Increase.",
+    "(%)/Amount: % or Amount. An empty EDP Price is worked out as Cost Price + Price Increase. ETP Price is entered by hand.",
     "Dates in force today also update the Item Profile prices (cost, dealer, trading, MRP).",
   ].forEach((line) => help.addRow([line]));
   return new Uint8Array(await workbook.xlsx.writeBuffer());
@@ -112,7 +113,8 @@ export async function importStandardPrices(actor: Actor, businessUnitId: string,
           costPrice,
           increaseType,
           increaseValue,
-          etpPrice: amount(get("etpPrice")) || etpOf(costPrice, increaseType, increaseValue),
+          edpPrice: amount(get("edpPrice")) || edpOf(costPrice, increaseType, increaseValue),
+          etpPrice: amount(get("etpPrice")),
           dealerPrice: amount(get("dealerPrice")),
           tradingPrice: amount(get("tradingPrice")),
           mrp: amount(get("mrp")),
@@ -146,13 +148,14 @@ export async function importStandardPrices(actor: Actor, businessUnitId: string,
 const PDF_COLUMNS: { key: keyof StandardPriceRow | "sl" | "increase"; header: string; width: number; align?: "right" }[] = [
   { key: "sl", header: "SL", width: 24, align: "right" },
   { key: "code", header: "Item Code", width: 62 },
-  { key: "name", header: "Item Name", width: 140 },
+  { key: "name", header: "Item Name", width: 116 },
   { key: "uom", header: "UoM", width: 34 },
   { key: "effectiveFrom", header: "Effective", width: 56 },
   { key: "costPrice", header: "Cost", width: 52, align: "right" },
   { key: "increase", header: "Increase", width: 52, align: "right" },
-  { key: "etpPrice", header: "ETP", width: 52, align: "right" },
+  { key: "edpPrice", header: "EDP", width: 52, align: "right" },
   { key: "dealerPrice", header: "Dealer", width: 52, align: "right" },
+  { key: "etpPrice", header: "ETP", width: 52, align: "right" },
   { key: "tradingPrice", header: "Trading", width: 52, align: "right" },
   { key: "mrp", header: "MRP", width: 52, align: "right" },
   { key: "minSalesPrice", header: "Min. Sales", width: 56, align: "right" },

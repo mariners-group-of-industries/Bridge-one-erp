@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { DATE, actorName, documentNumber, fromDbDate, num, postDistributorStock, r2, r3, requireOutlet, toDbDate, unitIds, type Tx } from "./common";
 import { outletsInArea } from "./retail-order.service";
+import { activeReturnReasons } from "./return-reason.service";
 import { listDeliveries, listReturns } from "./sales.service";
 
 /**
@@ -101,6 +102,13 @@ export async function createReturn(actor: Actor, raw: unknown) {
   const outlet = await requireOutlet(actor, delivery.outletId);
   const wanted = input.lines.filter((l) => l.qty > 0);
   if (!wanted.length) throw badRequest("Enter a quantity to return.");
+  // Once the unit has Return Reasons (Configuration › Return Reason Setup), the reason is one of them.
+  const reasons = await activeReturnReasons(outlet.businessUnitId);
+  if (reasons.length) {
+    const match = reasons.find((r) => r.toLowerCase() === input.reason?.toLowerCase());
+    if (!match) throw badRequest("Pick a return reason from the list.");
+    input.reason = match;
+  }
   return db().$transaction(async (tx) => {
     // One return of a delivery at a time, so two cannot both take back the same goods.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rtm-return:${delivery.id}`}))`;

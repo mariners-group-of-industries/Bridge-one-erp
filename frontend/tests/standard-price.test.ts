@@ -8,7 +8,7 @@ vi.mock("@/lib/prisma/client", async () => {
 import { createBusinessUnit } from "@/features/configuration/business-config/company-profile/server/business-unit.service";
 import { saveCompany } from "@/features/configuration/business-config/company-profile/server/company.service";
 import { createItem } from "@/features/configuration/entity-master-data/item/server/item.service";
-import { etpOf } from "@/features/configuration/sales-config/standard-price/schemas/standard-price.schema";
+import { edpOf } from "@/features/configuration/sales-config/standard-price/schemas/standard-price.schema";
 import { exportStandardPrices, importStandardPrices, standardPricePdf } from "@/features/configuration/sales-config/standard-price/server/standard-price-files";
 import { listStandardPrices, saveStandardPrices } from "@/features/configuration/sales-config/standard-price/server/standard-price.service";
 import { AppError } from "@/lib/api/errors";
@@ -42,7 +42,8 @@ const row = (itemId: string, changes: Record<string, string> = {}) => ({
   costPrice: "1000",
   increaseType: "PERCENT" as const,
   increaseValue: "10",
-  etpPrice: "1100",
+  edpPrice: "1100",
+  etpPrice: "1160",
   dealerPrice: "1150",
   tradingPrice: "1180",
   mrp: "1250",
@@ -52,10 +53,10 @@ const row = (itemId: string, changes: Record<string, string> = {}) => ({
 });
 
 describe("standard price", () => {
-  it("works out ETP from cost and a % or flat increase", () => {
-    expect(etpOf("1000", "PERCENT", "10")).toBe("1100.00");
-    expect(etpOf("1000", "AMOUNT", "75.5")).toBe("1075.50");
-    expect(etpOf("", "PERCENT", "10")).toBe("");
+  it("works out EDP from cost and a % or flat increase", () => {
+    expect(edpOf("1000", "PERCENT", "10")).toBe("1100.00");
+    expect(edpOf("1000", "AMOUNT", "75.5")).toBe("1075.50");
+    expect(edpOf("", "PERCENT", "10")).toBe("");
   });
 
   it("starts unsaved items from the Item Profile and filters by item type and search", async () => {
@@ -92,7 +93,7 @@ describe("standard price", () => {
     await book.xlsx.load(bytes as unknown as ArrayBuffer);
     const sheet = book.worksheets[0];
     expect(sheet.rowCount).toBe(3);
-    // Edit the downloaded file: new cost for F-1 (ETP left empty → worked out), bad code row.
+    // Edit the downloaded file: new cost for F-1 (EDP left empty → worked out), bad code row.
     sheet.eachRow((r, n) => {
       if (n > 1 && r.getCell(1).value === "F-1") {
         r.getCell(5).value = "2000";
@@ -105,7 +106,7 @@ describe("standard price", () => {
     expect(result.created).toBe(2);
     expect(result.errors).toEqual([expect.objectContaining({ row: 4 })]);
     const feed = (await listStandardPrices(adminActor, { businessUnitId: unitId, search: "F-1" })).rows[0];
-    expect(feed).toMatchObject({ costPrice: "2000.00", increaseValue: "5.00", etpPrice: "2100.00" });
+    expect(feed).toMatchObject({ costPrice: "2000.00", increaseValue: "5.00", edpPrice: "2100.00" });
 
     const pdf = await standardPricePdf(adminActor, { businessUnitId: unitId });
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe("%PDF-");
