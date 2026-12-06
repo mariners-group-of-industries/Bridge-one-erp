@@ -18,7 +18,8 @@ export interface FilterOption {
   label: string;
 }
 
-export const VIEW_BY_OPTIONS: readonly FilterOption[] = [];
+/** ERP-login filter: one of the login roles, or employees without a login. */
+export const EMPLOYEE_USER_ROLE_FILTERS = ["ADMINISTRATOR", "MANAGER", "STAFF", "NONE"] as const;
 
 const emptyToUndefined = (value: unknown) => (typeof value === "string" && value.trim() === "" ? undefined : value);
 
@@ -33,7 +34,6 @@ export const employeeListQuerySchema = z.object({
     )
     .default(DEFAULT_EMPLOYEE_PAGE_SIZE),
   search: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
-  viewBy: z.preprocess(emptyToUndefined, z.string().max(50).optional()),
   userType: z.preprocess(emptyToUndefined, z.string().trim().max(50).optional()),
   status: z.preprocess(emptyToUndefined, z.enum(EMPLOYEE_STATUSES).optional()),
   officeId: z.preprocess(emptyToUndefined, z.string().regex(UUID_PATTERN, { message: "Invalid office." }).optional()),
@@ -41,6 +41,8 @@ export const employeeListQuerySchema = z.object({
   designation: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
   /** "yes" = has an ERP login, "no" = has none. */
   login: z.preprocess(emptyToUndefined, z.enum(["yes", "no"]).optional()),
+  /** ERP login role; "NONE" = no ERP login. */
+  userRole: z.preprocess(emptyToUndefined, z.enum(EMPLOYEE_USER_ROLE_FILTERS).optional()),
   joinedFrom: z.preprocess(emptyToUndefined, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: "Invalid date." }).optional()),
   joinedTo: z.preprocess(emptyToUndefined, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: "Invalid date." }).optional()),
   sort: z.preprocess(emptyToUndefined, z.enum(EMPLOYEE_SORT_FIELDS).default("employeeCode")),
