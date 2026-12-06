@@ -79,6 +79,9 @@ describe("tierOf", () => {
     expect(tierOf("DP")).toBe("DP");
     expect(tierOf("Trade Price")).toBe("TP");
     expect(tierOf(null)).toBe("TP");
+    expect(tierOf("Retail Price")).toBe("RETAIL");
+    expect(tierOf("ETP Price")).toBe("ETP");
+    expect(tierOf("EDP Price")).toBe("EDP");
   });
 });
 
@@ -175,6 +178,25 @@ describe("sales pricing from Sales Config", () => {
     expect(await rateOf(noodlesId, 100)).toMatchObject({ rate: 12.5, source: "CUSTOMER" });
   });
 
+
+  it("offers the five Standard Price types and prices each from its own column", async () => {
+    const lookups = await getSetupLookups(adminActor, businessUnitId);
+    const names = lookups.priceLists.map((list) => list.name);
+    for (const name of ["Dealer Price", "Trade Price", "Retail Price", "ETP Price", "EDP Price"]) expect(names).toContain(name);
+    // Loading twice does not add them again.
+    expect((await getSetupLookups(adminActor, businessUnitId)).priceLists).toHaveLength(lookups.priceLists.length);
+
+    await prisma.standardPrice.create({
+      data: { businessUnitId, itemId: noodlesId, effectiveFrom: day("2026-10-01"), dealerPrice: 13.5, tradingPrice: 14.2, mrp: 16, etpPrice: 13.9, edpPrice: 13.1 },
+    });
+    // A customer price (dealer / trading only) does not override retail, ETP or EDP.
+    await prisma.customerPriceSetup.create({ data: { businessUnitId, customerId, lines: { create: [{ sortOrder: 1, itemId: noodlesId, dpPrice: 12.5, tpPrice: 13.2 }] } } });
+    const listId = (name: string) => lookups.priceLists.find((list) => list.name === name)!.id;
+    expect(await rateOf(noodlesId, 1, listId("Retail Price"))).toMatchObject({ rate: 16, source: "STANDARD", tier: "RETAIL" });
+    expect(await rateOf(noodlesId, 1, listId("ETP Price"))).toMatchObject({ rate: 13.9, source: "STANDARD", tier: "ETP" });
+    expect(await rateOf(noodlesId, 1, listId("EDP Price"))).toMatchObject({ rate: 13.1, source: "STANDARD", tier: "EDP" });
+    expect(await rateOf(noodlesId, 1, listId("Trade Price"))).toMatchObject({ rate: 13.2, source: "CUSTOMER", tier: "TP" });
+  });
   it("refuses a price below the Standard Price minimum", async () => {
     await prisma.standardPrice.create({ data: { businessUnitId, itemId: noodlesId, effectiveFrom: day("2026-10-01"), dealerPrice: 13.5, minSalesPrice: 14.5 } });
     await expect(createOrder(adminActor, orderInput())).rejects.toThrow("below the minimum sales price 14.5");

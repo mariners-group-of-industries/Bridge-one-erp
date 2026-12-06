@@ -1,7 +1,7 @@
 "use client";
 
-import { ChevronDown, Loader2 } from "lucide-react";
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { ChevronDown, Loader2, X } from "lucide-react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { CONTROL } from "@/components/ui/form-field";
 import { cn } from "@/lib/cn";
 
@@ -25,6 +25,9 @@ export function ComboPick({
   loading,
   placeholder,
   maxOptions = 100,
+  clearable,
+  hideLabel,
+  labelAside,
   className,
 }: {
   label: string;
@@ -37,6 +40,11 @@ export function ComboPick({
   loading?: boolean;
   placeholder?: string;
   maxOptions?: number;
+  /** Shows an X that clears the choice. */
+  clearable?: boolean;
+  hideLabel?: boolean;
+  /** Shown at the end of the label row (e.g. a filter checkbox). */
+  labelAside?: ReactNode;
   className?: string;
 }) {
   const id = useId();
@@ -79,9 +87,12 @@ export function ComboPick({
 
   return (
     <div className={cn("relative flex min-w-0 flex-col gap-1", className)}>
-      <label htmlFor={`${id}-input`} className="text-xs text-ink-muted">
-        {label} {required && <span className="text-danger">*</span>}
-      </label>
+      <div className={cn("flex items-center justify-between gap-2", hideLabel && !labelAside && "sr-only")}>
+        <label htmlFor={`${id}-input`} className={hideLabel ? "sr-only" : "text-xs text-ink-muted"}>
+          {label} {required && <span className="text-danger">*</span>}
+        </label>
+        {labelAside}
+      </div>
       <div className="relative">
         <input
           ref={input}
@@ -107,8 +118,24 @@ export function ComboPick({
             setOpen(true);
           }}
           onKeyDown={keyDown}
-          className={cn(CONTROL, "h-7 truncate pr-7", error && "ring-1 ring-danger")}
+          className={cn(CONTROL, "h-7 truncate", clearable && selected && !disabled ? "pr-12" : "pr-7", error && "ring-1 ring-danger")}
         />
+        {clearable && selected && !disabled && (
+          <button
+            type="button"
+            aria-label={`Clear ${label}`}
+            title="Clear"
+            // Keep the list closed: clearing should not open it.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              onPick(null);
+              setQuery("");
+            }}
+            className="absolute inset-y-0 right-6 my-auto flex size-6 items-center justify-center rounded text-ink-faint hover:text-danger focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+          >
+            <X aria-hidden="true" className="size-3.5" />
+          </button>
+        )}
         <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-ink-faint">
           {loading ? <Loader2 aria-hidden="true" className="size-3.5 animate-spin" /> : <ChevronDown aria-hidden="true" className="size-3.5" />}
         </span>

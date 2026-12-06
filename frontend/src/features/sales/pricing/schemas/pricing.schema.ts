@@ -14,8 +14,17 @@ export const PRICE_SOURCE_LABELS: Record<PriceSource, string> = {
   ITEM: "Item Sales Rate",
 };
 
-/** Dealer (DP) or trading (TP) price, chosen by the price type's name. */
-export type PriceTier = "DP" | "TP";
+/** Which Standard Price column a price type reads, chosen by its name: dealer (DP), trade (TP), retail (MRP), ETP or EDP. */
+export type PriceTier = "DP" | "TP" | "RETAIL" | "ETP" | "EDP";
+
+/** The price types an order offers, one per Standard Price column (Price Type on the order form). */
+export const STANDARD_PRICE_TYPES: readonly { name: string; tier: PriceTier }[] = [
+  { name: "Dealer Price", tier: "DP" },
+  { name: "Trade Price", tier: "TP" },
+  { name: "Retail Price", tier: "RETAIL" },
+  { name: "ETP Price", tier: "ETP" },
+  { name: "EDP Price", tier: "EDP" },
+];
 
 export const pricingLineSchema = z.object({
   itemId: z.guid(),
