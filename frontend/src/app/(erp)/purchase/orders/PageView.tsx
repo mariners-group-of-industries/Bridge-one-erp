@@ -1222,6 +1222,8 @@ export default function PurchaseOrdersPage() {
                 officeId={printPO.officeId}
                 officeName={printPO.officeName}
                 title="Purchase Order"
+                termsDomain="PURCHASE"
+                termsDocumentType="PURCHASE_ORDER"
                 metaLeft={[
                   ["PO No", printPO.poNumber],
                   ["Supplier Name", printPO.supplierName],

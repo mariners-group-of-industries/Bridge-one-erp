@@ -1,0 +1,12 @@
+{
+  "name": "BridgeOne Owner",
+  "short_name": "Owner",
+  "description": "Today's sales, cash at each counter, the kitchen and alerts on your phone.",
+  "start_url": "/pos/owner",
+  "scope": "/pos/owner",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "icons": [{ "src": "/favicon.png", "sizes": "2134x2134", "type": "image/png", "purpose": "any" }]
+}

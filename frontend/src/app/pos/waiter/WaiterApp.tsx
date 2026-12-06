@@ -18,7 +18,7 @@ import {
 
 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { api, ApiError, Centered, focusRing, IconButton, LoginScreen, PrimaryButton, Screen, TopBar, tk } from "../_mobile/ui";
+import { api, ApiError, BusinessUnitPicker, Centered, isModuleClosed, focusRing, IconButton, LoginScreen, PrimaryButton, Screen, TopBar, tk } from "../_mobile/ui";
 import { playChime, unlockAudio } from "@/features/pos/lib/chime";
 import type { PosOrderDto, PosTableStatus, PosTicketDto, PosTicketStatus } from "@/features/pos/schemas/pos-orders.schema";
 import type { WaiterBoard, WaiterCounter, WaiterMenuItem } from "@/features/pos/schemas/pos-waiter.schema";
@@ -68,7 +68,7 @@ function Stepper({ value, onChange, min = 0, label }: { value: number; onChange:
 
 // ── App ──────────────────────────────────────────────────────────────────────
 
-type Phase = "checking" | "login" | "denied" | "counters" | "app";
+type Phase = "checking" | "login" | "unit" | "denied" | "counters" | "app";
 type View = { kind: "floor" } | { kind: "table"; tableId: string } | { kind: "menu"; tableId: string } | { kind: "review"; tableId: string };
 
 export default function WaiterApp() {
@@ -114,6 +114,10 @@ export default function WaiterApp() {
   const handleAuthError = useCallback((err: unknown) => {
     if (err instanceof ApiError && err.status === 401) {
       setPhase("login");
+      return true;
+    }
+    if (isModuleClosed(err)) {
+      setPhase("unit");
       return true;
     }
     if (err instanceof ApiError && err.status === 403) {
@@ -297,6 +301,17 @@ export default function WaiterApp() {
     );
   } else if (phase === "login") {
     body = <LoginScreen title="Waiter App" icon={<ChefHat className="size-6" aria-hidden="true" />} busy={busy === "login"} onSubmit={signIn} />;
+  } else if (phase === "unit") {
+    body = (
+      <BusinessUnitPicker
+        title="Waiter App"
+        onPicked={() => {
+          setPhase("checking");
+          void start();
+        }}
+        onSignOut={() => void signOut()}
+      />
+    );
   } else if (phase === "denied") {
     body = (
       <Centered>

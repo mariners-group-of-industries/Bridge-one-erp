@@ -2253,6 +2253,8 @@ export default function RequisitionsView() {
                 officeId={printReq.officeId}
                 officeName={officeName}
                 title="Purchase Requisition"
+                termsDomain="PURCHASE"
+                termsDocumentType="REQUEST_FOR_QUOTATION"
                 metaLeft={[
                   ["Requisition No", printReq.requisitionNumber],
                   ["Req. Office Name", officeName],

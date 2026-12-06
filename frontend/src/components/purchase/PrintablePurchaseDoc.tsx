@@ -1,9 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Download, ExternalLink, Printer } from "lucide-react";
 import { PrintFrame, PrintPageFooter } from "@/components/ui/print-frame";
 import { PrintLetterhead } from "@/components/ui/print-letterhead";
+import { apiRequest } from "@/lib/api/client";
+import type { BusinessUnitDto, TermDto } from "@/features/configuration/business-config/company-profile/types";
 
 export interface PrintHeaderContext {
   company?: {
@@ -53,7 +55,64 @@ export interface PrintablePurchaseDocProps {
   notes?: [string, string][];
   /** Right-aligned summary totals under the table (e.g. Item Price, Discount, Purchase Total). */
   summaryRows?: { label: string; value: string; bold?: boolean }[];
+  /** Explicit Terms & Conditions lines; when omitted, loaded from Configuration if `termsDomain` is set. */
+  terms?: string[];
+  /** Configuration Terms domain (`PURCHASE` | `SALES`). Leave unset if no terms apply. */
+  termsDomain?: "PURCHASE" | "SALES";
+  /** Configuration document type filter (e.g. `PURCHASE_ORDER`, `PURCHASE_RECEIVE`, `REQUEST_FOR_QUOTATION`). */
+  termsDocumentType?: string;
   signatures?: [PrintableSignature, PrintableSignature, PrintableSignature];
+}
+
+let cachedUnitId: string | null = null;
+let loadingUnitId: Promise<string | null> | null = null;
+const termsCache = new Map<string, TermDto[]>();
+const termsInflight = new Map<string, Promise<TermDto[]>>();
+
+function fetchTermsForDomain(domain: "PURCHASE" | "SALES"): Promise<TermDto[]> {
+  if (termsCache.has(domain)) return Promise.resolve(termsCache.get(domain)!);
+  const existing = termsInflight.get(domain);
+  if (existing) return existing;
+
+  const p = (async () => {
+    loadingUnitId ??= apiRequest<BusinessUnitDto[]>("/api/configuration/business-units")
+      .then((units) => {
+        cachedUnitId = units[0]?.id ?? null;
+        return cachedUnitId;
+      })
+      .catch(() => null);
+    const buId = cachedUnitId ?? (await loadingUnitId);
+    if (!buId) return [];
+    const list = await apiRequest<TermDto[]>(
+      `/api/configuration/business-units/${encodeURIComponent(buId)}/terms?domain=${encodeURIComponent(domain)}`,
+    ).catch(() => []);
+    termsCache.set(domain, list);
+    return list;
+  })();
+
+  termsInflight.set(domain, p);
+  return p;
+}
+
+function useConfiguredTerms(domain?: "PURCHASE" | "SALES", documentType?: string, explicitTerms?: string[]): string[] {
+  const [loaded, setLoaded] = useState<TermDto[]>(() => (domain ? termsCache.get(domain) ?? [] : []));
+  useEffect(() => {
+    if (!domain || explicitTerms !== undefined) return;
+    let live = true;
+    void fetchTermsForDomain(domain).then((list) => {
+      if (live) setLoaded(list);
+    });
+    return () => {
+      live = false;
+    };
+  }, [domain, explicitTerms]);
+
+  if (explicitTerms !== undefined) return explicitTerms.filter((t) => t.trim().length > 0);
+  if (!domain) return [];
+  return loaded
+    .filter((t) => t.isDefault || (documentType ? (t.documentTypes as string[]).includes(documentType) : false))
+    .map((t) => t.content.trim())
+    .filter(Boolean);
 }
 
 export function fmtPrintDate(raw?: string | null): string {
@@ -86,12 +145,16 @@ export function PrintablePurchaseDoc({
   totalRows,
   notes,
   summaryRows,
+  terms,
+  termsDomain,
+  termsDocumentType,
   signatures = [
     { roleLabel: "Prepared By" },
     { roleLabel: "Approved By" },
     { roleLabel: "Received By" },
   ],
 }: PrintablePurchaseDocProps) {
+  const resolvedTerms = useConfiguredTerms(termsDomain, termsDocumentType, terms);
   const officeInfo = officeId && context?.officesById ? context.officesById[officeId] : undefined;
   const companyName = context?.company?.name || context?.company?.businessUnitName || "";
   const resolvedOffice = officeInfo?.name || officeName || context?.company?.businessUnitName || "";
@@ -241,6 +304,19 @@ export function PrintablePurchaseDoc({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {resolvedTerms.length > 0 && (
+        <div className="pt-2 text-[11px] leading-snug text-slate-900 space-y-1">
+          <div className="font-bold text-slate-950">Terms &amp; Condition:</div>
+          <ol className="space-y-0.5 pl-0 list-none">
+            {resolvedTerms.map((text, idx) => (
+              <li key={idx}>
+                <span className="font-bold">{idx + 1}.</span> {text}
+              </li>
+            ))}
+          </ol>
         </div>
       )}
 

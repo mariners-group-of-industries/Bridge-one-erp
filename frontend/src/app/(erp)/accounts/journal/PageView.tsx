@@ -1,7 +1,13 @@
 "use client";
 
 import { toast } from "@/components/purchase/Toast";
-import { LETTERHEAD_PRINT_CSS, letterheadHtml, printWhenReady } from "@/components/ui/print-letterhead";
+import {
+  PrintablePurchaseDoc,
+  PurchasePrintToolbar,
+  fmtPrintDate,
+  fmtPrintNum,
+} from "@/components/purchase/PrintablePurchaseDoc";
+import { amountInWords } from "@/features/sales/lib/amount-in-words";
 import { usePending } from "@/hooks/use-pending";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -98,78 +104,6 @@ function fiscalYearOf(day: string) {
   return `${start}-${start + 1}`;
 }
 
-const escHtml = (v: string) =>
-  v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-function printSingleVoucher(v: JournalVoucher) {
-  const win = window.open("", "_blank", "width=960,height=720");
-  if (!win) return;
-  const rowsHtml = v.lines
-    .map(
-      (l, idx) => `<tr>
-        <td style="text-align:center">${idx + 1}</td>
-        <td>${escHtml(l.accountCode || "")}</td>
-        <td>${escHtml(l.accountName)}${l.partnerName ? ` : ${escHtml(l.partnerName)}` : ""}</td>
-        <td>${escHtml(l.narration || "N/A")}</td>
-        <td style="text-align:right">${l.debit > 0 ? escHtml(fmtMoney(l.debit)) : ""}</td>
-        <td style="text-align:right">${l.credit > 0 ? escHtml(fmtMoney(l.credit)) : ""}</td>
-      </tr>`,
-    )
-    .join("");
-  win.document.write(`<!doctype html><html><head><title>Voucher ${escHtml(v.voucherNumber)}</title>
-    <style>
-      ${LETTERHEAD_PRINT_CSS}
-      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; font-size: 12px; }
-      .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 16px; margin-bottom: 16px; font-size: 12px; }
-      .meta strong { color: #0f172a; }
-      table { width: 100%; border-collapse: collapse; }
-      th, td { border: 1px solid #dbe4f0; padding: 7px 10px; }
-      th { background: #edf3fb; font-weight: 600; color: #334155; text-align: left; }
-      tfoot td { background: #f8fafc; font-weight: 700; border-top: 2px solid #cbd5e1; }
-      .sigs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 56px; text-align: center; }
-      .sig { border-top: 1px solid #94a3b8; padding-top: 6px; font-size: 11px; color: #475569; }
-    </style>
-  </head><body>
-    ${letterheadHtml("Account Journal Details", v.voucherNumber, { officeName: v.officeName || undefined })}
-    <div class="meta">
-      <div><strong>Transaction No:</strong> ${escHtml(v.voucherNumber)}</div>
-      <div><strong>Transaction Date:</strong> ${escHtml(fmtTransDateTime(v))}</div>
-      <div><strong>Transaction Type:</strong> ${escHtml(transTypeLabel(v.transType, v.journalType))}</div>
-      <div><strong>Office Name:</strong> ${escHtml(v.officeName || "N/A")}</div>
-      <div><strong>Action By:</strong> ${escHtml(v.employeeName || v.preparedBy || v.createdBy || "N/A")}</div>
-      <div><strong>Status:</strong> ${escHtml(v.status)}</div>
-      <div style="grid-column:span 3"><strong>Remarks:</strong> ${escHtml(v.narration || "N/A")}</div>
-    </div>
-    <table>
-      <thead>
-        <tr>
-          <th style="width:44px;text-align:center">Sl</th>
-          <th style="width:140px">Chart Of Account No</th>
-          <th>Chart Of Account Name</th>
-          <th>Remarks</th>
-          <th style="width:120px;text-align:right">Debit</th>
-          <th style="width:120px;text-align:right">Credit</th>
-        </tr>
-      </thead>
-      <tbody>${rowsHtml}</tbody>
-      <tfoot>
-        <tr>
-          <td colspan="4" style="text-align:right">Total:</td>
-          <td style="text-align:right">${escHtml(fmtMoney(v.totalDebit))}</td>
-          <td style="text-align:right">${escHtml(fmtMoney(v.totalCredit))}</td>
-        </tr>
-      </tfoot>
-    </table>
-    <div class="sigs">
-      <div class="sig"><strong>${escHtml(v.preparedBy || v.createdBy || "Prepared By")}</strong><br/>Prepared By</div>
-      <div class="sig"><strong>Accounts Officer</strong><br/>Verified By</div>
-      <div class="sig"><strong>${escHtml(v.approvedBy || "Finance Controller")}</strong><br/>Approved By</div>
-    </div>
-  </body></html>`);
-  win.document.close();
-  printWhenReady(win);
-}
-
 const filterFieldCls =
   "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-blue-500";
 const filterLabelCls = "mb-1 block text-[12px] font-semibold text-ink-muted leading-none";
@@ -260,6 +194,7 @@ export default function AccountingJournalPage() {
   const [prepareBy, setPrepareBy] = useState<string>("ALL");
 
   // Sorting, column visibility & pagination
+  const [printVoucher, setPrintVoucher] = useState<JournalVoucher | null>(null);
   const [sortCol, setSortCol] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [hiddenCols, setHiddenCols] = useState<string[]>([]);
@@ -1890,7 +1825,7 @@ export default function AccountingJournalPage() {
                             <>
                               <button
                                 type="button"
-                                onClick={() => printSingleVoucher(v)}
+                                onClick={() => setPrintVoucher(v)}
                                 title="Print Voucher"
                                 className="text-ink-muted hover:text-blue-600"
                               >
@@ -2267,7 +2202,7 @@ export default function AccountingJournalPage() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => printSingleVoucher(viewingVoucher)}
+                    onClick={() => setPrintVoucher(viewingVoucher)}
                     className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1967d2] hover:bg-blue-700 px-3.5 text-xs font-semibold text-white shadow-2xs"
                   >
                     <Printer className="size-3.5" /> Print Voucher
@@ -2278,6 +2213,65 @@ export default function AccountingJournalPage() {
           </div>
         </div>
       )}
+
+      {/* PRINT VOUCHER (Unified ERP Layout) */}
+      <ModalDialog isOpen={Boolean(printVoucher)} onClose={() => setPrintVoucher(null)} title="Account Journal Voucher — Print Preview" maxWidth="4xl">
+        {printVoucher && (
+          <div className="space-y-4 text-xs">
+            <PrintablePurchaseDoc
+              officeId={printVoucher.officeId}
+              officeName={printVoucher.officeName}
+              title={transTypeLabel(printVoucher.transType, printVoucher.journalType) || "Account Journal Voucher"}
+              metaLeft={[
+                ["Transaction No", printVoucher.voucherNumber],
+                ["Office Name", printVoucher.officeName || "N/A"],
+                ["Transaction Type", transTypeLabel(printVoucher.transType, printVoucher.journalType)],
+                ["Reference No", printVoucher.referenceNumber || "-"],
+              ]}
+              metaRight={[
+                ["Transaction Date", fmtPrintDate(printVoucher.transactionDate)],
+                ["Action By", printVoucher.employeeName || printVoucher.preparedBy || printVoucher.createdBy || "N/A"],
+                ["Status", printVoucher.status],
+                ["Fiscal Year", printVoucher.fiscalYear || "-"],
+              ]}
+              columns={[
+                { header: "SL", align: "center", widthClass: "w-10" },
+                { header: "Account Code", align: "left", widthClass: "w-28" },
+                { header: "Chart Of Account Name", align: "left" },
+                { header: "Remarks", align: "left", widthClass: "w-44" },
+                { header: "Debit (BDT)", align: "right", widthClass: "w-28" },
+                { header: "Credit (BDT)", align: "right", widthClass: "w-28" },
+              ]}
+              rows={printVoucher.lines.map((l, idx) => [
+                idx + 1,
+                l.accountCode || "",
+                `${l.accountName}${l.partnerName ? ` : ${l.partnerName}` : ""}`,
+                l.narration || "-",
+                l.debit > 0 ? fmtPrintNum(l.debit) : "0.00",
+                l.credit > 0 ? fmtPrintNum(l.credit) : "0.00",
+              ])}
+              totalRows={[
+                ["", "", "", "Total", fmtPrintNum(printVoucher.totalDebit), fmtPrintNum(printVoucher.totalCredit)],
+              ]}
+              notes={[
+                ["Amount In Word (Taka)", amountInWords(printVoucher.totalDebit || printVoucher.amount || 0)],
+                ...(printVoucher.narration ? ([["Remarks", printVoucher.narration]] as [string, string][]) : []),
+              ]}
+              summaryRows={[
+                { label: "Total Debit", value: fmtPrintNum(printVoucher.totalDebit) },
+                { label: "Total Credit", value: fmtPrintNum(printVoucher.totalCredit) },
+                { label: "Voucher Total", value: fmtPrintNum(printVoucher.amount || printVoucher.totalDebit), bold: true },
+              ]}
+              signatures={[
+                { roleLabel: "Prepared By", name: printVoucher.preparedBy || printVoucher.createdBy },
+                { roleLabel: "Verified By", name: "" },
+                { roleLabel: "Approved By", name: printVoucher.approvedBy || "" },
+              ]}
+            />
+            <PurchasePrintToolbar pdfUrl="" onClose={() => setPrintVoucher(null)} canExportPdf={false} />
+          </div>
+        )}
+      </ModalDialog>
 
       {/* 7. MODAL: APPROVE PENDING VOUCHER */}
       <ModalDialog

@@ -2115,6 +2115,7 @@ export default function SupplierPaymentsPage() {
             <PrintablePurchaseDoc
               context={context}
               title="Supplier Payment Voucher"
+              termsDomain="PURCHASE"
               metaLeft={[
                 ["Voucher / Receipt No", printPaidVoucher.voucherNo || printPaidVoucher.moneyReceiptNo],
                 ["Supplier Name", printPaidVoucher.supplier],

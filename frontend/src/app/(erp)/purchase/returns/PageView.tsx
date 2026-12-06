@@ -1077,6 +1077,7 @@ export default function PurchaseReturnsPage() {
                 officeId={printReturnTarget.officeId}
                 officeName={printReturnTarget.officeName}
                 title="Purchase Return / Debit Note"
+                termsDomain="PURCHASE"
                 metaLeft={[
                   ["Return No", printReturnTarget.returnNo],
                   ["Supplier Name", printReturnTarget.supplier],

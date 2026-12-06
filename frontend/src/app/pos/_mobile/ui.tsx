@@ -1,8 +1,9 @@
 "use client";
 
-import type { ButtonHTMLAttributes, FormEvent, ReactNode } from "react";
+import { useEffect, useState, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { ALL_BUSINESS_UNITS, BUSINESS_UNIT_COOKIE } from "@/lib/auth/business-unit-cookie";
 
 /**
  * Shared pieces of the POS phone apps (Waiter App, Owner App): data access with the ERP
@@ -99,6 +100,62 @@ export function Centered({ children }: { children: ReactNode }) {
   return (
     <Screen>
       <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">{children}</main>
+    </Screen>
+  );
+}
+
+/**
+ * The server closes POS for a business unit that does not use it. The phone apps have no
+ * top-bar switcher, so they ask for the business unit themselves (same cookie as the desk).
+ */
+export const isModuleClosed = (err: unknown) => err instanceof ApiError && err.status === 403 && /is not used in this business unit/i.test(err.message);
+
+function setBusinessUnitCookie(id: string | null) {
+  document.cookie = `${BUSINESS_UNIT_COOKIE}=${encodeURIComponent(id ?? ALL_BUSINESS_UNITS)}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+}
+
+/** "Which business unit?" — shown when the current one does not use POS. */
+export function BusinessUnitPicker({ title, onPicked, onSignOut }: { title: string; onPicked: () => void; onSignOut: () => void }) {
+  const [units, setUnits] = useState<{ id: string; name: string }[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<{ units: { id: string; name: string }[] }>("/api/auth/business-units")
+      .then((d) => setUnits(d.units))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load the business units."));
+  }, []);
+  const pick = (id: string | null) => {
+    setBusinessUnitCookie(id);
+    onPicked();
+  };
+  return (
+    <Screen>
+      <TopBar title={title} sub="Pick the business unit" />
+      <main className="flex flex-1 flex-col gap-3 p-4">
+        <p className="text-sm text-ink-muted">This business unit does not use POS. Pick the one whose counters you want to see.</p>
+        {error && <p className="text-sm text-rose-600">{error}</p>}
+        {!units && !error && <Spinner />}
+        {units && (
+          <ul className="flex flex-col gap-2">
+            {units.map((u) => (
+              <li key={u.id}>
+                <button type="button" onClick={() => pick(u.id)} className={cn("flex min-h-12 w-full items-center rounded-xl border border-line bg-surface px-4 text-left text-[15px] font-medium text-ink hover:bg-control", focusRing)}>
+                  {u.name}
+                </button>
+              </li>
+            ))}
+            {units.length > 1 && (
+              <li>
+                <button type="button" onClick={() => pick(null)} className={cn("flex min-h-12 w-full items-center rounded-xl border border-dashed border-line px-4 text-left text-[15px] font-medium text-ink-muted hover:bg-control", focusRing)}>
+                  All business units
+                </button>
+              </li>
+            )}
+          </ul>
+        )}
+        <button type="button" onClick={onSignOut} className={cn("mt-auto min-h-12 rounded-xl border border-line px-5 text-sm font-semibold text-ink", focusRing)}>
+          Sign out
+        </button>
+      </main>
     </Screen>
   );
 }

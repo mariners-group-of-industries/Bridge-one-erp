@@ -1359,6 +1359,8 @@ export default function PurchaseReceivePage() {
                 officeId={printGRN.officeId}
                 officeName={printGRN.officeName}
                 title="Goods Receipt Note (GRN)"
+                termsDomain="PURCHASE"
+                termsDocumentType="PURCHASE_RECEIVE"
                 metaLeft={[
                   ["GRN No", printGRN.grnNumber],
                   ["Supplier Name", printGRN.supplierName],

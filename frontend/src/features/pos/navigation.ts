@@ -1,4 +1,4 @@
-import { Calculator } from "lucide-react";
+import { PosTerminal } from "@/components/icons/pos-terminal";
 import type { NavLink, Workspace } from "@/lib/navigation/types";
 import { paths } from "./paths";
 
@@ -89,7 +89,7 @@ export const posOwner: NavLink = {
 export const posWorkspace: Workspace = {
   id: "pos",
   label: "POS",
-  icon: Calculator,
+  icon: PosTerminal,
   href: paths.dashboard,
   description: "Point of sale operations, counter & offer setup, recipe & costing (R&C), and retail sales reporting.",
   status: "active",
