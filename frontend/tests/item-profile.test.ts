@@ -9,12 +9,14 @@ import { createBusinessUnit } from "@/features/configuration/business-config/com
 import { saveCompany } from "@/features/configuration/business-config/company-profile/server/company.service";
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import type { ItemInput, OpeningStockInput } from "@/features/configuration/entity-master-data/item/schemas/item.schema";
+import { taxSetupLabel } from "@/features/configuration/entity-master-data/item/schemas/tax-setup.schema";
 import { importItems, itemImportTemplate } from "@/features/configuration/entity-master-data/item/server/item-excel";
 import {
   createCategory,
   createDivision,
   createItem,
   createOpeningStock,
+  createTaxSetup,
   createUom,
   deleteCategory,
   getFilterOptions,
@@ -181,6 +183,20 @@ describe("categories, divisions and units", () => {
     await createUom(adminActor, { businessUnitId: unitId, name: "kg" });
     const names = (await getFormOptions(adminActor)).uoms.map((u) => u.name);
     expect(names).toEqual(["Bag", "Kg"]);
+  });
+
+  it("keeps VAT, SD and AIT on the item and lists tax setups with the rates items use", async () => {
+    const created = await createItem(adminActor, base({ vatPercent: "5", sdPercent: "10", aitPercent: "2" }));
+    expect(await getItem(adminActor, created.id)).toMatchObject({ vatPercent: "5", sdPercent: "10", aitPercent: "2" });
+
+    const added = await createTaxSetup(adminActor, { businessUnitId: unitId, vatPercent: "15", sdPercent: "", aitPercent: "" });
+    expect(added).toMatchObject({ vatPercent: "15", sdPercent: "0", aitPercent: "0" });
+    // The same rates again add nothing.
+    await createTaxSetup(adminActor, { businessUnitId: unitId, vatPercent: "15.00", sdPercent: "0", aitPercent: "0" });
+    await expect(createTaxSetup(adminActor, { businessUnitId: unitId, vatPercent: "", sdPercent: "5", aitPercent: "" })).rejects.toThrow(/VAT % is required/);
+
+    const labels = (await getFormOptions(adminActor)).taxSetups.map(taxSetupLabel);
+    expect(labels).toEqual(["VAT-[5%] SD-[10%] AIT-[2%]", "VAT-[15%] SD-[0%] AIT-[0%]"]);
   });
 });
 

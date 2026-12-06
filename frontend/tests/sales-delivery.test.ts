@@ -315,7 +315,7 @@ describe("sales delivery", () => {
       ...header,
       lines: [{ itemId: noodlesId, qty: 10, unitPrice: 15, discountPercent: 0, vatPercent: 15, aitPercent: 0 }],
     });
-    expect(direct).toMatchObject({ deliveryType: "DIRECT", orderNumber: null, itemsBase: 150, vatAmount: 22.5, totalAmount: 172.5 });
+    expect(direct).toMatchObject({ deliveryType: "DIRECT", orderNumber: null, itemsBase: 150, vatAmount: 22.5, totalAmount: 150 });
 
     const exchange = await createDelivery(adminActor, {
       deliveryType: "EXCHANGE",

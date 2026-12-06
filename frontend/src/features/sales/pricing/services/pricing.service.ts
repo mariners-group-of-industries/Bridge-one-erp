@@ -59,7 +59,7 @@ async function resolvePrices(ctx: PricingContext, scope: Scope, qtyOf: Map<strin
   if (itemIds.length === 0) return new Map();
   const day = toDbDate(ctx.date);
   const [items, customerLines, groupSetups, standards, typePrices] = await Promise.all([
-    db().item.findMany({ where: { id: { in: itemIds }, businessUnitId: ctx.businessUnitId }, select: { id: true, salesRate: true, mrp: true } }),
+    db().item.findMany({ where: { id: { in: itemIds }, businessUnitId: ctx.businessUnitId }, select: { id: true, salesRate: true, mrp: true, vatPercent: true, aitPercent: true } }),
     db().customerPriceLine.findMany({
       where: { itemId: { in: itemIds }, setup: { customerId: ctx.customerId, businessUnitId: ctx.businessUnitId, isActive: true } },
       select: { itemId: true, dpPrice: true, tpPrice: true },
@@ -122,6 +122,8 @@ async function resolvePrices(ctx: PricingContext, scope: Scope, qtyOf: Map<strin
       tier: scope.tier,
       minSalesPrice: std ? num(std.minSalesPrice) : null,
       mrp: (std ? num(std.mrp) : null) ?? num(item.mrp),
+      vatPercent: item.vatPercent.toNumber(),
+      aitPercent: item.aitPercent.toNumber(),
     });
   }
   return result;

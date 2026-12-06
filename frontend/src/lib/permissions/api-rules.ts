@@ -100,6 +100,7 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/configuration/entity-master-data/items/categories": { feature: PAGE.item, read: { anyViewIn: MASTER_DATA_READERS } },
   "/api/configuration/entity-master-data/items/divisions": { feature: PAGE.item, read: { anyViewIn: MASTER_DATA_READERS } },
   "/api/configuration/entity-master-data/items/uoms": { feature: PAGE.item, read: { anyViewIn: MASTER_DATA_READERS } },
+  "/api/configuration/entity-master-data/items/tax-setups": { feature: PAGE.item, action: "create" },
   "/api/configuration/entity-master-data/items/form-options": { feature: PAGE.item, read: { anyViewIn: MASTER_DATA_READERS } },
   "/api/configuration/entity-master-data/items/filter-options": { feature: PAGE.item },
   // Ids only (no names/prices): every module marks batch items with the batch icon.
