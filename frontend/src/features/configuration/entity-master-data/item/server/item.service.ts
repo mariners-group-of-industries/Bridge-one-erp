@@ -101,6 +101,7 @@ function columns(data: ItemData) {
     netWeightUnit: orNull(data.netWeightUnit),
     restrictedAge: orNull(data.restrictedAge),
     tracking: data.tracking,
+    allowedWarehouseIds: data.allowedWarehouseIds ?? [],
     barcode: orNull(data.barcode),
     brand: orNull(data.brand),
     salesRate: data.sellingPrice || "0",
@@ -153,6 +154,7 @@ function toDto(record: ItemRecord): ItemDto {
     netWeightUnit: str(record.netWeightUnit),
     restrictedAge: (record.restrictedAge ?? "") as ItemDto["restrictedAge"],
     tracking: record.tracking === "BATCH" ? "BATCH" : "NONE",
+    allowedWarehouseIds: record.allowedWarehouseIds ?? [],
     barcode: str(record.barcode),
     brand: str(record.brand),
     sellingPrice: record.salesRate.toString(),
@@ -320,6 +322,7 @@ export async function listItems(actor: Actor, query: ItemListQuery): Promise<Ite
       printedCode: record.printedCode,
       name: record.name,
       tracking: record.tracking === "BATCH" ? "BATCH" : "NONE",
+    allowedWarehouseIds: record.allowedWarehouseIds ?? [],
       itemType: record.itemType,
       divisionName: record.division?.name ?? null,
       categoryName: chain[1]?.name ?? null,
@@ -385,7 +388,7 @@ export async function setItemActive(actor: Actor, id: string, isActive: boolean)
 
 export async function getFormOptions(actor: Actor): Promise<ItemFormOptions> {
   const unit = { businessUnit: unitScope(actor) };
-  const [businessUnits, divisions, categories, uoms, usedUoms] = await Promise.all([
+  const [businessUnits, divisions, categories, uoms, usedUoms, offices, warehouses] = await Promise.all([
     db().businessUnit.findMany({ where: unitScope(actor), orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db().itemDivision.findMany({ where: unit, orderBy: { name: "asc" }, select: { id: true, name: true, businessUnitId: true } }),
     db().itemCategory.findMany({
@@ -395,6 +398,8 @@ export async function getFormOptions(actor: Actor): Promise<ItemFormOptions> {
     }),
     db().itemUom.findMany({ where: unit, select: { name: true, businessUnitId: true } }),
     db().item.findMany({ where: unit, distinct: ["businessUnitId", "uom"], select: { uom: true, businessUnitId: true } }),
+    db().office.findMany({ where: unit, orderBy: { name: "asc" }, select: { id: true, name: true, businessUnitId: true } }),
+    db().warehouse.findMany({ where: { office: unit }, orderBy: { name: "asc" }, select: { id: true, name: true, officeId: true } }),
   ]);
   // Units added here plus the units existing items already use.
   const seen = new Set<string>();
@@ -411,6 +416,8 @@ export async function getFormOptions(actor: Actor): Promise<ItemFormOptions> {
     divisions,
     categories: categories.map(({ _count, ...category }): CategoryOption => ({ ...category, itemCount: _count.items })),
     uoms: allUoms,
+    offices,
+    warehouses,
   };
 }
 

@@ -250,8 +250,12 @@ describe("supplier ledger and supplier payment report", () => {
     expect((await get(partyLedgerRoute, "party-ledger?type=SUPPLIER&partyId=not-an-id")).status).toBe(400);
 
     const report = await get(otherReportsRoute, "other-reports?type=SUPPLIER_PAYMENT&fromDate=2026-11-01&toDate=2026-11-30");
-    expect(report.json.data).toEqual([expect.objectContaining({ party: "SUP-L1 - Ledger Traders", amount: 40, settles: "On account" })]);
-    expect((await get(otherReportsRoute, "other-reports?type=COLLECTION&fromDate=2026-11-01&toDate=2026-11-30")).json.data).toEqual([]);
+    // The report answers a per-day summary and the payment lines behind it.
+    expect(report.json.data.details).toEqual([expect.objectContaining({ party: "SUP-L1 - Ledger Traders", amount: 40, settles: "On account" })]);
+    expect(report.json.data.summary).toHaveLength(1);
+    const collections = (await get(otherReportsRoute, "other-reports?type=COLLECTION&fromDate=2026-11-01&toDate=2026-11-30")).json.data;
+    expect(collections.details).toEqual([]);
+    expect(collections.summary).toEqual([]);
   });
 });
 

@@ -28,6 +28,7 @@ import {
   type ItemInput,
 } from "../schemas/item.schema";
 import { itemApi } from "../services/item.api";
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 
 type FormState = Omit<Required<ItemInput>, "itemType" | "restrictedAge" | "tracking"> & {
   itemType: string;
@@ -89,6 +90,7 @@ const EMPTY: FormState = {
   netWeightUnit: "",
   restrictedAge: "",
   tracking: "NONE",
+  allowedWarehouseIds: [],
   barcode: "",
   brand: "",
   sellingPrice: "",
@@ -290,6 +292,23 @@ function ItemEditor({ itemId, title, initial, options, onOptionsChange, onSavedN
   const level2 = categories.filter((c) => form.categoryId && c.parentId === form.categoryId);
   const level3 = categories.filter((c) => form.subCategoryId && c.parentId === form.subCategoryId);
   const uomOptions = ofUnit(options.uoms).map((u) => ({ value: u.name, label: u.name }));
+  const unitOffices = useMemo(
+    () => (options.offices ?? []).filter((o) => !unit || o.businessUnitId === unit),
+    [options.offices, unit],
+  );
+  const unitWarehouses = useMemo(() => {
+    const officeIds = new Set(unitOffices.map((o) => o.id));
+    return (options.warehouses ?? []).filter((w) => officeIds.has(w.officeId));
+  }, [options.warehouses, unitOffices]);
+  const [selectedOfficeIds, setSelectedOfficeIds] = useState<string[]>(() => {
+    if (!initial.allowedWarehouseIds?.length) return [];
+    const whOffice = new Map((options.warehouses ?? []).map((w) => [w.id, w.officeId]));
+    return [...new Set(initial.allowedWarehouseIds.map((id) => whOffice.get(id)).filter((id): id is string => Boolean(id)))];
+  });
+  const visibleWarehouses = useMemo(
+    () => (selectedOfficeIds.length ? unitWarehouses.filter((w) => selectedOfficeIds.includes(w.officeId)) : unitWarehouses),
+    [unitWarehouses, selectedOfficeIds],
+  );
   // Keep an existing item's unit selectable even if it isn't in the list.
   const withCurrent = (list: { value: string; label: string }[], value: string) =>
     value && !list.some((o) => o.value === value) ? [{ value, label: value }, ...list] : list;
@@ -330,7 +349,13 @@ function ItemEditor({ itemId, title, initial, options, onOptionsChange, onSavedN
     }
     setSaving(mode);
     try {
-      const payload = form as ItemInput;
+      const effectiveAllowedWarehouses =
+        form.allowedWarehouseIds.length > 0
+          ? form.allowedWarehouseIds
+          : selectedOfficeIds.length > 0
+            ? visibleWarehouses.map((w) => w.id)
+            : [];
+      const payload = { ...form, allowedWarehouseIds: effectiveAllowedWarehouses } as ItemInput;
       const saved = itemId ? await itemApi.update(itemId, payload) : await itemApi.create(payload);
       toast.success(`Item ${saved.code} saved.`);
       if (embedded) {
@@ -751,20 +776,33 @@ function ItemEditor({ itemId, title, initial, options, onOptionsChange, onSavedN
                   )}
                 </Field>
                 <Field label="Office" error={err("office")}>
-                  {(id) => <Input id={id} placeholder="Office" value={form.office || "Head Office"} maxLength={100} onChange={text("office")} />}
+                  {() => (
+                    <FilterMultiSelect
+                      options={unitOffices.map((o) => ({ value: o.id, label: o.name }))}
+                      value={selectedOfficeIds}
+                      onChange={(nextOffices) => {
+                        setSelectedOfficeIds(nextOffices);
+                        if (nextOffices.length > 0) {
+                          const validWh = new Set(
+                            unitWarehouses.filter((w) => nextOffices.includes(w.officeId)).map((w) => w.id),
+                          );
+                          setForm((prev) => ({
+                            ...prev,
+                            allowedWarehouseIds: prev.allowedWarehouseIds.filter((id) => validWh.has(id)),
+                          }));
+                        }
+                      }}
+                      placeholder="All Offices"
+                    />
+                  )}
                 </Field>
-                <Field label="Warehouse" error={err("warehouse")}>
-                  {(id) => (
-                    <Select
-                      id={id}
-                      placeholder="Select Warehouse"
-                      value={form.warehouse}
-                      options={[
-                        { value: "Main Warehouse", label: "Main Warehouse" },
-                        { value: "Finished Goods WH", label: "Finished Goods WH" },
-                        { value: "Central WH", label: "Central WH" },
-                      ]}
-                      onChange={text("warehouse")}
+                <Field label="Warehouse" error={err("allowedWarehouseIds")}>
+                  {() => (
+                    <FilterMultiSelect
+                      options={visibleWarehouses.map((w) => ({ value: w.id, label: w.name }))}
+                      value={form.allowedWarehouseIds}
+                      onChange={(next) => setForm((prev) => ({ ...prev, allowedWarehouseIds: next }))}
+                      placeholder={selectedOfficeIds.length > 0 ? "All Warehouses (selected offices)" : "All Warehouses"}
                     />
                   )}
                 </Field>

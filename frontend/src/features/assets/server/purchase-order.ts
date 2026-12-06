@@ -25,8 +25,7 @@ interface PoLinePayload {
  * discount and the linked requisition (which must be approved). Returns what is stored.
  */
 export async function preparePurchaseOrder(prisma: Client, unitIds: string[], body: Record<string, unknown>) {
-  const supplierName = String(body.supplierName ?? "").trim();
-  if (!supplierName) throw badRequest("Supplier / Vendor name is required.");
+  let supplierName = String(body.supplierName ?? "").trim();
 
   const rawLines = Array.isArray(body.lines) ? (body.lines as PoLinePayload[]) : [];
   const validLines = rawLines.filter((l) => String(l.itemName ?? "").trim());
@@ -38,6 +37,14 @@ export async function preparePurchaseOrder(prisma: Client, unitIds: string[], bo
   const locationId = text(body.locationId);
   await assertLocationInOffice(locationId, officeId);
   const supplierId = text(body.supplierId);
+  // A supplier from the master must belong to the user's business units; its master name is kept,
+  // so the asset's payable posts against the right supplier in Accounts and Purchase.
+  if (supplierId) {
+    const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, businessUnitId: { in: unitIds } }, select: { name: true } });
+    if (!supplier) throw badRequest("Supplier not found.");
+    supplierName = supplier.name;
+  }
+  if (!supplierName) throw badRequest("Supplier / Vendor name is required.");
   const requisitionId = text(body.requisitionId);
 
   const [office, location, categories, reqRec] = await Promise.all([
