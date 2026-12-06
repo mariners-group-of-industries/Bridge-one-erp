@@ -5218,6 +5218,9 @@ model PosCounter {
   warehouse    Warehouse    @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   sales        PosSale[]
   devices      PosDevice[]
+  sessions       PosSession[]
+  orders         PosOrder[]
+  kitchenTickets PosKitchenTicket[]
 
   @@unique([businessUnitId, code])
   @@map("pos_counters")
@@ -5253,15 +5256,21 @@ model PosSale {
   voidedBy       String?          @db.VarChar(150)
   voidedAt       DateTime?        @db.Timestamptz(3)
   createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  /// Cash session open at the counter when the sale was made (session totals, closing count).
+  sessionId      String?          @db.Uuid
+  /// The Pay Later order this sale settled, if any.
+  orderId        String?          @db.Uuid
 
   businessUnit BusinessUnit  @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   counter      PosCounter    @relation(fields: [counterId], references: [id], onDelete: Restrict)
   warehouse    Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  session      PosSession?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   lines        PosSaleLine[]
 
   @@unique([businessUnitId, number])
   @@index([businessUnitId, saleDate])
   @@index([counterId])
+  @@index([sessionId])
   @@map("pos_sales")
 }
 
@@ -5373,6 +5382,127 @@ model PosActivityLog {
   @@index([businessUnitId, createdAt])
   @@index([businessUnitId, type, createdAt])
   @@map("pos_activity_logs")
+}
+
+/// A cashier's shift at a counter: opened with a cash float, closed with a cash count.
+/// One OPEN session per counter at a time (checked under a lock on the counter row).
+model PosSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  businessUnitId String    @db.Uuid
+  counterId      String    @db.Uuid
+  number         String    @db.VarChar(30)
+  /// OPEN | CLOSED
+  status         String    @default("OPEN") @db.VarChar(10)
+  openingCash    Decimal   @default(0) @db.Decimal(14, 2)
+  openingNote    String?   @db.VarChar(300)
+  openedBy       String    @db.VarChar(150)
+  openedAt       DateTime  @default(now()) @db.Timestamptz(3)
+  closingCash    Decimal?  @db.Decimal(14, 2)
+  /// Opening cash + cash taken during the session, worked out when it is closed.
+  expectedCash   Decimal?  @db.Decimal(14, 2)
+  closingNote    String?   @db.VarChar(300)
+  /// Totals frozen at closing (sales, voids, per payment method) for the Z report.
+  summary        Json?
+  closedBy       String?   @db.VarChar(150)
+  closedAt       DateTime? @db.Timestamptz(3)
+
+  counter PosCounter @relation(fields: [counterId], references: [id], onDelete: Restrict)
+  sales   PosSale[]
+  orders  PosOrder[]
+
+  @@unique([businessUnitId, number])
+  @@index([counterId, status])
+  @@index([businessUnitId, openedAt])
+  @@map("pos_sessions")
+}
+
+/// An order taken at a counter and paid later (Pay Later / dine-in tab), or held.
+/// Billing it creates a normal PosSale (stock leaves then) and marks the order BILLED.
+model PosOrder {
+  id              String    @id @default(uuid()) @db.Uuid
+  businessUnitId  String    @db.Uuid
+  counterId       String    @db.Uuid
+  sessionId       String?   @db.Uuid
+  number          String    @db.VarChar(30)
+  /// DINE_IN | PICKUP | DELIVERY
+  orderType       String    @default("DINE_IN") @db.VarChar(12)
+  /// HELD | OPEN | BILLED | CANCELLED
+  status          String    @default("OPEN") @db.VarChar(10)
+  /// Tables the order sits at: [{ id, name }].
+  tables          Json?
+  tableRef        String?   @db.VarChar(200)
+  guestCount      Int?
+  customerName    String?   @db.VarChar(150)
+  customerMobile  String?   @db.VarChar(30)
+  deliveryAddress String?   @db.VarChar(300)
+  note            String?   @db.VarChar(300)
+  saleId          String?   @unique @db.Uuid
+  cancelReason    String?   @db.VarChar(300)
+  createdBy       String    @db.VarChar(150)
+  updatedBy       String    @db.VarChar(150)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  billedAt        DateTime? @db.Timestamptz(3)
+  cancelledAt     DateTime? @db.Timestamptz(3)
+
+  counter PosCounter         @relation(fields: [counterId], references: [id], onDelete: Restrict)
+  session PosSession?        @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  lines   PosOrderLine[]
+  tickets PosKitchenTicket[]
+
+  @@unique([businessUnitId, number])
+  @@index([counterId, status])
+  @@index([businessUnitId, createdAt])
+  @@map("pos_orders")
+}
+
+model PosOrderLine {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @db.Uuid
+  lineNo    Int
+  itemId    String   @db.Uuid
+  qty       Decimal  @db.Decimal(14, 3)
+  rate      Decimal  @db.Decimal(14, 2)
+  /// Kitchen note for this line ("no onion").
+  note      String?  @db.VarChar(200)
+  /// The kitchen ticket that sent this line to the kitchen; null = not sent yet.
+  ticketId  String?  @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  order  PosOrder          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticket PosKitchenTicket? @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([ticketId])
+  @@map("pos_order_lines")
+}
+
+/// A kitchen order token (KOT): the lines sent to the kitchen in one go.
+model PosKitchenTicket {
+  id             String    @id @default(uuid()) @db.Uuid
+  businessUnitId String    @db.Uuid
+  counterId      String    @db.Uuid
+  orderId        String    @db.Uuid
+  number         String    @db.VarChar(30)
+  /// QUEUED | PREPARING | READY | SERVED | CANCELLED
+  status         String    @default("QUEUED") @db.VarChar(12)
+  createdBy      String    @db.VarChar(150)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  startedAt      DateTime? @db.Timestamptz(3)
+  readyAt        DateTime? @db.Timestamptz(3)
+  servedAt       DateTime? @db.Timestamptz(3)
+  /// When a till printed the token. Tills print their own tickets at once; tickets from the
+  /// Waiter App stay null until one till of the counter claims and prints them.
+  printedAt      DateTime? @db.Timestamptz(3)
+
+  counter PosCounter     @relation(fields: [counterId], references: [id], onDelete: Restrict)
+  order   PosOrder       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lines   PosOrderLine[]
+
+  @@unique([businessUnitId, number])
+  @@index([counterId, status])
+  @@index([orderId])
+  @@map("pos_kitchen_tickets")
 }
 
 /// Which GL account each automatic posting role uses (Accounts › Posting Setup).

@@ -23,6 +23,7 @@ import { PURCHASE_QUERY_KEYS, downloadCsv, localToday, uploadPurchaseBulk } from
 import { SearchableCombobox } from "@/features/purchase/components/PurchaseFormShared";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { usePurchasePermissions } from "@/features/purchase/lib/usePurchasePermissions";
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 
 type ReqStatus = PurchaseRequisition["status"];
 const AWAITING_APPROVAL: ReqStatus[] = ["DRAFT", "SUBMITTED", "PENDING_APPROVAL"];
@@ -91,15 +92,15 @@ export default function RequisitionsView() {
 
   // Filters state (matching Managerium ERP exact filter bar)
   const [search, setSearch] = useState("");
-  const [selectedOffice, setSelectedOffice] = useState("ALL");
-  const [selectedWarehouse, setSelectedWarehouse] = useState("ALL");
-  const [selectedRequestType, setSelectedRequestType] = useState("ALL");
-  const [selectedSection, setSelectedSection] = useState("ALL");
-  const [selectedInventoryType, setSelectedInventoryType] = useState("ALL");
-  const [selectedStatus, setSelectedStatus] = useState("ALL");
-  const [selectedBuyerOffice, setSelectedBuyerOffice] = useState("ALL");
-  const [summaryCategory, setSummaryCategory] = useState("ALL");
-  const [summarySubCategory, setSummarySubCategory] = useState("ALL");
+  const [selectedOffice, setSelectedOffice] = useState<string[]>([]);
+  const [selectedWarehouse, setSelectedWarehouse] = useState<string[]>([]);
+  const [selectedRequestType, setSelectedRequestType] = useState<string[]>([]);
+  const [selectedSection, setSelectedSection] = useState<string[]>([]);
+  const [selectedInventoryType, setSelectedInventoryType] = useState<string[]>([]);
+  const [selectedStatus, setSelectedStatus] = useState<string[]>([]);
+  const [selectedBuyerOffice, setSelectedBuyerOffice] = useState<string[]>([]);
+  const [summaryCategory, setSummaryCategory] = useState<string[]>([]);
+  const [summarySubCategory, setSummarySubCategory] = useState<string[]>([]);
   const [isRemainingDetails, setIsRemainingDetails] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -137,7 +138,7 @@ export default function RequisitionsView() {
   const { data: warehouses } = useQuery<Warehouse[]>({
     queryKey: ["warehouses", selectedOffice],
     queryFn: () => {
-      const p = selectedOffice && selectedOffice !== "ALL" ? `?officeId=${selectedOffice}` : "";
+      const p = selectedOffice.length === 1 ? `?officeId=${selectedOffice[0]}` : "";
       return fetchApi(`/master/warehouses${p}`);
     },
   });
@@ -147,29 +148,28 @@ export default function RequisitionsView() {
     queryFn: () => fetchApi("/master/warehouses"),
   });
 
-  // Dynamically filter warehouses in-memory according to the selected Office.
-  // When no office is selected (ALL), no warehouses should be available/selectable.
-  const isOfficeSelected = Boolean(selectedOffice && selectedOffice !== "ALL");
+  // Dynamically filter warehouses in-memory according to the selected Office(s).
+  // When no office is selected, no warehouses should be available/selectable.
+  const isOfficeSelected = selectedOffice.length > 0;
 
   const filteredWarehouses = useMemo(() => {
     if (!isOfficeSelected) return [];
     const list = allWarehouses ?? warehouses ?? [];
-    return list.filter((w) => w.officeId === selectedOffice);
+    return list.filter((w) => selectedOffice.includes(w.officeId));
   }, [allWarehouses, warehouses, selectedOffice, isOfficeSelected]);
 
-  // When office filter changes, update office and reset warehouse filter to ALL
-  const handleOfficeChange = (newOffice: string) => {
+  // When office filter changes, update office and reset warehouse filter
+  const handleOfficeChange = (newOffice: string[]) => {
     setSelectedOffice(newOffice);
-    setSelectedWarehouse("ALL");
+    setSelectedWarehouse([]);
   };
 
-  // If no office is selected or selected warehouse is not valid for chosen office, treat as ALL
+  // Keep only warehouses valid for chosen office(s)
   const effectiveWarehouse = useMemo(() => {
-    if (!isOfficeSelected || selectedWarehouse === "ALL") return "ALL";
-    if (filteredWarehouses.length > 0 && !filteredWarehouses.some((w) => w.id === selectedWarehouse)) {
-      return "ALL";
-    }
-    return selectedWarehouse;
+    if (!isOfficeSelected || selectedWarehouse.length === 0) return [];
+    if (filteredWarehouses.length === 0) return [];
+    const valid = new Set(filteredWarehouses.map((w) => w.id));
+    return selectedWarehouse.filter((id) => valid.has(id));
   }, [isOfficeSelected, selectedWarehouse, filteredWarehouses]);
   const { data: itemsCatalog } = useQuery<Item[]>({
     queryKey: ["items"],
@@ -205,17 +205,29 @@ export default function RequisitionsView() {
     ],
     queryFn: () => {
       const params = new URLSearchParams();
-      if (selectedOffice !== "ALL") params.append("officeId", selectedOffice);
-      if (effectiveWarehouse !== "ALL") params.append("warehouseId", effectiveWarehouse);
-      if (selectedStatus !== "ALL") params.append("status", selectedStatus);
-      if (selectedRequestType !== "ALL") params.append("requestType", selectedRequestType);
-      if (selectedSection !== "ALL") params.append("section", selectedSection);
+      if (selectedOffice.length === 1) params.append("officeId", selectedOffice[0]);
+      if (effectiveWarehouse.length === 1) params.append("warehouseId", effectiveWarehouse[0]);
+      if (selectedStatus.length === 1) params.append("status", selectedStatus[0]);
+      if (selectedRequestType.length === 1) params.append("requestType", selectedRequestType[0]);
+      if (selectedSection.length === 1) params.append("section", selectedSection[0]);
       if (search) params.append("search", search);
       if (fromDate) params.append("fromDate", fromDate);
       if (toDate) params.append("toDate", toDate);
       return fetchApi(`/purchase/requisitions?${params.toString()}`);
     },
   });
+
+  const filteredRequisitions = useMemo(() => {
+    return (requisitions ?? []).filter((r) => {
+      if (selectedOffice.length > 0 && !selectedOffice.includes(r.officeId)) return false;
+      if (effectiveWarehouse.length > 0 && !effectiveWarehouse.includes(r.warehouseId)) return false;
+      if (selectedStatus.length > 0 && !selectedStatus.includes(r.status)) return false;
+      if (selectedRequestType.length > 0 && !selectedRequestType.includes(r.requestType)) return false;
+      if (selectedSection.length > 0 && !selectedSection.includes(r.department || "")) return false;
+      if (selectedBuyerOffice.length > 0 && !selectedBuyerOffice.includes(r.officeId)) return false;
+      return true;
+    });
+  }, [requisitions, selectedOffice, effectiveWarehouse, selectedStatus, selectedRequestType, selectedSection, selectedBuyerOffice]);
 
   // "New PR from this one" form state (filled from the source requisition when the dialog opens)
   const [formOfficeId, setFormOfficeId] = useState("");
@@ -413,7 +425,7 @@ export default function RequisitionsView() {
 
   // Export CSV: exactly the rows on screen (all filters applied).
   const handleExport = () => {
-    const rows = requisitions ?? [];
+    const rows = filteredRequisitions;
     if (!rows.length) {
       toast.info("No requisitions to export.");
       return;
@@ -464,7 +476,7 @@ export default function RequisitionsView() {
   // Section filter: the departments configured on employee profiles, plus any older ones still on requisitions.
   const sectionOptions = React.useMemo(
     () =>
-      [...new Set([...(formOptions?.employees ?? []).map((e) => e.department), ...(requisitions ?? []).map((r) => r.department), selectedSection])]
+      [...new Set([...(formOptions?.employees ?? []).map((e) => e.department), ...(requisitions ?? []).map((r) => r.department), ...selectedSection])]
         .filter((s) => s && s !== "ALL")
         .sort(),
     [formOptions, requisitions, selectedSection],
@@ -717,7 +729,7 @@ export default function RequisitionsView() {
 
   // Summary computations for REQUISITION SUMMARY tab
   const departmentSummary = React.useMemo(() => {
-    if (!requisitions) return [];
+    if (!filteredRequisitions.length) return [];
     const deptMap = new Map<
       string,
       {
@@ -732,7 +744,7 @@ export default function RequisitionsView() {
       }
     >();
 
-    requisitions.forEach((r) => {
+    filteredRequisitions.forEach((r) => {
       const dept = r.department || "General";
       if (!deptMap.has(dept)) {
         deptMap.set(dept, {
@@ -757,11 +769,11 @@ export default function RequisitionsView() {
     });
 
     return Array.from(deptMap.values()).sort((a, b) => b.totalAmount - a.totalAmount);
-  }, [requisitions]);
+  }, [filteredRequisitions]);
 
   // Item-wise summary for REQUISITION SUMMARY tab
   const itemWiseSummary = React.useMemo(() => {
-    if (!requisitions) return [];
+    if (!filteredRequisitions.length) return [];
     const itemMap = new Map<
       string,
       {
@@ -780,7 +792,7 @@ export default function RequisitionsView() {
       }
     >();
 
-    requisitions.forEach((r) => {
+    filteredRequisitions.forEach((r) => {
       r.items?.forEach((it) => {
         const key = it.itemId || it.itemCode;
         if (!itemMap.has(key)) {
@@ -827,13 +839,13 @@ export default function RequisitionsView() {
         };
       })
       .filter((it) => {
-        if (summaryCategory !== "ALL" && it.category !== summaryCategory) return false;
-        if (summarySubCategory !== "ALL" && it.subCategory !== summarySubCategory) return false;
+        if (summaryCategory.length > 0 && !summaryCategory.includes(it.category)) return false;
+        if (summarySubCategory.length > 0 && !summarySubCategory.includes(it.subCategory)) return false;
         if (isRemainingDetails && it.totalBalanceQty <= 0) return false;
         return true;
       })
       .sort((a, b) => b.totalAmount - a.totalAmount);
-  }, [requisitions, itemsCatalog, summaryCategory, summarySubCategory, isRemainingDetails]);
+  }, [filteredRequisitions, itemsCatalog, summaryCategory, summarySubCategory, isRemainingDetails]);
 
   const totalSummaryMetrics = React.useMemo(() => {
     if (!requisitions) return { count: 0, amount: 0, pending: 0, approved: 0, converted: 0 };
@@ -930,18 +942,12 @@ export default function RequisitionsView() {
               <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Office
               </label>
-              <select
+              <FilterMultiSelect
+                options={(offices ?? []).map((o) => ({ value: o.id, label: o.name }))}
                 value={selectedOffice}
-                onChange={(e) => handleOfficeChange(e.target.value)}
-                className="w-full h-8 border border-line-strong rounded px-2.5 py-1 text-xs text-ink-muted bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-              >
-                <option value="ALL">Office</option>
-                {offices?.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
+                onChange={handleOfficeChange}
+                placeholder="Office"
+              />
             </div>
 
             {/* 2. Warehouse */}
@@ -949,19 +955,13 @@ export default function RequisitionsView() {
               <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Warehouse
               </label>
-              <select
+              <FilterMultiSelect
+                options={filteredWarehouses.map((w) => ({ value: w.id, label: w.name }))}
                 value={effectiveWarehouse}
-                onChange={(e) => setSelectedWarehouse(e.target.value)}
+                onChange={setSelectedWarehouse}
                 disabled={!isOfficeSelected}
-                className="w-full h-8 border border-line-strong rounded px-2.5 py-1 text-xs text-ink-muted bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 disabled:bg-control disabled:text-ink-faint disabled:cursor-not-allowed disabled:border-line"
-              >
-                <option value="ALL">Warehouse</option>
-                {filteredWarehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="Warehouse"
+              />
             </div>
 
             {/* 3. Request Type */}
@@ -969,17 +969,17 @@ export default function RequisitionsView() {
               <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Request Type
               </label>
-              <select
+              <FilterMultiSelect
+                options={[
+                  { value: "LOCAL", label: "LOCAL" },
+                  { value: "IMPORT", label: "IMPORT" },
+                  { value: "URGENT", label: "URGENT" },
+                  { value: "INTER_BRANCH", label: "INTER_BRANCH" },
+                ]}
                 value={selectedRequestType}
-                onChange={(e) => setSelectedRequestType(e.target.value)}
-                className="w-full h-8 border border-line-strong rounded px-2.5 py-1 text-xs text-ink-muted bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-              >
-                <option value="ALL">Request Type</option>
-                <option value="LOCAL">LOCAL</option>
-                <option value="IMPORT">IMPORT</option>
-                <option value="URGENT">URGENT</option>
-                <option value="INTER_BRANCH">INTER_BRANCH</option>
-              </select>
+                onChange={setSelectedRequestType}
+                placeholder="Request Type"
+              />
             </div>
 
             {/* 4. Section */}
@@ -987,18 +987,12 @@ export default function RequisitionsView() {
               <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Section
               </label>
-              <select
+              <FilterMultiSelect
+                options={sectionOptions.map((s) => ({ value: s, label: s }))}
                 value={selectedSection}
-                onChange={(e) => setSelectedSection(e.target.value)}
-                className="w-full h-8 border border-line-strong rounded px-2.5 py-1 text-xs text-ink-muted bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-              >
-                <option value="ALL">Section</option>
-                {sectionOptions.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedSection}
+                placeholder="Section"
+              />
             </div>
 
             {/* 5. Inventory Type */}
@@ -1006,26 +1000,12 @@ export default function RequisitionsView() {
               <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Inventory Type
               </label>
-              <div className="relative">
-                <select
-                  value={selectedInventoryType}
-                  onChange={(e) => setSelectedInventoryType(e.target.value)}
-                  className="w-full h-8 border border-line-strong rounded px-2.5 pr-7 py-1 text-xs text-ink bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                >
-                  <option value="ALL">All</option>
-                  <option value="Inventory Item">Inventory Item</option>
-                </select>
-                {selectedInventoryType !== "ALL" && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedInventoryType("ALL")}
-                    className="absolute right-6 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
-                    aria-label="Clear inventory type"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
+              <FilterMultiSelect
+                options={[{ value: "Inventory Item", label: "Inventory Item" }]}
+                value={selectedInventoryType}
+                onChange={setSelectedInventoryType}
+                placeholder="All"
+              />
             </div>
           </div>
 
@@ -1062,20 +1042,20 @@ export default function RequisitionsView() {
               <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Status
               </label>
-              <select
+              <FilterMultiSelect
+                options={[
+                  { value: "DRAFT", label: "Draft" },
+                  { value: "SUBMITTED", label: "Submitted" },
+                  { value: "PENDING_APPROVAL", label: "Pending Approval" },
+                  { value: "APPROVED", label: "Approved" },
+                  { value: "CONVERTED_TO_PO", label: "Converted to PO" },
+                  { value: "REJECTED", label: "Rejected" },
+                  { value: "CANCELLED", label: "Cancelled" },
+                ]}
                 value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value)}
-                className="w-full h-8 border border-line-strong rounded px-2.5 py-1 text-xs text-ink-muted bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-              >
-                <option value="ALL">Status</option>
-                <option value="DRAFT">Draft</option>
-                <option value="SUBMITTED">Submitted</option>
-                <option value="PENDING_APPROVAL">Pending Approval</option>
-                <option value="APPROVED">Approved</option>
-                <option value="CONVERTED_TO_PO">Converted to PO</option>
-                <option value="REJECTED">Rejected</option>
-                <option value="CANCELLED">Cancelled</option>
-              </select>
+                onChange={setSelectedStatus}
+                placeholder="Status"
+              />
             </div>
 
             {/* 4. Buyer Office */}
@@ -1083,20 +1063,12 @@ export default function RequisitionsView() {
               <label className="block text-[12px] font-medium text-ink-muted mb-1">
                 Buyer Office
               </label>
-              <select
+              <FilterMultiSelect
+                options={(offices ?? []).map((o) => ({ value: o.id, label: o.name }))}
                 value={selectedBuyerOffice}
-                onChange={(e) => {
-                  setSelectedBuyerOffice(e.target.value);
-                }}
-                className="w-full h-8 border border-line-strong rounded px-2.5 py-1 text-xs text-ink-muted bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-              >
-                <option value="ALL">Buyer Office</option>
-                {offices?.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedBuyerOffice}
+                placeholder="Buyer Office"
+              />
             </div>
 
             {/* 5. Action Buttons (View & EXCEL) */}
@@ -1119,25 +1091,26 @@ export default function RequisitionsView() {
               >
                 EXCEL
               </button>
-              {(selectedOffice !== "ALL" ||
-                selectedWarehouse !== "ALL" ||
-                selectedRequestType !== "ALL" ||
-                selectedSection !== "ALL" ||
-                selectedInventoryType !== "ALL" ||
-                selectedStatus !== "ALL" ||
+              {(selectedOffice.length > 0 ||
+                selectedWarehouse.length > 0 ||
+                selectedRequestType.length > 0 ||
+                selectedSection.length > 0 ||
+                selectedInventoryType.length > 0 ||
+                selectedStatus.length > 0 ||
+                selectedBuyerOffice.length > 0 ||
                 fromDate !== "" ||
                 toDate !== "" ||
                 search !== "") && (
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedOffice("ALL");
-                      setSelectedWarehouse("ALL");
-                      setSelectedRequestType("ALL");
-                      setSelectedSection("ALL");
-                      setSelectedInventoryType("ALL");
-                      setSelectedStatus("ALL");
-                      setSelectedBuyerOffice("ALL");
+                      setSelectedOffice([]);
+                      setSelectedWarehouse([]);
+                      setSelectedRequestType([]);
+                      setSelectedSection([]);
+                      setSelectedInventoryType([]);
+                      setSelectedStatus([]);
+                      setSelectedBuyerOffice([]);
                       setFromDate("");
                       setToDate("");
                       setSearch("");
@@ -1156,7 +1129,7 @@ export default function RequisitionsView() {
         <div className="flex-1 min-h-0">
           <DataTable
             columns={columns}
-            data={requisitions || []}
+            data={filteredRequisitions}
             loading={isLoading}
             pageSize={50}
             emptyMessage="No requisitions found matching the selected criteria."
@@ -1173,34 +1146,22 @@ export default function RequisitionsView() {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 mb-3.5">
             <div>
               <label className="block text-xs font-semibold text-ink-muted mb-1.5">Office</label>
-              <select
+              <FilterMultiSelect
+                options={(offices ?? []).map((o) => ({ value: o.id, label: o.name }))}
                 value={selectedOffice}
-                onChange={(e) => handleOfficeChange(e.target.value)}
-                className="w-full h-9 border border-line-strong rounded px-2.5 py-1.5 text-xs text-ink-muted bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="ALL">All</option>
-                {offices?.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
+                onChange={handleOfficeChange}
+                placeholder="All"
+              />
             </div>
             <div>
               <label className="block text-xs font-semibold text-ink-muted mb-1.5">Warehouse</label>
-              <select
+              <FilterMultiSelect
+                options={filteredWarehouses.map((w) => ({ value: w.id, label: w.name }))}
                 value={effectiveWarehouse}
-                onChange={(e) => setSelectedWarehouse(e.target.value)}
+                onChange={setSelectedWarehouse}
                 disabled={!isOfficeSelected}
-                className="w-full h-9 border border-line-strong rounded px-2.5 py-1.5 text-xs text-ink-muted bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-control disabled:text-ink-faint disabled:cursor-not-allowed disabled:border-line"
-              >
-                <option value="ALL">All</option>
-                {filteredWarehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="All"
+              />
             </div>
             <div>
               <label className="block text-xs font-semibold text-ink-muted mb-1.5">From Date</label>
@@ -1222,65 +1183,47 @@ export default function RequisitionsView() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-ink-muted mb-1.5">Category</label>
-              <select
+              <FilterMultiSelect
+                options={Array.from(new Set((itemsCatalog ?? []).map((i) => i.category).filter(Boolean)))
+                  .sort()
+                  .map((cat) => ({ value: cat, label: cat }))}
                 value={summaryCategory}
-                onChange={(e) => {
-                  setSummaryCategory(e.target.value);
-                  setSummarySubCategory("ALL");
+                onChange={(next) => {
+                  setSummaryCategory(next);
+                  setSummarySubCategory([]);
                 }}
-                className="w-full h-9 border border-line-strong rounded px-2.5 py-1.5 text-xs text-ink-muted bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="ALL">All</option>
-                {Array.from(new Set((itemsCatalog ?? []).map((i) => i.category).filter(Boolean))).sort().map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+                placeholder="All"
+              />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 items-end">
             <div>
               <label className="block text-xs font-semibold text-ink-muted mb-1.5">Sub Category</label>
-              <select
-                value={summarySubCategory}
-                onChange={(e) => setSummarySubCategory(e.target.value)}
-                className="w-full h-9 border border-line-strong rounded px-2.5 py-1.5 text-xs text-ink-muted bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="ALL">All</option>
-                {Array.from(
+              <FilterMultiSelect
+                options={Array.from(
                   new Set(
                     (itemsCatalog ?? [])
-                      .filter((i) => summaryCategory === "ALL" || i.category === summaryCategory)
+                      .filter((i) => summaryCategory.length === 0 || summaryCategory.includes(i.category))
                       .map((i) => i.subCategory || "")
                       .filter(Boolean)
                   )
                 )
                   .sort()
-                  .map((sub) => (
-                    <option key={sub} value={sub}>
-                      {sub}
-                    </option>
-                  ))}
-              </select>
+                  .map((sub) => ({ value: sub, label: sub }))}
+                value={summarySubCategory}
+                onChange={setSummarySubCategory}
+                placeholder="All"
+              />
             </div>
             <div>
               <label className="block text-xs font-semibold text-ink-muted mb-1.5">Buyer Office</label>
-              <select
+              <FilterMultiSelect
+                options={(offices ?? []).map((o) => ({ value: o.id, label: o.name }))}
                 value={selectedBuyerOffice}
-                onChange={(e) => {
-                  setSelectedBuyerOffice(e.target.value);
-                }}
-                className="w-full h-9 border border-line-strong rounded px-2.5 py-1.5 text-xs text-ink-muted bg-surface focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="ALL">Buyer Office</option>
-                {offices?.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedBuyerOffice}
+                placeholder="Buyer Office"
+              />
             </div>
             <label className="flex h-9 cursor-pointer items-center gap-2 text-xs text-ink-muted">
               <input
@@ -1490,7 +1433,7 @@ export default function RequisitionsView() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setSelectedSection(d.department);
+                                  setSelectedSection([d.department]);
                                   handleTabChange("PURCHASE_REQUISITION");
                                 }}
                                 className="px-2.5 py-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline font-semibold"

@@ -27,6 +27,7 @@ import { NativeDateInput } from "@/components/ui/date-input";
 import { formatDate } from "@/lib/format";
 import { InfiniteScrollFooter, useGrowingList } from "@/components/ui/infinite-scroll";
 import { BatchItemMark, generateBatchCode, useBatchItemIds } from "@/components/ui/batch-mark";
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 
 const parsePoTag = (notes: string | undefined, prefix: string): string => {
   if (!notes) return "";
@@ -163,18 +164,18 @@ export default function PurchaseReceivePage() {
   const [search, setSearch] = useState("");
 
   // Approved PO tab filters
-  const [poOfficeFilter, setPoOfficeFilter] = useState("ALL");
-  const [poSupplierFilter, setPoSupplierFilter] = useState("ALL");
-  const [poStatusFilter, setPoStatusFilter] = useState("ALL");
+  const [poOfficeFilter, setPoOfficeFilter] = useState<string[]>([]);
+  const [poSupplierFilter, setPoSupplierFilter] = useState<string[]>([]);
+  const [poStatusFilter, setPoStatusFilter] = useState<string[]>([]);
   const [poExpDate, setPoExpDate] = useState("");
   const [poFromDate, setPoFromDate] = useState("");
   const [poToDate, setPoToDate] = useState("");
 
   // Received PO tab filters
-  const [recOfficeFilter, setRecOfficeFilter] = useState("ALL");
-  const [grnTypeFilter, setGrnTypeFilter] = useState("ALL");
-  const [lcNoFilter, setLcNoFilter] = useState("ALL");
-  const [itemTypeFilter, setItemTypeFilter] = useState("ALL");
+  const [recOfficeFilter, setRecOfficeFilter] = useState<string[]>([]);
+  const [grnTypeFilter, setGrnTypeFilter] = useState<string[]>([]);
+  const [lcNoFilter, setLcNoFilter] = useState<string[]>([]);
+  const [itemTypeFilter, setItemTypeFilter] = useState<string[]>([]);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
@@ -222,9 +223,9 @@ export default function PurchaseReceivePage() {
   const pendingPOs = useMemo(() => {
     const q = search.trim().toLowerCase();
     return approvedPOs.filter((o) => {
-      if (poOfficeFilter !== "ALL" && o.officeId !== poOfficeFilter) return false;
-      if (poSupplierFilter !== "ALL" && o.supplierId !== poSupplierFilter) return false;
-      if (poStatusFilter !== "ALL" && o.status !== poStatusFilter) return false;
+      if (poOfficeFilter.length > 0 && !poOfficeFilter.includes(o.officeId)) return false;
+      if (poSupplierFilter.length > 0 && !poSupplierFilter.includes(o.supplierId)) return false;
+      if (poStatusFilter.length > 0 && !poStatusFilter.includes(o.status)) return false;
       if (poExpDate && o.expectedDeliveryDate !== poExpDate) return false;
       if (poFromDate && o.orderDate < poFromDate) return false;
       if (poToDate && o.orderDate > poToDate) return false;
@@ -236,11 +237,13 @@ export default function PurchaseReceivePage() {
   const filteredGRNs = useMemo(() => {
     const q = search.trim().toLowerCase();
     return receipts.filter((g) => {
-      if (recOfficeFilter !== "ALL" && g.officeId !== recOfficeFilter) return false;
-      if (grnTypeFilter === "DIRECT" && g.poNumber !== "DIRECT-PO") return false;
-      if (grnTypeFilter === "PO" && g.poNumber === "DIRECT-PO") return false;
-      if (lcNoFilter !== "ALL" && (g.shipmentDocumentNumber || "") !== lcNoFilter) return false;
-      if (itemTypeFilter !== "ALL" && !g.items.some((it) => (itemTypeById.get(it.itemId) || "Inventory Item") === itemTypeFilter)) return false;
+      if (recOfficeFilter.length > 0 && !recOfficeFilter.includes(g.officeId)) return false;
+      if (grnTypeFilter.length > 0) {
+        const type = g.poNumber === "DIRECT-PO" ? "DIRECT" : "PO";
+        if (!grnTypeFilter.includes(type)) return false;
+      }
+      if (lcNoFilter.length > 0 && !lcNoFilter.includes(g.shipmentDocumentNumber || "")) return false;
+      if (itemTypeFilter.length > 0 && !g.items.some((it) => itemTypeFilter.includes(itemTypeById.get(it.itemId) || "Inventory Item"))) return false;
       if (fromDate && g.receiptDate < fromDate) return false;
       if (toDate && g.receiptDate > toDate) return false;
       if (q && ![g.grnNumber, g.poNumber, g.supplierName, g.officeName, g.challanNumber ?? "", g.vatChallanNumber ?? "", g.supplierInvoiceNumber ?? "", g.preparedBy].some((v) => v.toLowerCase().includes(q))) return false;
@@ -573,36 +576,36 @@ export default function PurchaseReceivePage() {
         <div className="flex-1 min-h-0 flex flex-col space-y-2">
           <div className="shrink-0 py-1.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-2">
-              <label className="block">
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Office</span>
-                <select value={poOfficeFilter} onChange={(e) => setPoOfficeFilter(e.target.value)} className={inputCls}>
-                  <option value="ALL">All Offices</option>
-                  {offices.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
+                <FilterMultiSelect
+                  options={offices.map((o) => ({ value: o.id, label: o.name }))}
+                  value={poOfficeFilter}
+                  onChange={setPoOfficeFilter}
+                  placeholder="All Offices"
+                />
+              </div>
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Supplier</span>
-                <select value={poSupplierFilter} onChange={(e) => setPoSupplierFilter(e.target.value)} className={inputCls}>
-                  <option value="ALL">All Suppliers</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
+                <FilterMultiSelect
+                  options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
+                  value={poSupplierFilter}
+                  onChange={setPoSupplierFilter}
+                  placeholder="All Suppliers"
+                />
+              </div>
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Status</span>
-                <select value={poStatusFilter} onChange={(e) => setPoStatusFilter(e.target.value)} className={inputCls}>
-                  <option value="ALL">All Status</option>
-                  <option value="APPROVED">Approved</option>
-                  <option value="PARTIALLY_RECEIVED">Partially Received</option>
-                </select>
-              </label>
+                <FilterMultiSelect
+                  options={[
+                    { value: "APPROVED", label: "Approved" },
+                    { value: "PARTIALLY_RECEIVED", label: "Partially Received" },
+                  ]}
+                  value={poStatusFilter}
+                  onChange={setPoStatusFilter}
+                  placeholder="All Status"
+                />
+              </div>
               <label className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</span>
                 <NativeDateInput type="date" value={poFromDate} onChange={(e) => setPoFromDate(e.target.value)} className={inputCls} />
@@ -621,13 +624,13 @@ export default function PurchaseReceivePage() {
                 {posLoading && <Spinner className="size-3.5" />}
                 VIEW
               </button>
-              {(poOfficeFilter !== "ALL" || poSupplierFilter !== "ALL" || poStatusFilter !== "ALL" || poExpDate || poFromDate || poToDate) && (
+              {(poOfficeFilter.length > 0 || poSupplierFilter.length > 0 || poStatusFilter.length > 0 || poExpDate || poFromDate || poToDate) && (
                 <button
                   type="button"
                   onClick={() => {
-                    setPoOfficeFilter("ALL");
-                    setPoSupplierFilter("ALL");
-                    setPoStatusFilter("ALL");
+                    setPoOfficeFilter([]);
+                    setPoSupplierFilter([]);
+                    setPoStatusFilter([]);
                     setPoExpDate("");
                     setPoFromDate("");
                     setPoToDate("");
@@ -744,47 +747,45 @@ export default function PurchaseReceivePage() {
         <div className="flex-1 min-h-0 flex flex-col space-y-2">
           <div className="shrink-0 py-1.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
-              <label className="block">
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Office</span>
-                <select value={recOfficeFilter} onChange={(e) => setRecOfficeFilter(e.target.value)} className={inputCls}>
-                  <option value="ALL">All</option>
-                  {offices.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
+                <FilterMultiSelect
+                  options={offices.map((o) => ({ value: o.id, label: o.name }))}
+                  value={recOfficeFilter}
+                  onChange={setRecOfficeFilter}
+                  placeholder="All"
+                />
+              </div>
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">GRN Type</span>
-                <select value={grnTypeFilter} onChange={(e) => setGrnTypeFilter(e.target.value)} className={inputCls}>
-                  <option value="ALL">All</option>
-                  <option value="PO">Local PO</option>
-                  <option value="DIRECT">Direct</option>
-                </select>
-              </label>
-              <label className="block">
+                <FilterMultiSelect
+                  options={[
+                    { value: "PO", label: "Local PO" },
+                    { value: "DIRECT", label: "Direct" },
+                  ]}
+                  value={grnTypeFilter}
+                  onChange={setGrnTypeFilter}
+                  placeholder="All"
+                />
+              </div>
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">LC NO</span>
-                <select value={lcNoFilter} onChange={(e) => setLcNoFilter(e.target.value)} className={inputCls}>
-                  <option value="ALL">LC NO</option>
-                  {lcNumbers.map((lc) => (
-                    <option key={lc} value={lc}>
-                      {lc}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
+                <FilterMultiSelect
+                  options={lcNumbers.map((lc) => ({ value: lc, label: lc }))}
+                  value={lcNoFilter}
+                  onChange={setLcNoFilter}
+                  placeholder="LC NO"
+                />
+              </div>
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Item type</span>
-                <select value={itemTypeFilter} onChange={(e) => setItemTypeFilter(e.target.value)} className={inputCls}>
-                  <option value="ALL">Select Item Type</option>
-                  {itemTypes.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <FilterMultiSelect
+                  options={itemTypes.map((t) => ({ value: t, label: t }))}
+                  value={itemTypeFilter}
+                  onChange={setItemTypeFilter}
+                  placeholder="Select Item Type"
+                />
+              </div>
               <label className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</span>
                 <NativeDateInput type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={inputCls} />
@@ -798,14 +799,14 @@ export default function PurchaseReceivePage() {
               <button type="button" onClick={() => refetchGRNs()} disabled={grnLoading} className={btnPrimary}>
                 {grnLoading && <Spinner className="size-3.5" />} VIEW
               </button>
-              {(recOfficeFilter !== "ALL" || grnTypeFilter !== "ALL" || lcNoFilter !== "ALL" || itemTypeFilter !== "ALL" || fromDate || toDate) && (
+              {(recOfficeFilter.length > 0 || grnTypeFilter.length > 0 || lcNoFilter.length > 0 || itemTypeFilter.length > 0 || fromDate || toDate) && (
                 <button
                   type="button"
                   onClick={() => {
-                    setRecOfficeFilter("ALL");
-                    setGrnTypeFilter("ALL");
-                    setLcNoFilter("ALL");
-                    setItemTypeFilter("ALL");
+                    setRecOfficeFilter([]);
+                    setGrnTypeFilter([]);
+                    setLcNoFilter([]);
+                    setItemTypeFilter([]);
                     setFromDate("");
                     setToDate("");
                   }}

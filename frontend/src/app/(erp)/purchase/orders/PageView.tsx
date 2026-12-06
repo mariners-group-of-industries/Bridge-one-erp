@@ -30,6 +30,7 @@ import type { Item, Office, PurchaseOrder, PurchaseRequisition, Supplier, Wareho
 import { NativeDateInput } from "@/components/ui/date-input";
 import { amountInWords } from "@/features/sales/lib/amount-in-words";
 import { InfiniteScrollFooter, useGrowingList } from "@/components/ui/infinite-scroll";
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 
 type Tab = "LOCAL_PO" | "REQUISITION_SUMMARY" | "PURCHASE_METHOD";
 type Order = PurchaseOrder & { isClosed?: boolean; notes?: string };
@@ -153,24 +154,24 @@ export default function PurchaseOrdersPage() {
   const [search, setSearch] = useState("");
 
   // Local PO filters
-  const [officeFilter, setOfficeFilter] = useState("ALL");
-  const [supplierFilter, setSupplierFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [createdByFilter, setCreatedByFilter] = useState("ALL");
+  const [officeFilter, setOfficeFilter] = useState<string[]>([]);
+  const [supplierFilter, setSupplierFilter] = useState<string[]>([]);
+  const [statusFilter, setStatusFilter] = useState<string[]>([]);
+  const [createdByFilter, setCreatedByFilter] = useState<string[]>([]);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
   // Requisition summary filters
-  const [sumOffice, setSumOffice] = useState("ALL");
+  const [sumOffice, setSumOffice] = useState<string[]>([]);
   const [sumFrom, setSumFrom] = useState("");
   const [sumTo, setSumTo] = useState("");
 
   // Purchase method filters
-  const [pmOffice, setPmOffice] = useState("ALL");
-  const [pmWarehouse, setPmWarehouse] = useState("ALL");
+  const [pmOffice, setPmOffice] = useState<string[]>([]);
+  const [pmWarehouse, setPmWarehouse] = useState<string[]>([]);
   const [pmBuyerName, setPmBuyerName] = useState("");
-  const [pmBuyerOffice, setPmBuyerOffice] = useState("ALL");
-  const [pmReqType, setPmReqType] = useState("ALL");
+  const [pmBuyerOffice, setPmBuyerOffice] = useState<string[]>([]);
+  const [pmReqType, setPmReqType] = useState<string[]>([]);
   const [pmFrom, setPmFrom] = useState("");
   const [pmTo, setPmTo] = useState("");
 
@@ -197,9 +198,9 @@ export default function PurchaseOrdersPage() {
     queryKey: ["purchaseOrders", officeFilter, supplierFilter, statusFilter, fromDate, toDate],
     queryFn: () => {
       const p = new URLSearchParams();
-      if (officeFilter !== "ALL") p.set("officeId", officeFilter);
-      if (supplierFilter !== "ALL") p.set("supplierId", supplierFilter);
-      if (statusFilter !== "ALL") p.set("status", statusFilter);
+      if (officeFilter.length === 1) p.set("officeId", officeFilter[0]);
+      if (supplierFilter.length === 1) p.set("supplierId", supplierFilter[0]);
+      if (statusFilter.length === 1) p.set("status", statusFilter[0]);
       if (fromDate) p.set("fromDate", fromDate);
       if (toDate) p.set("toDate", toDate);
       return fetchApi(`/purchase/orders?${p.toString()}`);
@@ -214,7 +215,7 @@ export default function PurchaseOrdersPage() {
     enabled: activeTab === "REQUISITION_SUMMARY",
     queryFn: () => {
       const p = new URLSearchParams();
-      if (sumOffice !== "ALL") p.set("officeId", sumOffice);
+      if (sumOffice.length === 1) p.set("officeId", sumOffice[0]);
       if (sumFrom) p.set("fromDate", sumFrom);
       if (sumTo) p.set("toDate", sumTo);
       return fetchApi(`/purchase/requisitions/summary?${p.toString()}`);
@@ -231,11 +232,14 @@ export default function PurchaseOrdersPage() {
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
     return orders.filter((o) => {
-      if (createdByFilter !== "ALL" && o.createdBy !== createdByFilter) return false;
+      if (officeFilter.length > 0 && !officeFilter.includes(o.officeId)) return false;
+      if (supplierFilter.length > 0 && !supplierFilter.includes(o.supplierId)) return false;
+      if (statusFilter.length > 0 && !statusFilter.includes(o.status)) return false;
+      if (createdByFilter.length > 0 && !createdByFilter.includes(o.createdBy)) return false;
       if (!q) return true;
       return [o.poNumber, o.supplierName, o.officeName, o.createdBy, o.referenceNumber ?? "", o.requisitionNumber ?? ""].some((v) => v.toLowerCase().includes(q));
     });
-  }, [orders, search, createdByFilter]);
+  }, [orders, search, officeFilter, supplierFilter, statusFilter, createdByFilter]);
 
   const filteredSummary = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -246,11 +250,11 @@ export default function PurchaseOrdersPage() {
     const q = search.trim().toLowerCase();
     const buyerQ = pmBuyerName.trim().toLowerCase();
     return approvedReqs.filter((r) => {
-      if (pmOffice !== "ALL" && r.officeId !== pmOffice) return false;
-      if (pmWarehouse !== "ALL" && r.warehouseId !== pmWarehouse) return false;
-      if (pmBuyerOffice !== "ALL" && r.officeId !== pmBuyerOffice) return false;
+      if (pmOffice.length > 0 && !pmOffice.includes(r.officeId)) return false;
+      if (pmWarehouse.length > 0 && !pmWarehouse.includes(r.warehouseId)) return false;
+      if (pmBuyerOffice.length > 0 && !pmBuyerOffice.includes(r.officeId)) return false;
       if (buyerQ && ![r.requesterName, r.createdBy].some((v) => v.toLowerCase().includes(buyerQ))) return false;
-      if (pmReqType !== "ALL" && r.requestType !== pmReqType) return false;
+      if (pmReqType.length > 0 && !pmReqType.includes(r.requestType)) return false;
       if (pmFrom && r.requestDate < pmFrom) return false;
       if (pmTo && r.requestDate > pmTo) return false;
       if (q && ![r.requisitionNumber, r.requesterName, r.department, r.remarks ?? ""].some((v) => v.toLowerCase().includes(q))) return false;
@@ -525,51 +529,49 @@ export default function PurchaseOrdersPage() {
           {/* Filters (Fixed) */}
           <div className="shrink-0 py-1.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
-              <label className="block">
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Office</span>
-                <select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)} className={inputCls}>
-                  <option value="ALL">All Offices</option>
-                  {offices.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
+                <FilterMultiSelect
+                  options={offices.map((o) => ({ value: o.id, label: o.name }))}
+                  value={officeFilter}
+                  onChange={setOfficeFilter}
+                  placeholder="All Offices"
+                />
+              </div>
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Filter By</span>
-                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputCls}>
-                  <option value="ALL">All Statuses</option>
-                  <option value="PENDING_APPROVAL">Pending Approval</option>
-                  <option value="APPROVED">Approved</option>
-                  <option value="PARTIALLY_RECEIVED">Partially Received</option>
-                  <option value="COMPLETED">Received / Closed</option>
-                  <option value="CLOSED">Closed</option>
-                  <option value="CANCELLED">Cancelled</option>
-                </select>
-              </label>
-              <label className="block">
+                <FilterMultiSelect
+                  options={[
+                    { value: "PENDING_APPROVAL", label: "Pending Approval" },
+                    { value: "APPROVED", label: "Approved" },
+                    { value: "PARTIALLY_RECEIVED", label: "Partially Received" },
+                    { value: "COMPLETED", label: "Received / Closed" },
+                    { value: "CLOSED", label: "Closed" },
+                    { value: "CANCELLED", label: "Cancelled" },
+                  ]}
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  placeholder="All Statuses"
+                />
+              </div>
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Created By</span>
-                <select value={createdByFilter} onChange={(e) => setCreatedByFilter(e.target.value)} className={inputCls}>
-                  <option value="ALL">Anyone</option>
-                  {creators.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
+                <FilterMultiSelect
+                  options={creators.map((c) => ({ value: c, label: c }))}
+                  value={createdByFilter}
+                  onChange={setCreatedByFilter}
+                  placeholder="Anyone"
+                />
+              </div>
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Select Supplier</span>
-                <select value={supplierFilter} onChange={(e) => setSupplierFilter(e.target.value)} className={inputCls}>
-                  <option value="ALL">Select/Search Supplier (All)</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <FilterMultiSelect
+                  options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
+                  value={supplierFilter}
+                  onChange={setSupplierFilter}
+                  placeholder="Select/Search Supplier (All)"
+                />
+              </div>
               <label className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</span>
                 <NativeDateInput type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={inputCls} />
@@ -584,14 +586,14 @@ export default function PurchaseOrdersPage() {
                 {ordersLoading && <Spinner className="size-3.5" />}
                 VIEW
               </button>
-              {(officeFilter !== "ALL" || supplierFilter !== "ALL" || statusFilter !== "ALL" || createdByFilter !== "ALL" || fromDate || toDate || search) && (
+              {(officeFilter.length > 0 || supplierFilter.length > 0 || statusFilter.length > 0 || createdByFilter.length > 0 || fromDate || toDate || search) && (
                 <button
                   type="button"
                   onClick={() => {
-                    setOfficeFilter("ALL");
-                    setSupplierFilter("ALL");
-                    setStatusFilter("ALL");
-                    setCreatedByFilter("ALL");
+                    setOfficeFilter([]);
+                    setSupplierFilter([]);
+                    setStatusFilter([]);
+                    setCreatedByFilter([]);
                     setFromDate("");
                     setToDate("");
                     setSearch("");
@@ -736,17 +738,15 @@ export default function PurchaseOrdersPage() {
           <div className="shrink-0 py-1.5">
             <p className="text-[12px] text-ink-faint mb-2">Items on approved requisitions that are not ordered yet, with the current stock.</p>
             <div className="flex flex-wrap items-end gap-3.5">
-              <label className="block w-48">
+              <div className="block w-56">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Office</span>
-                <select value={sumOffice} onChange={(e) => setSumOffice(e.target.value)} className={inputCls}>
-                  <option value="ALL">All Offices</option>
-                  {offices.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <FilterMultiSelect
+                  options={offices.map((o) => ({ value: o.id, label: o.name }))}
+                  value={sumOffice}
+                  onChange={setSumOffice}
+                  placeholder="All Offices"
+                />
+              </div>
               <label className="block w-44">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</span>
                 <NativeDateInput type="date" value={sumFrom} onChange={(e) => setSumFrom(e.target.value)} className={inputCls} />
@@ -813,42 +813,30 @@ export default function PurchaseOrdersPage() {
         <div className="flex-1 min-h-0 flex flex-col space-y-2">
           <div className="shrink-0 py-1.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
-              <label className="block">
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Office</span>
-                <select
+                <FilterMultiSelect
+                  options={offices.map((o) => ({ value: o.id, label: o.name }))}
                   value={pmOffice}
-                  onChange={(e) => {
-                    setPmOffice(e.target.value);
-                    setPmWarehouse("ALL");
+                  onChange={(next) => {
+                    setPmOffice(next);
+                    setPmWarehouse([]);
                   }}
-                  className={inputCls}
-                >
-                  <option value="ALL">All Offices</option>
-                  {offices.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
+                  placeholder="All Offices"
+                />
+              </div>
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Warehouse</span>
-                <select
+                <FilterMultiSelect
+                  options={warehouses
+                    .filter((w) => pmOffice.length > 0 && pmOffice.includes(w.officeId))
+                    .map((w) => ({ value: w.id, label: w.name }))}
                   value={pmWarehouse}
-                  onChange={(e) => setPmWarehouse(e.target.value)}
-                  disabled={pmOffice === "ALL"}
-                  className={`${inputCls} disabled:bg-control disabled:text-ink-faint disabled:cursor-not-allowed disabled:border-line`}
-                >
-                  <option value="ALL">{pmOffice === "ALL" ? "Select Office first" : "All Warehouses"}</option>
-                  {warehouses
-                    .filter((w) => pmOffice !== "ALL" && w.officeId === pmOffice)
-                    .map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
+                  onChange={setPmWarehouse}
+                  disabled={pmOffice.length === 0}
+                  placeholder={pmOffice.length === 0 ? "Select Office first" : "All Warehouses"}
+                />
+              </div>
               <label className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Buyer Name</span>
                 <input
@@ -859,27 +847,29 @@ export default function PurchaseOrdersPage() {
                   className={inputCls}
                 />
               </label>
-              <label className="block">
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Buyer Office</span>
-                <select value={pmBuyerOffice} onChange={(e) => setPmBuyerOffice(e.target.value)} className={inputCls}>
-                  <option value="ALL">All Buyer Offices</option>
-                  {offices.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
+                <FilterMultiSelect
+                  options={offices.map((o) => ({ value: o.id, label: o.name }))}
+                  value={pmBuyerOffice}
+                  onChange={setPmBuyerOffice}
+                  placeholder="All Buyer Offices"
+                />
+              </div>
+              <div className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">Req Type</span>
-                <select value={pmReqType} onChange={(e) => setPmReqType(e.target.value)} className={inputCls}>
-                  <option value="ALL">All Types</option>
-                  <option value="LOCAL">Local</option>
-                  <option value="IMPORT">Import</option>
-                  <option value="INTER_BRANCH">Inter Branch</option>
-                  <option value="URGENT">Urgent</option>
-                </select>
-              </label>
+                <FilterMultiSelect
+                  options={[
+                    { value: "LOCAL", label: "Local" },
+                    { value: "IMPORT", label: "Import" },
+                    { value: "INTER_BRANCH", label: "Inter Branch" },
+                    { value: "URGENT", label: "Urgent" },
+                  ]}
+                  value={pmReqType}
+                  onChange={setPmReqType}
+                  placeholder="All Types"
+                />
+              </div>
               <label className="block">
                 <span className="block text-[12px] font-semibold text-ink-muted mb-1">From Date</span>
                 <NativeDateInput type="date" value={pmFrom} onChange={(e) => setPmFrom(e.target.value)} className={inputCls} />
@@ -899,15 +889,15 @@ export default function PurchaseOrdersPage() {
                 {approvedReqsLoading && <Spinner className="size-3.5" />}
                 VIEW
               </button>
-              {(pmOffice !== "ALL" || pmWarehouse !== "ALL" || pmBuyerName || pmBuyerOffice !== "ALL" || pmReqType !== "ALL" || pmFrom || pmTo) && (
+              {(pmOffice.length > 0 || pmWarehouse.length > 0 || pmBuyerName || pmBuyerOffice.length > 0 || pmReqType.length > 0 || pmFrom || pmTo) && (
                 <button
                   type="button"
                   onClick={() => {
-                    setPmOffice("ALL");
-                    setPmWarehouse("ALL");
+                    setPmOffice([]);
+                    setPmWarehouse([]);
                     setPmBuyerName("");
-                    setPmBuyerOffice("ALL");
-                    setPmReqType("ALL");
+                    setPmBuyerOffice([]);
+                    setPmReqType([]);
                     setPmFrom("");
                     setPmTo("");
                   }}

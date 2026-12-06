@@ -28,6 +28,7 @@ import { formatCurrency } from "@/lib/utils";
 import { usePurchasePermissions } from "@/features/purchase/lib/usePurchasePermissions";
 import { ReportResult, Office, Supplier } from "@bridgeone/contracts";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 
 const REPORT_CATEGORIES = [
   {
@@ -96,8 +97,8 @@ function statusTone(value: string): "ok" | "wait" | "bad" | "plain" {
 export default function PurchaseReportsPage() {
   const perms = usePurchasePermissions();
   const [reportType, setReportType] = useState("REQUISITION_REPORT");
-  const [selectedOffice, setSelectedOffice] = useState("ALL");
-  const [selectedSupplier, setSelectedSupplier] = useState("ALL");
+  const [selectedOffices, setSelectedOffices] = useState<string[]>([]);
+  const [selectedSuppliers, setSelectedSuppliers] = useState<string[]>([]);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [isSummary, setIsSummary] = useState(false);
@@ -117,21 +118,21 @@ export default function PurchaseReportsPage() {
   const reportPdfUrl = useMemo(() => {
     const p = new URLSearchParams();
     p.append("reportType", reportType);
-    if (selectedOffice !== "ALL") p.append("officeId", selectedOffice);
-    if (selectedSupplier !== "ALL") p.append("supplierId", selectedSupplier);
+    if (selectedOffices.length === 1) p.append("officeId", selectedOffices[0]);
+    if (selectedSuppliers.length === 1) p.append("supplierId", selectedSuppliers[0]);
     if (fromDate) p.append("fromDate", fromDate);
     if (toDate) p.append("toDate", toDate);
     if (isSummary) p.append("isSummary", "true");
     return `/api/v1/purchase/reports/pdf?${p.toString()}`;
-  }, [reportType, selectedOffice, selectedSupplier, fromDate, toDate, isSummary]);
+  }, [reportType, selectedOffices, selectedSuppliers, fromDate, toDate, isSummary]);
 
   const { data: reportData, isLoading, isFetching, refetch } = useQuery<ReportResult>({
-    queryKey: ["report", reportType, selectedOffice, selectedSupplier, fromDate, toDate, isSummary],
+    queryKey: ["report", reportType, selectedOffices, selectedSuppliers, fromDate, toDate, isSummary],
     queryFn: () => {
       const p = new URLSearchParams();
       p.append("reportType", reportType);
-      if (selectedOffice !== "ALL") p.append("officeId", selectedOffice);
-      if (selectedSupplier !== "ALL") p.append("supplierId", selectedSupplier);
+      if (selectedOffices.length === 1) p.append("officeId", selectedOffices[0]);
+      if (selectedSuppliers.length === 1) p.append("supplierId", selectedSuppliers[0]);
       if (fromDate) p.append("fromDate", fromDate);
       if (toDate) p.append("toDate", toDate);
       if (isSummary) p.append("isSummary", "true");
@@ -221,7 +222,7 @@ export default function PurchaseReportsPage() {
       {/* Printable Corporate Letterhead (visible only on print) */}
       <div className="hidden print:block space-y-3 mb-3 text-ink">
         {(() => {
-          const officeInfo = selectedOffice !== "ALL" && context?.officesById ? context.officesById[selectedOffice] : undefined;
+          const officeInfo = selectedOffices.length === 1 && context?.officesById ? context.officesById[selectedOffices[0]] : undefined;
           const companyName = context?.company?.name || context?.company?.businessUnitName || "";
           const officeName = officeInfo?.name || context?.company?.businessUnitName || "";
           const address = officeInfo?.address || context?.company?.address || "";
@@ -391,18 +392,12 @@ export default function PurchaseReportsPage() {
               <Building className="w-3 h-3 text-ink-faint" />
               <span>Branch / Facility</span>
             </label>
-            <select
-              value={selectedOffice}
-              onChange={(e) => setSelectedOffice(e.target.value)}
-              className="w-full border border-line-strong rounded px-2 py-1.5 bg-canvas focus:bg-surface text-xs outline-none"
-            >
-              <option value="ALL">All Branches & Facilities</option>
-              {offices?.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
+            <FilterMultiSelect
+              options={(offices ?? []).map((o) => ({ value: o.id, label: o.name }))}
+              value={selectedOffices}
+              onChange={setSelectedOffices}
+              placeholder="All Branches & Facilities"
+            />
           </div>
 
           <div>
@@ -410,18 +405,12 @@ export default function PurchaseReportsPage() {
               <Package className="w-3 h-3 text-ink-faint" />
               <span>Supplier Partner</span>
             </label>
-            <select
-              value={selectedSupplier}
-              onChange={(e) => setSelectedSupplier(e.target.value)}
-              className="w-full border border-line-strong rounded px-2 py-1.5 bg-canvas focus:bg-surface text-xs outline-none"
-            >
-              <option value="ALL">All Registered Suppliers</option>
-              {suppliers?.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            <FilterMultiSelect
+              options={(suppliers ?? []).map((s) => ({ value: s.id, label: s.name }))}
+              value={selectedSuppliers}
+              onChange={setSelectedSuppliers}
+              placeholder="All Registered Suppliers"
+            />
           </div>
         </div>
 
@@ -471,8 +460,8 @@ export default function PurchaseReportsPage() {
             <button
               type="button"
               onClick={() => {
-                setSelectedOffice("ALL");
-                setSelectedSupplier("ALL");
+                setSelectedOffices([]);
+                setSelectedSuppliers([]);
                 setFromDate("");
                 setToDate("");
                 setIsSummary(false);

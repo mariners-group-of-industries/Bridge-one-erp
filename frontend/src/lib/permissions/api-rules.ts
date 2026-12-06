@@ -205,6 +205,10 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/pos/setup/business-units": { read: { anyViewIn: ["pos"] } },
   // A price check on the terminal: nothing is saved.
   "/api/pos/terminal/quote": { feature: "/pos/terminal", action: "view" },
+  // Kitchen tickets: worked from the Kitchen Display page or the terminal.
+  "/api/pos/terminal/kitchen": { feature: "/pos/kitchen", alsoFeatures: ["/pos/terminal"] },
+  // Orders: taken at the terminal, also listed / cancelled on Running Orders.
+  "/api/pos/terminal/orders": { feature: "/pos/terminal", alsoFeatures: ["/pos/orders"] },
 
   // ── Accounts (every accounts page loads the shared store; all-data filters by page itself) ──
   "/api/accounts/all-data": { read: { anyViewIn: ["account"] } },

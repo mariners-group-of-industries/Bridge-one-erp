@@ -20,6 +20,7 @@ import type { JournalVoucher } from "@/features/accounts/types";
 import { localToday } from "@/features/purchase/lib/client";
 import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 import { DateInput } from "@/components/ui/date-input";
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 
 /** The first day of the current month, yyyy-mm-dd. */
 const monthStart = () => `${localToday().slice(0, 8)}01`;
@@ -154,10 +155,10 @@ export default function FinancialReportsPage() {
 
   const [filtersOpen, setFiltersOpen] = useState(true);
   const [reportType, setReportType] = useState<string>("Ledger");
-  const [selectedOffice, setSelectedOffice] = useState<string>("ALL");
+  const [selectedOffices, setSelectedOffices] = useState<string[]>([]);
   const [ledgerType, setLedgerType] = useState<string>("General Ledger");
-  const [selectedPartyGroup, setSelectedPartyGroup] = useState<string>("");
-  const [selectedAccountId, setSelectedAccountId] = useState<string>("");
+  const [selectedPartyGroups, setSelectedPartyGroups] = useState<string[]>([]);
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
   const [fromDate, setFromDate] = useState<string>(monthStart);
   const [toDate, setToDate] = useState<string>(localToday);
   const [partySearch, setPartySearch] = useState<string>("");
@@ -182,20 +183,22 @@ export default function FinancialReportsPage() {
   const [detailVoucher, setDetailVoucher] = useState<JournalVoucher | null>(null);
 
   const openDrillModal = (row: GlSummaryRow) => {
+    const off = activeReport.offices.length === 1 ? activeReport.offices[0] : "ALL";
     setDrillTarget({ kind: "GL", accountId: row.accountId, code: row.code, name: row.name });
-    setDrillOffice(activeReport.office);
+    setDrillOffice(off);
     setDrillFrom(activeReport.fromDate);
     setDrillTo(activeReport.toDate);
-    setDrillApplied({ office: activeReport.office, from: activeReport.fromDate, to: activeReport.toDate });
+    setDrillApplied({ office: off, from: activeReport.fromDate, to: activeReport.toDate });
     setDrillSearch("");
   };
 
   const openPartyDrillModal = (kind: "CUSTOMER" | "SUPPLIER", row: PartySummaryRow) => {
+    const off = activeReport.offices.length === 1 ? activeReport.offices[0] : "ALL";
     setDrillTarget({ kind, partyId: row.partyId, code: row.code, name: row.name });
-    setDrillOffice(activeReport.office);
+    setDrillOffice(off);
     setDrillFrom(activeReport.fromDate);
     setDrillTo(activeReport.toDate);
-    setDrillApplied({ office: activeReport.office, from: activeReport.fromDate, to: activeReport.toDate });
+    setDrillApplied({ office: off, from: activeReport.fromDate, to: activeReport.toDate });
     setDrillSearch("");
   };
 
@@ -209,10 +212,10 @@ export default function FinancialReportsPage() {
 
   const [activeReport, setActiveReport] = useState({
     reportType: "Ledger",
-    office: "ALL",
+    offices: [] as string[],
     ledgerType: "General Ledger",
-    partyGroup: "",
-    accountId: "",
+    partyGroups: [] as string[],
+    accountIds: [] as string[],
     fromDate: monthStart(),
     toDate: localToday(),
     partySearch: "",
@@ -224,10 +227,10 @@ export default function FinancialReportsPage() {
   const handleView = () => {
     setActiveReport({
       reportType,
-      office: selectedOffice,
+      offices: selectedOffices,
       ledgerType,
-      partyGroup: selectedPartyGroup,
-      accountId: selectedAccountId,
+      partyGroups: selectedPartyGroups,
+      accountIds: selectedAccountIds,
       fromDate,
       toDate,
       partySearch,
@@ -270,7 +273,7 @@ export default function FinancialReportsPage() {
     const both = ledgerType === "Customer & Supplier[Both]" || ledgerType.startsWith("Customer, Supplier");
     const partyOpts = (rows: PartyOption[], kind: string, tag: string) =>
       rows
-        .filter((r) => !selectedPartyGroup || r.partnerGroup === selectedPartyGroup)
+        .filter((r) => selectedPartyGroups.length === 0 || (r.partnerGroup ? selectedPartyGroups.includes(r.partnerGroup) : false))
         .map((r) => ({
           value: `${kind}:${r.id}`,
           label: r.phone ? `${r.name} (${r.phone})${tag}` : `${r.code} - ${r.name}${tag}`,
@@ -301,7 +304,7 @@ export default function FinancialReportsPage() {
         }
         return [];
     }
-  }, [ledgerType, selectedPartyGroup, accounts, bankAccounts, customers, suppliers, loanPartners, advances]);
+  }, [ledgerType, selectedPartyGroups, accounts, bankAccounts, customers, suppliers, loanPartners, advances]);
 
   const choicePlaceholder = UNRECORDED_LEDGERS.has(ledgerType)
     ? "Not recorded in BridgeOne yet"
@@ -309,13 +312,21 @@ export default function FinancialReportsPage() {
       ? "Select Chart Of Account"
       : `Select ${ledgerType}`;
 
-  const [activeKind, activeId] = (() => {
-    const i = activeReport.accountId.indexOf(":");
-    return i < 0 ? ["", ""] : [activeReport.accountId.slice(0, i), activeReport.accountId.slice(i + 1)];
-  })();
+  const parsedSelections = useMemo(
+    () =>
+      activeReport.accountIds.map((raw) => {
+        const i = raw.indexOf(":");
+        return i < 0 ? { kind: "", id: raw } : { kind: raw.slice(0, i), id: raw.slice(i + 1) };
+      }),
+    [activeReport.accountIds],
+  );
+  const activeKind = parsedSelections[0]?.kind ?? "";
+  const activeId = parsedSelections[0]?.id ?? "";
 
   const partyKey =
-    activeReport.reportType === "Ledger" && (activeKind === "SUPPLIER" || activeKind === "CUSTOMER")
+    activeReport.reportType === "Ledger" &&
+    parsedSelections.length === 1 &&
+    (activeKind === "SUPPLIER" || activeKind === "CUSTOMER")
       ? `${activeKind}|${activeId}|${activeReport.fromDate}|${activeReport.toDate}`
       : "";
   const [partyResult, setPartyResult] = useState<{
@@ -364,7 +375,7 @@ export default function FinancialReportsPage() {
   const activePartyKind: "CUSTOMER" | "SUPPLIER" = activeReport.ledgerType === "Supplier" ? "SUPPLIER" : "CUSTOMER";
 
   const partySummaryKey = isPartySummaryView
-    ? `${activePartyKind}|${activeReport.office}|${activeReport.fromDate}|${activeReport.toDate}|${activeReport.partyGroup}|${activeId}`
+    ? `${activePartyKind}|${activeReport.offices.length === 1 ? activeReport.offices[0] : "ALL"}|${activeReport.fromDate}|${activeReport.toDate}|${activeReport.partyGroups.length === 1 ? activeReport.partyGroups[0] : ""}|${parsedSelections.length === 1 ? activeId : ""}`
     : "";
   const [partySummaryState, setPartySummaryState] = useState<{
     key: string;
@@ -398,8 +409,11 @@ export default function FinancialReportsPage() {
   const partySummaryRows = useMemo(() => {
     if (!partySummaryKey || partySummaryState.key !== partySummaryKey) return [];
     const q = activeReport.partySearch.trim().toLowerCase();
+    const selectedPartyIds = new Set(parsedSelections.map((s) => s.id));
     const list = partySummaryState.rows.filter((r) => {
       if (activeReport.negativeOnly && r.closing >= 0) return false;
+      if (activeReport.partyGroups.length > 0 && !activeReport.partyGroups.includes(r.partnerGroup)) return false;
+      if (selectedPartyIds.size > 0 && !selectedPartyIds.has(r.partyId)) return false;
       if (!q) return true;
       return (
         r.code.toLowerCase().includes(q) ||
@@ -418,7 +432,7 @@ export default function FinancialReportsPage() {
       });
     }
     return list;
-  }, [partySummaryKey, partySummaryState, activeReport.partySearch, activeReport.negativeOnly, glSortCol, glSortDir]);
+  }, [partySummaryKey, partySummaryState, activeReport.partySearch, activeReport.negativeOnly, activeReport.partyGroups, parsedSelections, glSortCol, glSortDir]);
 
   const partySummaryLoading = partySummaryKey !== "" && partySummaryState.key !== partySummaryKey;
   const partySummaryTotals = useMemo(
@@ -472,7 +486,7 @@ export default function FinancialReportsPage() {
   const isGlSummaryView =
     activeReport.reportType === "Ledger" &&
     activeReport.ledgerType === "General Ledger" &&
-    !activeReport.accountId;
+    activeReport.accountIds.length === 0;
 
   // General Ledger Summary rows (Screenshot 4: Code | General Ledger | Opening | Debit | Credit | Closing)
   const glSummaryRows = useMemo<GlSummaryRow[]>(() => {
@@ -484,7 +498,7 @@ export default function FinancialReportsPage() {
         accountId: acc.id,
         code: acc.code,
         name: acc.name,
-        opening: activeReport.office === "ALL" ? Number(acc.openingBalance || 0) : 0,
+        opening: activeReport.offices.length === 0 ? Number(acc.openingBalance || 0) : 0,
         debit: 0,
         credit: 0,
         closing: 0,
@@ -493,7 +507,7 @@ export default function FinancialReportsPage() {
 
     for (const v of vouchers) {
       if (v.status !== "POSTED" && v.status !== "APPROVED") continue;
-      if (activeReport.office !== "ALL" && v.officeName !== activeReport.office) continue;
+      if (activeReport.offices.length > 0 && !activeReport.offices.includes(v.officeName)) continue;
       const day = (v.transactionDate || "").slice(0, 10);
       if (activeReport.toDate && day > activeReport.toDate) continue;
       const isBefore = Boolean(activeReport.fromDate && day < activeReport.fromDate);
@@ -731,7 +745,7 @@ export default function FinancialReportsPage() {
     };
     const glRows = (accountId: string | undefined) => {
       const raw = getGeneralLedger(accountId, activeReport.fromDate, activeReport.toDate).filter(
-        (r) => activeReport.office === "ALL" || r.officeName === activeReport.office,
+        (r) => activeReport.offices.length === 0 || activeReport.offices.includes(r.officeName),
       );
       return raw.map((g) => ({
         date: g.date,
@@ -749,17 +763,27 @@ export default function FinancialReportsPage() {
       return { ledgerEntries: [], ledgerNote: `${activeReport.ledgerType} balances are not recorded in BridgeOne yet.` };
     }
     if (activeReport.ledgerType === "General Ledger") {
-      return { ledgerEntries: glRows(activeKind === "GL" ? activeId : undefined), ledgerNote: null };
+      if (parsedSelections.length === 0) return { ledgerEntries: glRows(undefined), ledgerNote: null };
+      const combined = parsedSelections
+        .filter((s) => s.kind === "GL")
+        .flatMap((s) => glRows(s.id))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      return { ledgerEntries: combined, ledgerNote: null };
     }
-    if (!activeReport.accountId) {
+    if (parsedSelections.length === 0) {
       return { ledgerEntries: [], ledgerNote: `Select the ${activeReport.ledgerType.toLowerCase()} and press View.` };
     }
 
     switch (activeKind) {
       case "BANK": {
-        const bank = bankAccounts.find((b) => b.id === activeId);
-        if (!bank?.glAccountId) return { ledgerEntries: [], ledgerNote: "This bank account is not linked to a GL account. Link it under Finance & Banking." };
-        return { ledgerEntries: glRows(bank.glAccountId), ledgerNote: null };
+        const linkedBanks = parsedSelections
+          .map((s) => bankAccounts.find((b) => b.id === s.id))
+          .filter((b): b is NonNullable<typeof b> => Boolean(b?.glAccountId));
+        if (linkedBanks.length === 0) {
+          return { ledgerEntries: [], ledgerNote: "This bank account is not linked to a GL account. Link it under Finance & Banking." };
+        }
+        const combined = linkedBanks.flatMap((b) => glRows(b.glAccountId ?? undefined)).sort((a, b) => a.date.localeCompare(b.date));
+        return { ledgerEntries: combined, ledgerNote: null };
       }
       case "SUPPLIER":
       case "CUSTOMER":
@@ -767,22 +791,26 @@ export default function FinancialReportsPage() {
         if (partyError) return { ledgerEntries: [], ledgerNote: partyError };
         return { ledgerEntries: partyLedger?.entries ?? [], ledgerNote: null };
       case "PARTNER": {
-        const lp = loanPartners.find((x) => x.id === activeId);
-        if (!lp) return { ledgerEntries: [], ledgerNote: null };
-        const day = (lp.createdAt || "").slice(0, 10);
-        const repaid = Math.max(0, (lp.principalFacility || 0) - (lp.outstanding || 0));
-        const rows = inPeriod(day)
-          ? [
-            { date: day, voucherNumber: lp.accountType, particulars: "Facility received", detail: lp.group, officeName: lp.officeName, debit: 0, credit: lp.principalFacility || 0 },
-            ...(repaid ? [{ date: day, voucherNumber: lp.accountType, particulars: "Repaid to date", detail: lp.group, officeName: lp.officeName, debit: repaid, credit: 0 }] : []),
-          ]
-          : [];
+        const partnerIds = new Set(parsedSelections.map((s) => s.id));
+        const rows = loanPartners
+          .filter((x) => partnerIds.has(x.id))
+          .flatMap((lp) => {
+            const day = (lp.createdAt || "").slice(0, 10);
+            const repaid = Math.max(0, (lp.principalFacility || 0) - (lp.outstanding || 0));
+            return inPeriod(day)
+              ? [
+                  { date: day, voucherNumber: lp.accountType, particulars: "Facility received", detail: lp.group, officeName: lp.officeName, debit: 0, credit: lp.principalFacility || 0 },
+                  ...(repaid ? [{ date: day, voucherNumber: lp.accountType, particulars: "Repaid to date", detail: lp.group, officeName: lp.officeName, debit: repaid, credit: 0 }] : []),
+                ]
+              : [];
+          });
         return { ledgerEntries: withBalance(rows), ledgerNote: null };
       }
       case "EMPLOYEE": {
+        const empNames = new Set(parsedSelections.map((s) => s.id));
         const rows = advances
-          .filter((a) => a.employeeName === activeId && inPeriod((a.date || "").slice(0, 10)))
-          .filter((a) => activeReport.office === "ALL" || a.officeName === activeReport.office)
+          .filter((a) => empNames.has(a.employeeName) && inPeriod((a.date || "").slice(0, 10)))
+          .filter((a) => activeReport.offices.length === 0 || activeReport.offices.includes(a.officeName))
           .sort((a, b) => (a.date || "").localeCompare(b.date || ""))
           .map((a) => ({
             date: (a.date || "").slice(0, 10),
@@ -798,12 +826,12 @@ export default function FinancialReportsPage() {
       default:
         return { ledgerEntries: [], ledgerNote: null };
     }
-  }, [getGeneralLedger, activeReport, activeKind, activeId, bankAccounts, partyLedger, partyLoading, partyError, loanPartners, advances]);
+  }, [getGeneralLedger, activeReport, parsedSelections, activeKind, bankAccounts, partyLedger, partyLoading, partyError, loanPartners, advances]);
 
   const cashFlow = useMemo(() => {
     const cashIds = new Set(accounts.filter(isCashOrBank).map((a) => a.id));
     const byId = new Map(accounts.map((a) => [a.id, a]));
-    const officeOk = (name: string) => activeReport.office === "ALL" || name === activeReport.office;
+    const officeOk = (name: string) => activeReport.offices.length === 0 || activeReport.offices.includes(name);
     let opening = accounts.filter(isCashOrBank).reduce((s2, a) => s2 + (a.openingBalance || 0), 0);
     const sections = { Operating: new Map<string, number>(), Investing: new Map<string, number>(), Financing: new Map<string, number>() };
     for (const v of vouchers) {
@@ -1045,14 +1073,14 @@ export default function FinancialReportsPage() {
               Filter By
             </span>
             <span className="rounded bg-[#f1f5f9] dark:bg-control px-2 py-0.5 text-ink font-medium">
-              Office: {selectedOffice}
+              Office: {selectedOffices.length === 0 ? "ALL" : selectedOffices.join(", ")}
             </span>
             <span className="rounded bg-[#f1f5f9] dark:bg-control px-2 py-0.5 text-ink font-medium">
               Ledger Type: {ledgerType}
             </span>
-            {isPartyLedgerMode && selectedAccountId && (
+            {isPartyLedgerMode && selectedAccountIds.length > 0 && (
               <span className="rounded bg-[#f1f5f9] dark:bg-control px-2 py-0.5 text-ink font-medium">
-                {ledgerType}: {choiceOptions.find((o) => o.value === selectedAccountId)?.label ?? ""}
+                {ledgerType}: {selectedAccountIds.length} selected
               </span>
             )}
             <span className="rounded bg-[#f1f5f9] dark:bg-control px-2 py-0.5 text-ink font-medium">
@@ -1088,14 +1116,12 @@ export default function FinancialReportsPage() {
 
               <div>
                 <label className={labelCls}>Office</label>
-                <select value={selectedOffice} onChange={(e) => setSelectedOffice(e.target.value)} className={fieldCls}>
-                  <option value="ALL">ALL</option>
-                  {offices.map((o) => (
-                    <option key={o.id} value={o.name}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
+                <FilterMultiSelect
+                  options={offices.map((o) => ({ value: o.name, label: o.name }))}
+                  value={selectedOffices}
+                  onChange={setSelectedOffices}
+                  placeholder="ALL"
+                />
               </div>
 
               <div>
@@ -1106,8 +1132,8 @@ export default function FinancialReportsPage() {
                   value={ledgerType}
                   onChange={(e) => {
                     setLedgerType(e.target.value);
-                    setSelectedPartyGroup("");
-                    setSelectedAccountId("");
+                    setSelectedPartyGroups([]);
+                    setSelectedAccountIds([]);
                   }}
                   className={fieldCls}
                 >
@@ -1123,39 +1149,27 @@ export default function FinancialReportsPage() {
                 <>
                   <div>
                     <label className={labelCls}>{ledgerType} Group</label>
-                    <select
-                      value={selectedPartyGroup}
-                      onChange={(e) => {
-                        setSelectedPartyGroup(e.target.value);
-                        setSelectedAccountId("");
+                    <FilterMultiSelect
+                      options={partyGroupOptions.map((g) => ({ value: g, label: g }))}
+                      value={selectedPartyGroups}
+                      onChange={(next) => {
+                        setSelectedPartyGroups(next);
+                        setSelectedAccountIds([]);
                       }}
                       disabled={reportType !== "Ledger"}
-                      className={fieldCls}
-                    >
-                      <option value="">Select {ledgerType} Group</option>
-                      {partyGroupOptions.map((g) => (
-                        <option key={g} value={g}>
-                          {g}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder={`All ${ledgerType} Groups`}
+                    />
                   </div>
 
                   <div>
                     <label className={labelCls}>{ledgerType}</label>
-                    <select
-                      value={selectedAccountId}
-                      onChange={(e) => setSelectedAccountId(e.target.value)}
+                    <FilterMultiSelect
+                      options={choiceOptions}
+                      value={selectedAccountIds}
+                      onChange={setSelectedAccountIds}
                       disabled={reportType !== "Ledger"}
-                      className={fieldCls}
-                    >
-                      <option value="">All {ledgerType}s</option>
-                      {choiceOptions.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder={`All ${ledgerType}s`}
+                    />
                   </div>
 
                   <div>
@@ -1167,19 +1181,13 @@ export default function FinancialReportsPage() {
                 <>
                   <div>
                     <label className={labelCls}>Chart Of Account</label>
-                    <select
-                      value={selectedAccountId}
-                      onChange={(e) => setSelectedAccountId(e.target.value)}
+                    <FilterMultiSelect
+                      options={choiceOptions}
+                      value={selectedAccountIds}
+                      onChange={setSelectedAccountIds}
                       disabled={UNRECORDED_LEDGERS.has(ledgerType) || reportType !== "Ledger"}
-                      className={fieldCls}
-                    >
-                      <option value="">{choicePlaceholder}</option>
-                      {choiceOptions.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder={choicePlaceholder}
+                    />
                   </div>
 
                   <div>

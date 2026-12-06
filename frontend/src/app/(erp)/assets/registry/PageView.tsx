@@ -31,6 +31,7 @@ import {
   useUrlPrefill,
   type AssetTableColumn,
 } from "@/features/assets/components/AssetErpUi";
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 
 const field = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-blue-500";
 
@@ -64,11 +65,11 @@ const emptyForm = () => ({
 
 export default function AssetRegistryPage() {
   const [search, setSearch] = useState("");
-  const [officeId, setOfficeId] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [locationId, setLocationId] = useState("");
-  const [allocationStatus, setAllocationStatus] = useState("");
-  const [physicalCondition, setPhysicalCondition] = useState("");
+  const [officeIds, setOfficeIds] = useState<string[]>([]);
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [locationIds, setLocationIds] = useState<string[]>([]);
+  const [allocationStatuses, setAllocationStatuses] = useState<string[]>([]);
+  const [physicalConditions, setPhysicalConditions] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<"list" | "create">("list");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -99,13 +100,13 @@ export default function AssetRegistryPage() {
   const PAGE_SIZE = 50;
   const filters = {
     search: search || undefined,
-    officeId: officeId || undefined,
-    categoryId: categoryId || undefined,
-    locationId: locationId || undefined,
-    allocationStatus: allocationStatus || undefined,
-    physicalCondition: physicalCondition || undefined,
+    officeId: officeIds.length === 1 ? officeIds[0] : undefined,
+    categoryId: categoryIds.length === 1 ? categoryIds[0] : undefined,
+    locationId: locationIds.length === 1 ? locationIds[0] : undefined,
+    allocationStatus: allocationStatuses.length === 1 ? allocationStatuses[0] : undefined,
+    physicalCondition: physicalConditions.length === 1 ? physicalConditions[0] : undefined,
   };
-  const filterKey = `${search}-${officeId}-${categoryId}-${locationId}-${allocationStatus}-${physicalCondition}`;
+  const filterKey = `${search}-${officeIds.join(",")}-${categoryIds.join(",")}-${locationIds.join(",")}-${allocationStatuses.join(",")}-${physicalConditions.join(",")}`;
   const [page, setPage] = useState(1);
   const [pageFilterKey, setPageFilterKey] = useState(filterKey);
   if (pageFilterKey !== filterKey) {
@@ -114,7 +115,18 @@ export default function AssetRegistryPage() {
   }
   const assets = useResource(`assets-registry-${filterKey}-${page}`, () => assetsApi.listAssetsPage(filters, page, PAGE_SIZE));
 
-  const list = assets.data?.rows ?? [];
+  const list = useMemo(
+    () =>
+      (assets.data?.rows ?? []).filter(
+        (a) =>
+          (!officeIds.length || officeIds.includes(a.officeId ?? "")) &&
+          (!categoryIds.length || categoryIds.includes(a.categoryId)) &&
+          (!locationIds.length || locationIds.includes(a.locationId ?? "")) &&
+          (!allocationStatuses.length || allocationStatuses.includes(a.allocationStatus)) &&
+          (!physicalConditions.length || physicalConditions.includes(a.physicalCondition))
+      ),
+    [assets.data?.rows, officeIds, categoryIds, locationIds, allocationStatuses, physicalConditions]
+  );
   const router = useRouter();
   const [editing, setEditing] = useState<AssetDto | null>(null);
   const [deleting, setDeleting] = useState<AssetDto | null>(null);
@@ -172,7 +184,14 @@ export default function AssetRegistryPage() {
     setExporting(true);
     let all: AssetDto[];
     try {
-      all = await assetsApi.listAssets(filters);
+      all = (await assetsApi.listAssets(filters)).filter(
+        (a) =>
+          (!officeIds.length || officeIds.includes(a.officeId ?? "")) &&
+          (!categoryIds.length || categoryIds.includes(a.categoryId)) &&
+          (!locationIds.length || locationIds.includes(a.locationId ?? "")) &&
+          (!allocationStatuses.length || allocationStatuses.includes(a.allocationStatus)) &&
+          (!physicalConditions.length || physicalConditions.includes(a.physicalCondition))
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Export failed");
       setExporting(false);
@@ -556,36 +575,36 @@ export default function AssetRegistryPage() {
       {/* Filters Card */}
       <div className="rounded-lg border border-line/80 bg-surface p-3 shadow-2xs shrink-0">
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-          <select value={officeId} onChange={(e) => setOfficeId(e.target.value)} className={field}>
-            <option value="">All Branches / Offices</option>
-            {(masters.data?.offices ?? []).map((o) => (
-              <option key={o.id} value={o.id}>{o.name}</option>
-            ))}
-          </select>
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={field}>
-            <option value="">All Categories</option>
-            {(masters.data?.categories ?? []).map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-          <select value={locationId} onChange={(e) => setLocationId(e.target.value)} className={field}>
-            <option value="">All Locations</option>
-            {(masters.data?.locations ?? []).map((l) => (
-              <option key={l.id} value={l.id}>{l.name}</option>
-            ))}
-          </select>
-          <select value={allocationStatus} onChange={(e) => setAllocationStatus(e.target.value)} className={field}>
-            <option value="">All Allocation Status</option>
-            {ALLOCATION_STATUSES.map((s) => (
-              <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
-            ))}
-          </select>
-          <select value={physicalCondition} onChange={(e) => setPhysicalCondition(e.target.value)} className={field}>
-            <option value="">All Conditions</option>
-            {PHYSICAL_CONDITIONS.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
+          <FilterMultiSelect
+            options={(masters.data?.offices ?? []).map((o) => ({ value: o.id, label: o.name }))}
+            value={officeIds}
+            onChange={setOfficeIds}
+            placeholder="All Branches / Offices"
+          />
+          <FilterMultiSelect
+            options={(masters.data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))}
+            value={categoryIds}
+            onChange={setCategoryIds}
+            placeholder="All Categories"
+          />
+          <FilterMultiSelect
+            options={(masters.data?.locations ?? []).map((l) => ({ value: l.id, label: l.name }))}
+            value={locationIds}
+            onChange={setLocationIds}
+            placeholder="All Locations"
+          />
+          <FilterMultiSelect
+            options={ALLOCATION_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, " ") }))}
+            value={allocationStatuses}
+            onChange={setAllocationStatuses}
+            placeholder="All Allocation Status"
+          />
+          <FilterMultiSelect
+            options={PHYSICAL_CONDITIONS.map((c) => ({ value: c, label: c }))}
+            value={physicalConditions}
+            onChange={setPhysicalConditions}
+            placeholder="All Conditions"
+          />
         </div>
       </div>
 

@@ -51,6 +51,41 @@ export const posDeleteHistory: NavLink = {
   keywords: ["transaction delete history", "void", "deleted sale", "delete reason"],
 };
 
+export const posSessions: NavLink = {
+  label: "Cash Sessions",
+  href: paths.sessions,
+  description: "Counter shifts: opening cash, sales by payment method, expected vs counted cash, and the Z report.",
+  keywords: ["cash session", "shift", "opening cash", "closing cash", "z report", "x report", "cash count", "variance"],
+};
+
+export const posOrders: NavLink = {
+  label: "Running Orders",
+  href: paths.orders,
+  description: "Pay Later, dine-in and held orders from every counter, with their kitchen status; cancel an order.",
+  keywords: ["running orders", "pay later", "open order", "dine in", "pick up", "delivery", "hold", "table order"],
+};
+
+export const posKitchen: NavLink = {
+  label: "Kitchen Display",
+  href: paths.kitchen,
+  description: "Live kitchen tickets (KOT): queued, preparing and ready, for a kitchen screen.",
+  keywords: ["kitchen", "kot", "kitchen display", "kds", "token", "queue", "preparing", "ready"],
+};
+
+export const posWaiter: NavLink = {
+  label: "Waiter App",
+  href: paths.waiter,
+  description: "Take dine-in orders at the table on a phone: pick the table, add items, send to the kitchen, serve ready food.",
+  keywords: ["waiter", "waiter app", "captain", "table order", "mobile order", "steward", "serve"],
+};
+
+export const posOwner: NavLink = {
+  label: "Owner App",
+  href: paths.owner,
+  description: "The day on your phone: sales against yesterday and last week, cash at each counter, kitchen, best sellers and alerts.",
+  keywords: ["owner", "owner app", "live sales", "today", "cash", "void alert", "discount alert", "mobile dashboard"],
+};
+
 export const posWorkspace: Workspace = {
   id: "pos",
   label: "POS",
@@ -62,7 +97,7 @@ export const posWorkspace: Workspace = {
   cards: [
     {
       label: "",
-      links: [posDashboard, posTerminal, posSetup, posRc, posReports, posPurchaseReport, posDeleteHistory],
+      links: [posDashboard, posTerminal, posOrders, posKitchen, posWaiter, posOwner, posSessions, posSetup, posRc, posReports, posPurchaseReport, posDeleteHistory],
     },
   ],
 };

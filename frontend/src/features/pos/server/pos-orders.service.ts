@@ -1,0 +1,684 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { badRequest, notFound } from "@/lib/api/errors";
+import type { Actor } from "@/lib/auth/actor";
+import { db } from "@/lib/prisma/client";
+import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
+import { companyDocumentNumber } from "@/features/sales/lib/sequence";
+import { POS_PAYMENT_METHODS, type PosSale } from "../schemas/pos.schema";
+import {
+  billOrderSchema,
+  cancelOrderSchema,
+  closeSessionSchema,
+  createOrderSchema,
+  openSessionSchema,
+  ORDER_TYPE_LABELS,
+  ticketStatusSchema,
+  updateOrderSchema,
+  type PosOrderDto,
+  type PosOrderType,
+  type PosSessionDto,
+  type PosSessionTotals,
+  type PosTableStatus,
+  type PosTicketDto,
+  type PosTicketStatus,
+} from "../schemas/pos-orders.schema";
+import { assertCounterDevice } from "./pos-devices.service";
+import { counterTables, createSale, requireCounter } from "./pos.service";
+
+/**
+ * Restaurant / counter flow on top of POS sales:
+ *  - Cash sessions: a cashier opens the counter with a float and closes it with a count.
+ *  - Orders: Pay Later (dine-in tabs, pick up, delivery) and held carts, kept on the server
+ *    so every terminal and the ERP see them; billing an order makes a normal POS sale.
+ *  - Kitchen tickets (KOT): order lines sent to the kitchen, tracked Queued → Preparing → Ready → Served.
+ */
+
+type Tx = Prisma.TransactionClient;
+const num = (value: unknown) => Number(value ?? 0);
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const actorName = (actor: Actor) => (actor.name ?? actor.id).slice(0, 150);
+const today = () => new Date().toISOString().slice(0, 10);
+const OPEN_STATES = ["OPEN", "HELD"];
+
+/** Serialises session open/close and table checks per counter. */
+async function lockCounter(tx: Tx, counterId: string) {
+  await tx.$queryRaw`SELECT id FROM pos_counters WHERE id = ${counterId}::uuid FOR UPDATE`;
+}
+
+// ── Cash sessions ────────────────────────────────────────────────────────────
+
+async function sessionTotals(client: Tx | ReturnType<typeof db>, sessionId: string): Promise<PosSessionTotals> {
+  const [sales, orders] = await Promise.all([
+    client.posSale.findMany({
+      where: { sessionId },
+      select: { status: true, total: true, paidAmount: true, changeAmount: true, paymentMethod: true, discount: true, vatAmount: true, promotions: true },
+    }),
+    client.posOrder.findMany({ where: { sessionId, status: { in: OPEN_STATES } }, select: { lines: { select: { qty: true, rate: true } } } }),
+  ]);
+  const byMethod = Object.fromEntries(POS_PAYMENT_METHODS.map((m) => [m, 0])) as PosSessionTotals["byMethod"];
+  const t = { saleCount: 0, salesTotal: 0, voidCount: 0, voidTotal: 0, discountTotal: 0, vatTotal: 0 };
+  for (const s of sales) {
+    const promo = (s.promotions && typeof s.promotions === "object" && !Array.isArray(s.promotions) ? s.promotions : {}) as { amountDue?: number };
+    const due = promo.amountDue === undefined ? num(s.total) : num(promo.amountDue);
+    if (s.status === "VOIDED") {
+      t.voidCount += 1;
+      t.voidTotal += due;
+      continue;
+    }
+    t.saleCount += 1;
+    t.salesTotal += due;
+    t.discountTotal += num(s.discount);
+    t.vatTotal += num(s.vatAmount);
+    byMethod[s.paymentMethod] += s.paymentMethod === "CASH" ? num(s.paidAmount) - num(s.changeAmount) : due;
+  }
+  for (const m of POS_PAYMENT_METHODS) byMethod[m] = round2(byMethod[m]);
+  return {
+    saleCount: t.saleCount,
+    salesTotal: round2(t.salesTotal),
+    byMethod,
+    voidCount: t.voidCount,
+    voidTotal: round2(t.voidTotal),
+    discountTotal: round2(t.discountTotal),
+    vatTotal: round2(t.vatTotal),
+    openOrders: orders.length,
+    openOrdersTotal: round2(orders.reduce((sum, o) => sum + o.lines.reduce((s, l) => s + num(l.qty) * num(l.rate), 0), 0)),
+  };
+}
+
+type SessionRow = Prisma.PosSessionGetPayload<{ include: { counter: { select: { name: true } } } }>;
+
+function sessionDto(s: SessionRow, totals: PosSessionTotals): PosSessionDto {
+  const closing = s.closingCash === null ? null : num(s.closingCash);
+  const expected = s.expectedCash === null ? null : num(s.expectedCash);
+  return {
+    id: s.id,
+    number: s.number,
+    counterId: s.counterId,
+    counterName: s.counter.name,
+    status: s.status === "CLOSED" ? "CLOSED" : "OPEN",
+    openingCash: num(s.openingCash),
+    openingNote: s.openingNote,
+    openedBy: s.openedBy,
+    openedAt: s.openedAt.toISOString(),
+    closingCash: closing,
+    expectedCash: expected,
+    variance: closing !== null && expected !== null ? round2(closing - expected) : null,
+    closingNote: s.closingNote,
+    closedBy: s.closedBy,
+    closedAt: s.closedAt?.toISOString() ?? null,
+    totals,
+  };
+}
+
+/** Closed sessions keep the totals frozen at closing; open ones are worked out live. */
+async function totalsOf(s: SessionRow): Promise<PosSessionTotals> {
+  if (s.status === "CLOSED" && s.summary && typeof s.summary === "object") return s.summary as unknown as PosSessionTotals;
+  return sessionTotals(db(), s.id);
+}
+
+/** The session open at a counter now, with live totals; null when the counter is closed. */
+export async function currentSession(actor: Actor, counterId: string): Promise<PosSessionDto | null> {
+  await requireCounter(actor, counterId);
+  const row = await db().posSession.findFirst({ where: { counterId, status: "OPEN" }, include: { counter: { select: { name: true } } } });
+  return row ? sessionDto(row, await totalsOf(row)) : null;
+}
+
+export async function openSession(actor: Actor, raw: unknown, deviceToken: string | null = null): Promise<PosSessionDto> {
+  const input = openSessionSchema.parse(raw);
+  const counter = await requireCounter(actor, input.counterId);
+  if (!counter.isActive) throw badRequest(`${counter.name} is inactive.`);
+  await assertCounterDevice(counter, deviceToken);
+  const created = await db().$transaction(async (tx) => {
+    await lockCounter(tx, counter.id);
+    const open = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { number: true, openedBy: true } });
+    if (open) throw badRequest(`${counter.name} already has an open session (${open.number}, opened by ${open.openedBy}). Close it first.`);
+    const number = await companyDocumentNumber(tx, counter.businessUnitId, "POS_SESSION", "SES-", today());
+    return tx.posSession.create({
+      data: {
+        businessUnitId: counter.businessUnitId,
+        counterId: counter.id,
+        number,
+        openingCash: input.openingCash,
+        openingNote: input.openingNote,
+        openedBy: actorName(actor),
+      },
+      include: { counter: { select: { name: true } } },
+    });
+  });
+  return sessionDto(created, await sessionTotals(db(), created.id));
+}
+
+/** Closes the counter's session: counts the cash, freezes the totals for the Z report. */
+export async function closeSession(actor: Actor, raw: unknown, deviceToken: string | null = null): Promise<PosSessionDto> {
+  const input = closeSessionSchema.parse(raw);
+  const counter = await requireCounter(actor, input.counterId);
+  await assertCounterDevice(counter, deviceToken);
+  const closed = await db().$transaction(async (tx) => {
+    await lockCounter(tx, counter.id);
+    const open = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" } });
+    if (!open) throw badRequest(`${counter.name} has no open session.`);
+    const totals = await sessionTotals(tx, open.id);
+    const expectedCash = round2(num(open.openingCash) + totals.byMethod.CASH);
+    return tx.posSession.update({
+      where: { id: open.id },
+      data: {
+        status: "CLOSED",
+        closingCash: input.closingCash,
+        closingNote: input.closingNote,
+        expectedCash,
+        summary: totals as unknown as Prisma.InputJsonObject,
+        closedBy: actorName(actor),
+        closedAt: new Date(),
+      },
+      include: { counter: { select: { name: true } } },
+    });
+  });
+  return sessionDto(closed, await totalsOf(closed));
+}
+
+export async function listSessions(
+  actor: Actor,
+  filters: { from?: string; to?: string; counterId?: string; status?: string } = {},
+): Promise<PosSessionDto[]> {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const range =
+    filters.from || filters.to
+      ? {
+          openedAt: {
+            ...(filters.from ? { gte: new Date(`${filters.from}T00:00:00`) } : {}),
+            ...(filters.to ? { lte: new Date(`${filters.to}T23:59:59.999`) } : {}),
+          },
+        }
+      : {};
+  const rows = await db().posSession.findMany({
+    where: {
+      businessUnitId: { in: unitIds },
+      ...(filters.counterId ? { counterId: filters.counterId } : {}),
+      ...(filters.status === "OPEN" || filters.status === "CLOSED" ? { status: filters.status } : {}),
+      ...range,
+    },
+    include: { counter: { select: { name: true } } },
+    orderBy: { openedAt: "desc" },
+    take: 500,
+  });
+  return Promise.all(rows.map(async (r) => sessionDto(r, await totalsOf(r))));
+}
+
+export async function getSession(actor: Actor, id: string): Promise<PosSessionDto> {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const row = await db().posSession.findFirst({ where: { id, businessUnitId: { in: unitIds } }, include: { counter: { select: { name: true } } } });
+  if (!row) throw notFound("Session");
+  return sessionDto(row, await totalsOf(row));
+}
+
+// ── Orders ───────────────────────────────────────────────────────────────────
+
+const orderInclude = {
+  counter: { select: { name: true } },
+  lines: { orderBy: { lineNo: "asc" }, include: { ticket: { select: { number: true, status: true } } } },
+} satisfies Prisma.PosOrderInclude;
+type OrderRow = Prisma.PosOrderGetPayload<{ include: typeof orderInclude }>;
+
+async function itemInfo(itemIds: string[]) {
+  const items = await db().item.findMany({
+    where: { id: { in: [...new Set(itemIds)] } },
+    select: { id: true, code: true, name: true, category: { select: { name: true } } },
+  });
+  return new Map(items.map((i) => [i.id, { code: i.code, name: i.name, category: i.category?.name ?? "Uncategorised" }]));
+}
+
+function tablesOf(value: unknown): { id: string; name: string }[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((t): t is { id: unknown; name: unknown } => !!t && typeof t === "object")
+    .map((t) => ({ id: String(t.id ?? ""), name: String(t.name ?? "") }))
+    .filter((t) => t.id && t.name);
+}
+
+async function orderDtos(rows: OrderRow[]): Promise<PosOrderDto[]> {
+  const info = await itemInfo(rows.flatMap((r) => r.lines.map((l) => l.itemId)));
+  return rows.map((o) => {
+    const lines = o.lines.map((l) => {
+      const item = info.get(l.itemId);
+      const qty = num(l.qty);
+      const rate = num(l.rate);
+      return {
+        id: l.id,
+        itemId: l.itemId,
+        itemCode: item?.code ?? "",
+        itemName: item?.name ?? "Unknown item",
+        category: item?.category ?? "Uncategorised",
+        qty,
+        rate,
+        amount: round2(qty * rate),
+        note: l.note,
+        ticketId: l.ticketId,
+        ticketNumber: l.ticket?.number ?? null,
+        kitchenStatus: (l.ticket?.status as PosTicketStatus | undefined) ?? null,
+      };
+    });
+    return {
+      id: o.id,
+      number: o.number,
+      counterId: o.counterId,
+      counterName: o.counter.name,
+      sessionId: o.sessionId,
+      orderType: o.orderType as PosOrderType,
+      status: o.status as PosOrderDto["status"],
+      tables: tablesOf(o.tables),
+      tableRef: o.tableRef,
+      guestCount: o.guestCount,
+      customerName: o.customerName,
+      customerMobile: o.customerMobile,
+      deliveryAddress: o.deliveryAddress,
+      note: o.note,
+      saleId: o.saleId,
+      cancelReason: o.cancelReason,
+      total: round2(lines.reduce((s, l) => s + l.amount, 0)),
+      itemCount: lines.reduce((s, l) => s + l.qty, 0),
+      pendingCount: lines.filter((l) => !l.ticketId).length,
+      createdBy: o.createdBy,
+      createdAt: o.createdAt.toISOString(),
+      updatedAt: o.updatedAt.toISOString(),
+      billedAt: o.billedAt?.toISOString() ?? null,
+      lines,
+    };
+  });
+}
+
+export async function listOrders(
+  actor: Actor,
+  filters: { counterId?: string; statuses?: string[]; from?: string } = {},
+): Promise<PosOrderDto[]> {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const rows = await db().posOrder.findMany({
+    where: {
+      businessUnitId: { in: unitIds },
+      ...(filters.counterId ? { counterId: filters.counterId } : {}),
+      ...(filters.statuses?.length ? { status: { in: filters.statuses } } : {}),
+      ...(filters.from ? { createdAt: { gte: new Date(`${filters.from}T00:00:00`) } } : {}),
+    },
+    include: orderInclude,
+    orderBy: { createdAt: "desc" },
+    take: 500,
+  });
+  return orderDtos(rows);
+}
+
+async function requireOrder(actor: Actor, id: string) {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const order = await db().posOrder.findFirst({ where: { id, businessUnitId: { in: unitIds } }, include: orderInclude });
+  if (!order) throw notFound("Order");
+  return order;
+}
+
+export async function getOrder(actor: Actor, id: string): Promise<PosOrderDto> {
+  return (await orderDtos([await requireOrder(actor, id)]))[0];
+}
+
+/** Sale prices from the item master; only active items of the counter's business unit. */
+async function priceLines(businessUnitId: string, lines: { itemId: string; qty: number; note: string | null }[]) {
+  const items = await db().item.findMany({
+    where: { id: { in: [...new Set(lines.map((l) => l.itemId))] }, businessUnitId, isActive: true },
+    select: { id: true, salesRate: true },
+  });
+  const rate = new Map(items.map((i) => [i.id, num(i.salesRate)]));
+  for (const l of lines) if (!rate.has(l.itemId)) throw badRequest("An item on the order is not sold in this business unit.");
+  return lines.map((l) => ({ itemId: l.itemId, qty: l.qty, note: l.note, rate: rate.get(l.itemId) ?? 0 }));
+}
+
+/** A dine-in table can carry only one running order. */
+async function assertTablesFree(tx: Tx, counterId: string, tables: { id: string; name: string }[], exceptOrderId?: string) {
+  if (tables.length === 0) return;
+  const running = await tx.posOrder.findMany({
+    where: { counterId, status: { in: OPEN_STATES }, orderType: "DINE_IN", ...(exceptOrderId ? { id: { not: exceptOrderId } } : {}) },
+    select: { number: true, tables: true },
+  });
+  const wanted = new Set(tables.map((t) => t.id));
+  for (const o of running) {
+    const clash = tablesOf(o.tables).find((t) => wanted.has(t.id));
+    if (clash) throw badRequest(`Table ${clash.name} already has a running order (${o.number}).`);
+  }
+}
+
+/**
+ * Where an order change comes from. A till prints its own kitchen tokens and, on a Secure
+ * counter, must be an activated PC. The Waiter App takes no money, so it needs no device;
+ * its tokens are printed by a till of the counter (claimKitchenPrints).
+ */
+export interface OrderSource {
+  waiter?: boolean;
+}
+
+/** Sends the order's unsent lines to the kitchen as one ticket; null when nothing was waiting. */
+async function sendPendingToKitchen(tx: Tx, order: { id: string; businessUnitId: string; counterId: string }, actor: Actor, source: OrderSource = {}) {
+  const pending = await tx.posOrderLine.findMany({ where: { orderId: order.id, ticketId: null }, select: { id: true } });
+  if (pending.length === 0) return null;
+  const number = await companyDocumentNumber(tx, order.businessUnitId, "POS_KOT", "KOT-", today());
+  const ticket = await tx.posKitchenTicket.create({
+    data: {
+      businessUnitId: order.businessUnitId,
+      counterId: order.counterId,
+      orderId: order.id,
+      number,
+      createdBy: actorName(actor),
+      printedAt: source.waiter ? null : new Date(),
+    },
+  });
+  await tx.posOrderLine.updateMany({ where: { id: { in: pending.map((l) => l.id) } }, data: { ticketId: ticket.id } });
+  return ticket;
+}
+
+export async function createOrder(actor: Actor, raw: unknown, deviceToken: string | null = null, source: OrderSource = {}): Promise<PosOrderDto> {
+  const input = createOrderSchema.parse(raw);
+  const counter = await requireCounter(actor, input.counterId);
+  if (!counter.isActive) throw badRequest(`${counter.name} is inactive.`);
+  if (!source.waiter) await assertCounterDevice(counter, deviceToken);
+  const lines = await priceLines(counter.businessUnitId, input.lines);
+  const tables = input.orderType === "DINE_IN" ? input.tables : [];
+
+  const created = await db().$transaction(async (tx) => {
+    await lockCounter(tx, counter.id);
+    await assertTablesFree(tx, counter.id, tables);
+    const session = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { id: true } });
+    const number = await companyDocumentNumber(tx, counter.businessUnitId, "POS_ORDER", "ORD-", today());
+    const order = await tx.posOrder.create({
+      data: {
+        businessUnitId: counter.businessUnitId,
+        counterId: counter.id,
+        sessionId: session?.id ?? null,
+        number,
+        orderType: input.orderType,
+        status: input.hold ? "HELD" : "OPEN",
+        tables: tables as unknown as Prisma.InputJsonArray,
+        tableRef: tables.map((t) => t.name).join(", ") || null,
+        guestCount: input.guestCount ?? null,
+        customerName: input.customerName,
+        customerMobile: input.customerMobile,
+        deliveryAddress: input.orderType === "DELIVERY" ? input.deliveryAddress : null,
+        note: input.note,
+        createdBy: actorName(actor),
+        updatedBy: actorName(actor),
+        lines: { create: lines.map((l, i) => ({ lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate: l.rate, note: l.note })) },
+      },
+    });
+    if (input.sendToKitchen && !input.hold) await sendPendingToKitchen(tx, order, actor, source);
+    return order;
+  });
+  return getOrder(actor, created.id);
+}
+
+/** Changes a running or held order: details, the lines not yet sent to the kitchen, hold, send to kitchen. */
+export async function updateOrder(
+  actor: Actor,
+  id: string,
+  raw: unknown,
+  deviceToken: string | null = null,
+  source: OrderSource = {},
+): Promise<PosOrderDto> {
+  const input = updateOrderSchema.parse(raw);
+  const order = await requireOrder(actor, id);
+  if (!OPEN_STATES.includes(order.status)) throw badRequest(`${order.number} is ${order.status.toLowerCase()} and can no longer change.`);
+  const counter = await requireCounter(actor, order.counterId);
+  if (!source.waiter) await assertCounterDevice(counter, deviceToken);
+  const pending = input.pendingLines ? await priceLines(order.businessUnitId, input.pendingLines) : null;
+  const orderType = input.orderType ?? (order.orderType as PosOrderType);
+  const tables = orderType === "DINE_IN" ? (input.tables ?? tablesOf(order.tables)) : [];
+
+  await db().$transaction(async (tx) => {
+    await lockCounter(tx, order.counterId);
+    const fresh = await tx.posOrder.findUniqueOrThrow({ where: { id }, select: { status: true } });
+    if (!OPEN_STATES.includes(fresh.status)) throw badRequest(`${order.number} was just ${fresh.status.toLowerCase()} at another terminal.`);
+    await assertTablesFree(tx, order.counterId, tables, id);
+
+    if (pending) {
+      await tx.posOrderLine.deleteMany({ where: { orderId: id, ticketId: null } });
+      const last = await tx.posOrderLine.aggregate({ where: { orderId: id }, _max: { lineNo: true } });
+      const start = last._max.lineNo ?? 0;
+      if (pending.length > 0) {
+        await tx.posOrderLine.createMany({
+          data: pending.map((l, i) => ({ orderId: id, lineNo: start + i + 1, itemId: l.itemId, qty: l.qty, rate: l.rate, note: l.note })),
+        });
+      }
+    }
+    const lineCount = await tx.posOrderLine.count({ where: { orderId: id } });
+    if (lineCount === 0) throw badRequest("An order needs at least one item. Cancel the order instead.");
+    const sent = await tx.posOrderLine.count({ where: { orderId: id, ticketId: { not: null } } });
+    if (input.hold && sent > 0) throw badRequest("Part of this order is already in the kitchen, so it cannot be put on hold.");
+
+    await tx.posOrder.update({
+      where: { id },
+      data: {
+        orderType,
+        tables: tables as unknown as Prisma.InputJsonArray,
+        tableRef: tables.map((t) => t.name).join(", ") || null,
+        ...(input.guestCount !== undefined ? { guestCount: input.guestCount } : {}),
+        ...(input.customerName !== undefined ? { customerName: input.customerName } : {}),
+        ...(input.customerMobile !== undefined ? { customerMobile: input.customerMobile } : {}),
+        ...(input.deliveryAddress !== undefined ? { deliveryAddress: orderType === "DELIVERY" ? input.deliveryAddress : null } : {}),
+        ...(input.note !== undefined ? { note: input.note } : {}),
+        ...(input.hold !== undefined ? { status: input.hold ? "HELD" : "OPEN" } : {}),
+        updatedBy: actorName(actor),
+      },
+    });
+    if (input.sendToKitchen) {
+      await sendPendingToKitchen(tx, { id, businessUnitId: order.businessUnitId, counterId: order.counterId }, actor, source);
+      // Food in the kitchen = a running order, not a held cart.
+      await tx.posOrder.updateMany({ where: { id, status: "HELD" }, data: { status: "OPEN" } });
+    }
+  });
+  return getOrder(actor, id);
+}
+
+export async function cancelOrder(actor: Actor, id: string, raw: unknown): Promise<PosOrderDto> {
+  const { reason } = cancelOrderSchema.parse(raw);
+  const order = await requireOrder(actor, id);
+  const [dto] = await orderDtos([order]);
+  await db().$transaction(async (tx) => {
+    const flipped = await tx.posOrder.updateMany({
+      where: { id, status: { in: OPEN_STATES } },
+      data: { status: "CANCELLED", cancelReason: reason, cancelledAt: new Date(), updatedBy: actorName(actor) },
+    });
+    if (flipped.count === 0) throw badRequest(`${order.number} can no longer be cancelled.`);
+    await tx.posKitchenTicket.updateMany({ where: { orderId: id, status: { in: ["QUEUED", "PREPARING", "READY"] } }, data: { status: "CANCELLED" } });
+    await tx.posActivityLog.create({
+      data: {
+        businessUnitId: order.businessUnitId,
+        counterId: order.counterId,
+        type: "ORDER_CANCEL",
+        qty: dto.itemCount,
+        amount: dto.total,
+        customer: order.customerName || order.customerMobile || order.tableRef || null,
+        reference: order.number,
+        reason,
+        actor: actorName(actor),
+      },
+    });
+  });
+  return getOrder(actor, id);
+}
+
+/** Takes payment for a running order: makes the POS sale (stock leaves now) and closes the order. */
+export async function billOrder(
+  actor: Actor,
+  id: string,
+  raw: unknown,
+  deviceToken: string | null = null,
+): Promise<{ order: PosOrderDto; sale: PosSale }> {
+  const input = billOrderSchema.parse(raw);
+  const order = await requireOrder(actor, id);
+  // Only one terminal bills an order: claim it first, give it back if the sale fails.
+  const claimed = await db().posOrder.updateMany({ where: { id, status: { in: OPEN_STATES } }, data: { status: "BILLING" } });
+  if (claimed.count === 0) throw badRequest(`${order.number} is already billed, cancelled or being billed at another terminal.`);
+  let sale: PosSale | null = null;
+  try {
+    const merged = new Map<string, { itemId: string; qty: number; rate: number }>();
+    for (const l of order.lines) {
+      const key = `${l.itemId}:${num(l.rate)}`;
+      const cur = merged.get(key);
+      if (cur) cur.qty += num(l.qty);
+      else merged.set(key, { itemId: l.itemId, qty: num(l.qty), rate: num(l.rate) });
+    }
+    sale = await createSale(
+      actor,
+      {
+        counterId: order.counterId,
+        customerName: input.customerName ?? order.customerName,
+        customerMobile: input.customerMobile ?? order.customerMobile,
+        tableRef: order.tableRef ?? `${ORDER_TYPE_LABELS[order.orderType as PosOrderType] ?? "Order"} ${order.number}`,
+        discount: input.discount,
+        vatPercent: input.vatPercent,
+        paymentMethod: input.paymentMethod,
+        paidAmount: input.paidAmount,
+        voucherCode: input.voucherCode,
+        redeemPoints: input.redeemPoints,
+        redeemOtp: input.redeemOtp,
+        lines: [...merged.values()].map((l) => ({ ...l, discount: 0 })),
+      },
+      deviceToken,
+      { orderId: id },
+    );
+    await db().posOrder.update({
+      where: { id },
+      data: { status: "BILLED", saleId: sale.id, billedAt: new Date(), updatedBy: actorName(actor) },
+    });
+    return { order: await getOrder(actor, id), sale };
+  } catch (err) {
+    if (sale) {
+      // The sale is saved: the order is paid, never hand it back for a second bill.
+      await db().posOrder.updateMany({ where: { id }, data: { status: "BILLED", saleId: sale.id, billedAt: new Date() } });
+    } else {
+      await db().posOrder.updateMany({ where: { id, status: "BILLING" }, data: { status: order.status } });
+    }
+    throw err;
+  }
+}
+
+// ── Kitchen tickets ─────────────────────────────────────────────────────────
+
+const ticketInclude = {
+  counter: { select: { name: true } },
+  order: { select: { number: true, orderType: true, tableRef: true, customerName: true } },
+  lines: { orderBy: { lineNo: "asc" }, select: { itemId: true, qty: true, note: true } },
+} satisfies Prisma.PosKitchenTicketInclude;
+
+export async function listTickets(
+  actor: Actor,
+  filters: { counterId?: string; statuses?: string[]; sinceHours?: number } = {},
+): Promise<PosTicketDto[]> {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const statuses = filters.statuses?.length ? filters.statuses : ["QUEUED", "PREPARING", "READY"];
+  const since = new Date(Date.now() - (filters.sinceHours ?? 24) * 3_600_000);
+  const rows = await db().posKitchenTicket.findMany({
+    where: {
+      businessUnitId: { in: unitIds },
+      ...(filters.counterId ? { counterId: filters.counterId } : {}),
+      status: { in: statuses },
+      createdAt: { gte: since },
+    },
+    include: ticketInclude,
+    orderBy: { createdAt: "asc" },
+    take: 300,
+  });
+  const info = await itemInfo(rows.flatMap((r) => r.lines.map((l) => l.itemId)));
+  return rows.map((t) => ({
+    id: t.id,
+    number: t.number,
+    status: t.status as PosTicketStatus,
+    counterId: t.counterId,
+    counterName: t.counter.name,
+    orderId: t.orderId,
+    orderNumber: t.order.number,
+    orderType: t.order.orderType as PosOrderType,
+    tableRef: t.order.tableRef,
+    customerName: t.order.customerName,
+    createdBy: t.createdBy,
+    createdAt: t.createdAt.toISOString(),
+    startedAt: t.startedAt?.toISOString() ?? null,
+    readyAt: t.readyAt?.toISOString() ?? null,
+    servedAt: t.servedAt?.toISOString() ?? null,
+    lines: t.lines.map((l) => ({ itemName: info.get(l.itemId)?.name ?? "Unknown item", qty: num(l.qty), note: l.note })),
+  }));
+}
+
+const NEXT_STAMP: Partial<Record<PosTicketStatus, "startedAt" | "readyAt" | "servedAt">> = {
+  PREPARING: "startedAt",
+  READY: "readyAt",
+  SERVED: "servedAt",
+};
+
+export async function setTicketStatus(actor: Actor, id: string, raw: unknown): Promise<PosTicketDto> {
+  const { status } = ticketStatusSchema.parse(raw);
+  const unitIds = await scopedBusinessUnitIds(actor);
+  const ticket = await db().posKitchenTicket.findFirst({ where: { id, businessUnitId: { in: unitIds } }, select: { status: true, number: true, counterId: true } });
+  if (!ticket) throw notFound("Kitchen ticket");
+  if (ticket.status === "CANCELLED") throw badRequest(`${ticket.number} was cancelled with its order.`);
+  const stamp = NEXT_STAMP[status];
+  await db().posKitchenTicket.update({ where: { id }, data: { status, ...(stamp ? { [stamp]: new Date() } : {}) } });
+  const [dto] = await listTickets(actor, { counterId: ticket.counterId, statuses: [status], sinceHours: 24 * 30 }).then((list) => list.filter((t) => t.id === id));
+  if (!dto) throw notFound("Kitchen ticket");
+  return dto;
+}
+
+/** Unprinted tokens older than this are left alone (the kitchen has long seen them on screen). */
+const CLAIM_WINDOW_MS = 60 * 60_000;
+
+/**
+ * Kitchen tokens of the counter that no till has printed yet (sent from the Waiter App).
+ * Each token is handed to one till only: the first till to claim it prints it.
+ */
+export async function claimKitchenPrints(actor: Actor, counterId: string, deviceToken: string | null = null): Promise<PosTicketDto[]> {
+  const counter = await requireCounter(actor, counterId);
+  await assertCounterDevice(counter, deviceToken);
+  const waiting = await db().posKitchenTicket.findMany({
+    where: { counterId, printedAt: null, status: { in: ["QUEUED", "PREPARING"] }, createdAt: { gte: new Date(Date.now() - CLAIM_WINDOW_MS) } },
+    select: { id: true },
+    orderBy: { createdAt: "asc" },
+    take: 20,
+  });
+  const mine: string[] = [];
+  for (const t of waiting) {
+    const claimed = await db().posKitchenTicket.updateMany({ where: { id: t.id, printedAt: null }, data: { printedAt: new Date() } });
+    if (claimed.count === 1) mine.push(t.id);
+  }
+  if (mine.length === 0) return [];
+  const tickets = await listTickets(actor, { counterId, statuses: ["QUEUED", "PREPARING"], sinceHours: 2 });
+  const wanted = new Set(mine);
+  return tickets.filter((t) => wanted.has(t.id));
+}
+
+// ── Floor: tables with what is happening at them ────────────────────────────
+
+export async function floorStatus(actor: Actor, counterId: string): Promise<PosTableStatus[]> {
+  const tables = await counterTables(actor, counterId);
+  const running = await db().posOrder.findMany({
+    where: { counterId, status: { in: OPEN_STATES }, orderType: "DINE_IN" },
+    select: {
+      id: true,
+      number: true,
+      guestCount: true,
+      tables: true,
+      createdAt: true,
+      lines: { select: { qty: true, rate: true } },
+      tickets: { select: { status: true } },
+    },
+  });
+  const byTable = new Map<string, (typeof running)[number]>();
+  for (const o of running) for (const t of tablesOf(o.tables)) byTable.set(t.id, o);
+  return tables.map((t) => {
+    const o = byTable.get(t.id);
+    const reserved = /reserv/i.test(t.status);
+    return {
+      id: t.id,
+      tableName: t.tableName,
+      floorName: t.floorName,
+      capacity: t.capacity,
+      state: o ? (o.tickets.some((k) => k.status === "READY") ? "READY" : "OCCUPIED") : reserved ? "RESERVED" : "FREE",
+      orderId: o?.id ?? null,
+      orderNumber: o?.number ?? null,
+      orderTotal: o ? round2(o.lines.reduce((s, l) => s + num(l.qty) * num(l.rate), 0)) : 0,
+      guestCount: o?.guestCount ?? null,
+      since: o?.createdAt.toISOString() ?? null,
+    };
+  });
+}

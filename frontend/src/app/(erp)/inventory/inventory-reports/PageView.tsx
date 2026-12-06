@@ -446,10 +446,10 @@ export default function InventoryReportPage() {
   const [officeIds, setOfficeIds] = useState<string[]>([]);
   const [warehouseIds, setWarehouseIds] = useState<string[]>([]);
   const [itemTypeSel, setItemTypeSel] = useState<string[]>([]);
-  const [category, setCategory] = useState("");
-  const [subCategory, setSubCategory] = useState("");
-  const [minorCategory, setMinorCategory] = useState("");
-  const [supplier, setSupplier] = useState("");
+  const [category, setCategory] = useState<string[]>([]);
+  const [subCategory, setSubCategory] = useState<string[]>([]);
+  const [minorCategory, setMinorCategory] = useState<string[]>([]);
+  const [supplier, setSupplier] = useState<string[]>([]);
   const [fromDate, setFromDate] = useState(monthAgo());
   const [toDate, setToDate] = useState(today());
   const [netWeight, setNetWeight] = useState(false);
@@ -523,27 +523,27 @@ export default function InventoryReportPage() {
         ...warehouseRows
           .filter((r) => !itemTypeSel.length || itemTypeSel.includes(r.itemType))
           .map((r) => r.category),
-        category || null,
+        ...category,
       ])
     : uniq(
         items.filter((i) => !itemTypeSel.length || itemTypeSel.includes(i.itemType ?? "")).map((i) => i.category)
       );
   const subCategories = hasWarehouse && !usesLedger
     ? uniq([
-        ...warehouseRows.filter((r) => !category || r.category === category).map((r) => r.subCategory),
-        subCategory || null,
+        ...warehouseRows.filter((r) => !category.length || category.includes(r.category)).map((r) => r.subCategory),
+        ...subCategory,
       ])
-    : uniq(items.filter((i) => !category || i.category === category).map((i) => i.subCategory));
+    : uniq(items.filter((i) => !category.length || category.includes(i.category ?? "")).map((i) => i.subCategory));
   const minorCategories = hasWarehouse && !usesLedger
     ? uniq([
         ...warehouseRows
-          .filter((r) => (!category || r.category === category) && (!subCategory || r.subCategory === subCategory))
+          .filter((r) => (!category.length || category.includes(r.category)) && (!subCategory.length || subCategory.includes(r.subCategory)))
           .map((r) => r.minorCategory),
-        minorCategory || null,
+        ...minorCategory,
       ])
     : uniq(
         items
-          .filter((i) => (!category || i.category === category) && (!subCategory || i.subCategory === subCategory))
+          .filter((i) => (!category.length || category.includes(i.category ?? "")) && (!subCategory.length || subCategory.includes(i.subCategory ?? "")))
           .map((i) => i.minorCategory)
       );
   const suppliers = masters.data?.suppliers ?? [];
@@ -563,14 +563,14 @@ export default function InventoryReportPage() {
       .filter(
         (r) =>
           (!itemTypeSel.length || itemTypeSel.includes(r.itemType)) &&
-          (!category || r.category === category)
+          (!category.length || category.includes(r.category))
       )
       .filter(
         (r) =>
-          (!subCategory || r.subCategory === subCategory) &&
-          (!minorCategory || r.minorCategory === minorCategory)
+          (!subCategory.length || subCategory.includes(r.subCategory)) &&
+          (!minorCategory.length || minorCategory.includes(r.minorCategory))
       )
-      .filter((r) => !supplier || r.supplier === supplier)
+      .filter((r) => !supplier.length || supplier.includes(r.supplier))
       .map(flatten);
   }, [report.data, officeIds, warehouseIds, itemTypeSel, category, subCategory, minorCategory, supplier]);
 
@@ -592,9 +592,9 @@ export default function InventoryReportPage() {
             const it = byCategory.get(l.itemCode);
             return (
               (!itemTypeSel.length || itemTypeSel.includes(it?.itemType ?? "")) &&
-              (!category || l.category === category) &&
-              (!subCategory || it?.subCategory === subCategory) &&
-              (!minorCategory || it?.minorCategory === minorCategory)
+              (!category.length || category.includes(l.category)) &&
+              (!subCategory.length || subCategory.includes(it?.subCategory ?? "")) &&
+              (!minorCategory.length || minorCategory.includes(it?.minorCategory ?? ""))
             );
           })
           .map((l) => ({ ...l }));
@@ -947,104 +947,60 @@ export default function InventoryReportPage() {
                 value={itemTypeSel}
                 onChange={(v) => {
                   setItemTypeSel(v);
-                  setCategory("");
-                  setSubCategory("");
-                  setMinorCategory("");
+                  setCategory([]);
+                  setSubCategory([]);
+                  setMinorCategory([]);
                 }}
                 showAllByDefault
               />
 
-              <div>
-                <label className={labelCls} htmlFor="f-cat">
-                  Item Category
-                </label>
-                <div className="relative">
-                  <select
-                    id="f-cat"
-                    value={category}
-                    onChange={(e) => {
-                      setCategory(e.target.value);
-                      setSubCategory("");
-                      setMinorCategory("");
-                    }}
-                    className={`${field} pr-7 appearance-none cursor-pointer`}
-                  >
-                    <option value="">Item Category</option>
-                    {categories.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-muted" />
-                </div>
-              </div>
+              <ChipSelect
+                id="f-cat"
+                label="Item Category"
+                options={categories.map((c) => ({ value: c, label: c }))}
+                value={category}
+                onChange={(v) => {
+                  setCategory(v);
+                  setSubCategory([]);
+                  setMinorCategory([]);
+                }}
+                showAllByDefault
+              />
 
-              <div>
-                <label className={labelCls} htmlFor="f-sub">
-                  Sub Category
-                </label>
-                <div className="relative">
-                  <select
-                    id="f-sub"
-                    value={subCategory}
-                    onChange={(e) => {
-                      setSubCategory(e.target.value);
-                      setMinorCategory("");
-                    }}
-                    disabled={!category}
-                    className={`${field} pr-7 appearance-none cursor-pointer`}
-                  >
-                    <option value="">Select Sub Category</option>
-                    {subCategories.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-muted" />
-                </div>
-              </div>
+              <ChipSelect
+                id="f-sub"
+                label="Sub Category"
+                options={subCategories.map((c) => ({ value: c, label: c }))}
+                value={subCategory}
+                onChange={(v) => {
+                  setSubCategory(v);
+                  setMinorCategory([]);
+                }}
+                disabled={!category.length}
+                disabledHint="Select Item Category first"
+                showAllByDefault
+              />
 
               {/* Row 2 */}
-              <div>
-                <label className={labelCls} htmlFor="f-minor">
-                  Minor Category
-                </label>
-                <div className="relative">
-                  <select
-                    id="f-minor"
-                    value={minorCategory}
-                    onChange={(e) => setMinorCategory(e.target.value)}
-                    disabled={!subCategory}
-                    className={`${field} pr-7 appearance-none cursor-pointer`}
-                  >
-                    <option value="">Select Minor Category</option>
-                    {minorCategories.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-muted" />
-                </div>
-              </div>
+              <ChipSelect
+                id="f-minor"
+                label="Minor Category"
+                options={minorCategories.map((c) => ({ value: c, label: c }))}
+                value={minorCategory}
+                onChange={setMinorCategory}
+                disabled={!subCategory.length}
+                disabledHint="Select Sub Category first"
+                showAllByDefault
+              />
 
-              <div>
-                <label className={labelCls} htmlFor="f-sup">
-                  Supplier
-                </label>
-                <div className="relative">
-                  <select
-                    id="f-sup"
-                    value={supplier}
-                    onChange={(e) => setSupplier(e.target.value)}
-                    className={`${field} pr-7 appearance-none cursor-pointer`}
-                  >
-                    <option value="">Select/Search Supplier</option>
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.name}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-muted" />
-                </div>
-              </div>
+              <ChipSelect
+                id="f-sup"
+                label="Supplier"
+                options={suppliers.map((s) => ({ value: s.name, label: s.name }))}
+                value={supplier}
+                onChange={setSupplier}
+                showAllByDefault
+              />
 
               <div>
                 <label className={labelCls} htmlFor="f-from">

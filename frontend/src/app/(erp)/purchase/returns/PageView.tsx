@@ -28,6 +28,7 @@ import { fetchApi } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import { PURCHASE_QUERY_KEYS, downloadCsv, localToday, uploadPurchaseBulk, tableDate } from "@/features/purchase/lib/client";
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 import { usePurchasePermissions } from "@/features/purchase/lib/usePurchasePermissions";
 import {
   PurchaseReturn,
@@ -108,8 +109,8 @@ export default function PurchaseReturnsPage() {
   const [searchTerm, setSearchTerm] = useState("");
 
   // Tab 2 Filters
-  const [filterOffice, setFilterOffice] = useState("All");
-  const [filterStatus, setFilterStatus] = useState("All");
+  const [filterOffice, setFilterOffice] = useState<string[]>([]);
+  const [filterStatus, setFilterStatus] = useState<string[]>([]);
   const [filterFromDate, setFilterFromDate] = useState("");
   const [filterToDate, setFilterToDate] = useState("");
 
@@ -343,8 +344,8 @@ export default function PurchaseReturnsPage() {
   // Filtered Return List
   const filteredReturns = useMemo(() => {
     return returnList.filter((row) => {
-      if (filterOffice !== "All" && row.officeName !== filterOffice) return false;
-      if (filterStatus !== "All" && row.status !== filterStatus) return false;
+      if (filterOffice.length > 0 && !filterOffice.includes(row.officeName)) return false;
+      if (filterStatus.length > 0 && !filterStatus.includes(row.status)) return false;
       if (filterFromDate && row.returnDate < filterFromDate) return false;
       if (filterToDate && row.returnDate > filterToDate) return false;
       if (searchTerm) {
@@ -588,32 +589,26 @@ export default function PurchaseReturnsPage() {
             {/* Office Filter */}
             <div>
               <label className="block text-[12px] text-ink-muted mb-1 font-medium">Office</label>
-              <select
+              <FilterMultiSelect
+                options={(offices ?? []).map((o) => ({ value: o.name, label: o.name }))}
                 value={filterOffice}
-                onChange={(e) => setFilterOffice(e.target.value)}
-                className="w-full border border-line-strong rounded px-2.5 py-1.5 bg-surface text-xs focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="All">All</option>
-                {offices?.map((o) => (
-                  <option key={o.id} value={o.name}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setFilterOffice}
+                placeholder="All"
+              />
             </div>
 
             {/* Status Filter */}
             <div>
               <label className="block text-[12px] text-ink-muted mb-1 font-medium">Status</label>
-              <select
+              <FilterMultiSelect
+                options={[
+                  { value: "Approved", label: "Approved" },
+                  { value: "Cancelled", label: "Cancelled" },
+                ]}
                 value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="w-full border border-line-strong rounded px-2.5 py-1.5 bg-surface text-xs focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="All">All</option>
-                <option value="Approved">Approved</option>
-                <option value="Cancelled">Cancelled</option>
-              </select>
+                onChange={setFilterStatus}
+                placeholder="All"
+              />
             </div>
 
             {/* From Date */}
