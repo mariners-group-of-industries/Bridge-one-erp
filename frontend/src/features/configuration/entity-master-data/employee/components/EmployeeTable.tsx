@@ -79,6 +79,9 @@ interface EmployeeTableProps {
   /** A newer page is loading; current rows stay visible but dimmed. */
   busy?: boolean;
   onAction: (action: EmployeeActionDefinition, employee: EmployeeActionTarget) => void;
+  onToggleActive: (employee: EmployeeActionTarget) => void;
+  /** Id of the employee whose Active switch is saving. */
+  togglingId?: string | null;
   onRowClick: (row: EmployeeListRow) => void;
   /** Rendered inside the scroll box after the table (the infinite-scroll sentinel). */
   end?: ReactNode;
@@ -92,7 +95,7 @@ const TD = "border-r border-b border-grid-line px-2.5 py-2";
 const PIN_SL = "sticky left-0 z-[1] w-12";
 const PIN_ACTION = "sticky left-12 z-[1] w-64";
 
-export function EmployeeTable({ rows, firstSerial, busy, onAction, onRowClick, end }: EmployeeTableProps) {
+export function EmployeeTable({ rows, firstSerial, busy, onAction, onToggleActive, togglingId, onRowClick, end }: EmployeeTableProps) {
   return (
     <div
       className={cn("max-h-[min(70vh,52rem)] overflow-auto transition-opacity", busy && "opacity-60")}
@@ -131,6 +134,8 @@ export function EmployeeTable({ rows, firstSerial, busy, onAction, onRowClick, e
                 <EmployeeActionMenu
                   employee={{ employeeId: row.id, employeeCode: row.employeeCode, name: row.name, isActive: row.isActive }}
                   onSelect={onAction}
+                  onToggleActive={onToggleActive}
+                  toggling={togglingId === row.id}
                 />
               </td>
               {COLUMNS.map((column) => (

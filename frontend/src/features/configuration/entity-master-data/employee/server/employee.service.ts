@@ -90,6 +90,7 @@ export async function listEmployees(actor: Actor, query: EmployeeListQuery): Pro
       query.department ? { department: query.department } : {},
       query.designation ? { designation: query.designation } : {},
       query.login ? { user: query.login === "yes" ? { isNot: null } : { is: null } } : {},
+      query.userRole ? { user: query.userRole === "NONE" ? { is: null } : { is: { role: query.userRole } } } : {},
       query.joinedFrom ? { joiningDate: { gte: new Date(`${query.joinedFrom}T00:00:00.000Z`) } } : {},
       query.joinedTo ? { joiningDate: { lte: new Date(`${query.joinedTo}T00:00:00.000Z`) } } : {},
     ],

@@ -134,12 +134,11 @@
 
   --shadow-dropdown: 0 0 1px rgb(0 0 0 / 0.2), 0 8px 24px -4px rgb(0 0 0 / 0.16);
 
-  /* Inter is variable, so weights sit a step deeper than the defaults
-     (400 / 500 / 600 / 700) for crisper, easier-to-read text at the dense 13px scale. */
-  --font-weight-normal: 450;
-  --font-weight-medium: 550;
-  --font-weight-semibold: 630;
-  --font-weight-bold: 720;
+  /* Standard Inter weights. */
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
 }
 
 @layer base {

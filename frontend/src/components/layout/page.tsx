@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { BackButton } from "./back-button";
 import type { Breadcrumb } from "@/lib/navigation/types";
 
 /** Page content width/padding shared by workspace, list and form views. */
@@ -23,8 +24,9 @@ export function PageHead({ title, indicator, subtitle, actions, breadcrumbs, cla
   return (
     // Opaque sticky strip under the top bar: the header card (and its save buttons) stays in view,
     // and page content scrolls out of sight below it instead of showing through around it.
-    <div className={cn("sticky top-14 z-20 -mx-4 mb-1 bg-canvas px-4 py-3 sm:-mx-6 sm:px-6", className)}>
+    <div data-page-head className={cn("sticky top-14 z-20 -mx-4 mb-1 bg-canvas px-4 py-3 sm:-mx-6 sm:px-6", className)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded border border-line bg-surface p-3 shadow-xs">
+        <BackButton />
         <div className="flex min-w-0 flex-1 flex-col">
           {breadcrumbs && breadcrumbs.length > 0 && <PageBreadcrumbs crumbs={breadcrumbs} />}
           <div className="flex min-w-0 items-center gap-2.5">

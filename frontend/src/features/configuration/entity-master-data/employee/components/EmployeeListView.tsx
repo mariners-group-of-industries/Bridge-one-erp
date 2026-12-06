@@ -20,12 +20,11 @@ import {
   type EmployeeListRow,
 } from "../schemas/employee.schema";
 import { employeeApi, employeeListSearch } from "../services/employee.api";
-import { DeleteEmployeeDialog } from "./DeleteEmployeeDialog";
 import { EmployeeActionPanel, type OpenEmployeeAction } from "./EmployeeActionPanel";
 import { EmployeeDetailPanel } from "./EmployeeDetailPanel";
 import { EmployeeProfileDialog } from "./EmployeeProfileDialog";
 import { EmployeeTable } from "./EmployeeTable";
-import { EmployeeStatusTabs, EmployeeToolbar, type EmployeeFilters } from "./EmployeeToolbar";
+import { EmployeeStatusTabs, EmployeeToolbar, VIEW_BY_KEYS, type EmployeeFilters, type EmployeeViewBy } from "./EmployeeToolbar";
 import { EmptyBlock } from "./kit";
 import { BulkUploadDialog } from "../../components/BulkUploadDialog";
 
@@ -90,11 +89,12 @@ export function EmployeeListView() {
   // the list is only queried when the user clicks View, not on every change.
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<EmployeeFilters>({});
+  const [viewBy, setViewBy] = useState<EmployeeViewBy | "">("");
   const [applied, setApplied] = useState<AppliedQuery>({ search: "", filters: {} });
   const [openAction, setOpenAction] = useState<OpenEmployeeAction | null>(null);
   const [detailEmployee, setDetailEmployee] = useState<EmployeeListRow | null>(null);
   const [profileTarget, setProfileTarget] = useState<EmployeeActionTarget | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<EmployeeActionTarget | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const base: EmployeeListParams = { page: 1, pageSize: 50, search: applied.search, ...applied.filters };
@@ -114,14 +114,29 @@ export function EmployeeListView() {
   const filtered = queryKey(applied) !== "" || queryKey(draft) !== "";
   const clearAll = () => {
     setSearch("");
+    setViewBy("");
     setFilters({});
     apply({ search: "", filters: {} });
   };
 
   const openEmployeeAction = (action: EmployeeActionDefinition, employee: EmployeeActionTarget) => {
     if (action.id === "profile-view") setProfileTarget(employee);
-    else if (action.id === "delete") setDeleteTarget(employee);
     else setOpenAction({ action, employee });
+  };
+
+  /** Active ⇄ Inactive; the list reloads so the row leaves a status view it no longer matches. */
+  const toggleActive = async (employee: EmployeeActionTarget) => {
+    const next = employee.isActive === false;
+    setTogglingId(employee.employeeId);
+    try {
+      await employeeApi.setActive(employee.employeeId, next);
+      toast.success(`${employee.name} is now ${next ? "active" : "inactive"}.`);
+      list.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setTogglingId(null);
+    }
   };
 
   const handleExport = async () => {
@@ -178,6 +193,16 @@ export function EmployeeListView() {
         <EmployeeToolbar
           search={search}
           onSearchChange={setSearch}
+          viewBy={viewBy}
+          onViewByChange={(next) => {
+            // Only the chosen View By's filter applies: drop the previous one's value.
+            if (viewBy) {
+              const rest = { ...filters };
+              for (const key of VIEW_BY_KEYS[viewBy]) delete rest[key];
+              setFilters(rest);
+            }
+            setViewBy(next);
+          }}
           filters={filters}
           onFiltersChange={setFilters}
           onApply={() => apply(draft)}
@@ -216,6 +241,8 @@ export function EmployeeListView() {
               firstSerial={1}
               end={<ScrollSentinel shown={shown.rows.length} hasMore={list.hasMore} loading={list.loadingMore} onLoadMore={list.loadMore} />}
               onAction={openEmployeeAction}
+              onToggleActive={toggleActive}
+              togglingId={togglingId}
               onRowClick={setDetailEmployee}
             />
           )}
@@ -238,15 +265,6 @@ export function EmployeeListView() {
       <EmployeeActionPanel current={openAction} onClose={() => setOpenAction(null)} />
       <EmployeeDetailPanel employee={detailEmployee} onClose={() => setDetailEmployee(null)} />
       <EmployeeProfileDialog employee={profileTarget} onClose={() => setProfileTarget(null)} />
-      <DeleteEmployeeDialog
-        employee={deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        onChanged={() => {
-          setDetailEmployee(null);
-          list.reload();
-          options.reload();
-        }}
-      />
 
       <BulkUploadDialog
         open={uploadOpen}
