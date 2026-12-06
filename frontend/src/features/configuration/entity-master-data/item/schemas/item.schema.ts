@@ -89,6 +89,7 @@ export const itemInputSchema = z
     netWeightUnit: optionalText(20),
     restrictedAge: z.union([z.enum(RESTRICTED_AGES), z.literal("")]).optional().default(""),
     tracking: z.enum(["NONE", "BATCH"]).default("NONE"),
+    allowedWarehouseIds: z.array(z.string().regex(UUID_PATTERN, { message: "Select valid warehouses." })).optional().default([]),
     // Additional Information
     barcode: optionalText(60),
     brand: optionalText(100),
@@ -261,6 +262,8 @@ export interface ItemFormOptions {
   divisions: { id: string; name: string; businessUnitId: string }[];
   categories: CategoryOption[];
   uoms: { name: string; businessUnitId: string }[];
+  offices: { id: string; name: string; businessUnitId: string }[];
+  warehouses: { id: string; name: string; officeId: string }[];
 }
 
 export interface GlAccountOption {

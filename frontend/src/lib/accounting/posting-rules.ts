@@ -127,6 +127,9 @@ export const supplierPaymentLines = (amount: number, method: string, cashAccount
 /** Stock found (+) or lost / used (−), at cost. */
 export const stockValueLines = (value: number) =>
   clean(value >= 0 ? [dr("INVENTORY", value), cr("STOCK_ADJUSTMENT", value)] : [dr("STOCK_ADJUSTMENT", -value), cr("INVENTORY", -value)]);
+/** A store issue charged to the expense account chosen as its "Issue For", at cost. */
+export const expenseIssueLines = (expenseAccountId: string, value: number) =>
+  clean([{ accountId: expenseAccountId, debit: r2(value), credit: 0 }, cr("INVENTORY", value)]);
 /** Materials issued to a production order: out of stores into work in progress, at cost. */
 export const productionIssueLines = (value: number) => clean([dr("WORK_IN_PROGRESS", value), cr("INVENTORY", value)]);
 /**

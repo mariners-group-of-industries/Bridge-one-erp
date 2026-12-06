@@ -14,8 +14,8 @@ import {
   Plus,
   Search,
   Users,
-  UtensilsCrossed,
   WifiOff,
+
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { api, ApiError, Centered, focusRing, IconButton, LoginScreen, PrimaryButton, Screen, TopBar, tk } from "../_mobile/ui";
@@ -197,7 +197,7 @@ export default function WaiterApp() {
   async function signIn(phone: string, password: string) {
     setBusy("login");
     try {
-      await api("/api/auth/login", { method: "POST", body: { phone, password } });
+      await api("/api/auth/login", { method: "POST", body: { phone: phone.trim(), password } });
       await start();
     } catch (err) {
       say(err instanceof Error ? err.message : "Sign in failed.", "error");
@@ -296,7 +296,7 @@ export default function WaiterApp() {
       </Centered>
     );
   } else if (phase === "login") {
-    body = <LoginScreen title="Waiter App" icon={<UtensilsCrossed className="size-5" aria-hidden="true" />} busy={busy === "login"} onSubmit={signIn} />;
+    body = <LoginScreen title="Waiter App" icon={<ChefHat className="size-6" aria-hidden="true" />} busy={busy === "login"} onSubmit={signIn} />;
   } else if (phase === "denied") {
     body = (
       <Centered>

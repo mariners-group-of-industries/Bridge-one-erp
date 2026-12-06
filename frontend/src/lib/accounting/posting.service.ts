@@ -16,6 +16,7 @@ import {
   isBalanced,
   payrollLines,
   periodEndDate,
+  expenseIssueLines,
   productionIssueLines,
   productionLines,
   receiptLines,
@@ -38,6 +39,7 @@ import {
 
 const num = (value: unknown) => Number(value ?? 0);
 const cost = (lines: { qty: unknown; item: { purchasePrice: unknown } }[]) => lines.reduce((t, l) => t + num(l.qty) * num(l.item.purchasePrice), 0);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BATCH = 500;
 
 interface Pending {
@@ -343,22 +345,31 @@ const SOURCES: SourceDef[] = [
   {
     type: "INVENTORY",
     label: "Stock updates, store issues and conversions",
-    pending: async (posted) =>
-      (
-        await db().inventoryDocument.findMany({
+    pending: async (posted) => {
+      const docs = await db().inventoryDocument.findMany({
           where: { type: { in: ["STOCK_UPDATE", "STORE_ISSUE", "CONVERSION"] }, status: "COMPLETED", ...notIn(posted) },
           select: {
             id: true,
             type: true,
             number: true,
             docDate: true,
+            meta: true,
             warehouse: { select: { officeId: true } },
             request: { select: { meta: true } },
             lines: { select: { qty: true, toQty: true, item: { select: { purchasePrice: true } }, toItem: { select: { purchasePrice: true } } } },
           },
           take: BATCH,
-        })
-      ).map((d) => {
+        });
+      // A store issue is charged to its "Issue For" expense account when that is a ledger account.
+      const issueFor = (d: (typeof docs)[number]) => {
+        const id = (d.meta as { issueForId?: unknown } | null)?.issueForId;
+        return d.type === "STORE_ISSUE" && typeof id === "string" ? id : null;
+      };
+      const wanted = [...new Set(docs.map(issueFor).filter((id): id is string => !!id && UUID.test(id)))];
+      const ledgers = new Set(
+        wanted.length ? (await db().account.findMany({ where: { id: { in: wanted }, isGroup: false }, select: { id: true } })).map((a) => a.id) : [],
+      );
+      return docs.map((d) => {
         // At cost: updates add (or remove) their value, issues remove it, conversions post the difference.
         const value = d.lines.reduce((t, l) => {
           const out = num(l.qty) * num(l.item.purchasePrice);
@@ -376,10 +387,15 @@ const SOURCES: SourceDef[] = [
             number: d.number,
             narration: toProduction ? `Store issue ${d.number} to production` : `Inventory ${d.number}`,
             officeId: d.warehouse?.officeId,
-            lines: toProduction ? productionIssueLines(-value) : stockValueLines(value),
+            lines: toProduction
+              ? productionIssueLines(-value)
+              : ledgers.has(issueFor(d) ?? "")
+                ? expenseIssueLines(issueFor(d)!, -value)
+                : stockValueLines(value),
           },
         };
-      }),
+      });
+    },
   },
   {
     type: "PRODUCTION_ENTRY",
