@@ -12,7 +12,8 @@ export const GET = apiHandler("employees:read", async (request) => {
     const { searchParams } = new URL(request.url);
     const fromDate = searchParams.get("fromDate") || "2026-09-25";
     const toDate = searchParams.get("toDate") || "2026-10-26";
-    const viewBy = (searchParams.get("viewBy") as any) || "Employee";
+    const requestedView = searchParams.get("viewBy");
+    const viewBy = requestedView === "Department" || requestedView === "Office" ? requestedView : "Employee";
     const employeeId = searchParams.get("employeeId") || "ALL";
     const officeId = searchParams.get("officeId") || "ALL";
     const status = searchParams.get("status") || "ALL";
@@ -29,6 +30,7 @@ export const GET = apiHandler("employees:read", async (request) => {
       department: searchParams.get("department") || "ALL",
       departmentSection: searchParams.get("departmentSection") || "ALL",
       designation: searchParams.get("designation") || "ALL",
+      calendar: searchParams.get("calendar") || "ALL",
       pageSize,
       page,
     });

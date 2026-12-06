@@ -5,7 +5,7 @@ import { employeeScope } from "../../shared/hr-access";
 import { db } from "@/lib/prisma/client";
 import { notifyEmployees } from "@/lib/notifications/notify";
 import { ADJUSTABLE_STATUSES, type AttendanceRecord, type AttendanceFilterState, type EmployeeOption } from "../types";
-import { dayPlans, daysBetween, isOvernight, minutesOf, type DayPlan, type WorkCalendar } from "./day-plan.service";
+import { dayPlans, daysBetween, isOvernight, minutesOf, workCalendars, type DayPlan, type WorkCalendar } from "./day-plan.service";
 
 /** Devices keep local time; days and times are shown in this time zone. */
 export const TIME_ZONE = process.env.APP_TIMEZONE || "Asia/Dhaka";
@@ -274,6 +274,8 @@ export async function getDailyAttendance(filters: AttendanceFilterState): Promis
   records: AttendanceRecord[];
   totalRecords: number;
   employees: EmployeeOption[];
+  /** Choices for the Calendar filter: every set-up calendar, then Weekly Off / Holiday / Not assigned. */
+  calendars: string[];
 }> {
   // Checked before any query starts, so a rejected request leaves none running.
   validRange(filters);
@@ -313,6 +315,10 @@ export async function getDailyAttendance(filters: AttendanceFilterState): Promis
     filtered = filtered.filter((r) => r.actualAttendance === filters.status);
   }
 
+  if (filters.calendar && filters.calendar !== "ALL") {
+    filtered = filtered.filter((r) => r.calendarName === filters.calendar);
+  }
+
   if (filters.fromDate && filters.toDate) {
     filtered = filtered.filter(
       (r) => r.date >= filters.fromDate && r.date <= filters.toDate,
@@ -322,10 +328,12 @@ export async function getDailyAttendance(filters: AttendanceFilterState): Promis
   filtered.sort((a, b) => b.date.localeCompare(a.date) || a.employeeCode.localeCompare(b.employeeCode));
   filtered = filtered.map((r, index) => ({ ...r, sl: index + 1 }));
 
+  const calendarNames = [...new Set((await workCalendars()).map((c) => `${c.name} (${c.shortCode})`))].sort((a, b) => a.localeCompare(b));
   return {
     records: filtered,
     totalRecords: filtered.length,
     employees: allEmployees,
+    calendars: [...calendarNames, "Weekly Off", "Holiday", "Not assigned"],
   };
 }
 

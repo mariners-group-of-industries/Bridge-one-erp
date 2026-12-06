@@ -355,6 +355,14 @@ export interface DashboardResponseData {
     expense: number;
     negativeExpense: number;
   }>;
+  /** Period profit and loss: revenue, cost of sales (COGS accounts) and the other expenses. */
+  profitAndLoss: { revenue: number; costOfSales: number; expense: number };
+  /** Inventory GL balance as on the end date. */
+  inventory: number;
+  /** Period expenses other than cost of sales, per account, largest first. */
+  expenseByAccount: Array<{ name: string; value: number }>;
+  /** Expenses other than cost of sales per month, the 12 months up to the end date ("2026-11"). */
+  trailingExpense: Array<{ month: string; value: number }>;
 }
 
 function classifyGlAccount(acc: { code: string; name: string; accountType: string; accountSubtype: string }) {
@@ -520,6 +528,14 @@ export async function computeAccountsDashboard(
   let periodCashAtBankNet = 0;
   let cashReceiveInPeriod = 0;
   let cashPaymentsInPeriod = 0;
+  const periodExpenseByAccount = new Map<string, number>();
+  // Trailing 12 months up to the end date, for the monthly expense trend.
+  const trailingKeys = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(Date.UTC(toDt.getUTCFullYear(), toDt.getUTCMonth() - 11 + i, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  });
+  const trailingStart = new Date(`${trailingKeys[0]}-01T00:00:00.000Z`).getTime();
+  const trailingTotals = new Map<string, number>(trailingKeys.map((k) => [k, 0]));
 
   for (const v of vouchersToDate) {
     const vTime = v.transactionDate.getTime();
@@ -552,6 +568,11 @@ export async function computeAccountsDashboard(
         }
       }
 
+      if (acc.accountType === "EXPENSE" && vTime >= trailingStart && vTime <= toDt.getTime() && !classifyGlAccount(acc).isCogs) {
+        const key = `${v.transactionDate.getUTCFullYear()}-${String(v.transactionDate.getUTCMonth() + 1).padStart(2, "0")}`;
+        if (trailingTotals.has(key)) trailingTotals.set(key, (trailingTotals.get(key) ?? 0) + debit - credit);
+      }
+
       if (isInPeriod) {
         const cls = classifyGlAccount(acc);
         if (acc.accountType === "REVENUE") {
@@ -559,6 +580,7 @@ export async function computeAccountsDashboard(
         } else if (acc.accountType === "EXPENSE") {
           periodExpense += debit - credit;
           if (cls.isCogs) periodCogs += debit - credit;
+          else periodExpenseByAccount.set(acc.name, (periodExpenseByAccount.get(acc.name) ?? 0) + debit - credit);
         }
         if (cls.isCashInHand) {
           periodCashInHandNet += debit - credit;
@@ -715,6 +737,17 @@ export async function computeAccountsDashboard(
     },
     ratios,
     monthlyStatistics,
+    profitAndLoss: {
+      revenue: round2(periodIncome),
+      costOfSales: round2(periodCogs),
+      expense: round2(periodExpense - periodCogs),
+    },
+    inventory: round2(totalInventory),
+    expenseByAccount: [...periodExpenseByAccount]
+      .map(([name, value]) => ({ name, value: round2(value) }))
+      .filter((row) => row.value > 0)
+      .sort((a, b) => b.value - a.value),
+    trailingExpense: trailingKeys.map((month) => ({ month, value: round2(trailingTotals.get(month) ?? 0) })),
   };
 }
 

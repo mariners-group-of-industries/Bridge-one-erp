@@ -43,8 +43,8 @@
   --grid-head: #f1f5f9;
   --grid-head-ink: #0f172a;
   --grid-head-line: #e2e8f0;
-  --grid-head-rule: #cbd5e1;
-  --grid-line: #cbd5e1;
+  --grid-head-rule: #e2e8f0;
+  --grid-line: #e2e8f0;
   --grid-hover: #f1f5f9;
   color-scheme: light;
 }
@@ -352,7 +352,7 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .erp-table th {
@@ -362,11 +362,12 @@
   z-index: 10;
   font-weight: 600;
   color: var(--grid-head-ink);
+  font-size: 13px;
   letter-spacing: normal;
-  padding: 5px 6px;
+  padding: 8px;
   border-top: 1px solid var(--grid-head-line);
   border-right: 1px solid var(--grid-head-line);
-  border-bottom: 2px solid var(--grid-head-rule);
+  border-bottom: 1px solid var(--grid-head-rule);
   white-space: normal;
   line-height: 1.25;
   vertical-align: middle;
@@ -377,7 +378,7 @@
 }
 
 .erp-table td {
-  padding: 5px 6px;
+  padding: 6px 8px;
   border-right: 1px solid var(--grid-line);
   border-bottom: 1px solid var(--grid-line);
   color: var(--ink);
@@ -410,7 +411,7 @@
   }
 }
 
-/* Inventory lists follow iBOS (Managerium): light-blue header, row dividers only, no cell grid. */
+/* Inventory lists: row dividers only, no cell grid (grey header like every table). */
 .inventory-module-root .erp-table th {
   border-top: 0;
   border-left: 0;
@@ -428,42 +429,42 @@
 
 /* Compact Managerium-style dense ERP table */
 .erp-table-compact {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.25;
 }
 
 .erp-table-compact th {
-  padding: 4px 6px;
-  font-size: 12px;
+  padding: 6px 8px;
+  font-size: 13px;
   font-weight: 600;
   text-transform: none;
   letter-spacing: normal;
   white-space: normal;
   line-height: 1.2;
   vertical-align: middle;
-  background-color: #dbeafe;
-  color: #1e3a8a;
-  border-top: 1px solid #93c5fd;
-  border-right: 1px solid #bfdbfe;
-  border-bottom: 2px solid #60a5fa;
+  background-color: var(--grid-head);
+  color: var(--grid-head-ink);
+  border-top: 1px solid var(--grid-head-line);
+  border-right: 1px solid var(--grid-head-line);
+  border-bottom: 1px solid var(--grid-head-rule);
 }
 
 .erp-table-compact th:first-child {
-  border-left: 1px solid #93c5fd;
+  border-left: 1px solid var(--grid-head-line);
 }
 
 .erp-table-compact td {
-  padding: 4px 6px;
-  font-size: 12px;
+  padding: 5px 8px;
+  font-size: 13px;
   line-height: 1.25;
   white-space: normal;
   vertical-align: middle;
-  border-right: 1px solid #e2e8f0;
-  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid var(--grid-line);
+  border-bottom: 1px solid var(--grid-line);
 }
 
 .erp-table-compact td:first-child {
-  border-left: 1px solid #e2e8f0;
+  border-left: 1px solid var(--grid-line);
 }
 
 [data-theme="dark"] .erp-table-compact th {
@@ -496,7 +497,7 @@
   white-space: nowrap;
   border-top: 1px solid var(--grid-head-line);
   border-right: 1px solid var(--grid-head-line);
-  border-bottom: 2px solid var(--grid-head-rule);
+  border-bottom: 1px solid var(--grid-head-rule);
 }
 
 .data-grid td {
@@ -602,4 +603,17 @@
 }
 .row-actions > :is(button, a)[class*="px-"] {
   margin-inline: 1px;
+}
+
+/* Home finance charts: Purchase / Sales / Expense (and Cash / Bank / Inventory) series.
+   Validated for colour-blind separation and contrast in both themes (dataviz validator). */
+.home-viz {
+  --viz-violet: #6a4ce2;
+  --viz-orange: #e0601b;
+  --viz-teal: #00a888;
+}
+[data-theme="dark"] .home-viz {
+  --viz-violet: #9887ef;
+  --viz-orange: #e76624;
+  --viz-teal: #00a888;
 }
