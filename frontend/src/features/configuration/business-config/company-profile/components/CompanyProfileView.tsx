@@ -22,6 +22,7 @@ import { BusinessUnitListSection } from "./BusinessUnitListSection";
 import { OfficesWarehousesSection } from "./OfficesWarehousesSection";
 import { PanelPlaceholder, ProfilePanel } from "./ProfilePanel";
 import { TermsConditionsTable } from "./TermsConditionsTable";
+import { defaultUnitId } from "@/lib/auth/business-unit-cookie";
 
 const companyValues = (company: CompanyDto | null): CompanyInput => ({
   name: company?.name ?? "",
@@ -240,7 +241,7 @@ const TERM_TABS = [
 
 function TermsPanel({ units }: { units: BusinessUnitDto[] }) {
   const [domain, setDomain] = useState<TermsDomain>("SALES");
-  const [unitId, setUnitId] = useState(units[0].id);
+  const [unitId, setUnitId] = useState(() => defaultUnitId(units));
   const unit = units.find((item) => item.id === unitId) ?? units[0];
 
   return (

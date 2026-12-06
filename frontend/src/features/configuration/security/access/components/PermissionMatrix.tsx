@@ -279,7 +279,7 @@ export function PermissionMatrix(props: Props) {
       {/* The grid scrolls inside this box (both ways), so the action header and the Module / Page column stay fixed. */}
       <div className="max-h-[calc(100dvh-13rem)] min-h-80 overflow-auto rounded border border-grid-line">
         <table className="w-full min-w-max border-collapse text-[13px]">
-          <thead className="text-[12px] tracking-wide text-grid-head-ink uppercase">
+          <thead className="text-[12px] text-grid-head-ink">
             <tr>
               <th scope="col" className={cn(HEAD_CELL, "left-0 z-30 min-w-64 px-2.5 text-left")}>
                 <span className="flex flex-col gap-1">

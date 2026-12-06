@@ -13,9 +13,10 @@ import { entityMasterDataBreadcrumbs } from "@/features/configuration/entity-mas
 import { BulkUploadDialog } from "@/features/configuration/entity-master-data/components/BulkUploadDialog";
 import { CONTROL_CLASS, EmptyBlock, Field, FormGrid, Input, Notice, Select } from "@/features/configuration/entity-master-data/employee/components/kit";
 import { MONEY, toOptions } from "../../offer/components/offer-form-kit";
-import { useScrollList, type ScrollList } from "../../components/use-scroll-list";
+import { Pagination } from "../../components/Pagination";
+import { usePagedList, type PagedList } from "../../components/use-paged-list";
 import { salesConfigPaths } from "../../paths";
-import { etpOf, INCREASE_TYPES, ITEM_TYPES, standardPriceRowSchema, type StandardPriceFilter, type StandardPriceOptions, type StandardPriceRow } from "../schemas/standard-price.schema";
+import { edpOf, INCREASE_TYPES, ITEM_TYPES, standardPriceRowSchema, type StandardPriceFilter, type StandardPriceOptions, type StandardPriceRow } from "../schemas/standard-price.schema";
 import { standardPriceApi } from "../services/standard-price.api";
 
 const BREADCRUMBS = entityMasterDataBreadcrumbs(salesConfigPaths.standardPriceSetup);
@@ -23,7 +24,7 @@ const EMPTY_FILTER = { itemType: "", categoryId: "", subCategoryId: "", customer
 type Filters = typeof EMPTY_FILTER;
 /** The page opens on sellable items; choose "All item types" to see the rest. */
 const DEFAULT_FILTER: Filters = { ...EMPTY_FILTER, itemType: "Finished Goods" };
-type PriceField = "costPrice" | "increaseValue" | "etpPrice" | "dealerPrice" | "tradingPrice" | "mrp" | "minSalesPrice";
+type PriceField = "costPrice" | "increaseValue" | "edpPrice" | "etpPrice" | "dealerPrice" | "tradingPrice" | "mrp" | "minSalesPrice";
 
 const confirmDiscard = (dirty: number) => dirty === 0 || window.confirm(`Discard ${dirty} unsaved change(s)?`);
 
@@ -32,7 +33,7 @@ export function StandardPriceView() {
 
   return (
     <PageContainer full>
-      <PageHead title="Standard Price Setup" subtitle="Dated standard prices per item: cost, ETP, dealer, trading, retail (MRP) and minimum sales price." breadcrumbs={BREADCRUMBS} />
+      <PageHead title="Standard Price Setup" subtitle="Dated standard prices per item: cost, EDP, dealer, ETP, trading, retail (MRP) and minimum sales price." breadcrumbs={BREADCRUMBS} />
       {options.error ? (
         <ErrorState message={options.error.message} onRetry={options.reload} />
       ) : !options.data ? (
@@ -63,7 +64,7 @@ function PriceSetup({ options }: { options: StandardPriceOptions }) {
   const dirty = Object.keys(edits).length;
 
   const query: StandardPriceFilter = { businessUnitId: unitId, ...applied, search };
-  const { list, sentinel } = useScrollList(query, reloadKey, standardPriceApi.list);
+  const list = usePagedList(query, reloadKey, standardPriceApi.list);
 
   // Leaving the page with unsaved edits asks first.
   useEffect(() => {
@@ -83,8 +84,8 @@ function PriceSetup({ options }: { options: StandardPriceOptions }) {
   const edit = (row: StandardPriceRow, changes: Partial<StandardPriceRow>) => {
     const current = edits[row.itemId] ?? row;
     const next = { ...current, ...changes };
-    // ETP follows cost and increase; it can still be typed over afterwards.
-    if ("costPrice" in changes || "increaseValue" in changes || "increaseType" in changes) next.etpPrice = etpOf(next.costPrice, next.increaseType, next.increaseValue);
+    // EDP follows cost and increase; it can still be typed over afterwards.
+    if ("costPrice" in changes || "increaseValue" in changes || "increaseType" in changes) next.edpPrice = edpOf(next.costPrice, next.increaseType, next.increaseValue);
     setEdits((all) => ({ ...all, [row.itemId]: next }));
     if (errors[row.itemId]) setErrors(({ [row.itemId]: _removed, ...rest }) => rest);
   };
@@ -105,12 +106,13 @@ function PriceSetup({ options }: { options: StandardPriceOptions }) {
     try {
       const result = await standardPriceApi.save({
         businessUnitId: unitId,
-        rows: rows.map(({ itemId, effectiveFrom, costPrice, increaseType, increaseValue, etpPrice, dealerPrice, tradingPrice, mrp, minSalesPrice, remarks }) => ({
+        rows: rows.map(({ itemId, effectiveFrom, costPrice, increaseType, increaseValue, edpPrice, etpPrice, dealerPrice, tradingPrice, mrp, minSalesPrice, remarks }) => ({
           itemId,
           effectiveFrom,
           costPrice,
           increaseType,
           increaseValue,
+          edpPrice,
           etpPrice,
           dealerPrice,
           tradingPrice,
@@ -265,6 +267,9 @@ function PriceSetup({ options }: { options: StandardPriceOptions }) {
             <Button onClick={() => setUploadOpen(true)}>
               <Plus /> Bulk Upload
             </Button>
+            <Button variant="accent" loading={saving} disabled={dirty === 0} onClick={save} title="EDP is worked out from Cost Price and Price Increase. Saving a date already in force also updates the Item Profile prices.">
+              {!saving && <Save />} Save{dirty > 0 ? ` (${dirty})` : ""}
+            </Button>
           </div>
         </div>
 
@@ -282,16 +287,7 @@ function PriceSetup({ options }: { options: StandardPriceOptions }) {
           </div>
         )}
 
-        <PriceTable list={list} sentinel={sentinel} edits={edits} errors={errors} onEdit={edit} />
-
-        <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-3">
-          <p className="mr-auto text-xs text-ink-faint">
-            ETP is worked out from Cost Price and Price Increase; you can still type over it. Saving a date already in force also updates the Item Profile prices.
-          </p>
-          <Button variant="accent" loading={saving} disabled={dirty === 0} onClick={save}>
-            {!saving && <Save />} Save{dirty > 0 ? ` (${dirty})` : ""}
-          </Button>
-        </div>
+        <PriceTable list={list} edits={edits} errors={errors} onEdit={edit} />
       </section>
 
       <BulkUploadDialog
@@ -325,8 +321,9 @@ const HEADERS = [
   "Cost Price",
   "Price Increase",
   "(%)/Amount",
-  "ETP Price",
+  "EDP Price",
   "Dealer Price",
+  "ETP Price",
   "Trading Price",
   "Retail Price (MRP)",
   "Minimum Sales Price",
@@ -335,13 +332,11 @@ const HEADERS = [
 
 function PriceTable({
   list,
-  sentinel,
   edits,
   errors,
   onEdit,
 }: {
-  list: ScrollList<StandardPriceRow>;
-  sentinel: React.RefObject<HTMLDivElement | null>;
+  list: PagedList<StandardPriceRow>;
   edits: Record<string, StandardPriceRow>;
   errors: Record<string, string>;
   onEdit: (row: StandardPriceRow, changes: Partial<StandardPriceRow>) => void;
@@ -364,12 +359,13 @@ function PriceTable({
 
   return (
     <div>
-      <div className="overflow-x-auto">
+      {/* The rows scroll inside the card, so the header and the page footer stay on screen. */}
+      <div className="max-h-[calc(100dvh-27rem)] min-h-72 overflow-auto">
         <table className="data-grid w-full min-w-max">
           <thead>
             <tr>
               {HEADERS.map((h) => (
-                <th key={h} scope="col" className="px-2.5 py-2 text-left whitespace-nowrap">
+                <th key={h} scope="col" className="sticky top-0 z-10 px-2.5 py-2 text-left whitespace-nowrap" title={h === "EDP Price" ? "Cost Price + Price Increase; you can type over it." : undefined}>
                   {h}
                 </th>
               ))}
@@ -382,7 +378,7 @@ function PriceTable({
               const error = errors[saved.itemId];
               return (
                 <tr key={saved.itemId} className={cn(changed && "bg-accent-soft/40", error && "bg-danger/5")}>
-                  <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
+                  <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{(list.page - 1) * list.pageSize + index + 1}</td>
                   <td className="px-2.5 py-2 font-medium whitespace-nowrap">{row.code}</td>
                   <td className="max-w-64 px-2.5 py-2" title={error}>
                     <span className="block truncate">{row.name}</span>
@@ -404,8 +400,9 @@ function PriceTable({
                       onChange={(e) => onEdit(row, { increaseType: e.target.value === "AMOUNT" ? "AMOUNT" : "PERCENT" })}
                     />
                   </td>
-                  {money(row, "etpPrice", "ETP Price")}
+                  {money(row, "edpPrice", "EDP Price")}
                   {money(row, "dealerPrice", "Dealer Price")}
+                  {money(row, "etpPrice", "ETP Price")}
                   {money(row, "tradingPrice", "Trading Price")}
                   {money(row, "mrp", "Retail Price (MRP)")}
                   {money(row, "minSalesPrice", "Minimum Sales Price")}
@@ -418,22 +415,17 @@ function PriceTable({
           </tbody>
         </table>
       </div>
-      <div ref={sentinel} className="px-4 py-2.5 text-center text-xs text-ink-faint" aria-live="polite">
-        {list.error ? (
+      {list.error && (
+        <div className="px-4 pt-2.5">
           <Notice tone="error">
             {list.error}{" "}
             <button type="button" className="underline" onClick={list.retry}>
               Retry
             </button>
           </Notice>
-        ) : list.loading ? (
-          "Loading…"
-        ) : list.hasMore ? (
-          `Showing ${list.rows.length} of ${list.total} items · scroll for more…`
-        ) : (
-          `${list.total} items`
-        )}
-      </div>
+        </div>
+      )}
+      <Pagination page={list.page} pageSize={list.pageSize} total={list.total} loading={list.loading} onPage={list.setPage} onPageSize={list.setPageSize} />
     </div>
   );
 }

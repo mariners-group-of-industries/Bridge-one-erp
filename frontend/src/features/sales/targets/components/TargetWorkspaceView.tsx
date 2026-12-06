@@ -58,6 +58,7 @@ import {
   fetchTargetReport,
 } from "../services/target.api";
 import { BudgetDetailsDialog, CommissionDetailsDialog } from "./TargetDetails";
+import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 type Tab = "target" | "target-report" | "sales-target" | "sales-target-report" | "commission-setup" | "commission-report";
 const TABS: { id: Tab; label: string; title: string }[] = [
@@ -455,6 +456,7 @@ function PlansTab({ today }: { today: string }) {
   return (
     <>
       <FilterForm onSubmit={view} error={filterError} loading={list.loading}>
+        <SalesUnitField officeId={filters.officeId} />
         <SelectField label="Office" options={offices} value={filters.officeId} onChange={(event) => setFilters({ ...filters, officeId: event.target.value })} />
         <TextField label="From Date" type="date" value={filters.from} onChange={(event) => setFilters({ ...filters, from: event.target.value })} />
         <TextField label="To Date" type="date" value={filters.to} onChange={(event) => setFilters({ ...filters, to: event.target.value })} />
@@ -572,6 +574,7 @@ function PlanReportTab({ today, onExport }: { today: string; onExport: (table: T
     <>
       <form onSubmit={view} className="border-b border-line p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <SalesUnitField officeId={filters.officeId} />
           <SelectField label="Office" required options={offices.map((opt) => (opt.value === "" ? { value: "", label: "Office" } : opt))} value={filters.officeId} onChange={(event) => setFilters({ ...filters, officeId: event.target.value })} />
           <SelectField label="Target Name" options={[{ value: "", label: "Target Name" }, ...(plans.data ?? []).map((plan) => ({ value: plan.id, label: plan.name }))]} value={filters.planId} onChange={(event) => setFilters({ ...filters, planId: event.target.value })} />
           <SelectField label="Employee" options={persons.map((opt) => (opt.value === "" ? { value: "", label: "Select/Search Employee (min 3 letters)" } : opt))} value={filters.salesPersonId} onChange={(event) => setFilters({ ...filters, salesPersonId: event.target.value })} />
@@ -771,6 +774,7 @@ function CommissionReportTab({ today, onExport }: { today: string; onExport: (ta
             <SelectField label="View By" required options={[{ value: "", label: "Select View By" }, { value: "EMPLOYEE", label: "Employee" }, { value: "ITEM", label: "Item" }]} value={filters.viewBy} onChange={(event) => setFilters({ ...filters, viewBy: event.target.value })} />
           </div>
           <div className="w-48">
+            <SalesUnitField officeId={filters.officeId} />
             <SelectField label="Office" options={offices.map((opt) => (opt.value === "" ? { value: "", label: "Select Office" } : opt))} value={filters.officeId} onChange={(event) => setFilters({ ...filters, officeId: event.target.value })} />
           </div>
           <div className="w-56">

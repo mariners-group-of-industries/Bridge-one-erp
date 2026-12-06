@@ -46,6 +46,7 @@ export function DailyAttendanceView({
 
   const [records, setRecords] = useState<AttendanceRecord[]>(initialRecords);
   const [employees, setEmployees] = useState<EmployeeOption[]>(initialEmployees);
+  const [calendars, setCalendars] = useState<string[]>([]);
   // The page loads today's attendance as soon as it opens.
   const [loading, setLoading] = useState(true);
 
@@ -58,6 +59,7 @@ export function DailyAttendanceView({
     departmentSection: "ALL",
     designation: "ALL",
     status: "ALL",
+    calendar: "ALL",
     pageSize: 50,
     page: 1,
   }));
@@ -107,6 +109,7 @@ export function DailyAttendanceView({
       searchParams.set("officeId", filters.officeId);
       for (const key of ["department", "departmentSection", "designation"] as const) searchParams.set(key, filters[key] || "ALL");
       searchParams.set("status", filters.status);
+      searchParams.set("calendar", filters.calendar || "ALL");
       searchParams.set("pageSize", String(filters.pageSize));
       searchParams.set("page", String(filters.page));
 
@@ -116,6 +119,7 @@ export function DailyAttendanceView({
       if (data.success && Array.isArray(data.records)) {
         setRecords(data.records);
         if (data.employees) setEmployees(data.employees);
+        if (Array.isArray(data.calendars)) setCalendars(data.calendars);
         if (quiet) {
           // First load when the page opens: the table speaks for itself.
         } else if (data.records.length > 0) {
@@ -265,6 +269,7 @@ export function DailyAttendanceView({
         onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
         onView={handleView}
         employees={employees}
+        calendars={calendars}
         loading={loading}
       />
 

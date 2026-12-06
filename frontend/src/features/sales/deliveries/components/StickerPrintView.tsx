@@ -193,6 +193,7 @@ function StickerPrintForm({ today, units }: { today: string; units: BusinessUnit
             required
             error={errors.businessUnitId}
             value={form.businessUnitId}
+            disabled={units.length === 1}
             onChange={(event) => setForm((current) => ({ ...current, businessUnitId: event.target.value, customerId: "", addressId: "", deliveryId: "", itemId: "" }))}
             options={units.map((candidate) => ({ value: candidate.id, label: candidate.name }))}
           />

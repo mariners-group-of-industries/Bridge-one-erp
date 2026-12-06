@@ -23,6 +23,8 @@ export const employeeApi = {
   filterOptions: () => apiRequest<EmployeeFilterOptions>(`${BASE}/filter-options`),
   formOptions:   () => apiRequest<EmployeeFormOptions>(`${BASE}/form-options`),
   create:        (input: CreateEmployeeInput) => apiRequest<CreateEmployeeResult>(BASE, { method: "POST", body: JSON.stringify(input) }),
+  remove:        (id: string) => apiRequest<void>(`${BASE}/${id}`, { method: "DELETE" }),
+  setActive:     (id: string, isActive: boolean) => apiRequest<{ isActive: boolean }>(`${BASE}/${id}/status`, { method: "POST", body: JSON.stringify({ isActive }) }),
   importTemplateUrl: `${BASE}/import/template`,
   importFile: (file: File) => {
     const form = new FormData();

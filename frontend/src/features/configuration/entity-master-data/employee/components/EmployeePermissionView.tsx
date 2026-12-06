@@ -335,7 +335,7 @@ function PermissionForm({
 
         <div className="max-h-[65vh] overflow-auto">
           <table className="w-full min-w-max border-collapse text-[13px]">
-            <thead className="sticky top-0 z-10 border-b-2 border-grid-head-rule bg-grid-head text-[12px] tracking-wide text-grid-head-ink uppercase">
+            <thead className="sticky top-0 z-10 border-b-2 border-grid-head-rule bg-grid-head text-[12px] text-grid-head-ink">
               <tr>
                 <th scope="col" className="w-12 px-2 py-2 text-right">SL</th>
                 <th scope="col" className="px-2.5 py-2 text-left">Module Name</th>

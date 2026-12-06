@@ -17,6 +17,7 @@ export const rtmPaths = {
   stockTransferRequest: `${ROOT}/distributor-stock-transfer-request`,
   stockTransferIssue: `${ROOT}/distributor-stock-transfer-issue`,
   stockAdjustment: `${ROOT}/distributor-stock-adjustment`,
+  openingStock: `${ROOT}/distributor-stock-adjustment/opening-stock`,
   // Field force
   srCalendarSetup: `${ROOT}/sr-calendar-setup`,
   tourPlanSetup: `${ROOT}/tour-plan-setup`,

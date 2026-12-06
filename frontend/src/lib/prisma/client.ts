@@ -1,5 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, Prisma } from "@/generated/prisma/client";
+import { DEMO_MODE } from "@/lib/demo";
+import { withDemoGuard } from "./demo-guard";
 
 export type { Prisma } from "@/generated/prisma/client";
 
@@ -28,13 +30,15 @@ function createPrismaClient(): PrismaClient {
   if (!connectionString) {
     throw new Error("DATABASE_URL is not configured. See .env.example.");
   }
-  return new PrismaClient({
+  const client = new PrismaClient({
     adapter: new PrismaPg({ connectionString }),
     // Prisma's defaults (2s to start, 5s to run) are too tight for a remote
     // serverless database: a cold Neon compute plus TLS handshake can take
     // several seconds before the first statement runs.
     transactionOptions: { maxWait: 10_000, timeout: 20_000 },
   });
+  // Customer demo site only: the shared demo logins can't be locked or deleted.
+  return DEMO_MODE ? withDemoGuard(client) : client;
 }
 
 /**

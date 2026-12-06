@@ -25,6 +25,7 @@ import {
 } from "../schemas/customer-sales.schema";
 import { fetchCustomerLedger, fetchCustomerSales, fetchSalesAreaTree, fetchSalesJournal } from "../services/customer-sales.api";
 import { useReportExport } from "./ReportTable";
+import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 export const CUSTOMER_SALES_KEY = "customer-sales-details";
 export const CUSTOMER_SALES_LABEL = "Customer Sales (Details)";
@@ -212,6 +213,7 @@ export function CustomerSalesPanel({ today, reportSelect, onExport }: { today: s
           <form onSubmit={submit} className="flex flex-col gap-3 p-4">
             <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {reportSelect}
+              <SalesUnitField officeId={filters.officeId} />
               <SelectField label="Office" options={offices} {...field("officeId")} />
               <TextField label="From Date" type="date" required {...field("from")} />
               <TextField label="To Date" type="date" required {...field("to")} />
@@ -454,6 +456,7 @@ function CustomerLedgerDialog({
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <form onSubmit={view} className="flex flex-wrap items-end gap-3">
+              <SalesUnitField officeId={filters.officeId} className="w-48" />
               <SelectField label="Office" className="w-48" options={offices} value={filters.officeId} onChange={(event) => setFilters({ ...filters, officeId: event.target.value })} />
               <TextField label="From" type="date" className="w-40" value={filters.from} onChange={(event) => setFilters({ ...filters, from: event.target.value })} />
               <TextField label="To" type="date" className="w-40" value={filters.to} onChange={(event) => setFilters({ ...filters, to: event.target.value })} />

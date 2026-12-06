@@ -39,12 +39,12 @@
   --danger: #e11d48;
   --success: #059669;
   --warning: #d97706;
-  /* Data grid (list tables): blue header band and full cell borders. */
-  --grid-head: #dbeafe;
-  --grid-head-ink: #1e3a8a;
-  --grid-head-line: #93c5fd;
-  --grid-head-rule: #60a5fa;
-  --grid-line: #cbd5e1;
+  /* Table header band: light grey with dark semibold text (Employee list style). */
+  --grid-head: #f1f5f9;
+  --grid-head-ink: #0f172a;
+  --grid-head-line: #e2e8f0;
+  --grid-head-rule: #e2e8f0;
+  --grid-line: #e2e8f0;
   --grid-hover: #f1f5f9;
   color-scheme: light;
 }
@@ -70,10 +70,10 @@
   --danger: #fb7185;
   --success: #34d399;
   --warning: #fbbf24;
-  --grid-head: #172554;
-  --grid-head-ink: #bfdbfe;
-  --grid-head-line: #1e40af;
-  --grid-head-rule: #2563eb;
+  --grid-head: #1e293b;
+  --grid-head-ink: #f1f5f9;
+  --grid-head-line: #334155;
+  --grid-head-rule: #475569;
   --grid-line: #334155;
   --grid-hover: #1e293b;
   color-scheme: dark;
@@ -134,12 +134,11 @@
 
   --shadow-dropdown: 0 0 1px rgb(0 0 0 / 0.2), 0 8px 24px -4px rgb(0 0 0 / 0.16);
 
-  /* Inter is variable, so weights sit a step deeper than the defaults
-     (400 / 500 / 600 / 700) for crisper, easier-to-read text at the dense 13px scale. */
-  --font-weight-normal: 450;
-  --font-weight-medium: 550;
-  --font-weight-semibold: 630;
-  --font-weight-bold: 720;
+  /* Standard Inter weights. */
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
 }
 
 @layer base {
@@ -353,7 +352,7 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .erp-table th {
@@ -363,11 +362,12 @@
   z-index: 10;
   font-weight: 600;
   color: var(--grid-head-ink);
+  font-size: 13px;
   letter-spacing: normal;
-  padding: 5px 6px;
+  padding: 8px;
   border-top: 1px solid var(--grid-head-line);
   border-right: 1px solid var(--grid-head-line);
-  border-bottom: 2px solid var(--grid-head-rule);
+  border-bottom: 1px solid var(--grid-head-rule);
   white-space: normal;
   line-height: 1.25;
   vertical-align: middle;
@@ -378,7 +378,7 @@
 }
 
 .erp-table td {
-  padding: 5px 6px;
+  padding: 6px 8px;
   border-right: 1px solid var(--grid-line);
   border-bottom: 1px solid var(--grid-line);
   color: var(--ink);
@@ -411,7 +411,7 @@
   }
 }
 
-/* Inventory lists follow iBOS (Managerium): light-blue header, row dividers only, no cell grid. */
+/* Inventory lists: row dividers only, no cell grid (grey header like every table). */
 .inventory-module-root .erp-table th {
   border-top: 0;
   border-left: 0;
@@ -429,42 +429,42 @@
 
 /* Compact Managerium-style dense ERP table */
 .erp-table-compact {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.25;
 }
 
 .erp-table-compact th {
-  padding: 4px 6px;
-  font-size: 12px;
+  padding: 6px 8px;
+  font-size: 13px;
   font-weight: 600;
   text-transform: none;
   letter-spacing: normal;
   white-space: normal;
   line-height: 1.2;
   vertical-align: middle;
-  background-color: #dbeafe;
-  color: #1e3a8a;
-  border-top: 1px solid #93c5fd;
-  border-right: 1px solid #bfdbfe;
-  border-bottom: 2px solid #60a5fa;
+  background-color: var(--grid-head);
+  color: var(--grid-head-ink);
+  border-top: 1px solid var(--grid-head-line);
+  border-right: 1px solid var(--grid-head-line);
+  border-bottom: 1px solid var(--grid-head-rule);
 }
 
 .erp-table-compact th:first-child {
-  border-left: 1px solid #93c5fd;
+  border-left: 1px solid var(--grid-head-line);
 }
 
 .erp-table-compact td {
-  padding: 4px 6px;
-  font-size: 12px;
+  padding: 5px 8px;
+  font-size: 13px;
   line-height: 1.25;
   white-space: normal;
   vertical-align: middle;
-  border-right: 1px solid #e2e8f0;
-  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid var(--grid-line);
+  border-bottom: 1px solid var(--grid-line);
 }
 
 .erp-table-compact td:first-child {
-  border-left: 1px solid #e2e8f0;
+  border-left: 1px solid var(--grid-line);
 }
 
 [data-theme="dark"] .erp-table-compact th {
@@ -478,7 +478,7 @@
 }
 
 /*
- * Same grid look for tables that set their own cell padding/alignment: blue
+ * Same grid look for tables that set their own cell padding/alignment: grey
  * header band, borders on every cell, 12px text. Spacing stays with the table.
  */
 .data-grid {
@@ -490,14 +490,14 @@
 .data-grid th {
   background-color: var(--grid-head);
   color: var(--grid-head-ink);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.025em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
   white-space: nowrap;
   border-top: 1px solid var(--grid-head-line);
   border-right: 1px solid var(--grid-head-line);
-  border-bottom: 2px solid var(--grid-head-rule);
+  border-bottom: 1px solid var(--grid-head-rule);
 }
 
 .data-grid td {
@@ -603,4 +603,17 @@
 }
 .row-actions > :is(button, a)[class*="px-"] {
   margin-inline: 1px;
+}
+
+/* Home finance charts: Purchase / Sales / Expense (and Cash / Bank / Inventory) series.
+   Validated for colour-blind separation and contrast in both themes (dataviz validator). */
+.home-viz {
+  --viz-violet: #6a4ce2;
+  --viz-orange: #e0601b;
+  --viz-teal: #00a888;
+}
+[data-theme="dark"] .home-viz {
+  --viz-violet: #9887ef;
+  --viz-orange: #e76624;
+  --viz-teal: #00a888;
 }

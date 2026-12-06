@@ -62,6 +62,6 @@ describe("home overview", () => {
 
 describe("module order", () => {
   it("follows the agreed sidebar order", () => {
-    expect(workspaces.map((w) => w.label)).toEqual(["Purchase", "Inventory", "Production", "Sales", "Account", "HRM", "Configuration", "RTM", "CRM", "POS", "BRG Connect", "Multilayer Approval"]);
+    expect(workspaces.map((w) => w.label)).toEqual(["Configuration", "HRM", "Inventory", "Asset Management", "Purchase", "Account", "Production", "Sales", "RTM", "CRM", "POS", "BRG Connect", "Multilayer Approval", "My Workspace"]);
   });
 });

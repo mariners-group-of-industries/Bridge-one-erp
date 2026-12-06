@@ -314,9 +314,10 @@ export async function listAdjustments(actor: Actor, f: { from?: string; to?: str
   });
 }
 
-type AdjustLine = { itemId: string; qty: number; bookQty?: number; remarks?: string };
+/** `rate`: the line's own rate (Opening Stock Bulk Upload); else the dealer price on the date. */
+export type AdjustLine = { itemId: string; qty: number; bookQty?: number; rate?: number; remarks?: string };
 
-async function saveAdjustment(tx: Tx, actor: Actor, d: { businessUnitId: string; distributorId: string; date: string; reason: string; remarks?: string | null; lines: AdjustLine[] }) {
+export async function saveAdjustment(tx: Tx, actor: Actor, d: { businessUnitId: string; distributorId: string; date: string; reason: string; remarks?: string | null; lines: AdjustLine[] }) {
   await requireItems(tx, d.businessUnitId, d.lines.map((l) => l.itemId));
   const day = toDbDate(d.date);
   const price = await dealerPrices(tx, d.lines.map((l) => l.itemId), day);
@@ -329,7 +330,7 @@ async function saveAdjustment(tx: Tx, actor: Actor, d: { businessUnitId: string;
       reason: d.reason,
       remarks: d.remarks ?? null,
       createdBy: actorName(actor),
-      lines: { create: d.lines.map((l, i) => ({ lineNo: i + 1, itemId: l.itemId, qty: r3(l.qty), rate: price.get(l.itemId) ?? 0, bookQty: l.bookQty ?? null, remarks: l.remarks ?? null })) },
+      lines: { create: d.lines.map((l, i) => ({ lineNo: i + 1, itemId: l.itemId, qty: r3(l.qty), rate: l.rate ?? price.get(l.itemId) ?? 0, bookQty: l.bookQty ?? null, remarks: l.remarks ?? null })) },
     },
   });
 }

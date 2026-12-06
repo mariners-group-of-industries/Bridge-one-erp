@@ -42,6 +42,7 @@ import {
 } from "../schemas/return.schema";
 import { createReturn, fetchDeliveryForReturn, fetchReturn, updateReturn } from "../services/return.api";
 import { BatchItemMark } from "@/components/ui/batch-mark";
+import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 const toNumber = (value: string) => {
   const parsed = Number(value);
@@ -445,7 +446,12 @@ function ReferencedEditor({
               set={set}
               warehouses={warehouses}
               salesPersons={setup.data?.salesPersons ?? []}
-              officeField={<TextField label="Office" value={delivery.officeName} readOnly tabIndex={-1} />}
+              officeField={
+                <>
+                  <SalesUnitField officeId={delivery.officeId} emptyLabel="Business Unit" />
+                  <TextField label="Office" value={delivery.officeName} readOnly tabIndex={-1} />
+                </>
+              }
             >
               <SelectField
                 label="Return Type"
@@ -776,15 +782,18 @@ function WithoutReferenceEditor({ today, lookups, warehouses, existing }: { toda
               warehouses={warehouses}
               salesPersons={masters.data?.setup.salesPersons ?? []}
               officeField={
-                <SelectField
+                <>
+                  <SalesUnitField officeId={header.officeId} emptyLabel="Business Unit" />
+                  <SelectField
                   label="Office"
-                  required
-                  value={header.officeId}
-                  error={errors.officeId}
-                  disabled={Boolean(existing)}
-                  options={[{ value: "", label: "Select an office" }, ...lookups.offices.map((candidate) => ({ value: candidate.id, label: candidate.name }))]}
-                  onChange={(event) => changeOffice(event.target.value)}
-                />
+                    required
+                    value={header.officeId}
+                    error={errors.officeId}
+                    disabled={Boolean(existing)}
+                    options={[{ value: "", label: "Select an office" }, ...lookups.offices.map((candidate) => ({ value: candidate.id, label: candidate.name }))]}
+                    onChange={(event) => changeOffice(event.target.value)}
+                  />
+                </>
               }
             >
               <SelectField

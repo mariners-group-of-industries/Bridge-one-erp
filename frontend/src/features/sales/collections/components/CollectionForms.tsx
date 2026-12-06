@@ -38,6 +38,7 @@ import {
 import { createBill, createDueCollection, fetchBill, fetchCollectionWallets, fetchDueInvoices, fetchDueList, fetchGlAccounts } from "../services/collection.api";
 import { AdvanceCollectionForm } from "./AdvanceCollectionForm";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 type Mode = "invoice" | "advance" | "bill";
 const TITLES: Record<Mode, string> = { invoice: "Due Collection", advance: "Advance Collection", bill: "Bill Create" };
@@ -344,6 +345,7 @@ function DueCollection({
                 onChange={(event) => set("salesPersonId", event.target.value)}
               />
               <TextField label="Date" type="date" required value={header.collectionDate} error={errors.collectionDate} onChange={(event) => set("collectionDate", event.target.value)} />
+              <SalesUnitField officeId={header.officeId} emptyLabel="Business Unit" />
               <SelectField
                 label="Office"
                 required
@@ -719,7 +721,8 @@ function BillCreate({ today, lookups, initialCustomerId }: { today: string; look
       <div className="flex flex-col gap-4">
         <Card>
           <Section>
-            <div className="grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[1.5fr_1.5fr_1fr_1fr_1fr]">
+            <div className="grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.5fr_1.5fr_1fr_1fr_1fr]">
+              <SalesUnitField officeId={officeId} />
               <SelectField
                 label="Office"
                 value={officeId}

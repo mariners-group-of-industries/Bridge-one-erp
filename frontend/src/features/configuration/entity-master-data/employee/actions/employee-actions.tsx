@@ -17,6 +17,8 @@ export interface EmployeeActionTarget {
   employeeId: string;
   employeeCode: string;
   name: string;
+  /** Known when opened from the list; drives the Active switch. */
+  isActive?: boolean;
 }
 
 export type EmployeeActionId =
@@ -51,6 +53,8 @@ export interface EmployeeActionDefinition {
   /** If set, clicking opens this page (for the employee) instead of a panel. */
   href?: (employeeId: string) => string;
   Panel: ComponentType<EmployeeActionPanelProps>;
+  /** Shown in the danger colour (destructive action). */
+  danger?: boolean;
 }
 
 const profileView: EmployeeActionDefinition        = { id: "profile-view",        label: "Profile View",        icon: UserRound,                                               Panel: ActionPlaceholder };

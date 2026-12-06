@@ -8,6 +8,7 @@ import { dhakaDay, dhakaDayBounds } from "./field-day.service";
 import { DATE, MONTH, actorName, dateRange, documentNumber, fromDbDate, num, requireDistributor, requireEmployee, requireOutlet, toDbDate, unitIds, inOffice, distributorInOffice, employeeInOffice, selectedOffice } from "./common";
 import { getSettings } from "./masters.service";
 import { syncPartnerGroups } from "@/features/configuration/entity-master-data/customer/server/partner-groups";
+import { noOrderText } from "./retail-order.service";
 
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
 const optUuid = z.preprocess((v) => (v === "" ? undefined : v), z.guid().optional());
@@ -790,7 +791,7 @@ export async function outletTracking(actor: Actor, q: { date?: string; srId?: st
       select: { outletId: true, total: true },
     }),
     // Outlets the rep marked "No Order" that day (Retail Order sheet).
-    db().rtmNoOrder.findMany({ where: { businessUnitId: { in: units }, srId: sr.id, orderDate: toDbDate(date) }, select: { outletId: true, reason: true } }),
+    db().rtmNoOrder.findMany({ where: { businessUnitId: { in: units }, srId: sr.id, orderDate: toDbDate(date) }, select: { outletId: true, reason: true, note: true } }),
     // The outlets the rep should cover: approved and active, in the area.
     areaNodes.length
       ? db().rtmOutlet.findMany({ where: { businessUnitId: { in: units }, isActive: true, approvalStatus: "APPROVED", ...distributorInOffice(), areas: { some: { nodeId: { in: areaNodes } } } }, select: { id: true } })
@@ -799,7 +800,7 @@ export async function outletTracking(actor: Actor, q: { date?: string; srId?: st
 
   const orderValue = new Map<string, number>();
   for (const o of orders) orderValue.set(o.outletId, (orderValue.get(o.outletId) ?? 0) + num(o.total));
-  const noOrderReason = new Map(noOrders.map((n) => [n.outletId, n.reason]));
+  const noOrderReason = new Map(noOrders.map((n) => [n.outletId, noOrderText(n)]));
   // Visited: an outlet the rep checked in at, ordered from or marked No Order.
   const visited = new Set([...events.filter((e) => e.kind === "VISIT" && e.outletId).map((e) => e.outletId!), ...orderValue.keys(), ...noOrderReason.keys()]);
   const ids = [...new Set([...areaOutlets.map((o) => o.id), ...visited])];

@@ -79,6 +79,54 @@ function toRow(record: RowRecord): EmployeeListRow {
   };
 }
 
+/** Sort key → Prisma order; Office and User Role sort by the related name/role, blanks last. */
+function sortOrder(sort: EmployeeListQuery["sort"], order: EmployeeListQuery["order"]): Prisma.EmployeeOrderByWithRelationInput {
+  switch (sort) {
+    case "office":
+      return { office: { name: order } };
+    case "userRole":
+      return { user: { role: order } };
+    case "attendanceId":
+    case "designation":
+    case "department":
+    case "mobile":
+    case "employeeType":
+      return { [sort]: { sort: order, nulls: "last" } };
+    default:
+      return { [sort]: order };
+  }
+}
+
+/** Number-aware text order: "999" before "1000", "EMP-2" before "EMP-10". */
+const NATURAL = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+/**
+ * One page sorted by Employee Id or Attendance Id in number order. IDs are text and of
+ * mixed length, so the database's text order would put "100120658" before "50001".
+ * Sorts the matching ids in memory (employee counts are small), then loads the page.
+ */
+async function naturalPage(
+  where: Prisma.EmployeeWhereInput,
+  field: "employeeCode" | "attendanceId",
+  order: EmployeeListQuery["order"],
+  page: number,
+  pageSize: number,
+) {
+  const keys = await db().employee.findMany({ where, select: { id: true, employeeCode: true, attendanceId: true } });
+  const sign = order === "desc" ? -1 : 1;
+  keys.sort((a, b) => {
+    const x = a[field];
+    const y = b[field];
+    // Blank Attendance Ids go last in either direction.
+    if (!x || !y) return x === y ? a.id.localeCompare(b.id) : x ? -1 : 1;
+    return sign * NATURAL.compare(x, y) || a.id.localeCompare(b.id);
+  });
+  const ids = keys.slice((page - 1) * pageSize, page * pageSize).map((key) => key.id);
+  const rows = await db().employee.findMany({ where: { id: { in: ids } }, select: rowSelect });
+  const position = new Map(ids.map((id, index) => [id, index]));
+  return rows.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
+}
+
 export async function listEmployees(actor: Actor, query: EmployeeListQuery): Promise<EmployeeList> {
   const where: Prisma.EmployeeWhereInput = {
     AND: [
@@ -90,6 +138,7 @@ export async function listEmployees(actor: Actor, query: EmployeeListQuery): Pro
       query.department ? { department: query.department } : {},
       query.designation ? { designation: query.designation } : {},
       query.login ? { user: query.login === "yes" ? { isNot: null } : { is: null } } : {},
+      query.userRole ? { user: query.userRole === "NONE" ? { is: null } : { is: { role: query.userRole } } } : {},
       query.joinedFrom ? { joiningDate: { gte: new Date(`${query.joinedFrom}T00:00:00.000Z`) } } : {},
       query.joinedTo ? { joiningDate: { lte: new Date(`${query.joinedTo}T00:00:00.000Z`) } } : {},
     ],
@@ -102,13 +151,15 @@ export async function listEmployees(actor: Actor, query: EmployeeListQuery): Pro
   const records =
     totalRecords === 0
       ? []
-      : await db().employee.findMany({
-          where,
-          select: rowSelect,
-          orderBy: [{ [query.sort]: query.order }, { id: "asc" }],
-          skip: (page - 1) * query.pageSize,
-          take: query.pageSize,
-        });
+      : query.sort === "employeeCode" || query.sort === "attendanceId"
+        ? await naturalPage(where, query.sort, query.order, page, query.pageSize)
+        : await db().employee.findMany({
+            where,
+            select: rowSelect,
+            orderBy: [sortOrder(query.sort, query.order), { id: "asc" }],
+            skip: (page - 1) * query.pageSize,
+            take: query.pageSize,
+          });
 
   return {
     rows: records.map(toRow),

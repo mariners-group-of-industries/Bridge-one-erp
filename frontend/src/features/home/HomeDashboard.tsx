@@ -13,6 +13,7 @@ import { MY_WORKSPACE_ID, PINNED_WORKSPACES, TOP_WORKSPACES } from "@/lib/naviga
 import { approvalModuleRank } from "@/features/approvals/module-order";
 import { fetchApprovalSummary } from "@/features/approvals/services/summary.api";
 import type { BusinessOverview, Named } from "./overview.types";
+import { HomeFinance } from "./HomeFinance";
 
 // Theme tokens, so charts follow light/dark mode.
 const C = {
@@ -71,7 +72,26 @@ export function HomeDashboard() {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Key figures */}
+      {/* Profit and loss, stability, most expense and the 12-month trend (the Accounts ledger). */}
+      <HomeFinance />
+
+      {/* Today: what needs attention */}
+      <div className="grid gap-4 lg:grid-cols-5">
+        <PendingApprovals className="lg:col-span-3" />
+        <Alerts className="lg:col-span-2" alerts={alerts} />
+      </div>
+
+      <ModuleLinks />
+
+      {/* Everything else, one click away */}
+      <details className="group rounded border border-line bg-surface shadow-xs">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-2.5 text-sm font-semibold text-ink select-none hover:bg-control/60 focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+          <ChevronDown aria-hidden="true" className="size-4 text-ink-faint transition-transform group-open:rotate-180" />
+          More insights
+          <span className="text-xs font-normal text-ink-faint">Inventory, sales trend, master data, sales by office, receivables, top items, sales force, customers, workforce</span>
+        </summary>
+        <div className="flex flex-col gap-4 border-t border-line bg-canvas p-4">
+          {/* Key figures */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi icon={<Wallet />} label="Inventory value (at sales rate)" value={money(inv.value)} title={moneyFull(inv.value)} note={`${units(inv.units)} units across ${inv.byItem.length} items`} />
         <Kpi
@@ -99,14 +119,6 @@ export function HomeDashboard() {
           <Kpi icon={<Tags />} label="Average retail margin" value={`${avgMargin.toFixed(1)}%`} note="(MRP − sales rate) ÷ MRP, per item" />
         )}
       </div>
-
-      {/* Today: what needs attention */}
-      <div className="grid gap-4 lg:grid-cols-5">
-        <PendingApprovals className="lg:col-span-3" />
-        <Alerts className="lg:col-span-2" alerts={alerts} />
-      </div>
-
-      <ModuleLinks />
 
       {/* Main trends */}
       <div className="grid gap-4 xl:grid-cols-3">
@@ -136,14 +148,6 @@ export function HomeDashboard() {
         </Card>
       </div>
 
-      {/* Everything else, one click away */}
-      <details className="group rounded border border-line bg-surface shadow-xs">
-        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-2.5 text-sm font-semibold text-ink select-none hover:bg-control/60 focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-          <ChevronDown aria-hidden="true" className="size-4 text-ink-faint transition-transform group-open:rotate-180" />
-          More insights
-          <span className="text-xs font-normal text-ink-faint">Master data, sales by office, receivables, top items, sales force, customers, workforce, finance</span>
-        </summary>
-        <div className="flex flex-col gap-4 border-t border-line bg-canvas p-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <Count icon={<Users />} label="Customers" value={d.counts.customers} />
             <Count icon={<Truck />} label="Suppliers" value={d.counts.suppliers} />

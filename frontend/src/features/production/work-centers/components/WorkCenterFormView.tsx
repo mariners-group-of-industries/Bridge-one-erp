@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button } from "@/components/ui/button";
 import { SelectField, TextField } from "@/components/ui/form-field";
+import { BusinessUnitField } from "../../components/UnitOfficeFilter";
 import { Card, ErrorState, LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
@@ -262,18 +263,17 @@ function WorkCenterForm({ lookups: loaded, record }: { lookups: WorkCenterLookup
       >
         <Card className="p-4">
           <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-            {!record && lookups.businessUnits.length > 1 && (
-              <SelectField
-                label="Business Unit"
-                required
-                value={values.businessUnitId}
-                error={errors.businessUnitId}
-                options={[{ value: "", label: "Business Unit" }, ...options(lookups.businessUnits)]}
-                onChange={(event) =>
-                  set({ businessUnitId: event.target.value, officeId: "", typeId: "", departmentId: "", departmentSectionId: "", warehouseIds: [], operatorIds: [] })
-                }
-              />
-            )}
+            <BusinessUnitField
+              units={lookups.businessUnits}
+              required
+              value={values.businessUnitId}
+              error={errors.businessUnitId}
+              onChange={
+                record
+                  ? undefined
+                  : (businessUnitId) => set({ businessUnitId, officeId: "", typeId: "", departmentId: "", departmentSectionId: "", warehouseIds: [], operatorIds: [] })
+              }
+            />
             <SelectField
               label="Office"
               required

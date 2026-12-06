@@ -61,4 +61,27 @@ describe("employee list filters", () => {
     expect(await list({ joinedFrom: "2024-06-01", joinedTo: "2025-02-01" })).toEqual(["E-2", "E-3"]);
     expect(await list({ joinedTo: "2024-01-10" })).toEqual(["E-1"]);
   });
+
+  it("filters by ERP role, or employees without a login", async () => {
+    expect(await list({ userRole: "STAFF" })).toEqual(["E-1"]);
+    expect(await list({ userRole: "NONE" })).toEqual(["E-2", "E-3"]);
+  });
+
+  it("sorts Employee Id and Attendance Id in number order, blanks last, across pages", async () => {
+    await testPrisma().employee.deleteMany({});
+    await testPrisma().employee.createMany({
+      data: [
+        { officeId, employeeCode: "1000", attendanceId: "100120658", name: "A", joiningDate: new Date("2024-01-01") },
+        { officeId, employeeCode: "999", attendanceId: "50001", name: "B", joiningDate: new Date("2024-01-01") },
+        { officeId, employeeCode: "20", attendanceId: null, name: "C", joiningDate: new Date("2024-01-01") },
+      ],
+    });
+    const codes = async (params: Record<string, string>) =>
+      (await listEmployees(adminActor, employeeListQuerySchema.parse(params))).rows.map((r) => r.employeeCode);
+    expect(await codes({ sort: "employeeCode", order: "asc" })).toEqual(["20", "999", "1000"]);
+    expect(await codes({ sort: "employeeCode", order: "desc" })).toEqual(["1000", "999", "20"]);
+    expect(await codes({ sort: "attendanceId", order: "asc" })).toEqual(["999", "1000", "20"]);
+    expect(await codes({ sort: "attendanceId", order: "desc" })).toEqual(["1000", "999", "20"]);
+    expect(await codes({ sort: "employeeCode", order: "asc", page: "2", pageSize: "10" })).toEqual(["20", "999", "1000"]);
+  });
 });

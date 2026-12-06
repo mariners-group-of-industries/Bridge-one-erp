@@ -22,6 +22,7 @@ import { fetchOrders } from "../../orders/services/order.api";
 import { paths } from "../../paths";
 import { VOUCHER_TYPES, VOUCHER_TYPE_LABELS, advanceVoucherSchema, type GlAccountOption, type VoucherType } from "../schemas/collection.schema";
 import { addCollectionAttachment, createAdvanceVoucher, fetchGlAccounts } from "../services/collection.api";
+import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 interface Row {
   key: string;
@@ -179,6 +180,7 @@ export function AdvanceCollectionForm({
           onChange={(next) => setEmployee(next ? { id: next.id, name: next.name } : null)}
         />
         <TextField label="Date" type="date" required value={header.collectionDate} error={errors.collectionDate} onChange={(event) => set("collectionDate", event.target.value)} />
+        <SalesUnitField officeId={header.officeId} emptyLabel="Business Unit" />
         <SelectField
           label="Office"
           required

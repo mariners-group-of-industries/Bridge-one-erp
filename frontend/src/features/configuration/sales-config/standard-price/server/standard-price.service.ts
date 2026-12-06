@@ -16,7 +16,11 @@ import {
 // ─── Scoping & helpers ────────────────────────────────────────────────────────
 
 function unitScope(actor: Actor): Prisma.BusinessUnitWhereInput {
-  return actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } };
+  // The business unit picked in the top bar narrows every list (and the default unit) to it.
+  return {
+    ...(actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } }),
+    ...(actor.businessUnitScope ? { id: actor.businessUnitScope } : {}),
+  };
 }
 
 export async function loadUnit(actor: Actor, businessUnitId: string) {
@@ -94,6 +98,7 @@ const itemSelect = {
 
 type ItemWithPrice = Prisma.ItemGetPayload<{ select: typeof itemSelect }>;
 
+// Price Increase, EDP, ETP and Minimum Sales Price show 0 when not set (they do not feed the Item Profile).
 function toRow(item: ItemWithPrice): StandardPriceRow {
   const price = item.standardPrices[0];
   if (!price) {
@@ -107,12 +112,13 @@ function toRow(item: ItemWithPrice): StandardPriceRow {
       effectiveFrom: today(),
       costPrice: dec(item.purchasePrice),
       increaseType: "PERCENT",
-      increaseValue: "",
-      etpPrice: "",
+      increaseValue: "0",
+      edpPrice: "0",
+      etpPrice: "0",
       dealerPrice: dec(item.dealerPrice),
       tradingPrice: dec(item.tradingPrice),
       mrp: dec(item.mrp),
-      minSalesPrice: "",
+      minSalesPrice: "0",
       remarks: "",
       historyCount: 0,
     };
@@ -126,12 +132,13 @@ function toRow(item: ItemWithPrice): StandardPriceRow {
     effectiveFrom: dateOnly(price.effectiveFrom),
     costPrice: dec(price.costPrice),
     increaseType: price.increaseType === "AMOUNT" ? "AMOUNT" : ("PERCENT" as IncreaseType),
-    increaseValue: dec(price.increaseValue),
-    etpPrice: dec(price.etpPrice),
+    increaseValue: dec(price.increaseValue) || "0",
+    edpPrice: dec(price.edpPrice) || "0",
+    etpPrice: dec(price.etpPrice) || "0",
     dealerPrice: dec(price.dealerPrice),
     tradingPrice: dec(price.tradingPrice),
     mrp: dec(price.mrp),
-    minSalesPrice: dec(price.minSalesPrice),
+    minSalesPrice: dec(price.minSalesPrice) || "0",
     remarks: price.remarks ?? "",
     historyCount: item._count.standardPrices,
   };
@@ -191,6 +198,7 @@ export async function saveStandardPrices(actor: Actor, input: SaveStandardPrices
           costPrice: orNull(row.costPrice),
           increaseType: row.increaseType,
           increaseValue: orNull(row.increaseValue),
+          edpPrice: orNull(row.edpPrice),
           etpPrice: orNull(row.etpPrice),
           dealerPrice: orNull(row.dealerPrice),
           tradingPrice: orNull(row.tradingPrice),

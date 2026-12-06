@@ -63,7 +63,7 @@ export function CalendarFilterSection({
 
       {/* Filter Body */}
       {!collapsed && (
-        <div className="p-4 bg-[#f4f8fe]/80 dark:bg-[#0c162c]/50 space-y-3">
+        <div className="space-y-3 bg-surface p-4">
           {/* Row 1: Office, Department, Department Section, Designation, Employee, From Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {/* Office */}

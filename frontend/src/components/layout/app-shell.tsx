@@ -12,8 +12,10 @@ import { cn } from "@/lib/cn";
 import { PageGuard } from "./access-denied";
 import { ConnectGlobalNotifier } from "@/features/connect/components/global-notifier";
 import { Awesomebar } from "./awesomebar";
+import { BackButton } from "./back-button";
 import { Navbar } from "./navbar";
 import { Sidebar, SidebarNav } from "./sidebar";
+import { DemoBanner } from "./demo-banner";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -60,6 +62,8 @@ function ShellInner({ children }: { children: ReactNode }) {
         Skip to content
       </a>
 
+      <DemoBanner />
+
       {/* The wrapper is exactly as tall as the navbar, so the navbar's own `sticky` has no room to stick: the wrapper sticks instead. */}
       <div className="sticky top-0 z-30 print:hidden">
         <Navbar
@@ -105,9 +109,13 @@ function ShellInner({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <main id="main" className="min-w-0 flex-1">
+        <main id="main" className="group/main min-w-0 flex-1">
           {/* Pages the user may not view show Access Denied (usePathname needs Suspense). */}
           <Suspense fallback={null}>
+            {/* Back sits in the page: inside the page header where there is one, else above the content. */}
+            <div className="px-4 pt-3 empty:hidden group-has-[[data-page-head]]/main:hidden sm:px-6 print:hidden">
+              <BackButton />
+            </div>
             {/* Company letterhead on printed Accounts / Inventory / Purchase pages (paper only). */}
             <ModuleLetterhead />
             <PageGuard>{children}</PageGuard>

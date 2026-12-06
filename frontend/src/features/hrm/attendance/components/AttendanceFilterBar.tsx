@@ -2,6 +2,7 @@
 
 import { RefreshCw } from "lucide-react";
 import { DateInput } from "@/components/ui/date-input";
+import { Combobox } from "@/features/production/components/Combobox";
 import type { AttendanceFilterState, EmployeeOption } from "../types";
 
 interface AttendanceFilterBarProps {
@@ -9,112 +10,112 @@ interface AttendanceFilterBarProps {
   onChange: (patch: Partial<AttendanceFilterState>) => void;
   onView: () => void;
   employees: EmployeeOption[];
+  /** Calendar filter choices (from the last load). */
+  calendars: string[];
   loading?: boolean;
 }
 
-/** Employee attributes the list can be narrowed by, after Office. */
-const ATTR_FILTERS = [
-  { key: "department", label: "Department", all: "All Departments" },
-  { key: "departmentSection", label: "Section", all: "All Sections" },
-  { key: "designation", label: "Designation", all: "All Designations" },
-] as const;
-type AttrKey = (typeof ATTR_FILTERS)[number]["key"];
+type ViewBy = AttendanceFilterState["viewBy"];
+type AttrKey = "department" | "departmentSection" | "designation";
 
-const CONTROL = "w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs";
+const VIEW_BY: readonly ViewBy[] = ["Employee", "Department", "Office"];
 
-export function AttendanceFilterBar({
-  filters,
-  onChange,
-  onView,
-  employees,
-  loading = false,
-}: AttendanceFilterBarProps) {
+/** The employee attribute dropdowns each View By shows (Office adds the office dropdown before them). */
+const VIEW_ATTRS: Record<ViewBy, readonly { key: AttrKey; label: string; all: string }[]> = {
+  Employee: [],
+  Department: [
+    { key: "department", label: "Department", all: "All Departments" },
+    { key: "departmentSection", label: "Department Section", all: "All Sections" },
+    { key: "designation", label: "Designation", all: "All Designations" },
+  ],
+  Office: [{ key: "designation", label: "Designation", all: "All Designations" }],
+};
+
+const STATUSES = ["Present", "Late", "Absent", "Offday", "Holiday", "Leave"] as const;
+
+const LABEL = "text-[12px] font-semibold text-ink";
+const CONTROL =
+  "w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs";
+
+/** Clears every View By filter (office, department, section, designation). */
+const CLEAR_GROUP = { officeId: "ALL", department: "ALL", departmentSection: "ALL", designation: "ALL" } as const;
+
+export function AttendanceFilterBar({ filters, onChange, onView, employees, calendars, loading = false }: AttendanceFilterBarProps) {
+  const viewBy: ViewBy = VIEW_BY.includes(filters.viewBy) ? filters.viewBy : "Employee";
+  const attrs = VIEW_ATTRS[viewBy];
+
   // Offices of the employees on the list, and the employees of the chosen office.
   const offices = [...new Map(employees.filter((e) => e.officeId).map((e) => [e.officeId, e.officeName])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const officeEmployees = filters.officeId === "ALL" ? employees : employees.filter((e) => e.officeId === filters.officeId);
+  const officeEmployees = viewBy === "Office" && filters.officeId !== "ALL" ? employees.filter((e) => e.officeId === filters.officeId) : employees;
 
   const chosen = (key: AttrKey) => (filters[key] && filters[key] !== "ALL" ? filters[key]! : "");
-  /** Employees of the office matching every chosen attribute, optionally ignoring one (for that dropdown's own options). */
-  const matching = (except?: AttrKey) => officeEmployees.filter((e) => ATTR_FILTERS.every((f) => f.key === except || !chosen(f.key) || e[f.key] === chosen(f.key)));
+  /** Employees matching every shown attribute, optionally ignoring one (for that dropdown's own options). */
+  const matching = (except?: AttrKey) => officeEmployees.filter((e) => attrs.every((f) => f.key === except || !chosen(f.key) || e[f.key] === chosen(f.key)));
   const attrOptions = (key: AttrKey) => [...new Set(matching(key).map((e) => e[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const employeeOptions = matching();
 
+  /** Keeps the picked employee only while they still match the filters. */
+  const keepEmployee = (next: Partial<AttendanceFilterState>, pool: EmployeeOption[]) =>
+    filters.employeeId !== "ALL" && !pool.some((e) => e.employeeCode === filters.employeeId) ? { ...next, employeeId: "ALL" } : next;
+
   function setAttr(key: AttrKey, value: string) {
     const next = { ...filters, [key]: value };
-    const stillListed = officeEmployees.some(
-      (e) => e.employeeCode === filters.employeeId && ATTR_FILTERS.every((f) => !next[f.key] || next[f.key] === "ALL" || e[f.key] === next[f.key]),
-    );
-    // A chosen employee outside the new filter would leave the table empty: go back to all employees.
-    onChange({ [key]: value, ...(filters.employeeId !== "ALL" && !stillListed ? { employeeId: "ALL" } : {}) });
+    const pool = officeEmployees.filter((e) => attrs.every((f) => !next[f.key] || next[f.key] === "ALL" || e[f.key] === next[f.key]));
+    onChange(keepEmployee({ [key]: value }, pool));
+  }
+
+  function setOffice(officeId: string) {
+    const pool = officeId === "ALL" ? employees : employees.filter((e) => e.officeId === officeId);
+    onChange(keepEmployee({ officeId, designation: "ALL" }, pool));
   }
 
   return (
-    <div className="rounded-md border border-accent-line/60 bg-[#f4f8fe]/80 dark:bg-[#0c162c]/50 p-3 shadow-2xs">
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-3 items-end">
-        {/* From Date */}
+    <div className="rounded border border-line bg-surface p-3 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-6">
         <div className="space-y-1">
-          <label className="text-[12px] font-semibold text-ink">From Date</label>
-          <div className="relative">
-            <DateInput
-              aria-label="From Date"
-              value={filters.fromDate}
-              onChange={(iso) => onChange({ fromDate: iso })}
-              className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-            />
-          </div>
+          <label className={LABEL}>From Date</label>
+          <DateInput aria-label="From Date" value={filters.fromDate} onChange={(iso) => onChange({ fromDate: iso })} className={CONTROL} />
         </div>
 
-        {/* To Date */}
         <div className="space-y-1">
-          <label className="text-[12px] font-semibold text-ink">To Date</label>
-          <div className="relative">
-            <DateInput
-              aria-label="To Date"
-              value={filters.toDate}
-              onChange={(iso) => onChange({ toDate: iso })}
-              className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-            />
-          </div>
+          <label className={LABEL}>To Date</label>
+          <DateInput aria-label="To Date" value={filters.toDate} onChange={(iso) => onChange({ toDate: iso })} className={CONTROL} />
         </div>
 
-        {/* View By */}
         <div className="space-y-1">
-          <label className="text-[12px] font-semibold text-ink">View By</label>
+          <label htmlFor="attendance-view-by" className={LABEL}>View By</label>
           <select
-            value={filters.viewBy}
-            onChange={(e) => onChange({ viewBy: e.target.value as any })}
-            className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
+            id="attendance-view-by"
+            value={viewBy}
+            // Each View By has its own filters: the previous one's choices are cleared.
+            onChange={(e) => onChange({ viewBy: e.target.value as ViewBy, ...CLEAR_GROUP })}
+            className={CONTROL}
           >
-            <option value="Employee">Employee</option>
-            <option value="Department">Department</option>
-            <option value="Date">Date</option>
-            <option value="All">All</option>
-          </select>
-        </div>
-
-        {/* Office */}
-        <div className="space-y-1">
-          <label htmlFor="attendance-office" className="text-[12px] font-semibold text-ink">Office</label>
-          <select
-            id="attendance-office"
-            value={filters.officeId}
-            // An employee picked for another office would leave the table empty.
-            onChange={(e) => onChange({ officeId: e.target.value, employeeId: "ALL", department: "ALL", departmentSection: "ALL", designation: "ALL" })}
-            className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-          >
-            <option value="ALL">All Offices</option>
-            {offices.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
+            {VIEW_BY.map((value) => (
+              <option key={value} value={value}>
+                {value}
               </option>
             ))}
           </select>
         </div>
 
-        {/* Department / Section / Designation */}
-        {ATTR_FILTERS.map((f) => (
+        {viewBy === "Office" && (
+          <div className="space-y-1">
+            <label htmlFor="attendance-office" className={LABEL}>Office</label>
+            <select id="attendance-office" value={filters.officeId} onChange={(e) => setOffice(e.target.value)} className={CONTROL}>
+              <option value="ALL">All Offices</option>
+              {offices.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {attrs.map((f) => (
           <div key={f.key} className="space-y-1">
-            <label htmlFor={`attendance-${f.key}`} className="text-[12px] font-semibold text-ink">{f.label}</label>
+            <label htmlFor={`attendance-${f.key}`} className={LABEL}>{f.label}</label>
             <select id={`attendance-${f.key}`} value={chosen(f.key) || "ALL"} onChange={(e) => setAttr(f.key, e.target.value)} className={CONTROL}>
               <option value="ALL">{f.all}</option>
               {attrOptions(f.key).map((value) => (
@@ -126,49 +127,51 @@ export function AttendanceFilterBar({
           </div>
         ))}
 
-        {/* Employee */}
+        <Combobox
+          className="[&>label]:text-[12px] [&>label]:text-ink"
+          label={`Employee (${employeeOptions.length})`}
+          placeholder="All Employees: type to search"
+          value={filters.employeeId === "ALL" ? "" : filters.employeeId}
+          options={employeeOptions.map((emp) => ({ value: emp.employeeCode, label: `${emp.employeeCode} - ${emp.name}` }))}
+          emptyText="No matching employee."
+          onChange={(value) => onChange({ employeeId: value || "ALL" })}
+        />
+
         <div className="space-y-1">
-          <label htmlFor="attendance-employee" className="text-[12px] font-semibold text-ink">Employee ({employeeOptions.length})</label>
-          <select
-            id="attendance-employee"
-            value={filters.employeeId}
-            onChange={(e) => onChange({ employeeId: e.target.value })}
-            className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-          >
-            <option value="ALL">All Employees</option>
-            {employeeOptions.map((emp) => (
-              <option key={emp.id} value={emp.employeeCode}>
-                {emp.employeeCode} - {emp.name}
+          <label htmlFor="attendance-status" className={LABEL}>Status</label>
+          <select id="attendance-status" value={filters.status} onChange={(e) => onChange({ status: e.target.value })} className={CONTROL}>
+            <option value="ALL">All</option>
+            {STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {value}
               </option>
             ))}
           </select>
         </div>
 
-        {/* Status */}
         <div className="space-y-1">
-          <label className="text-[12px] font-semibold text-ink">Status</label>
+          <label htmlFor="attendance-calendar" className={LABEL}>Calendar</label>
           <select
-            value={filters.status}
-            onChange={(e) => onChange({ status: e.target.value })}
-            className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
+            id="attendance-calendar"
+            value={filters.calendar ?? "ALL"}
+            onChange={(e) => onChange({ calendar: e.target.value })}
+            className={CONTROL}
           >
-            <option value="ALL">All</option>
-            <option value="Present">Present</option>
-            <option value="Late">Late</option>
-            <option value="Absent">Absent</option>
-            <option value="Offday">Offday</option>
-            <option value="Holiday">Holiday</option>
-            <option value="Leave">Leave</option>
+            <option value="ALL">All Calendars</option>
+            {calendars.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
           </select>
         </div>
 
-        {/* View Button */}
         <div>
           <button
             type="button"
             onClick={onView}
             disabled={loading}
-            className="inline-flex items-center justify-center w-full h-8 px-5 rounded font-semibold text-xs text-white bg-primary hover:bg-primary-hover shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex h-8 w-full cursor-pointer items-center justify-center rounded bg-primary px-5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-primary-hover disabled:opacity-60"
           >
             {loading ? (
               <span className="flex items-center gap-1.5">

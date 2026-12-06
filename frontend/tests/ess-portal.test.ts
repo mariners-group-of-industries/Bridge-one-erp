@@ -28,7 +28,7 @@ import { publishPayslips } from "@/features/hrm/payroll/server/payroll-batch.ser
 import { decideLeave } from "@/features/hrm/self-service/leave-movement/server/leave-movement.service";
 import type { Actor } from "@/lib/auth/actor";
 import { checkApiAccess } from "@/lib/permissions/api-rules";
-import { grantsFromList, type AccessGrants } from "@/lib/permissions/registry";
+import { defaultGrantedKeys, grantsFromList, type AccessGrants } from "@/lib/permissions/registry";
 import { setStorage } from "@/lib/storage";
 import { MemoryStorage, adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
@@ -125,10 +125,14 @@ async function payroll(status: string, month: string, published: boolean) {
 
 describe("ESS › access without Employee Master permissions", () => {
   it("lets any signed-in user call /api/ess while module APIs stay closed to them", () => {
+    // Every login holds the My Workspace pages by default; a Deny on a page closes its API.
+    const defaults: AccessGrants = { all: false, keys: new Set(defaultGrantedKeys()) };
     for (const method of ["GET", "POST"]) {
-      expect(checkApiAccess(NO_GRANTS, method, "/api/ess/dashboard").allowed).toBe(true);
-      expect(checkApiAccess(NO_GRANTS, method, "/api/ess/leave").allowed).toBe(true);
+      expect(checkApiAccess(defaults, method, "/api/ess/dashboard").allowed).toBe(true);
+      expect(checkApiAccess(defaults, method, "/api/ess/leave").allowed).toBe(true);
+      expect(checkApiAccess(NO_GRANTS, method, "/api/ess/dashboard").allowed).toBe(false);
     }
+    expect(checkApiAccess(NO_GRANTS, "GET", "/api/ess").allowed).toBe(true);
     expect(checkApiAccess(NO_GRANTS, "GET", "/api/configuration/entity-master-data/employees").allowed).toBe(false);
     expect(checkApiAccess(NO_GRANTS, "GET", "/api/hrm/self-service/leaves").allowed).toBe(false);
     expect(checkApiAccess(NO_GRANTS, "GET", "/api/hrm/payroll/batches").allowed).toBe(false);

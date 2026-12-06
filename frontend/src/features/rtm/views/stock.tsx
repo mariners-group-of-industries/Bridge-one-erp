@@ -1,8 +1,9 @@
 "use client";
 
-import { Ban, Check, Eye, FileSpreadsheet, Plus, Trash2, Truck, Undo2, Upload, X } from "lucide-react";
+import { Ban, Check, Eye, FileSpreadsheet, PackagePlus, Plus, Trash2, Truck, Undo2, Upload, X } from "lucide-react";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { CONTROL, SelectField, TextField } from "@/components/ui/form-field";
@@ -703,6 +704,11 @@ export function StockAdjustmentView() {
       page={stockAdjustment}
       actions={
         <>
+          {can.create && (
+            <Link href={rtmPaths.openingStock} className={buttonClasses()}>
+              <PackagePlus /> Opening Stock
+            </Link>
+          )}
           {can.import && (
             <Button onClick={() => setBulk(true)}>
               <Upload /> Bulk adjustment

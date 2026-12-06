@@ -37,7 +37,7 @@ interface Channel {
   updatedAt: string;
 }
 
-interface ChannelItem {
+export interface ChannelItem {
   id: string;
   code: string;
   name: string;
@@ -60,7 +60,7 @@ interface ChannelDetail {
   items: ChannelItem[];
 }
 
-interface Options {
+export interface ItemOptions {
   categories: { id: string; parentId: string | null; level: number; name: string }[];
   items: ChannelItem[];
 }
@@ -173,7 +173,7 @@ function ChannelDetailDialog({ channel, onClose }: { channel: Channel; onClose: 
 }
 
 /** The channel's items: SL, code, name, (UOM | item type), Category, Sub Category, Minor Category, (remove). */
-function ItemTable({ items, showType = false, onRemove }: { items: ChannelItem[]; showType?: boolean; onRemove?: (id: string) => void }) {
+export function ItemTable({ items, showType = false, onRemove }: { items: ChannelItem[]; showType?: boolean; onRemove?: (id: string) => void }) {
   return (
     <div className="max-h-[60vh] overflow-auto rounded border border-line">
       <table className="w-full">
@@ -227,7 +227,7 @@ function ItemTable({ items, showType = false, onRemove }: { items: ChannelItem[]
 // ── Setup (create / edit) ────────────────────────────────────────────────────
 
 function ChannelSetup({ channelId, onClose, onSaved }: { channelId: string | null; onClose: () => void; onSaved: () => void }) {
-  const opts = useResource("rtm-channel-options", () => rtmApi.get<Options>("distribution-channel/options"));
+  const opts = useResource("rtm-channel-options", () => rtmApi.get<ItemOptions>("distribution-channel/options"));
   const detail = useResource(channelId ? `rtm-channel-${channelId}` : null, () => rtmApi.get<ChannelDetail>(`distribution-channel/${channelId}`));
   if (opts.error || detail.error) {
     const error = (opts.error ?? detail.error)!;
@@ -266,30 +266,14 @@ function SetupShell({ title, subtitle, actions, onClose, busy = false, children 
   );
 }
 
-function ChannelForm({ options: o, channel, onClose, onSaved }: { options: Options; channel: ChannelDetail | null; onClose: () => void; onSaved: () => void }) {
+function ChannelForm({ options: o, channel, onClose, onSaved }: { options: ItemOptions; channel: ChannelDetail | null; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
   const [name, setName] = useState(channel?.name ?? "");
   const [isActive, setIsActive] = useState(channel?.isActive ?? true);
   const [picked, setPicked] = useState<ChannelItem[]>(channel?.items ?? []);
-  const [filter, setFilter] = useState({ category: "", subCategory: "", minorCategory: "", itemId: "", all: false });
   const [saving, setSaving] = useState(false);
-
-  const level = (n: number, parentId: string) => o.categories.filter((c) => c.level === n && (!parentId || c.parentId === parentId));
-  const chosen = filter.minorCategory || filter.subCategory || filter.category;
   const pickedIds = useMemo(() => new Set(picked.map((p) => p.id)), [picked]);
-  /** Items under the chosen category level (all items when none). */
-  const matching = useMemo(() => o.items.filter((it) => !chosen || it.categoryIds.includes(chosen)), [o.items, chosen]);
-  const addable = matching.filter((it) => !pickedIds.has(it.id));
-
-  const add = () => {
-    const next = filter.all ? addable : addable.filter((it) => it.id === filter.itemId);
-    if (!filter.all && !filter.itemId) return toast.error("Select an item, or tick All to add every item shown.");
-    if (next.length === 0) return toast.error(filter.all ? "Every item of this selection is already added." : "That item is already added.");
-    setPicked([...picked, ...next]);
-    setFilter((f) => ({ ...f, itemId: "", all: false }));
-    toast.success(`${next.length} item${next.length === 1 ? "" : "s"} added.`);
-  };
 
   const save = async () => {
     if (!formRef.current?.reportValidity()) return;
@@ -338,29 +322,7 @@ function ChannelForm({ options: o, channel, onClose, onSaved }: { options: Optio
 
         <SectionCard icon={<ListChecks />} title="Items" aside={<Badge variant={picked.length ? "primary" : "neutral"}>{picked.length} item{picked.length === 1 ? "" : "s"}</Badge>}>
           <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-1 items-end gap-3 rounded border border-line bg-canvas p-3 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
-              <SelectField label="Category" value={filter.category} onChange={(e) => setFilter({ category: e.target.value, subCategory: "", minorCategory: "", itemId: "", all: false })} options={[{ value: "", label: "All categories" }, ...level(1, "").map((c) => ({ value: c.id, label: c.name }))]} />
-              <SelectField label="Sub Category" value={filter.subCategory} disabled={!filter.category} onChange={(e) => setFilter((f) => ({ ...f, subCategory: e.target.value, minorCategory: "", itemId: "" }))} options={[{ value: "", label: filter.category ? "All sub categories" : "Select a category first" }, ...(filter.category ? level(2, filter.category) : []).map((c) => ({ value: c.id, label: c.name }))]} />
-              <SelectField label="Minor Category" value={filter.minorCategory} disabled={!filter.subCategory} onChange={(e) => setFilter((f) => ({ ...f, minorCategory: e.target.value, itemId: "" }))} options={[{ value: "", label: filter.subCategory ? "All minor categories" : "Select a sub category first" }, ...(filter.subCategory ? level(3, filter.subCategory) : []).map((c) => ({ value: c.id, label: c.name }))]} />
-              <div className="flex flex-col gap-1">
-                <ComboPick
-                  label="Item"
-                  required={!filter.all && picked.length === 0}
-                  disabled={filter.all}
-                  options={addable.map((it) => ({ id: it.id, label: `${it.code} · ${it.name}` }))}
-                  selectedId={filter.itemId}
-                  onPick={(id) => setFilter((f) => ({ ...f, itemId: id ?? "" }))}
-                  placeholder={filter.all ? `All ${addable.length} items` : "Select / search item"}
-                />
-                <label className="flex min-h-6 w-fit cursor-pointer items-center gap-1.5 text-xs text-ink-muted">
-                  <input type="checkbox" checked={filter.all} onChange={(e) => setFilter((f) => ({ ...f, all: e.target.checked, itemId: "" }))} className="size-4 accent-blue-600" />
-                  All ({addable.length} not added yet)
-                </label>
-              </div>
-              <Button variant="primary" onClick={add} className="mb-6 xl:mb-6">
-                <Plus /> Add
-              </Button>
-            </div>
+            <ItemPicker options={o} excludeIds={pickedIds} required={picked.length === 0} onAdd={(next) => setPicked([...picked, ...next])} />
             <ItemTable items={picked} onRemove={(id) => setPicked(picked.filter((p) => p.id !== id))} />
           </div>
         </SectionCard>
@@ -369,7 +331,56 @@ function ChannelForm({ options: o, channel, onClose, onSaved }: { options: Optio
   );
 }
 
-function SectionCard({ icon, title, aside, children }: { icon: ReactNode; title: string; aside?: ReactNode; children: ReactNode }) {
+/**
+ * Category › Sub Category › Minor Category › Item picker with "All": adds the picked item,
+ * or every item of the chosen categories, that is not in `excludeIds` yet.
+ */
+export function ItemPicker({ options: o, excludeIds, required = false, onAdd }: { options: ItemOptions; excludeIds: ReadonlySet<string>; required?: boolean; onAdd: (items: ChannelItem[]) => void }) {
+  const toast = useToast();
+  const [filter, setFilter] = useState({ category: "", subCategory: "", minorCategory: "", itemId: "", all: false });
+  const level = (n: number, parentId: string) => o.categories.filter((c) => c.level === n && (!parentId || c.parentId === parentId));
+  const chosen = filter.minorCategory || filter.subCategory || filter.category;
+  /** Items under the chosen category level (all items when none). */
+  const matching = useMemo(() => o.items.filter((it) => !chosen || it.categoryIds.includes(chosen)), [o.items, chosen]);
+  const addable = matching.filter((it) => !excludeIds.has(it.id));
+
+  const add = () => {
+    const next = filter.all ? addable : addable.filter((it) => it.id === filter.itemId);
+    if (!filter.all && !filter.itemId) return toast.error("Select an item, or tick All to add every item shown.");
+    if (next.length === 0) return toast.error(filter.all ? "Every item of this selection is already added." : "That item is already added.");
+    onAdd(next);
+    setFilter((f) => ({ ...f, itemId: "", all: false }));
+    toast.success(`${next.length} item${next.length === 1 ? "" : "s"} added.`);
+  };
+
+  return (
+    <div className="grid grid-cols-1 items-end gap-3 rounded border border-line bg-canvas p-3 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+      <SelectField label="Category" value={filter.category} onChange={(e) => setFilter({ category: e.target.value, subCategory: "", minorCategory: "", itemId: "", all: false })} options={[{ value: "", label: "All categories" }, ...level(1, "").map((c) => ({ value: c.id, label: c.name }))]} />
+      <SelectField label="Sub Category" value={filter.subCategory} disabled={!filter.category} onChange={(e) => setFilter((f) => ({ ...f, subCategory: e.target.value, minorCategory: "", itemId: "" }))} options={[{ value: "", label: filter.category ? "All sub categories" : "Select a category first" }, ...(filter.category ? level(2, filter.category) : []).map((c) => ({ value: c.id, label: c.name }))]} />
+      <SelectField label="Minor Category" value={filter.minorCategory} disabled={!filter.subCategory} onChange={(e) => setFilter((f) => ({ ...f, minorCategory: e.target.value, itemId: "" }))} options={[{ value: "", label: filter.subCategory ? "All minor categories" : "Select a sub category first" }, ...(filter.subCategory ? level(3, filter.subCategory) : []).map((c) => ({ value: c.id, label: c.name }))]} />
+      <div className="flex flex-col gap-1">
+        <ComboPick
+          label="Item"
+          required={!filter.all && required}
+          disabled={filter.all}
+          options={addable.map((it) => ({ id: it.id, label: `${it.code} · ${it.name}` }))}
+          selectedId={filter.itemId}
+          onPick={(id) => setFilter((f) => ({ ...f, itemId: id ?? "" }))}
+          placeholder={filter.all ? `All ${addable.length} items` : "Select / search item"}
+        />
+        <label className="flex min-h-6 w-fit cursor-pointer items-center gap-1.5 text-xs text-ink-muted">
+          <input type="checkbox" checked={filter.all} onChange={(e) => setFilter((f) => ({ ...f, all: e.target.checked, itemId: "" }))} className="size-4 accent-blue-600" />
+          All ({addable.length} not added yet)
+        </label>
+      </div>
+      <Button variant="primary" onClick={add} className="mb-6 xl:mb-6">
+        <Plus /> Add
+      </Button>
+    </div>
+  );
+}
+
+export function SectionCard({ icon, title, aside, children }: { icon: ReactNode; title: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <Card>
       <header className="flex items-center gap-3 border-b border-line px-4 py-3">

@@ -39,7 +39,8 @@ export interface AttendanceRecord {
 export interface AttendanceFilterState {
   fromDate: string; // YYYY-MM-DD
   toDate: string; // YYYY-MM-DD
-  viewBy: "Employee" | "Department" | "Date" | "All";
+  /** Which group of filters is shown: Employee only, Department (department, section, designation) or Office (office, designation). */
+  viewBy: "Employee" | "Department" | "Office";
   employeeId: string; // "ALL" or employee id/code
   /** "ALL" or an office id: only employees of that office. */
   officeId: string;
@@ -48,6 +49,8 @@ export interface AttendanceFilterState {
   departmentSection?: string;
   designation?: string;
   status: string; // "ALL" or AttendanceStatus
+  /** "ALL" or a Calendar column value ("General (G)", "Weekly Off", "Holiday", "Not assigned"). */
+  calendar?: string;
   pageSize: number;
   page: number;
 }
