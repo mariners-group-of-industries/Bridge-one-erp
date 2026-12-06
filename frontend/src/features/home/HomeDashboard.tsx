@@ -122,8 +122,14 @@ export function HomeDashboard() {
 
       {/* Main trends */}
       <div className="grid gap-4 xl:grid-cols-3">
-        {d.trading ? (
-          <Card className="xl:col-span-2" title="Sales, collections & purchases" subtitle="Submitted documents, last 12 months">
+        {/* Same cards for every business unit; a unit without documents sees the empty message. */}
+        <Card
+          className="xl:col-span-2"
+          title="Sales, collections & purchases"
+          subtitle="Submitted documents, last 12 months"
+          empty={!d.trading && "No sales, collections or purchases in the last 12 months."}
+        >
+          {d.trading && (
             <ResponsiveContainer width="100%" height={260}>
               <ComposedChart data={d.trading.map((m) => ({ ...m, label: shortDate(m.month) }))} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke={C.grid} strokeDasharray="3 3" vertical={false} />
@@ -137,12 +143,8 @@ export function HomeDashboard() {
                 <Line type="monotone" dataKey="returns" name="Returns" stroke={C.danger} dot={false} strokeDasharray="4 3" />
               </ComposedChart>
             </ResponsiveContainer>
-          </Card>
-        ) : (
-          <Card className="xl:col-span-2" title="Stock movement" subtitle="Units in and out per day, with stock on hand" empty={!inv.movement.length && "No stock movements recorded yet."}>
-            <StockMovement movement={inv.movement} />
-          </Card>
-        )}
+          )}
+        </Card>
         <Card title="Inventory value by category" subtitle="Stock on hand × sales rate" empty={!inv.byCategory.length && "No stock on hand."}>
           <Donut rows={inv.byCategory} format={money} centerLabel="total value" centerValue={money(inv.value)} />
         </Card>
@@ -157,11 +159,9 @@ export function HomeDashboard() {
             <Count icon={<Tags />} label="Price lists" value={d.counts.priceLists} />
           </div>
 
-          {d.trading && (
-            <Card title="Stock movement" subtitle="Units in and out per day, with stock on hand" empty={!inv.movement.length && "No stock movements recorded yet."}>
-              <StockMovement movement={inv.movement} />
-            </Card>
-          )}
+          <Card title="Stock movement" subtitle="Units in and out per day, with stock on hand" empty={!inv.movement.length && "No stock movements recorded yet."}>
+            <StockMovement movement={inv.movement} />
+          </Card>
 
           <div className="grid gap-4 xl:grid-cols-3">
             <Card title="Sales by office" subtitle={`Delivered value · ${monthName(d.sales.month)}`} empty={!d.sales.byOffice.length && "No deliveries this month."}>
