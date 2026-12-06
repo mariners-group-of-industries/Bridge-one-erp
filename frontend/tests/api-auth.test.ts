@@ -8,8 +8,10 @@ import { ruleForRequest } from "@/lib/permissions/api-rules";
 /**
  * Login, logout, "me" and profile handle their own (missing) session.
  * /api/health is the deploy/uptime liveness probe: it returns only {"status":"ok"}.
+ * /api/pos/desktop/update serves the POS desktop installer and its update feed (whitelisted file names).
+ * /api/pos/display/[token] is the customer order board: a signed per-counter link, order numbers only.
  */
-const PUBLIC = ["/api/auth/", "/api/health"];
+const PUBLIC = ["/api/auth/", "/api/health", "/api/pos/desktop/update/", "/api/pos/display/"];
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 
 const routes = import.meta.glob<Record<string, unknown>>("../src/app/api/**/route.ts");

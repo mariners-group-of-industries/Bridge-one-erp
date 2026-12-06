@@ -9,20 +9,32 @@ import { useResource } from "@/hooks/use-resource";
 import { assetPaths } from "@/features/assets/paths";
 import { assetsApi } from "@/features/assets/services/assets.api";
 import { fmtBdt, type AssetDto } from "@/features/assets/types";
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 
 type ReportType = "REGISTER" | "CATEGORY_SUMMARY" | "EMPLOYEE_ASSETS" | "CONDITION_REPORT";
 
 export default function AssetReportsPage() {
   const [reportType, setReportType] = useState<ReportType>("REGISTER");
-  const [officeId, setOfficeId] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [officeIds, setOfficeIds] = useState<string[]>([]);
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [viewSpec, setViewSpec] = useState<DetailSpec | null>(null);
 
   const masters = useResource("asset-masters", () => assetsApi.masters());
-  const assetsRes = useResource(`asset-reports-${officeId}-${categoryId}`, () =>
-    assetsApi.listAssets({ officeId: officeId || undefined, categoryId: categoryId || undefined })
+  const assetsRes = useResource(`asset-reports-${officeIds.join(",")}-${categoryIds.join(",")}`, () =>
+    assetsApi.listAssets({
+      officeId: officeIds.length === 1 ? officeIds[0] : undefined,
+      categoryId: categoryIds.length === 1 ? categoryIds[0] : undefined,
+    })
   );
-  const assets = useMemo(() => assetsRes.data ?? [], [assetsRes.data]);
+  const assets = useMemo(
+    () =>
+      (assetsRes.data ?? []).filter(
+        (a) =>
+          (!officeIds.length || officeIds.includes(a.officeId ?? "")) &&
+          (!categoryIds.length || categoryIds.includes(a.categoryId))
+      ),
+    [assetsRes.data, officeIds, categoryIds]
+  );
   const visibleAssets = useMemo(
     () => (reportType === "EMPLOYEE_ASSETS" ? assets.filter((a) => Boolean(a.custodianName)) : assets),
     [assets, reportType]
@@ -105,14 +117,22 @@ export default function AssetReportsPage() {
             <option value="EMPLOYEE_ASSETS">Employee Custodian Report</option>
             <option value="CONDITION_REPORT">Asset Condition Report</option>
           </select>
-          <select value={officeId} onChange={(e) => setOfficeId(e.target.value)} className="h-8 rounded-md border border-line bg-surface px-2.5 text-xs text-ink">
-            <option value="">All Branches</option>
-            {(masters.data?.offices ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="h-8 rounded-md border border-line bg-surface px-2.5 text-xs text-ink">
-            <option value="">All Categories</option>
-            {(masters.data?.categories ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <div className="min-w-44">
+            <FilterMultiSelect
+              options={(masters.data?.offices ?? []).map((o) => ({ value: o.id, label: o.name }))}
+              value={officeIds}
+              onChange={setOfficeIds}
+              placeholder="All Branches"
+            />
+          </div>
+          <div className="min-w-44">
+            <FilterMultiSelect
+              options={(masters.data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))}
+              value={categoryIds}
+              onChange={setCategoryIds}
+              placeholder="All Categories"
+            />
+          </div>
           <button type="button" onClick={exportCsv} disabled={!assets.length} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-control disabled:opacity-50">
             <FileSpreadsheet className="size-3.5 text-emerald-600" /> Excel
           </button>
@@ -153,7 +173,7 @@ export default function AssetReportsPage() {
                           label={`View assets in ${c.name}`}
                           tone="primary"
                           onClick={() => {
-                            setCategoryId(c.categoryId);
+                            setCategoryIds([c.categoryId]);
                             setReportType("REGISTER");
                           }}
                         />

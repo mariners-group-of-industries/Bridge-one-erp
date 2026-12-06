@@ -25,6 +25,8 @@ import { commitPromotionUsage, lockPromotionUsage, pointsBalance, priceSale, rel
 const num = (value: unknown) => Number(value ?? 0);
 const actorName = (actor: Actor) => (actor.name ?? actor.id).slice(0, 150);
 const today = () => new Date().toISOString().slice(0, 10);
+/** Item master type "Service": sold without stock (restaurant dishes, services). */
+const isServiceItem = (itemType: string | null | undefined) => (itemType ?? "").trim().toLowerCase() === "service";
 
 // ── Counters ─────────────────────────────────────────────────────────────────
 
@@ -55,7 +57,7 @@ export async function listCounters(actor: Actor): Promise<PosCounter[]> {
   return rows.map((r) => counterDto(r, devices.get(r.id) ?? 0));
 }
 
-async function requireCounter(actor: Actor, id: string) {
+export async function requireCounter(actor: Actor, id: string) {
   const unitIds = await scopedBusinessUnitIds(actor);
   const counter = await db().posCounter.findFirst({ where: { id, businessUnitId: { in: unitIds } }, include: counterInclude });
   if (!counter) throw notFound("Counter");
@@ -173,25 +175,34 @@ export async function listSales(actor: Actor, filters: { from?: string; to?: str
 }
 
 /** Completes a counter sale: the items leave the counter's warehouse at once. */
-export async function createSale(actor: Actor, raw: unknown, deviceToken: string | null = null): Promise<PosSale> {
+export async function createSale(
+  actor: Actor,
+  raw: unknown,
+  deviceToken: string | null = null,
+  opts: { orderId?: string } = {},
+): Promise<PosSale> {
   const input = saleSchema.parse(raw);
   const counter = await requireCounter(actor, input.counterId);
   if (!counter.isActive) throw badRequest(`${counter.name} is inactive.`);
   await assertCounterDevice(counter, deviceToken);
 
   const created = await db().$transaction(async (tx) => {
+    // The sale counts toward the cash session open at this counter (if any).
+    const session = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { id: true } });
     // Vouchers and OTPs are spent once: hold them while this sale is priced and saved.
     if (input.voucherCode || input.redeemPoints) await lockPromotionUsage(tx, counter.businessUnitId);
     const priced = await priceSale(tx, counter.businessUnitId, input);
     if (input.paidAmount + 0.005 < priced.amountDue) throw badRequest(`The customer has to pay ${priced.amountDue.toFixed(2)}.`);
     const items = await tx.item.findMany({
       where: { id: { in: [...new Set(input.lines.map((l) => l.itemId))] }, businessUnitId: counter.businessUnitId },
-      select: { id: true, name: true },
+      select: { id: true, name: true, itemType: true },
     });
 
     await lockWarehouse(tx, counter.warehouseId);
+    // Service items (restaurant dishes, services) are sold without stock; everything else must be on hand.
+    const service = new Set(items.filter((i) => isServiceItem(i.itemType)).map((i) => i.id));
     const needs = new Map<string, number>();
-    for (const l of input.lines) needs.set(l.itemId, (needs.get(l.itemId) ?? 0) + l.qty);
+    for (const l of input.lines) if (!service.has(l.itemId)) needs.set(l.itemId, (needs.get(l.itemId) ?? 0) + l.qty);
     await assertStockAvailable(tx, counter.warehouseId, needs, new Map(items.map((i) => [i.id, i.name])));
 
     const date = today();
@@ -215,6 +226,8 @@ export async function createSale(actor: Actor, raw: unknown, deviceToken: string
         changeAmount: Math.round((input.paidAmount - priced.amountDue) * 100) / 100,
         paymentMethod: input.paymentMethod,
         voucherCode: priced.usage.voucherCode ?? null,
+        sessionId: session?.id ?? null,
+        orderId: opts.orderId ?? null,
         promotions: {
           applied: priced.promotions,
           specialDiscount: priced.specialDiscount,
@@ -306,8 +319,10 @@ export async function voidSale(actor: Actor, id: string, raw: unknown): Promise<
         actor: actorName(actor),
       },
     });
+    // Put back exactly what the sale took out (service items never left stock).
+    const moved = await tx.stockEntry.groupBy({ by: ["itemId"], where: { source: "POS_SALE", sourceId: id }, _sum: { qty: true } });
     const qty = new Map<string, number>();
-    for (const l of sale.lines) qty.set(l.itemId, (qty.get(l.itemId) ?? 0) + l.qty);
+    for (const m of moved) if (num(m._sum.qty) < 0) qty.set(m.itemId, -num(m._sum.qty));
     await tx.stockEntry.createMany({
       data: [...qty].map(([itemId, q]) => ({
         businessUnitId: row.businessUnitId,

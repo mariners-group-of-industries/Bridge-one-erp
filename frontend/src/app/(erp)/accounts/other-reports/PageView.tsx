@@ -31,12 +31,24 @@ const REPORTS = [
   "Bank Liabilities Position",
 ] as const;
 
-/** Reports read from other modules through /api/accounts/other-reports. */
-const SERVER_REPORTS: Partial<Record<string, "COLLECTION" | "SUPPLIER_PAYMENT">> = {
+/** Reports read from the server through /api/accounts/other-reports. */
+const SERVER_REPORTS: Partial<
+  Record<string, "COLLECTION" | "SUPPLIER_PAYMENT" | "CASH_EQUIVALENT" | "CLEAR_INVOICE" | "DAILY_SUMMARY">
+> = {
   "Collection Report": "COLLECTION",
   "Supplier Payment Report": "SUPPLIER_PAYMENT",
+  "Cash And Cash Equivalent Report": "CASH_EQUIVALENT",
+  "Clear Invoice Report": "CLEAR_INVOICE",
+  "Daily Summary Report": "DAILY_SUMMARY",
 };
-interface ServerRow {
+interface GroupedCashBankRow {
+  date: string;
+  office: string;
+  cash: number;
+  bank: number;
+  total: number;
+}
+interface DetailCashBankRow {
   date: string;
   number: string;
   party: string;
@@ -46,11 +58,37 @@ interface ServerRow {
   settles?: string;
   amount: number;
 }
+interface CashEquivalentData {
+  cashRows: { section: string; accountName: string; amount: number }[];
+  bankRows: { section: string; accountName: string; amount: number }[];
+}
+interface ClearInvoiceRow {
+  clearDate: string;
+  referenceNo: string;
+  invoiceNo: string;
+  partyName: string;
+  clearedBy: string;
+  clearedAmount: number;
+}
+interface DailySummaryData {
+  fromDate: string;
+  toDate: string;
+  opening: { balance: number; receivable: number; payable: number; bankBalance: number; stockQty: number };
+  salesPurchase: {
+    purchaseCash: number;
+    purchaseCredit: number;
+    purchaseReturn: number;
+    salesCash: number;
+    salesCredit: number;
+    salesReturn: number;
+  };
+  collectionPayment: { salesCollection: number; otherCollection: number; purchasePayment: number; otherPayment: number };
+  closing: { balance: number; receivable: number; payable: number; bankBalance: number; stockQty: number };
+}
 /** Reports whose records BridgeOne does not keep yet, and why. */
 const NOT_RECORDED: Partial<Record<string, string>> = {
   "AIT and Tax Register Report": "AIT/TDS deductions are not recorded in BridgeOne yet, so there is nothing to report. Supplier payments and expenses would need a tax deduction (head, rate, challan) to fill this register.",
   "Transaction Update Report": "BridgeOne does not keep an edit history of vouchers yet, so there are no updates to list.",
-  "Clear Invoice Report": "Invoice clearing is not recorded in BridgeOne yet.",
   "Tender And Performance Security Report": "Tenders and performance securities are not recorded in BridgeOne yet.",
   "Tender Report": "Tenders are not recorded in BridgeOne yet.",
   "SMS Report": "BridgeOne does not send SMS from Accounts yet.",
@@ -96,29 +134,29 @@ export default function OtherReportsPage() {
 
   const handleApplyView = () => setActive({ viewBy, fromDate, toDate, monthWise, showDetails });
 
-  // Collection and supplier payment reports come from the server; the result is kept with the request it answers.
+  // Server-backed reports; the result is kept with the request key it answers.
   const serverType = SERVER_REPORTS[active.viewBy];
   const serverKey = serverType ? `${serverType}|${active.fromDate}|${active.toDate}` : "";
-  const [serverResult, setServerResult] = useState<{ key: string; rows: ServerRow[] | null; error: string }>({ key: "", rows: null, error: "" });
+  const [serverResult, setServerResult] = useState<{ key: string; data: unknown; error: string }>({ key: "", data: null, error: "" });
   useEffect(() => {
     if (!serverKey) return;
     let cancelled = false;
-    const [type, fromDate, toDate] = serverKey.split("|");
-    const q = new URLSearchParams({ type, fromDate, toDate });
+    const [type, from, to] = serverKey.split("|");
+    const q = new URLSearchParams({ type, fromDate: from, toDate: to });
     fetch(`/api/accounts/other-reports?${q.toString()}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((json) => {
         if (cancelled) return;
-        if (json?.success) setServerResult({ key: serverKey, rows: json.data as ServerRow[], error: "" });
-        else setServerResult({ key: serverKey, rows: null, error: typeof json?.error === "string" ? json.error : json?.error?.message ?? "Could not load the report." });
+        if (json?.success) setServerResult({ key: serverKey, data: json.data, error: "" });
+        else setServerResult({ key: serverKey, data: null, error: typeof json?.error === "string" ? json.error : json?.error?.message ?? "Could not load the report." });
       })
-      .catch(() => !cancelled && setServerResult({ key: serverKey, rows: null, error: "Could not load the report." }));
+      .catch(() => !cancelled && setServerResult({ key: serverKey, data: null, error: "Could not load the report." }));
     return () => {
       cancelled = true;
     };
   }, [serverKey]);
   const serverCurrent = serverKey !== "" && serverResult.key === serverKey;
-  const serverRows = serverCurrent ? serverResult.rows : null;
+  const serverData = serverCurrent ? serverResult.data : null;
   const serverError = serverCurrent ? serverResult.error : "";
 
   const report = useMemo<ReportData>(() => {
@@ -131,23 +169,115 @@ export default function OtherReportsPage() {
 
     const notRecorded = NOT_RECORDED[active.viewBy];
     if (notRecorded) return { columns: [], rows: [], note: notRecorded };
-    if (SERVER_REPORTS[active.viewBy]) {
+    if (serverType) {
       if (serverError) return { columns: [], rows: [], note: serverError };
-      if (serverRows === null) return { columns: [], rows: [], note: "Loading…" };
-      const supplier = active.viewBy === "Supplier Payment Report";
-      return {
-        columns: [
-          { header: "Date" },
-          { header: supplier ? "Payment No" : "Collection No" },
-          { header: supplier ? "Supplier" : "Customer" },
-          { header: "Office" },
-          { header: "Method" },
-          { header: "Reference" },
-          ...(supplier ? [{ header: "Settles" } as Column] : []),
-          { header: "Amount (৳)", align: "right", total: true },
-        ],
-        rows: (serverRows ?? []).map((r) => [r.date, r.number, r.party, r.office, r.method, r.reference || "—", ...(supplier ? [r.settles ?? "—"] : []), r.amount]),
-      };
+      if (serverData === null) return { columns: [], rows: [], note: "Loading…" };
+
+      if (serverType === "COLLECTION" || serverType === "SUPPLIER_PAYMENT") {
+        const payload = serverData as { summary: GroupedCashBankRow[]; details: DetailCashBankRow[] };
+        if (active.showDetails) {
+          const supplier = serverType === "SUPPLIER_PAYMENT";
+          return {
+            columns: [
+              { header: "Date" },
+              { header: supplier ? "Payment No" : "Collection No" },
+              { header: supplier ? "Supplier" : "Customer" },
+              { header: "Office" },
+              { header: "Method" },
+              { header: "Reference" },
+              ...(supplier ? [{ header: "Settles" } as Column] : []),
+              { header: "Amount (৳)", align: "right", total: true },
+            ],
+            rows: (payload.details ?? []).map((r) => [r.date, r.number, r.party, r.office, r.method, r.reference || "—", ...(supplier ? [r.settles ?? "—"] : []), r.amount]),
+          };
+        }
+        return {
+          columns: [
+            { header: "Date" },
+            { header: "Office Name" },
+            { header: "Cash (৳)", align: "right", total: true },
+            { header: "Bank (৳)", align: "right", total: true },
+            { header: "Total (৳)", align: "right", total: true },
+          ],
+          rows: (payload.summary ?? []).map((r) => [r.date, r.office, r.cash, r.bank, r.total]),
+        };
+      }
+
+      if (serverType === "CASH_EQUIVALENT") {
+        const { cashRows, bankRows } = serverData as CashEquivalentData;
+        const cashTotal = cashRows.reduce((s, r) => s + r.amount, 0);
+        const bankTotal = bankRows.reduce((s, r) => s + r.amount, 0);
+        const rows: Cell[][] = [
+          ...cashRows.map((r) => [r.section, r.accountName, r.amount]),
+          ...(cashRows.length > 0 ? [["Cash Account", "Total", cashTotal]] : []),
+          ...bankRows.map((r) => [r.section, r.accountName, r.amount]),
+          ...(bankRows.length > 0 ? [["Cash At Bank", "Total", bankTotal]] : []),
+          ["", "Grand Total", cashTotal + bankTotal],
+        ];
+        return {
+          columns: [
+            { header: "Section" },
+            { header: "Account Name" },
+            { header: "Amount (৳)", align: "right" },
+          ],
+          rows,
+        };
+      }
+
+      if (serverType === "CLEAR_INVOICE") {
+        const list = serverData as ClearInvoiceRow[];
+        return {
+          columns: [
+            { header: "Clear Date" },
+            { header: "Reference No" },
+            { header: "Invoice No" },
+            { header: "Party Name" },
+            { header: "Cleared By" },
+            { header: "Cleared Amount (৳)", align: "right", total: true },
+          ],
+          rows: list.map((r) => [r.clearDate, r.referenceNo || "—", r.invoiceNo, r.partyName, r.clearedBy || "—", r.clearedAmount]),
+        };
+      }
+
+      if (serverType === "DAILY_SUMMARY") {
+        const d = serverData as DailySummaryData;
+        const fmtDmy = (iso: string) => {
+          const [y, m, dd] = iso.split("-");
+          return y && m && dd ? `${dd}-${m}-${y}` : iso;
+        };
+        return {
+          columns: [
+            { header: "Particular" },
+            { header: "Amount", align: "right" },
+          ],
+          rows: [
+            ["Opening Balance", `Date : ${fmtDmy(d.fromDate)}`],
+            ["Balance", d.opening.balance],
+            ["Account Receivable", d.opening.receivable],
+            ["Accounts Payable", d.opening.payable],
+            ["Bank Balance", d.opening.bankBalance],
+            ["Total Stock (Quantity)", d.opening.stockQty],
+            ["Sales & Purchase", `Date : ${fmtDmy(d.fromDate)}`],
+            ["Total Purchase in Cash", d.salesPurchase.purchaseCash],
+            ["Total Purchase in Credit", d.salesPurchase.purchaseCredit],
+            ["Total Purchase Return", d.salesPurchase.purchaseReturn],
+            ["Total Sales in Cash", d.salesPurchase.salesCash],
+            ["Total Sales in Credit", d.salesPurchase.salesCredit],
+            ["Total Sales Return", d.salesPurchase.salesReturn],
+            ["Collection & Payment", `Date : ${fmtDmy(d.fromDate)}`],
+            ["Sales Collection", d.collectionPayment.salesCollection],
+            ["Other Collection", d.collectionPayment.otherCollection],
+            ["Purchase Payment", d.collectionPayment.purchasePayment],
+            ["Other Payment", d.collectionPayment.otherPayment],
+            ["Closing Balance", `Date : ${fmtDmy(d.toDate)}`],
+            ["Balance", d.closing.balance],
+            ["Account Receivable", d.closing.receivable],
+            ["Accounts Payable", d.closing.payable],
+            ["Bank Balance", d.closing.bankBalance],
+            ["Total Stock (Quantity)", d.closing.stockQty],
+          ],
+        };
+      }
     }
     const cashBankIds = new Set(accounts.filter((a) => a.accountType === "ASSET" && !a.isGroup && /cash|bank/i.test(`${a.name} ${a.accountSubtype}`)).map((a) => a.id));
 
@@ -343,7 +473,7 @@ export default function OtherReportsPage() {
     }
     // Every choice is handled above; this keeps the compiler sure of a value.
     return { columns: [], rows: [] };
-  }, [active, vouchers, accounts, expenses, advances, costCenters, budgets, loans, serverRows, serverError]);
+  }, [active, vouchers, accounts, expenses, advances, costCenters, budgets, loans, serverType, serverData, serverError]);
 
   const totals = report.columns.map((c, i) => (c.total ? report.rows.reduce((sum, r) => sum + (typeof r[i] === "number" ? (r[i] as number) : 0), 0) : null));
   const firstTotal = totals.findIndex((t) => t !== null);
@@ -429,6 +559,20 @@ export default function OtherReportsPage() {
               className="w-full h-8 px-2.5 border border-line-strong rounded text-xs bg-surface text-ink focus:outline-none focus:ring-1 focus:ring-[#2563eb]"
             />
           </div>
+
+          {(viewBy === "Collection Report" || viewBy === "Supplier Payment Report") && (
+            <div className="flex items-center h-8">
+              <label className="flex items-center gap-2 cursor-pointer select-none text-ink-muted">
+                <input
+                  type="checkbox"
+                  checked={showDetails}
+                  onChange={(e) => setShowDetails(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded border-line-strong text-primary focus:ring-[#2563eb]"
+                />
+                <span>Show Details</span>
+              </label>
+            </div>
+          )}
 
           {viewBy === "AIT and Tax Register Report" && (
             <div className="flex items-center gap-6 h-8">
@@ -516,22 +660,27 @@ export default function OtherReportsPage() {
                       </td>
                     </tr>
                   ) : (
-                    report.rows.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-canvas/70">
+                    report.rows.map((row, idx) => {
+                      const isSectionOrTotal =
+                        row[1] === "Total" ||
+                        row[1] === "Grand Total" ||
+                        (typeof row[1] === "string" && row[1].startsWith("Date : "));
+                      return (
+                      <tr key={idx} className={isSectionOrTotal ? "bg-canvas font-semibold text-ink" : "hover:bg-canvas/70"}>
                         <td className="px-2.5 py-2 text-center text-ink-faint border-r border-line/70">{idx + 1}</td>
                         {row.map((cell, i) => {
                           const column = report.columns[i];
                           return (
                             <td
                               key={i}
-                              className={`px-3 py-2 border-r border-line/70 last:border-r-0 ${typeof cell === "number" ? "whitespace-nowrap font-medium text-ink" : "text-ink-muted"} ${column.align === "right" ? "text-right" : column.align === "center" ? "text-center" : ""}`}
+                              className={`px-3 py-2 border-r border-line/70 last:border-r-0 ${typeof cell === "number" ? "whitespace-nowrap font-medium text-ink" : isSectionOrTotal ? "text-ink font-semibold" : "text-ink-muted"} ${column.align === "right" ? "text-right" : column.align === "center" ? "text-center" : ""}`}
                             >
                               {show(cell, column)}
                             </td>
                           );
                         })}
                       </tr>
-                    ))
+                    );})
                   )}
                 </tbody>
                 {report.rows.length > 0 && firstTotal >= 0 && (

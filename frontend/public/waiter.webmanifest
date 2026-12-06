@@ -1,0 +1,12 @@
+{
+  "name": "BridgeOne Waiter",
+  "short_name": "Waiter",
+  "description": "Take dine-in orders at the table and send them to the kitchen.",
+  "start_url": "/pos/waiter",
+  "scope": "/pos/waiter",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "icons": [{ "src": "/favicon.png", "sizes": "2134x2134", "type": "image/png", "purpose": "any" }]
+}

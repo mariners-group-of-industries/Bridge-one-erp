@@ -23,6 +23,7 @@ import { Spinner } from "@/components/ui/spinner";
 import type { PaymentMethod } from "@/features/accounts/types";
 import { useFeaturePermissions, needsPermission } from "@/lib/permissions/useFeaturePermissions";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 
 export default function ExpenseAdvancePage() {
   const perms = useFeaturePermissions("/accounts/expenses");
@@ -47,7 +48,7 @@ export default function ExpenseAdvancePage() {
 
   // Filters
   const [search, setSearch] = useState("");
-  const [selectedOffice, setSelectedOffice] = useState("ALL");
+  const [selectedOffice, setSelectedOffice] = useState<string[]>([]);
   // This month until today; the lists below are limited to it.
   const [fromDate, setFromDate] = useState(() => `${localToday().slice(0, 8)}01`);
   const [toDate, setToDate] = useState(() => localToday());
@@ -55,9 +56,9 @@ export default function ExpenseAdvancePage() {
     const day = (date ?? "").slice(0, 10);
     return (!fromDate || day >= fromDate) && (!toDate || day <= toDate);
   };
-  const [filterStatus, setFilterStatus] = useState("ALL");
-  const [filterExpenseType, setFilterExpenseType] = useState("ALL");
-  const [filterAccountHead, setFilterAccountHead] = useState("ALL");
+  const [filterStatus, setFilterStatus] = useState<string[]>([]);
+  const [filterExpenseType, setFilterExpenseType] = useState<string[]>([]);
+  const [filterAccountHead, setFilterAccountHead] = useState<string[]>([]);
 
   // Selection Checkboxes
   const [selectedExpenseIds, setSelectedExpenseIds] = useState<string[]>([]);
@@ -129,10 +130,10 @@ export default function ExpenseAdvancePage() {
   const displayedExpenses = useMemo(() => {
     return expenses.filter((e) => {
       if (!inPeriod(e.date)) return false;
-      if (selectedOffice !== "ALL" && e.officeName !== selectedOffice) return false;
-      if (filterExpenseType !== "ALL" && e.expenseType !== filterExpenseType) return false;
-      if (filterAccountHead !== "ALL" && e.accountId !== filterAccountHead) return false;
-      if (filterStatus !== "ALL" && e.status !== filterStatus) return false;
+      if (selectedOffice.length > 0 && !selectedOffice.includes(e.officeName)) return false;
+      if (filterExpenseType.length > 0 && !filterExpenseType.includes(e.expenseType)) return false;
+      if (filterAccountHead.length > 0 && !filterAccountHead.includes(e.accountId)) return false;
+      if (filterStatus.length > 0 && !filterStatus.includes(e.status)) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         const m =
@@ -153,8 +154,8 @@ export default function ExpenseAdvancePage() {
   const displayedAdvances = useMemo(() => {
     return advances.filter((a) => {
       if (!inPeriod(a.date)) return false;
-      if (selectedOffice !== "ALL" && a.officeName !== selectedOffice) return false;
-      if (filterStatus !== "ALL" && a.status !== filterStatus) return false;
+      if (selectedOffice.length > 0 && !selectedOffice.includes(a.officeName)) return false;
+      if (filterStatus.length > 0 && !filterStatus.includes(a.status)) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         const m =
@@ -174,8 +175,8 @@ export default function ExpenseAdvancePage() {
   const displayedProvisions = useMemo(() => {
     return provisions.filter((p) => {
       if (!inPeriod(p.date)) return false;
-      if (selectedOffice !== "ALL" && p.officeName !== selectedOffice) return false;
-      if (filterStatus !== "ALL" && p.status !== filterStatus) return false;
+      if (selectedOffice.length > 0 && !selectedOffice.includes(p.officeName)) return false;
+      if (filterStatus.length > 0 && !filterStatus.includes(p.status)) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         const m =
@@ -197,8 +198,8 @@ export default function ExpenseAdvancePage() {
       .filter((e) => e.status === "PAID")
       .filter((e) => {
         if (!inPeriod(e.date)) return false;
-        if (selectedOffice !== "ALL" && e.officeName !== selectedOffice) return false;
-        if (filterStatus !== "ALL" && e.status !== filterStatus) return false;
+        if (selectedOffice.length > 0 && !selectedOffice.includes(e.officeName)) return false;
+        if (filterStatus.length > 0 && !filterStatus.includes(e.status)) return false;
         if (search.trim()) {
           const q = search.toLowerCase();
           const m =
@@ -996,17 +997,12 @@ export default function ExpenseAdvancePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5">
                 <div>
                   <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Office</label>
-                  <select
+                  <FilterMultiSelect
+                    options={officeList.filter((o) => o.id !== "ALL").map((o) => ({ value: o.id, label: o.name }))}
                     value={selectedOffice}
-                    onChange={(e) => setSelectedOffice(e.target.value)}
-                    className="w-full text-xs border border-line-strong rounded px-2.5 py-1 focus:ring-1 focus:ring-blue-500 bg-surface text-ink-muted"
-                  >
-                    {officeList.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSelectedOffice}
+                    placeholder="Office (All)"
+                  />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From</label>
@@ -1028,30 +1024,24 @@ export default function ExpenseAdvancePage() {
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Filter By</label>
-                  <select
+                  <FilterMultiSelect
+                    options={[
+                      { value: "APPROVED", label: "Approved" },
+                      { value: "PENDING", label: "Pending" },
+                    ]}
                     value={filterStatus}
-                    onChange={(e) => setFilterStatus(e.target.value)}
-                    className="w-full text-xs border border-line-strong rounded px-2.5 py-1 focus:ring-1 focus:ring-blue-500 bg-surface text-ink-muted"
-                  >
-                    <option value="ALL">All</option>
-                    <option value="APPROVED">Approved</option>
-                    <option value="PENDING">Pending</option>
-                  </select>
+                    onChange={setFilterStatus}
+                    placeholder="All"
+                  />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Expense Type</label>
-                  <select
+                  <FilterMultiSelect
+                    options={expenseTypeFilterOptions}
                     value={filterExpenseType}
-                    onChange={(e) => setFilterExpenseType(e.target.value)}
-                    className="w-full text-xs border border-line-strong rounded px-2.5 py-1 focus:ring-1 focus:ring-blue-500 bg-surface text-ink-muted truncate"
-                  >
-                    <option value="ALL">All</option>
-                    {expenseTypeFilterOptions.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setFilterExpenseType}
+                    placeholder="All"
+                  />
                 </div>
               </div>
 
@@ -1059,17 +1049,12 @@ export default function ExpenseAdvancePage() {
               <div className="flex items-end gap-2.5 max-w-sm">
                 <div className="flex-1">
                   <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Accounts Head</label>
-                  <select
+                  <FilterMultiSelect
+                    options={accountsHeads.filter((ah) => ah.id !== "ALL").map((ah) => ({ value: ah.id, label: ah.name }))}
                     value={filterAccountHead}
-                    onChange={(e) => setFilterAccountHead(e.target.value)}
-                    className="w-full text-xs border border-line-strong rounded px-2.5 py-1 focus:ring-1 focus:ring-blue-500 bg-surface text-ink-muted truncate"
-                  >
-                    {accountsHeads.map((ah) => (
-                      <option key={ah.id} value={ah.id}>
-                        {ah.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setFilterAccountHead}
+                    placeholder="Accounts Head (All)"
+                  />
                 </div>
                 <button
                   type="button"
@@ -1090,17 +1075,12 @@ export default function ExpenseAdvancePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 items-end">
                 <div>
                   <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Office</label>
-                  <select
+                  <FilterMultiSelect
+                    options={officeList.filter((o) => o.id !== "ALL").map((o) => ({ value: o.id, label: o.name }))}
                     value={selectedOffice}
-                    onChange={(e) => setSelectedOffice(e.target.value)}
-                    className="w-full text-xs border border-line-strong rounded px-2.5 py-1 focus:ring-1 focus:ring-blue-500 bg-surface text-ink-muted"
-                  >
-                    {officeList.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSelectedOffice}
+                    placeholder="Office (All)"
+                  />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From</label>
@@ -1122,16 +1102,16 @@ export default function ExpenseAdvancePage() {
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Filter By</label>
-                  <select
+                  <FilterMultiSelect
+                    options={[
+                      { value: "APPROVED", label: "Approved" },
+                      { value: "PENDING", label: "Pending" },
+                      { value: "SETTLED", label: "Settled" },
+                    ]}
                     value={filterStatus}
-                    onChange={(e) => setFilterStatus(e.target.value)}
-                    className="w-full text-xs border border-line-strong rounded px-2.5 py-1 focus:ring-1 focus:ring-blue-500 bg-surface text-ink-muted"
-                  >
-                    <option value="ALL">Status</option>
-                    <option value="APPROVED">Approved</option>
-                    <option value="PENDING">Pending</option>
-                    <option value="SETTLED">Settled</option>
-                  </select>
+                    onChange={setFilterStatus}
+                    placeholder="Status"
+                  />
                 </div>
                 <div>
                   <button
@@ -1177,17 +1157,12 @@ export default function ExpenseAdvancePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 items-end">
               <div>
                 <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Office</label>
-                <select
+                <FilterMultiSelect
+                  options={officeList.filter((o) => o.id !== "ALL").map((o) => ({ value: o.id, label: o.name }))}
                   value={selectedOffice}
-                  onChange={(e) => setSelectedOffice(e.target.value)}
-                  className="w-full text-xs border border-line-strong rounded px-2.5 py-1 focus:ring-1 focus:ring-blue-500 bg-surface text-ink-muted"
-                >
-                  {officeList.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSelectedOffice}
+                  placeholder="Office (All)"
+                />
               </div>
               <div>
                 <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From</label>
@@ -1226,17 +1201,12 @@ export default function ExpenseAdvancePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 items-end">
               <div>
                 <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Office</label>
-                <select
+                <FilterMultiSelect
+                  options={officeList.filter((o) => o.id !== "ALL").map((o) => ({ value: o.id, label: o.name }))}
                   value={selectedOffice}
-                  onChange={(e) => setSelectedOffice(e.target.value)}
-                  className="w-full text-xs border border-line-strong rounded px-2.5 py-1 focus:ring-1 focus:ring-blue-500 bg-surface text-ink-muted"
-                >
-                  {officeList.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSelectedOffice}
+                  placeholder="Office (All)"
+                />
               </div>
               <div>
                 <label className="block text-[12px] font-medium text-ink-faint mb-0.5">From</label>
@@ -1258,14 +1228,12 @@ export default function ExpenseAdvancePage() {
               </div>
               <div>
                 <label className="block text-[12px] font-medium text-ink-faint mb-0.5">Filter By</label>
-                <select
+                <FilterMultiSelect
+                  options={[{ value: "PAID", label: "Paid" }]}
                   value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  className="w-full text-xs border border-line-strong rounded px-2.5 py-1 focus:ring-1 focus:ring-blue-500 bg-surface text-ink-muted"
-                >
-                  <option value="ALL">Status</option>
-                  <option value="PAID">Paid</option>
-                </select>
+                  onChange={setFilterStatus}
+                  placeholder="Status"
+                />
               </div>
               <div>
                 <button
