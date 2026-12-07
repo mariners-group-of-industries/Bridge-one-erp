@@ -39,7 +39,7 @@ export const createCollection = (input: CollectionInput) => apiRequest<Collectio
 /** Due Collection: one money receipt per customer. */
 export const createDueCollection = (input: DueCollectionInput) => apiRequest<{ id: string; number: string }[]>(`${C}/due-collection`, json("POST", input));
 /** Advance Collection voucher: one advance per row. */
-export const createAdvanceVoucher = (input: AdvanceVoucherInput) => apiRequest<{ id: string; number: string }[]>(`${C}/advance-voucher`, json("POST", input));
+export const createAdvanceVoucher = (input: AdvanceVoucherInput) => apiRequest<{ id: string; number: string; status: string }[]>(`${C}/advance-voucher`, json("POST", input));
 export const fetchGlAccounts = () => apiRequest<GlAccountOption[]>("/api/sales/gl-accounts");
 
 export { exportTable } from "../../lib/export-table";
@@ -47,6 +47,8 @@ export { exportTable } from "../../lib/export-table";
 export const adjustAdvance = (id: string, version: string, allocations: { deliveryId: string; amount: number }[]) =>
   apiRequest<CollectionDetail>(`${C}/${id}/adjust`, json("POST", { version, allocations }));
 export const cancelCollection = (id: string, version: string, reason: string) => apiRequest<CollectionDetail>(`${C}/${id}/cancel`, json("POST", { version, reason }));
+export const approveCollection = (id: string, version: string, remarks: string) => apiRequest<CollectionDetail>(`${C}/${id}/approve`, json("POST", { version, remarks }));
+export const rejectCollection = (id: string, version: string, reason: string) => apiRequest<CollectionDetail>(`${C}/${id}/reject`, json("POST", { version, reason }));
 
 const B = "/api/sales/bills";
 export const fetchBills = (filters: DueQuery) => apiRequest<BillRow[]>(`${B}${query(filters)}`);

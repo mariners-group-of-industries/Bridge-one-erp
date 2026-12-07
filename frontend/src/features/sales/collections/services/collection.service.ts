@@ -1,6 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AppError, badRequest, conflict, notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, canOn, type Actor } from "@/lib/auth/actor";
+import { approvalOutlook, currentApproverIds, hasApprovalPipeline, recordApproval, recordRejection, waitingStages } from "@/lib/approval/engine";
+import { createPendingCollectionVoucher, dropPendingVoucher, postPendingVoucher } from "@/lib/accounting/posting.service";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
@@ -10,6 +12,7 @@ import { userNames } from "../../lib/users";
 import {
   adjustAdvanceSchema,
   advanceVoucherSchema,
+  approveCollectionSchema,
   billInputSchema,
   cancelSchema,
   collectionInputSchema,
@@ -17,6 +20,7 @@ import {
   dueCollectionSchema,
   dueInvoiceQuerySchema,
   dueQuerySchema,
+  rejectCollectionSchema,
   type AllocationRow,
   type BillDetail,
   type BillRow,
@@ -39,6 +43,15 @@ type Client = Tx | ReturnType<typeof db>;
 
 const num = (value: Prisma.Decimal | null | undefined) => (value ? value.toNumber() : 0);
 const LIVE = "SUBMITTED" as const;
+/** An advance waiting for approval: not in the customer's ledger yet. */
+const PENDING = "DRAFT" as const;
+/** Configuration › Approval Setup feature that advance collections go through. */
+export const ADVANCE_APPROVAL_FEATURE = "Sales Collection";
+
+/** An advance waits for approval when the Sales Collection pipeline applies to it; otherwise it counts at once. */
+async function advanceStatus(tx: Tx, businessUnitId: string, amount: number) {
+  return (await hasApprovalPipeline(tx, ADVANCE_APPROVAL_FEATURE, { businessUnitId, amount })) ? PENDING : LIVE;
+}
 
 function dateRange(from?: string, to?: string) {
   if (!from && !to) return undefined;
@@ -358,6 +371,7 @@ function toRow(record: CollectionRecord): CollectionRow {
     unallocated: money(Math.max(0, amount - allocated)),
     invoices: record.allocations.length,
     onDelivery: record.deliveryId !== null,
+    waitingStage: null,
     updatedAt: record.updatedAt.toISOString(),
   };
 }
@@ -371,7 +385,8 @@ export async function listCollections(actor: Actor, raw: unknown): Promise<Colle
     businessUnitId: { in: unitIds },
     ...(await customerInArea(actor)),
     kind: query.kind,
-    status: query.cancelled ? "CANCELLED" : LIVE,
+    // Advances waiting for approval are listed (marked) with the live ones.
+    status: query.cancelled ? "CANCELLED" : query.kind === "ADVANCE" ? { in: [LIVE, PENDING] } : LIVE,
     ...(query.officeId ? { officeId: query.officeId } : {}),
     ...(query.customerId ? { customerId: query.customerId } : {}),
     ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
@@ -393,7 +408,15 @@ export async function listCollections(actor: Actor, raw: unknown): Promise<Colle
       amount: num(item.amount),
     })),
   );
-  return { rows: records.map(toRow), allocations, totalCount: aggregate._count, totalAmount: num(aggregate._sum.amount) };
+  const pending = records.filter((record) => record.status === PENDING);
+  const stages = pending.length
+    ? await waitingStages(
+        ADVANCE_APPROVAL_FEATURE,
+        pending.map((record) => ({ documentId: record.id, businessUnitId: record.businessUnitId, amount: num(record.amount) })),
+      )
+    : new Map();
+  const rows = records.map((record) => ({ ...toRow(record), waitingStage: record.status === PENDING ? (stages.get(record.id)?.stageName ?? "Approval") : null }));
+  return { rows, allocations, totalCount: aggregate._count, totalAmount: num(aggregate._sum.amount) };
 }
 
 async function loadCollection(actor: Actor, id: string): Promise<CollectionRecord> {
@@ -406,7 +429,14 @@ async function loadCollection(actor: Actor, id: string): Promise<CollectionRecor
 
 export async function getCollection(actor: Actor, id: string): Promise<CollectionDetail> {
   const record = await loadCollection(actor, id);
-  const nameOf = await userNames([record.createdBy, record.cancelledBy]);
+  const target = { feature: ADVANCE_APPROVAL_FEATURE, documentId: record.id, businessUnitId: record.businessUnitId, amount: num(record.amount) };
+  const [nameOf, approval, approvers] = await Promise.all([
+    userNames([record.createdBy, record.cancelledBy]),
+    record.kind === "ADVANCE" ? approvalOutlook(target) : Promise.resolve([]),
+    record.status === PENDING ? currentApproverIds(target) : Promise.resolve([] as string[]),
+  ]);
+  const canDecide =
+    record.status === PENDING && canOn(actor, "/sales/collections", "approve", "sales:approve") && (actor.isMaster || approvers === null || approvers.includes(actor.id));
   const account = (value: { code: string; name: string } | null) => (value ? `${value.code} - ${value.name}` : null);
   return {
     ...toRow(record),
@@ -447,6 +477,16 @@ export async function getCollection(actor: Actor, id: string): Promise<Collectio
         amount: num(item.amount),
       }))
       .sort((a, b) => a.invoiceDate.localeCompare(b.invoiceDate) || a.invoiceNumber.localeCompare(b.invoiceNumber)),
+    approval: approval.map((stage) => ({
+      stageNo: stage.stageNo,
+      name: stage.name,
+      status: stage.status,
+      approverNames: stage.approverNames,
+      actedBy: stage.actedBy,
+      actedAt: stage.actedAt,
+      comment: stage.comment,
+    })),
+    canDecide,
   };
 }
 
@@ -495,12 +535,13 @@ export async function createCollection(actor: Actor, raw: unknown): Promise<Coll
         reference: input.reference,
         bankName: input.bankName,
         remarks: input.remarks,
-        status: LIVE,
+        status: input.kind === "ADVANCE" ? await advanceStatus(tx, office.businessUnitId, input.amount) : LIVE,
         createdBy: actor.id,
         ...(input.kind === "INVOICE" ? { allocations: { create: input.allocations } } : {}),
       },
-      select: { id: true },
+      select: { id: true, status: true },
     });
+    if (created.status === PENDING) await createPendingCollectionVoucher(tx, created.id, voucherBy(actor));
     return created.id;
   });
   return getCollection(actor, id);
@@ -593,7 +634,7 @@ export async function createDueCollection(actor: Actor, raw: unknown): Promise<{
 }
 
 /** Advance Collection voucher: one advance receipt per row. */
-export async function createAdvanceVoucher(actor: Actor, raw: unknown): Promise<{ id: string; number: string }[]> {
+export async function createAdvanceVoucher(actor: Actor, raw: unknown): Promise<{ id: string; number: string; status: string }[]> {
   const input = advanceVoucherSchema.parse(raw);
   const office = await requireOffice(actor, input.officeId);
   await requireCustomers(db(), office.businessUnitId, input.rows.map((row) => row.customerId));
@@ -610,7 +651,7 @@ export async function createAdvanceVoucher(actor: Actor, raw: unknown): Promise<
   }
 
   return db().$transaction(async (tx) => {
-    const created: { id: string; number: string }[] = [];
+    const created: { id: string; number: string; status: string }[] = [];
     for (const row of input.rows) {
       await lockCustomer(tx, row.customerId);
       const record = await tx.salesCollection.create({
@@ -634,11 +675,12 @@ export async function createAdvanceVoucher(actor: Actor, raw: unknown): Promise<
           adjustmentAmount: row.adjustmentAmount,
           salesOrderId: row.salesOrderId,
           employeeId: input.employeeId,
-          status: LIVE,
+          status: await advanceStatus(tx, office.businessUnitId, row.amount),
           createdBy: actor.id,
         },
-        select: { id: true, number: true },
+        select: { id: true, number: true, status: true },
       });
+      if (record.status === PENDING) await createPendingCollectionVoucher(tx, record.id, voucherBy(actor));
       created.push(record);
     }
     return created;
@@ -667,6 +709,69 @@ export async function adjustAdvance(actor: Actor, id: string, raw: unknown): Pro
       });
     }
   });
+  return getCollection(actor, id);
+}
+
+/** Claims a pending advance at the version the user saw (no double decisions). */
+async function claimPending(tx: Tx, id: string, version?: string) {
+  const { count } = await tx.salesCollection.updateMany({ where: { id, status: PENDING, ...(version ? { updatedAt: new Date(version) } : {}) }, data: { updatedAt: new Date() } });
+  if (count === 0) throw conflict("This advance was already decided or changed. Reload it and try again.");
+}
+
+/** Name stamped on the advance's voucher (Created / Approved By). */
+const voucherBy = (actor: Actor) => actor.name || actor.id;
+
+function requireDecider(actor: Actor) {
+  if (!canOn(actor, "/sales/collections", "approve", "sales:approve")) {
+    throw new AppError(403, "FORBIDDEN", "You do not have permission to approve collections.");
+  }
+}
+
+/**
+ * Approves a pending advance at its current stage (Account Officer → Manager →
+ * CEO … as set in Approval Setup › Sales Collection). Only the last stage makes
+ * it live: from then on it credits the customer's ledger.
+ */
+export async function approveAdvance(actor: Actor, id: string, raw: unknown): Promise<CollectionDetail> {
+  requireDecider(actor);
+  const { version, remarks } = approveCollectionSchema.parse(raw);
+  await decideAdvance(actor, id, "approve", remarks, version);
+  return getCollection(actor, id);
+}
+
+/**
+ * One decision on a pending advance, at its current Sales Collection stage.
+ * Approve: the last stage makes it live and posts its pending voucher (the
+ * customer's ledger is credited). Reject: cancelled, its voucher dropped.
+ * `version` (optional) guards against acting on a stale page.
+ */
+export async function decideAdvance(actor: Actor, id: string, decision: "approve" | "reject", text: string | null, version?: string): Promise<{ final: boolean }> {
+  const existing = await loadCollection(actor, id);
+  if (existing.status !== PENDING) throw conflict("This advance is not waiting for approval.");
+  const target = { feature: ADVANCE_APPROVAL_FEATURE, documentId: id, businessUnitId: existing.businessUnitId, amount: num(existing.amount), comment: text };
+  return db().$transaction(async (tx) => {
+    await claimPending(tx, id, version);
+    if (decision === "reject") {
+      if (!text) throw badRequest("Enter why it is rejected.");
+      await recordRejection(tx, actor, target);
+      await tx.salesCollection.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelledBy: actor.id, cancelReason: `Rejected: ${text}` } });
+      await dropPendingVoucher(tx, "SALES_COLLECTION", id);
+      return { final: true };
+    }
+    const gate = await recordApproval(tx, actor, target);
+    if (gate.final) {
+      await tx.salesCollection.update({ where: { id }, data: { status: LIVE } });
+      await postPendingVoucher(tx, "SALES_COLLECTION", id, voucherBy(actor));
+    }
+    return { final: gate.final };
+  });
+}
+
+/** Rejects a pending advance at its current stage: it is cancelled and never reaches the ledger. */
+export async function rejectAdvance(actor: Actor, id: string, raw: unknown): Promise<CollectionDetail> {
+  requireDecider(actor);
+  const { version, reason } = rejectCollectionSchema.parse(raw);
+  await decideAdvance(actor, id, "reject", reason, version);
   return getCollection(actor, id);
 }
 

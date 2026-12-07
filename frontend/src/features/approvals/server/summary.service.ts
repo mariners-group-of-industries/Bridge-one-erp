@@ -376,8 +376,19 @@ export const SOURCES: readonly Source[] = [
     oldest: async (units, take) => {
       const officeIds = (await db().office.findMany({ where: { businessUnitId: { in: units } }, select: { id: true } })).map((o) => o.id);
       return (
-        await db().journalVoucher.findMany({ ...pick(take), where: { officeId: { in: officeIds }, status: { in: spellings(["PENDING"]) } }, select: { id: true, officeId: true, totalDebit: true, voucherNumber: true, createdAt: true } })
-      ).map((r) => ({ id: r.id, officeId: r.officeId, amount: Number(r.totalDebit), reference: r.voucherNumber, createdAt: r.createdAt }));
+        await db().journalVoucher.findMany({
+          ...pick(take),
+          where: { officeId: { in: officeIds }, status: { in: spellings(["PENDING"]) } },
+          select: { id: true, officeId: true, totalDebit: true, voucherNumber: true, referenceNumber: true, sourceType: true, sourceId: true, createdAt: true },
+        })
+      ).map((r) => ({
+        id: r.id,
+        officeId: r.officeId,
+        amount: Number(r.totalDebit),
+        // An advance collection's voucher says so, with its money receipt.
+        reference: r.sourceType === "SALES_COLLECTION" ? `${r.voucherNumber} — Advance ${r.referenceNumber ?? ""} (${Number(r.totalDebit).toFixed(2)})` : r.voucherNumber,
+        createdAt: r.createdAt,
+      }));
     },
   },
   {
