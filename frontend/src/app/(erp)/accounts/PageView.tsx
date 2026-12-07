@@ -207,7 +207,7 @@ export default function AccountsDashboardPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="bg-canvas rounded-md px-4 py-3.5">
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.accountBalance.accountsPayable)}
@@ -288,7 +288,7 @@ export default function AccountsDashboardPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="bg-canvas rounded-md px-4 py-3.5">
               <div className="text-sm font-bold text-ink tabular-nums">
                 {fmtMoney(data?.cashAndEquivalent.cashInHand)}
@@ -366,7 +366,7 @@ export default function AccountsDashboardPage() {
           </div>
 
           <div className="border border-line rounded overflow-hidden">
-            <div className="max-h-[340px] overflow-y-auto">
+            <div className="max-h-[340px] overflow-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 bg-grid-head text-ink text-[12px] font-bold border-b border-line">
                   <tr>

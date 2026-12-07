@@ -37,6 +37,7 @@ import {
   Briefcase,
   Monitor,
   MessageSquarePlus,
+  ArrowLeft,
   Minimize2,
   Maximize2,
 } from "lucide-react";
@@ -121,6 +122,8 @@ export default function BrgConnectChatPage() {
   const [messageText, setMessageText] = useState("");
   const [replyingTo, setReplyingTo] = useState<ConnectMessage | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  /** Phones: the open conversation fills the screen (the list is shown otherwise). */
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [isUploading, setIsUploading] = useState(false);
@@ -456,6 +459,7 @@ export default function BrgConnectChatPage() {
         const callTypeFromUrl = (params.get("callType") as "audio" | "video") || "audio";
         if (urlConvId) {
           setActiveConvId(urlConvId);
+          setMobileChatOpen(true);
           if (autoAccept) {
             setTimeout(() => {
               handleAcceptIncomingCallByIdRef.current?.(urlConvId, callTypeFromUrl);
@@ -1064,6 +1068,7 @@ export default function BrgConnectChatPage() {
   // Mark conversation read
   const handleSelectConv = (id: string) => {
     setActiveConvId(id);
+    setMobileChatOpen(true);
     setConversations((prev) =>
       prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c))
     );
@@ -1651,6 +1656,7 @@ export default function BrgConnectChatPage() {
 
     let offer = initialOffer || null;
     setActiveConvId(convId);
+    setMobileChatOpen(true);
 
     setActiveCall({
       type: callType,
@@ -1850,7 +1856,7 @@ export default function BrgConnectChatPage() {
   }, [directoryEmployees, directorySearch]);
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] flex-col bg-surface text-ink antialiased">
+    <div className="flex h-[calc(100dvh-3.5rem)] flex-col bg-surface text-ink antialiased">
       {/* Dedicated audio element for WebRTC remote audio playback in all calls */}
       <audio
         ref={remoteAudioRef}
@@ -1869,16 +1875,17 @@ export default function BrgConnectChatPage() {
       />
 
       {/* Top Banner Navigation Bar */}
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-line bg-surface px-4">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-3 sm:px-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="hidden items-center gap-2 sm:flex">
             <span className="flex size-7 items-center justify-center rounded-lg bg-blue-600 text-white font-bold text-sm shadow-xs">
               BC
             </span>
             <span className="font-semibold text-ink text-sm">BRG Connect</span>
           </div>
-          <span className="text-xs text-ink-muted">|</span>
-          <nav className="flex items-center gap-1 text-xs">
+          <span className="hidden text-xs text-ink-muted sm:inline">|</span>
+          {/* Phones: the three sections scroll sideways as one row of pills. */}
+          <nav className="flex min-w-0 items-center gap-1 overflow-x-auto text-xs whitespace-nowrap [scrollbar-width:none] max-sm:[&>a]:py-2">
             <Link
               href="/connect"
               className="rounded px-2.5 py-1 font-semibold text-blue-600 bg-blue-50 dark:bg-blue-950/40"
@@ -1900,7 +1907,7 @@ export default function BrgConnectChatPage() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-3 text-xs">
+        <div className="hidden items-center gap-3 text-xs md:flex">
           <span className="text-ink-muted">
             Signed in as <strong>{authUser?.name || "ERP User"}</strong>
           </span>
@@ -1910,7 +1917,8 @@ export default function BrgConnectChatPage() {
       {/* Main 3-Pane Chat Container */}
       <div className="flex flex-1 overflow-hidden">
         {/* Left Sidebar */}
-        <aside className="flex w-80 shrink-0 flex-col border-r border-line bg-surface">
+        {/* Phones show one pane at a time: this list, or the open conversation. */}
+        <aside className={`flex w-full shrink-0 flex-col border-line bg-surface md:w-80 md:border-r ${mobileChatOpen && activeConv ? "max-md:hidden" : ""}`}>
           <div className="p-3 border-b border-line space-y-2.5">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-bold uppercase tracking-wider text-ink-muted">Conversations</h2>
@@ -2080,7 +2088,7 @@ export default function BrgConnectChatPage() {
         </aside>
 
         {/* Center: Active Chat Stream or Empty State */}
-        <main className="flex flex-1 flex-col overflow-hidden bg-surface">
+        <main className={`min-w-0 flex-1 flex-col overflow-hidden bg-surface ${mobileChatOpen && activeConv ? "flex" : "hidden md:flex"}`}>
           {!activeConv ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
               <div className="size-16 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center shadow-xs">
@@ -2114,8 +2122,16 @@ export default function BrgConnectChatPage() {
           ) : (
             <>
               {/* Active Conversation Top Bar */}
-              <div className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-4 shadow-2xs">
-                <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface pr-2 pl-1 shadow-2xs sm:px-4">
+                <div className="flex items-center gap-2 min-w-0 sm:gap-3">
+                  <button
+                    type="button"
+                    aria-label="Back to conversations"
+                    onClick={() => setMobileChatOpen(false)}
+                    className="flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-control hover:text-ink focus-visible:outline-2 md:hidden"
+                  >
+                    <ArrowLeft className="size-5" />
+                  </button>
                   {activeConv.type === "group" ? (
                     <div className="flex size-9 items-center justify-center rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 font-bold text-sm">
                       <Hash className="size-4" />
@@ -2808,13 +2824,15 @@ export default function BrgConnectChatPage() {
 
         {/* Right Pane: Conversation Details */}
         {isDetailsOpen && activeConv && (
-          <aside className="w-72 shrink-0 border-l border-line bg-surface p-4 flex flex-col space-y-4 overflow-y-auto">
+          // Phones: details cover the screen as their own page, with a close button.
+          <aside className="w-72 shrink-0 border-l border-line bg-surface p-4 flex flex-col space-y-4 overflow-y-auto max-md:fixed max-md:inset-0 max-md:z-40 max-md:w-full max-md:border-l-0 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between pb-2 border-b border-line">
               <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">Details</h3>
               <button
                 type="button"
+                aria-label="Close details"
                 onClick={() => setIsDetailsOpen(false)}
-                className="text-ink-muted hover:text-ink cursor-pointer"
+                className="-m-2 flex size-11 items-center justify-center rounded text-ink-muted hover:text-ink cursor-pointer focus-visible:outline-2 sm:size-8"
               >
                 <X className="size-4" />
               </button>
@@ -3365,6 +3383,7 @@ export default function BrgConnectChatPage() {
                       );
                       if (existing) {
                         setActiveConvId(existing.id);
+                        setMobileChatOpen(true);
                       } else {
                         try {
                           const res = await fetch("/api/connect/conversations", {
@@ -3391,6 +3410,7 @@ export default function BrgConnectChatPage() {
                             };
                             setConversations((prev) => [newC, ...prev]);
                             setActiveConvId(data.conversation.id);
+                            setMobileChatOpen(true);
                           }
                         } catch {
                           // Fallback
@@ -3534,6 +3554,7 @@ export default function BrgConnectChatPage() {
                       };
                       setConversations((prev) => [newC, ...prev]);
                       setActiveConvId(data.conversation.id);
+                      setMobileChatOpen(true);
                     }
                   } catch {
                     // Fallback

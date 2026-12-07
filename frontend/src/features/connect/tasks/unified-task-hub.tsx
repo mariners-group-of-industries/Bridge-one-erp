@@ -596,13 +596,14 @@ export function UnifiedTaskHub() {
         {activeTab === "my-tasks" && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-ink">Staff Portal:</span>
+              {/* The select is as wide as its longest option; on phones it shrinks to the row instead. */}
+              <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+                <span className="shrink-0 font-bold text-ink">Staff Portal:</span>
                 <select
                   aria-label="Staff Portal Filter"
                   value={selectedStaff}
                   onChange={(e) => setSelectedStaff(e.target.value)}
-                  className="h-8 rounded-lg border border-line bg-control/40 px-2 font-semibold text-ink"
+                  className="h-8 min-w-0 flex-1 truncate rounded-lg border border-line bg-control/40 px-2 font-semibold text-ink sm:max-w-md sm:flex-none"
                 >
                   {STAFF_DIRECTORY.map((s) => (
                     <option key={s.id} value={s.name}>

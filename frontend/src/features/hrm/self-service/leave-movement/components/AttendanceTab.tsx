@@ -145,7 +145,7 @@ export function AttendanceTab({ options }: { options: LeaveMovementOptions }) {
               <Field label="Change To" required error={errors.requestedStatus}>
                 {(id) => <Select id={id} value={form.requestedStatus} onChange={(e) => set("requestedStatus")(e.target.value)} options={ADJUSTABLE_STATUSES} aria-invalid={!!errors.requestedStatus} />}
               </Field>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="In Time" error={errors.inTime}>
                   {(id) => <Input id={id} type="time" value={form.inTime} onChange={(e) => set("inTime")(e.target.value)} aria-invalid={!!errors.inTime} />}
                 </Field>

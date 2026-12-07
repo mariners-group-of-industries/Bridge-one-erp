@@ -2003,7 +2003,7 @@ export default function FinanceBankingPage() {
                 <option value="Syndicated Credit Facility">Syndicated Credit Facility</option>
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="loan-office" className="block text-xs font-semibold text-ink-muted mb-1">Office</label>
                 <select
@@ -2662,7 +2662,7 @@ export default function FinanceBankingPage() {
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-semibold text-ink-muted mb-1">Principal Amount (৳)</label>
                 <input
@@ -2740,7 +2740,7 @@ export default function FinanceBankingPage() {
                 <option value="Syndicated Credit Facility">Syndicated Credit Facility</option>
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="loan-office" className="block text-xs font-semibold text-ink-muted mb-1">Office</label>
                 <select
@@ -2777,7 +2777,7 @@ export default function FinanceBankingPage() {
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-semibold text-ink-muted mb-1">Principal Amount (৳)</label>
                 <input
@@ -2871,7 +2871,7 @@ export default function FinanceBankingPage() {
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-semibold text-ink-muted mb-1">Facility Amount (৳)</label>
                 <input

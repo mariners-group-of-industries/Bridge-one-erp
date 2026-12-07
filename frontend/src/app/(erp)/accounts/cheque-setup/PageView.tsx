@@ -1517,7 +1517,7 @@ export default function ChequeSetupPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block font-semibold text-ink-muted mb-1">Branch Name</label>
                   <input
@@ -1541,7 +1541,7 @@ export default function ChequeSetupPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block font-semibold text-ink-muted mb-1">Start Cheque # *</label>
                   <input
@@ -1606,7 +1606,7 @@ export default function ChequeSetupPage() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block font-semibold text-ink-muted mb-1">Cheque Number *</label>
                   <input
@@ -1643,7 +1643,7 @@ export default function ChequeSetupPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block font-semibold text-ink-muted mb-1">Cheque Date *</label>
                   <NativeDateInput

@@ -69,7 +69,7 @@ export function Dialog({
 
   const standardBody = (
     <>
-      <div className="mb-4 flex items-center gap-3 border-b border-line bg-canvas px-5 py-3">
+      <div className="mb-4 flex items-center gap-3 border-b border-line bg-canvas py-2.5 pr-2 pl-4 sm:px-5 sm:py-3">
         <div className="flex flex-1 flex-col gap-0.5">
           {title && (
             <h2 id={titleId} className={cn("text-sm font-bold tracking-tight text-ink", titleClassName)}>
@@ -82,20 +82,20 @@ export function Dialog({
           <X className="size-4" />
         </Button>
       </div>
-      <div className={cn("overflow-x-hidden overflow-y-auto px-5 pb-4", size === "xl" || size === "2xl" ? "max-h-[75vh]" : "max-h-[65vh]")}>
+      <div className={cn("overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-4 max-sm:max-h-[calc(100dvh-11rem)] sm:px-5", size === "xl" || size === "2xl" ? "sm:max-h-[75vh]" : "sm:max-h-[65vh]")}>
         {children}
       </div>
-      {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-canvas px-5 py-3">{footer}</div>}
+      {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-canvas px-4 py-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1">{footer}</div>}
     </>
   );
 
   const composableBody = (
-    <div className="relative max-h-[85vh] overflow-y-auto">
+    <div className="relative max-h-[85vh] overflow-y-auto overscroll-contain max-sm:max-h-[calc(100dvh-3rem)]">
       <button
         type="button"
         onClick={handleClose}
         aria-label="Close"
-        className="absolute top-4 right-4 z-10 rounded p-1.5 text-ink-muted transition-colors hover:bg-control hover:text-ink"
+        className="absolute top-2 right-2 z-10 flex size-11 items-center justify-center rounded text-ink-muted focus-visible:outline-2 sm:top-3 sm:right-3 sm:size-8 transition-colors hover:bg-control hover:text-ink"
       >
         <X className="size-4" />
       </button>
@@ -115,7 +115,7 @@ export function Dialog({
       }}
       className={cn(
         // The body scrolls, not the <dialog> itself (avoids a second scrollbar).
-        "m-auto w-[calc(100%-2rem)] overflow-hidden rounded-lg border border-line bg-surface p-0 text-ink shadow-dropdown backdrop:bg-slate-900/50",
+        "m-auto w-[calc(100%-2rem)] overflow-hidden rounded-lg max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:open:animate-[sheetUp_220ms_cubic-bezier(0.32,0.72,0,1)] border border-line bg-surface p-0 text-ink shadow-dropdown backdrop:bg-slate-900/50",
         size === "2xl" ? "max-w-7xl" : size === "xl" ? "max-w-5xl" : size === "lg" ? "max-w-2xl" : "max-w-lg",
         className,
       )}

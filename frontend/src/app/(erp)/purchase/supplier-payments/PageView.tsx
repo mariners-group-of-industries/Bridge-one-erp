@@ -1892,7 +1892,7 @@ export default function SupplierPaymentsPage() {
         maxWidth="2xl"
       >
         <div className="space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-ink-muted font-semibold mb-1">Supplier / Vendor *</label>
               <select
@@ -2001,7 +2001,7 @@ export default function SupplierPaymentsPage() {
         maxWidth="lg"
       >
         <div className="space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-ink-muted font-semibold mb-1">Supplier *</label>
               <select

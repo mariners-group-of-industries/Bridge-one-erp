@@ -617,9 +617,9 @@ export default function FundTransferPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h1 className="text-base font-semibold text-ink">Fund Transfer</h1>
 
-          <div className="flex items-center gap-2">
-            {/* Search Box */}
-            <div className="relative min-w-[200px]">
+          <div className="flex flex-wrap items-center gap-2 [&>button]:whitespace-nowrap">
+            {/* Search Box: its own full row on phones, the buttons wrap below it. */}
+            <div className="relative w-full sm:w-auto sm:min-w-[200px]">
               <input
                 type="text"
                 placeholder="Search...."

@@ -146,6 +146,7 @@ export function LeaveMovementTab({ filters }: { filters: AnalyticsFilters }) {
 
       {/* Details table */}
       <Card title="Leave & Movement Summary Table">
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-line">
@@ -173,6 +174,7 @@ export function LeaveMovementTab({ filters }: { filters: AnalyticsFilters }) {
             </tr>
           </tbody>
         </table>
+        </div>
       </Card>
     </div>
   );

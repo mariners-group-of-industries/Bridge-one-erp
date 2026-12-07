@@ -1400,7 +1400,7 @@ export default function ChartOfAccountsPage() {
 
           {createUploadTab === "CREATE" ? (
             <form onSubmit={handleSaveAccount} className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Account Code *
@@ -1454,7 +1454,7 @@ export default function ChartOfAccountsPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Parent Account
@@ -1495,7 +1495,7 @@ export default function ChartOfAccountsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Opening Balance

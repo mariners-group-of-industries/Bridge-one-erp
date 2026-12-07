@@ -133,6 +133,7 @@ function PostingForm({ status, onChanged }: { status: PostingStatus; onChanged: 
               <RefreshCw /> Post {waiting ? `${waiting} waiting` : "now"}
             </Button>
           </div>
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-xs text-ink-muted">
               <tr>
@@ -151,6 +152,7 @@ function PostingForm({ status, onChanged }: { status: PostingStatus; onChanged: 
               ))}
             </tbody>
           </table>
+          </div>
           {lastRun && lastRun.missing.length > 0 && (
             <p className="text-sm text-warning">Still waiting for an account for: {lastRun.missing.map((m) => m.label).join(", ")}.</p>
           )}
