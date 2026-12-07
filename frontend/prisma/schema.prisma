@@ -5304,6 +5304,8 @@ model PosSale {
   sessionId      String?          @db.Uuid
   /// The Pay Later order this sale settled, if any.
   orderId        String?          @db.Uuid
+  /// Id the desktop till gave a bill it made offline; a second upload of the same bill is ignored.
+  clientRef      String?          @unique @db.VarChar(64)
 
   businessUnit BusinessUnit  @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   counter      PosCounter    @relation(fields: [counterId], references: [id], onDelete: Restrict)
