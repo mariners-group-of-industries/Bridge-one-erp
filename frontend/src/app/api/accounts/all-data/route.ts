@@ -97,14 +97,22 @@ async function handleGET(_request: Request, _context: unknown, actor: Actor) {
           const t = typeById.get(l.accountId);
           const debit = Number(l.debit ?? 0);
           const credit = Number(l.credit ?? 0);
-          const delta = t === "LIABILITY" || t === "EQUITY" || t === "INCOME" ? credit - debit : debit - credit;
+          const creditNormal = t === "LIABILITY" || t === "EQUITY" || t === "REVENUE" || t === "INCOME";
+          const delta = creditNormal ? credit - debit : debit - credit;
           balByAccount.set(l.accountId, (balByAccount.get(l.accountId) ?? 0) + delta);
         }
       }
-      accounts = rawAccounts.map((a) => ({
-        ...a,
-        currentBalance: Number((balByAccount.get(a.id) ?? 0).toFixed(2)) as unknown as typeof a.currentBalance,
-      }));
+      const allowedOfficeSet = new Set(allowedOfficeIds);
+      accounts = rawAccounts.map((a) => {
+        const includeOpening = !a.officeId || allowedOfficeSet.has(a.officeId);
+        const opening = includeOpening ? Number(a.openingBalance ?? 0) : 0;
+        const total = opening + (balByAccount.get(a.id) ?? 0);
+        return {
+          ...a,
+          openingBalance: Number(opening.toFixed(2)) as unknown as typeof a.openingBalance,
+          currentBalance: Number(total.toFixed(2)) as unknown as typeof a.currentBalance,
+        };
+      });
     }
 
     return NextResponse.json({
