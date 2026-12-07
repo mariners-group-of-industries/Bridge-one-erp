@@ -322,23 +322,46 @@ const SOURCES: SourceDef[] = [
     type: "POS_SALE",
     label: "POS sales",
     // Every sale posts when made; a void posts its own reversal (POS_SALE_CANCEL).
-    pending: async (posted) =>
-      (
-        await db().posSale.findMany({
+    pending: async (posted) => {
+      const [sales, hasPosRevenue] = await Promise.all([
+        db().posSale.findMany({
           where: notIn(posted),
-          select: { id: true, number: true, saleDate: true, total: true, vatAmount: true, paymentMethod: true, lines: itemCost, warehouse: { select: { officeId: true } } },
+          select: {
+            id: true,
+            number: true,
+            saleDate: true,
+            total: true,
+            vatAmount: true,
+            paymentMethod: true,
+            lines: { select: { qty: true, item: { select: { purchasePrice: true, itemType: true } } } },
+            warehouse: { select: { officeId: true } },
+          },
           take: BATCH,
-        })
-      ).map((s) => ({
-        id: s.id,
-        journal: {
-          date: s.saleDate,
-          number: s.number,
-          narration: `POS sale ${s.number}`,
-          officeId: s.warehouse.officeId,
-          lines: saleLines({ total: num(s.total), vat: num(s.vatAmount), cost: cost(s.lines), debitKey: s.paymentMethod === "CASH" ? "CASH" : "BANK" }),
-        },
-      })),
+        }),
+        db().postingAccount.findUnique({ where: { key: "POS_SALES_REVENUE" }, select: { key: true } }),
+      ]);
+      const revenueKey: PostingKey = hasPosRevenue ? "POS_SALES_REVENUE" : "SALES_REVENUE";
+      return sales.map((s) => {
+        // Service items (e.g. restaurant dishes) are sold without stock entries, so skip COGS/Inventory lines for them.
+        const stockedLines = s.lines.filter((l) => (l.item.itemType ?? "").trim().toLowerCase() !== "service");
+        return {
+          id: s.id,
+          journal: {
+            date: s.saleDate,
+            number: s.number,
+            narration: `POS sale ${s.number} (${s.paymentMethod})`,
+            officeId: s.warehouse.officeId,
+            lines: saleLines({
+              total: num(s.total),
+              vat: num(s.vatAmount),
+              cost: cost(stockedLines),
+              debitKey: s.paymentMethod === "CASH" ? "CASH" : "BANK",
+              revenueKey,
+            }),
+          },
+        };
+      });
+    },
     cancelled: async (posted) =>
       posted.length ? (await db().posSale.findMany({ where: { id: { in: posted }, status: "VOIDED" }, select: { id: true } })).map((d) => d.id) : [],
   },

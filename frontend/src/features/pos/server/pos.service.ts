@@ -373,19 +373,23 @@ export async function counterCatalog(actor: Actor, counterId: string) {
   const [items, stock] = await Promise.all([
     db().item.findMany({
       where: { businessUnitId: counter.businessUnitId, isActive: true },
-      select: { id: true, code: true, name: true, uom: true, salesRate: true, category: { select: { name: true } } },
+      select: { id: true, code: true, name: true, uom: true, itemType: true, salesRate: true, category: { select: { name: true } } },
       orderBy: { name: "asc" },
     }),
     db().stockEntry.groupBy({ by: ["itemId"], where: { warehouseId: counter.warehouseId }, _sum: { qty: true } }),
   ]);
   const onHand = new Map(stock.map((s) => [s.itemId, Math.round(num(s._sum.qty) * 1000) / 1000]));
-  return items.map((i) => ({
-    id: i.id,
-    code: i.code,
-    name: i.name,
-    uom: i.uom,
-    category: i.category?.name ?? "Uncategorised",
-    rate: num(i.salesRate),
-    inStock: onHand.get(i.id) ?? 0,
-  }));
+  return items.map((i) => {
+    const service = isServiceItem(i.itemType);
+    return {
+      id: i.id,
+      code: i.code,
+      name: i.name,
+      uom: i.uom,
+      category: i.category?.name ?? "Uncategorised",
+      rate: num(i.salesRate),
+      isService: service,
+      inStock: service ? 999_999 : (onHand.get(i.id) ?? 0),
+    };
+  });
 }
