@@ -1,0 +1,166 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PrismaClient } from "@/generated/prisma/client";
+import { createPipeline } from "@/features/configuration/security/approval/server/approval.service";
+import { postPendingDocuments } from "@/lib/accounting/posting.service";
+import { approveAdvance, decideAdvance, cancelCollection, createAdvanceVoucher, createCollection, getCollection, listCollections, listLedger, rejectAdvance } from "@/features/sales/collections/services/collection.service";
+import { createCustomer } from "@/features/sales/masters/services/masters.service";
+import { SOURCES } from "@/features/approvals/server/summary.service";
+import type { Actor } from "@/lib/auth/actor";
+import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
+import { resetTestDb, startTestDb, stopTestDb } from "./helpers/test-db";
+
+vi.mock("@/lib/prisma/client", async () => {
+  const { testPrisma } = await import("./helpers/test-db");
+  return { db: testPrisma };
+});
+
+const TODAY = "2026-12-07";
+const dsm: Actor = { ...adminActor, id: "test-dsm", isMaster: false, permissions: new Set(["sales:read", "sales:write"]) };
+
+describe("advance collection approval (Account Officer → Manager → CEO)", () => {
+  let prisma: PrismaClient;
+  let unitId: string;
+  let officeId: string;
+  let customerId: string;
+  let officer: Actor;
+  let manager: Actor;
+  let ceo: Actor;
+
+  const advance = (amount = 20000) => createCollection(dsm, { kind: "ADVANCE", officeId, customerId, collectionDate: TODAY, method: "BANK", amount });
+  /** The customer's ledger (negative = we owe them: an advance). Undefined when nothing counts. */
+  const ledger = async () => (await listLedger(adminActor, { asOf: TODAY }))[0];
+
+  beforeAll(async () => {
+    prisma = await startTestDb();
+  });
+  afterAll(stopTestDb);
+
+  beforeEach(async () => {
+    await resetTestDb();
+    const companyId = (await prisma.company.create({ data: companyInput })).id;
+    unitId = (await prisma.businessUnit.create({ data: { ...businessUnitInput, companyId } })).id;
+    officeId = (await prisma.office.create({ data: { ...officeInput, businessUnitId: unitId } })).id;
+    customerId = (await createCustomer(adminActor, { businessUnitId: unitId, name: "Test_Customer", creditDays: 7 })).id;
+    const user = async (name: string, phone: string) => (await prisma.user.create({ data: { name, phone, passwordHash: "x" } })).id;
+    const as = (id: string): Actor => ({ ...adminActor, id, isMaster: false });
+    officer = as(await user("Account Officer", "01700000011"));
+    manager = as(await user("Manager", "01700000012"));
+    ceo = as(await user("CEO", "01700000013"));
+    const superId = await user("Super", "01700000014");
+    const approver = (approverId: string) => ({ userType: "USER" as const, businessUnitId: "", approverId, authorizationType: "APPROVAL" as const });
+    await createPipeline(adminActor, {
+      name: "Sales Collection Approval",
+      feature: "Sales Collection",
+      userType: "USER",
+      superApproverId: superId,
+      remarks: "",
+      stages: [
+        { name: "Account Officer", approvalOrder: "ANY", requiredCount: 1, approvers: [approver(officer.id)] },
+        { name: "Manager", approvalOrder: "ANY", requiredCount: 1, approvers: [approver(manager.id)] },
+        { name: "CEO", approvalOrder: "ANY", requiredCount: 1, approvers: [approver(ceo.id)] },
+      ],
+    });
+  });
+
+  it("waits through every stage and credits the customer's ledger only after the last one", async () => {
+    const saved = await advance();
+    expect(saved).toMatchObject({ status: "DRAFT", canDecide: false });
+    expect(saved.approval.map((s) => [s.name, s.status])).toEqual([
+      ["Account Officer", "PENDING"],
+      ["Manager", "PENDING"],
+      ["CEO", "PENDING"],
+    ]);
+    // Not in the ledger yet, but listed as waiting.
+    expect(await ledger()).toBeUndefined();
+    expect((await listCollections(adminActor, { kind: "ADVANCE" })).rows[0]).toMatchObject({ status: "DRAFT", waitingStage: "Account Officer" });
+
+    // The manager cannot act before the account officer.
+    await expect(approveAdvance(manager, saved.id, { version: saved.updatedAt })).rejects.toThrow();
+    expect(await getCollection(officer, saved.id)).toMatchObject({ canDecide: true });
+
+    let step = await approveAdvance(officer, saved.id, { version: saved.updatedAt, remarks: "Bank slip checked" });
+    expect(step).toMatchObject({ status: "DRAFT" });
+    expect((await listCollections(adminActor, { kind: "ADVANCE" })).rows[0]).toMatchObject({ waitingStage: "Manager" });
+    // A stale version is refused.
+    await expect(approveAdvance(manager, saved.id, { version: saved.updatedAt })).rejects.toMatchObject({ status: 409 });
+    step = await approveAdvance(manager, saved.id, { version: step.updatedAt });
+    expect(step.status).toBe("DRAFT");
+    expect(await ledger()).toBeUndefined();
+
+    step = await approveAdvance(ceo, saved.id, { version: step.updatedAt });
+    expect(step).toMatchObject({ status: "SUBMITTED", canDecide: false });
+    expect(step.approval.map((s) => s.status)).toEqual(["APPROVED", "APPROVED", "APPROVED"]);
+    expect(await ledger()).toMatchObject({ customerName: "Test_Customer", ledger: -20000 });
+  });
+
+  it("lets the master account clear the stage it is at", async () => {
+    const saved = await advance(5000);
+    let step = await approveAdvance(officer, saved.id, { version: saved.updatedAt });
+    step = await approveAdvance(manager, saved.id, { version: step.updatedAt });
+    step = await approveAdvance({ ...adminActor, id: "master", isMaster: true }, saved.id, { version: step.updatedAt });
+    expect(step.status).toBe("SUBMITTED");
+    expect(await ledger()).toMatchObject({ ledger: -5000 });
+  });
+
+  it("rejects with a reason: cancelled, never in the ledger", async () => {
+    const saved = await advance();
+    const step = await approveAdvance(officer, saved.id, { version: saved.updatedAt });
+    await expect(rejectAdvance(manager, saved.id, { version: step.updatedAt, reason: "" })).rejects.toThrow(/why it is rejected/);
+    const rejected = await rejectAdvance(manager, saved.id, { version: step.updatedAt, reason: "Money not in bank" });
+    expect(rejected).toMatchObject({ status: "CANCELLED", cancelReason: "Rejected: Money not in bank", canDecide: false });
+    expect(await ledger()).toBeUndefined();
+    expect((await listCollections(adminActor, { kind: "ADVANCE", cancelled: "true" })).rows).toHaveLength(1);
+    // A pending or rejected advance cannot be cancelled again.
+    await expect(cancelCollection(adminActor, saved.id, { version: rejected.updatedAt, reason: "x" })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("applies to the Advance voucher too", async () => {
+    const cash = await prisma.account.create({ data: { code: "1010", name: "Cash in Hand", accountType: "ASSET", accountSubtype: "Cash", normalBalance: "DEBIT" } });
+    const employeeId = (await prisma.employee.create({ data: { officeId, employeeCode: "E-DSM", name: "DSM", joiningDate: new Date("2024-01-01") } })).id;
+    const saved = await createAdvanceVoucher(dsm, { officeId, collectionDate: TODAY, employeeId, voucherType: "BANK_RECEIVE" as const, cashAccountId: cash.id, rows: [{ customerId, amount: 1000 }] });
+    expect(saved[0].status).toBe("DRAFT");
+    // Approved from Multilayer Approval › Journal Voucher (no separate tile).
+    expect(SOURCES.some((s) => s.id === "sales-collection")).toBe(false);
+  });
+
+  it("puts a pending voucher in the Journal Voucher queue; the last approval posts it", async () => {
+    const account = (code: string, name: string, accountType: string, normalBalance: string) =>
+      prisma.account.create({ data: { code, name, accountType, accountSubtype: name, normalBalance } });
+    const bank = await account("1020", "Bank", "ASSET", "DEBIT");
+    const receivable = await account("1100", "Trade Receivable", "ASSET", "DEBIT");
+    await prisma.postingAccount.createMany({ data: [{ key: "BANK", accountId: bank.id }, { key: "RECEIVABLE", accountId: receivable.id }] });
+
+    const saved = await advance(20000);
+    const voucher = () => prisma.journalVoucher.findUnique({ where: { sourceType_sourceId: { sourceType: "SALES_COLLECTION", sourceId: saved.id } }, include: { lines: true } });
+    expect(await voucher()).toMatchObject({ status: "PENDING", officeId, referenceNumber: saved.number, totalDebit: expect.anything(), postedAt: null });
+    const queue = SOURCES.find((s) => s.id === "journal-voucher")!;
+    expect((await queue.oldest([unitId], 5, adminActor))[0].reference).toContain(`Advance ${saved.number}`);
+    // Balances do not move and the sweep leaves it alone while it waits.
+    await postPendingDocuments();
+    expect(Number((await prisma.account.findUniqueOrThrow({ where: { id: bank.id } })).currentBalance)).toBe(0);
+    expect(await prisma.journalVoucher.count()).toBe(1);
+
+    await decideAdvance(officer, saved.id, "approve", null);
+    await decideAdvance(manager, saved.id, "approve", null);
+    expect((await voucher())!.status).toBe("PENDING");
+    await decideAdvance(ceo, saved.id, "approve", "OK");
+    expect(await voucher()).toMatchObject({ status: "POSTED", approvedBy: expect.any(String) });
+    expect(Number((await prisma.account.findUniqueOrThrow({ where: { id: bank.id } })).currentBalance)).toBe(20000);
+    expect(Number((await prisma.account.findUniqueOrThrow({ where: { id: receivable.id } })).currentBalance)).toBe(-20000);
+    expect(await ledger()).toMatchObject({ ledger: -20000 });
+
+    // A rejected advance drops its voucher; nothing is reversed later.
+    const other = await advance(500);
+    await decideAdvance(officer, other.id, "reject", "Slip missing");
+    expect(await prisma.journalVoucher.findUnique({ where: { sourceType_sourceId: { sourceType: "SALES_COLLECTION", sourceId: other.id } } })).toBeNull();
+    await postPendingDocuments();
+    expect(await prisma.journalVoucher.count()).toBe(1);
+  });
+
+  it("counts at once when no Sales Collection pipeline applies", async () => {
+    await prisma.approvalPipeline.deleteMany({});
+    const saved = await advance(700);
+    expect(saved).toMatchObject({ status: "SUBMITTED", approval: [] });
+    expect(await ledger()).toMatchObject({ ledger: -700 });
+  });
+});

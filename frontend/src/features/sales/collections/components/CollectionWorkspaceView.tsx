@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
+import { Indicator } from "@/components/ui/indicator";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { CONTROL, CheckboxField, SelectField, TextField } from "@/components/ui/form-field";
 import { Card, ErrorState, LoadingState } from "@/components/ui/section";
@@ -425,7 +426,7 @@ function CollectionsTab({ kind, today, onExport }: { kind: "INVOICE" | "ADVANCE"
         : {
             name: advance ? "advance-collections" : "collections",
             title: `${title} ${formatDay(filters.from)} – ${formatDay(filters.to)}`,
-            headers: ["SL", "Receipt No", "Date", "Office", "Customer Code", "Customer", "Method", "Reference", "Bank", "Collect By", "Invoices", "Amount", ...(advance ? ["Adjusted", "Balance"] : [])],
+            headers: ["SL", "Receipt No", "Date", "Office", "Customer Code", "Customer", "Method", "Reference", "Bank", "Collect By", "Invoices", "Amount", ...(advance ? ["Adjusted", "Balance", "Status"] : [])],
             rows: data.rows.map((row, index) => [
               index + 1,
               row.number,
@@ -439,7 +440,7 @@ function CollectionsTab({ kind, today, onExport }: { kind: "INVOICE" | "ADVANCE"
               advance ? (row.employeeName ?? row.salesPersonName) : row.salesPersonName,
               row.invoices,
               row.amount.toFixed(2),
-              ...(advance ? [row.allocated.toFixed(2), row.unallocated.toFixed(2)] : []),
+              ...(advance ? [row.allocated.toFixed(2), row.unallocated.toFixed(2), row.status === "DRAFT" ? `Waiting: ${row.waitingStage}` : row.status === "SUBMITTED" ? "Approved" : "Cancelled"] : []),
             ]),
           }
       : null,
@@ -468,6 +469,21 @@ function CollectionsTab({ kind, today, onExport }: { kind: "INVOICE" | "ADVANCE"
       ? ([
           { id: "adjusted", header: "Adjusted", cell: (row) => amountCell(row.allocated), className: "text-right" },
           { id: "balance", header: "Balance", cell: (row) => amountCell(row.unallocated), sortValue: (row) => row.unallocated, className: "text-right" },
+          {
+            id: "status",
+            header: "Status",
+            cell: (row) =>
+              row.status === "DRAFT" ? (
+                <Indicator color="orange">
+                  Waiting: {row.waitingStage}
+                </Indicator>
+              ) : row.status === "SUBMITTED" ? (
+                <Indicator color="green">Approved</Indicator>
+              ) : (
+                <Indicator color="red">Cancelled</Indicator>
+              ),
+            sortValue: (row) => row.status,
+          },
           {
             id: "attachment",
             header: "Attachment",

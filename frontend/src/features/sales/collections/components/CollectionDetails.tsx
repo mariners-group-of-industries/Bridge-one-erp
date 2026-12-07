@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, HandCoins, Printer, Scale } from "lucide-react";
+import { ArrowLeft, Ban, Check, HandCoins, Printer, Scale, X } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
@@ -21,7 +21,7 @@ import { formatDay, useToday } from "../../lib/use-today";
 import { paths } from "../../paths";
 import { round2 } from "../../quotations/lib/totals";
 import { BILL_TYPE_LABELS, COLLECTION_KIND_LABELS, COLLECTION_METHOD_LABELS, VOUCHER_TYPE_LABELS, type BillDetail, type CollectionDetail } from "../schemas/collection.schema";
-import { adjustAdvance, cancelBill, cancelCollection, fetchBill, fetchCollection, fetchDueInvoices } from "../services/collection.api";
+import { adjustAdvance, approveCollection, cancelBill, cancelCollection, fetchBill, fetchCollection, fetchDueInvoices, rejectCollection } from "../services/collection.api";
 
 function Shell({ title, back, children }: { title: string; back: string; children?: ReactNode }) {
   return (
@@ -75,6 +75,40 @@ function CancelDialog({ open, title, description, busy, onClose, onConfirm }: { 
   );
 }
 
+/** Approve (optional remarks) or reject (reason required) a pending advance. */
+function DecisionDialog({ decision, busy, onClose, onConfirm }: { decision: "approve" | "reject"; busy: boolean; onClose: () => void; onConfirm: (text: string) => void }) {
+  const [text, setText] = useState("");
+  const reject = decision === "reject";
+  return (
+    <Dialog
+      open
+      title={reject ? "Reject Advance" : "Approve Advance"}
+      description={reject ? "The advance is cancelled and never reaches the customer's ledger." : "Approves your stage. After the last stage the amount is credited to the customer's ledger."}
+      onClose={busy ? () => undefined : onClose}
+      onSubmit={() => onConfirm(text)}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={busy}>
+            Back
+          </Button>
+          <Button type="submit" variant={reject ? "danger" : "primary"} loading={busy} disabled={reject && !text.trim()}>
+            {reject ? "Reject" : "Approve"}
+          </Button>
+        </>
+      }
+    >
+      <TextAreaField label={reject ? "Reason" : "Remarks"} required={reject} rows={3} value={text} onChange={(event) => setText(event.target.value)} />
+    </Dialog>
+  );
+}
+
+const STAGE_STATUS: Record<string, { label: string; color: "green" | "red" | "orange" | "gray" }> = {
+  APPROVED: { label: "Approved", color: "green" },
+  REJECTED: { label: "Rejected", color: "red" },
+  PENDING: { label: "Waiting", color: "orange" },
+  SKIPPED: { label: "Skipped", color: "gray" },
+};
+
 // ─── Money receipt ───────────────────────────────────────────────────────────
 
 export function CollectionDetailView({ id }: { id: string }) {
@@ -95,10 +129,12 @@ export function CollectionDetailView({ id }: { id: string }) {
 function CollectionBody({ record, onChanged }: { record: CollectionDetail; onChanged: (next: CollectionDetail) => void }) {
   const toast = useToast();
   const today = useToday();
-  const [dialog, setDialog] = useState<"cancel" | "adjust" | null>(null);
+  const [dialog, setDialog] = useState<"cancel" | "adjust" | "approve" | "reject" | null>(null);
   const [busy, setBusy] = useState(false);
   const cancelled = record.status === "CANCELLED";
-  const canAdjust = !cancelled && record.kind === "ADVANCE" && record.unallocated > 0;
+  const pending = record.status === "DRAFT";
+  const canAdjust = record.status === "SUBMITTED" && record.kind === "ADVANCE" && record.unallocated > 0;
+  const waiting = record.approval.find((stage) => stage.status === "PENDING");
 
   async function run(action: () => Promise<CollectionDetail>, message: string) {
     setBusy(true);
@@ -124,7 +160,15 @@ function CollectionBody({ record, onChanged }: { record: CollectionDetail; onCha
             Money Receipt
           </span>
         }
-        indicator={cancelled ? <Indicator color="red">Cancelled</Indicator> : <Indicator color="green">{COLLECTION_KIND_LABELS[record.kind]}</Indicator>}
+        indicator={
+          cancelled ? (
+            <Indicator color="red">Cancelled</Indicator>
+          ) : pending ? (
+            <Indicator color="orange">Waiting for approval</Indicator>
+          ) : (
+            <Indicator color="green">{COLLECTION_KIND_LABELS[record.kind]}</Indicator>
+          )
+        }
         subtitle={`${record.number} · ${record.customerName} · ${formatAmount(record.amount)}`}
         actions={
           <>
@@ -132,7 +176,19 @@ function CollectionBody({ record, onChanged }: { record: CollectionDetail; onCha
               <Printer aria-hidden="true" />
               Print
             </Link>
-            {!cancelled && !record.onDelivery && (
+            {record.canDecide && (
+              <>
+                <Button variant="danger" onClick={() => setDialog("reject")}>
+                  <X aria-hidden="true" />
+                  Reject
+                </Button>
+                <Button variant="primary" onClick={() => setDialog("approve")}>
+                  <Check aria-hidden="true" />
+                  Approve
+                </Button>
+              </>
+            )}
+            {record.status === "SUBMITTED" && !record.onDelivery && (
               <Button onClick={() => setDialog("cancel")}>
                 <Ban aria-hidden="true" />
                 Cancel
@@ -151,6 +207,12 @@ function CollectionBody({ record, onChanged }: { record: CollectionDetail; onCha
       {cancelled && (
         <p role="note" className="mb-3 rounded-lg bg-control px-3 py-2 text-sm text-ink">
           <span className="font-medium">Cancelled</span> by {record.cancelledBy} on {record.cancelledAt && formatDateTime(record.cancelledAt)}: <span className="text-ink-muted">{record.cancelReason}</span>
+        </p>
+      )}
+      {pending && (
+        <p role="note" className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-ink">
+          <span className="font-medium">Waiting for approval{waiting ? ` at stage ${waiting.stageNo} (${waiting.name})` : ""}.</span>{" "}
+          <span className="text-ink-muted">It is credited to the customer&apos;s ledger only after the last stage approves it.</span>
         </p>
       )}
       {record.onDelivery && record.deliveryId && (
@@ -205,6 +267,36 @@ function CollectionBody({ record, onChanged }: { record: CollectionDetail; onCha
             </dl>
           </div>
         </Card>
+
+        {record.approval.length > 0 && (
+          <Card>
+            <div className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Approval</div>
+            <ol className="divide-y divide-line">
+              {record.approval.map((stage) => {
+                const status = STAGE_STATUS[stage.status] ?? { label: stage.status, color: "gray" as const };
+                return (
+                  <li key={stage.stageNo} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
+                    <span className="w-16 shrink-0 text-ink-muted">Stage {stage.stageNo}</span>
+                    <span className="min-w-40 flex-1">
+                      <span className="font-medium text-ink">{stage.name}</span>
+                      {stage.approverNames.length > 0 && <span className="block text-xs text-ink-muted">{stage.approverNames.join(", ")}</span>}
+                    </span>
+                    <span className="min-w-48 text-xs text-ink-muted">
+                      {stage.actedBy && (
+                        <>
+                          {stage.actedBy}
+                          {stage.actedAt && ` · ${formatDateTime(stage.actedAt)}`}
+                        </>
+                      )}
+                      {stage.comment && <span className="block text-ink">{stage.comment}</span>}
+                    </span>
+                    <Indicator color={status.color}>{status.label}</Indicator>
+                  </li>
+                );
+              })}
+            </ol>
+          </Card>
+        )}
 
         {record.deductions.length > 0 && (
           <Card>
@@ -297,6 +389,18 @@ function CollectionBody({ record, onChanged }: { record: CollectionDetail; onCha
         onClose={() => setDialog(null)}
         onConfirm={(reason) => run(() => cancelCollection(record.id, record.updatedAt, reason), `${record.number} cancelled.`)}
       />
+      {(dialog === "approve" || dialog === "reject") && (
+        <DecisionDialog
+          decision={dialog}
+          busy={busy}
+          onClose={() => setDialog(null)}
+          onConfirm={(text) =>
+            dialog === "approve"
+              ? run(() => approveCollection(record.id, record.updatedAt, text), `${record.number}: approval recorded.`)
+              : run(() => rejectCollection(record.id, record.updatedAt, text), `${record.number} rejected.`)
+          }
+        />
+      )}
       {dialog === "adjust" && today && (
         <AdjustDialog
           record={record}
