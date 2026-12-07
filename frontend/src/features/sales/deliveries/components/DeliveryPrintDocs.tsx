@@ -96,7 +96,7 @@ function AmountBlock({ delivery }: { delivery: DeliveryDetail }) {
       </div>
       <div className="w-44 border border-black p-1">
         <Labelled label="Total Amount:">{money(delivery.totalAmount)}</Labelled>
-        {/* VAT is shown only: it is never added to the total. */}
+        {/* VAT is already included in the total; shown here for reference. */}
         <Labelled label="Total VAT:">{money(delivery.vatAmount)}</Labelled>
         <Labelled label="Pending Amount:">{money(delivery.pendingAmount)}</Labelled>
       </div>
@@ -305,7 +305,7 @@ export function InvoiceBangla({ delivery }: Props) {
             </td>
             <td className={cell}>{money(delivery.totalAmount)}</td>
           </tr>
-          {/* VAT is shown only: it is never added to the total. */}
+          {/* VAT is already included in the total; shown here for reference. */}
           <tr>
             <td className="border-0" colSpan={2} />
             <td className={cell} colSpan={2}>
@@ -374,7 +374,7 @@ export function PosInvoice({ delivery, context }: Props) {
           <p>Discount: {money(delivery.discountAmount)}</p>
           <p>Delivery Charge: {money(delivery.deliveryCharge)}</p>
           <p className="mt-0.5 bg-black/10 px-1 font-bold">Grand total: {money(delivery.totalAmount)}</p>
-          {/* VAT is shown only: it is never added to the grand total. */}
+          {/* VAT is already included in the grand total; shown here for reference. */}
           <p className="px-1">Total VAT: {money(delivery.vatAmount)}</p>
         </div>
       </div>
