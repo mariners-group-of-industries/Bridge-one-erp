@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowLeft, Save, SaveAll } from "lucide-react";
+import { ArrowLeft, Plus, Save, SaveAll } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { ErrorState, LoadingState } from "@/components/ui/section";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
@@ -27,6 +28,7 @@ import {
   type ItemFormOptions,
   type ItemInput,
 } from "../schemas/item.schema";
+import { createTaxSetupSchema, taxSetupLabel, type TaxSetupOption } from "../schemas/tax-setup.schema";
 import { itemApi } from "../services/item.api";
 import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 
@@ -46,7 +48,6 @@ type FormState = Omit<Required<ItemInput>, "itemType" | "restrictedAge" | "track
   standardSalesPrice: string;
   basePrice: string;
   maxDiscount: string;
-  salesTaxSetup: string;
   purchaseTaxSetup: string;
   taxItemType: string;
   supplyType: string;
@@ -111,7 +112,8 @@ const EMPTY: FormState = {
   standardSalesPrice: "",
   basePrice: "",
   maxDiscount: "",
-  salesTaxSetup: "VAT-[15%] SD-[0%] AIT-[0%]",
+  sdPercent: "",
+  aitPercent: "",
   purchaseTaxSetup: "",
   taxItemType: "",
   supplyType: "",
@@ -151,7 +153,8 @@ const ADDITIONAL_FIELDS = new Set([
   "standardSalesPrice",
   "basePrice",
   "maxDiscount",
-  "salesTaxSetup",
+  "sdPercent",
+  "aitPercent",
   "purchaseTaxSetup",
   "taxItemType",
   "supplyType",
@@ -313,6 +316,21 @@ function ItemEditor({ itemId, title, initial, options, onOptionsChange, onSavedN
   const withCurrent = (list: { value: string; label: string }[], value: string) =>
     value && !list.some((o) => o.value === value) ? [{ value, label: value }, ...list] : list;
   const toOptions = (list: { id: string; name: string }[]) => list.map((row) => ({ value: row.id, label: row.name }));
+
+  // Sales Tax Setup: the unit's VAT / SD / AIT setups, keyed "vat|sd|ait" by their numbers.
+  const [taxDialog, setTaxDialog] = useState(false);
+  const taxKeyOf = (tax: { vatPercent: string; sdPercent: string; aitPercent: string }) =>
+    `${Number(tax.vatPercent || 0)}|${Number(tax.sdPercent || 0)}|${Number(tax.aitPercent || 0)}`;
+  const taxValue = form.vatPercent === "" && form.sdPercent === "" && form.aitPercent === "" ? "" : taxKeyOf(form);
+  const taxOptions = useMemo(() => {
+    const rows = (options.taxSetups ?? []).filter((tax) => tax.businessUnitId === unit);
+    const list = rows.map((tax) => ({ value: taxKeyOf(tax), label: taxSetupLabel(tax) }));
+    const unique = list.filter((option, index) => list.findIndex((other) => other.value === option.value) === index);
+    // The item's own rates stay selectable even when no setup lists them.
+    if (taxValue && !unique.some((option) => option.value === taxValue)) unique.unshift({ value: taxValue, label: taxSetupLabel(form) });
+    return unique;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the values it reads
+  }, [options.taxSetups, unit, taxValue]);
 
   const addCategory = async (name: string, parentId = "") => {
     const created = await itemApi.addCategory({ businessUnitId: unit, parentId, name, description: "" });
@@ -686,21 +704,35 @@ function ItemEditor({ itemId, title, initial, options, onOptionsChange, onSavedN
                     />
                   )}
                 </Field>
-                <Field label="Sales Tax Setup" error={err("salesTaxSetup")}>
-                  {(id) => (
-                    <Select
-                      id={id}
-                      value={form.salesTaxSetup}
-                      options={[
-                        { value: "VAT-[15%] SD-[0%] AIT-[0%]", label: "VAT-[15%] SD-[0%] AIT-[0%]" },
-                        { value: "VAT-[5%] SD-[0%] AIT-[0%]", label: "VAT-[5%] SD-[0%] AIT-[0%]" },
-                        { value: "VAT-[7.5%] SD-[0%] AIT-[0%]", label: "VAT-[7.5%] SD-[0%] AIT-[0%]" },
-                        { value: "VAT-[0%] SD-[0%] AIT-[0%]", label: "VAT-[0%] SD-[0%] AIT-[0%]" },
-                      ]}
-                      onChange={text("salesTaxSetup")}
-                    />
-                  )}
-                </Field>
+                {/* VAT / SD / AIT of the item, picked from the unit's tax setups; "+" adds a new one (Tax Setup dialog). */}
+                <div className="relative">
+                  <Field label="Sales Tax Setup" error={err("vatPercent") ?? err("sdPercent") ?? err("aitPercent")}>
+                    {(id) => (
+                      <Select
+                        id={id}
+                        value={taxValue}
+                        placeholder="Select Sales Tax Setup"
+                        disabled={!unit}
+                        title={unitMissing}
+                        options={taxOptions}
+                        onChange={(event) => {
+                          const [vatPercent = "", sdPercent = "", aitPercent = ""] = event.target.value ? event.target.value.split("|") : [];
+                          patch({ vatPercent, sdPercent, aitPercent });
+                        }}
+                      />
+                    )}
+                  </Field>
+                  <button
+                    type="button"
+                    aria-label="Add tax setup"
+                    title={unitMissing ?? "Add tax setup"}
+                    disabled={!unit}
+                    onClick={() => setTaxDialog(true)}
+                    className="absolute -top-1 right-0 flex size-6 items-center justify-center rounded text-accent hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-40"
+                  >
+                    <Plus aria-hidden="true" className="size-4" />
+                  </button>
+                </div>
                 <Field label="Purchase Tax Setup" error={err("purchaseTaxSetup")}>
                   {(id) => (
                     <Select
@@ -887,6 +919,92 @@ function ItemEditor({ itemId, title, initial, options, onOptionsChange, onSavedN
           </div>
         )}
       </form>
+      {taxDialog && (
+        <TaxSetupDialog
+          businessUnitId={unit}
+          onClose={() => setTaxDialog(false)}
+          onSaved={(tax) => {
+            onOptionsChange((current) => ({ ...current, taxSetups: [...(current.taxSetups ?? []), tax] }));
+            patch({ vatPercent: tax.vatPercent, sdPercent: tax.sdPercent, aitPercent: tax.aitPercent });
+            setTaxDialog(false);
+            toast.success(`${taxSetupLabel(tax)} added.`);
+          }}
+        />
+      )}
     </>
+  );
+}
+
+// ─── Tax Setup dialog ─────────────────────────────────────────────────────────
+
+/** Managerium's "Tax Setup": VAT (required), SD and AIT %. The new setup is selected on the item. */
+function TaxSetupDialog({ businessUnitId, onClose, onSaved }: { businessUnitId: string; onClose: () => void; onSaved: (tax: TaxSetupOption) => void }) {
+  const [rates, setRates] = useState({ vatPercent: "", sdPercent: "", aitPercent: "" });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const RATE = /^\d{0,3}(\.\d{0,2})?$/;
+
+  const save = async () => {
+    const parsed = createTaxSetupSchema.safeParse({ businessUnitId, ...rates });
+    if (!parsed.success) {
+      setErrors(Object.fromEntries(parsed.error.issues.map((issue) => [String(issue.path[0]), issue.message])));
+      return;
+    }
+    setSaving(true);
+    try {
+      onSaved(await itemApi.addTaxSetup(parsed.data));
+    } catch (error) {
+      setErrors({ form: errorMessage(error) });
+      setSaving(false);
+    }
+  };
+
+  const rateField = (key: keyof typeof rates, label: string, required = false) => (
+    <Field label={label} required={required} error={errors[key]}>
+      {(id) => (
+        <Input
+          id={id}
+          inputMode="decimal"
+          placeholder={key.replace("Percent", "")}
+          value={rates[key]}
+          onChange={(event) => {
+            if (!RATE.test(event.target.value)) return;
+            setRates((current) => ({ ...current, [key]: event.target.value }));
+            setErrors((current) => ({ ...current, [key]: "", form: "" }));
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void save();
+            }
+          }}
+        />
+      )}
+    </Field>
+  );
+
+  return (
+    <Dialog
+      open
+      title="Tax Setup"
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
+            Close
+          </Button>
+          <Button type="button" variant="accent" loading={saving} onClick={() => void save()}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        {rateField("vatPercent", "VAT(%)", true)}
+        {rateField("sdPercent", "SD(%)")}
+        {rateField("aitPercent", "AIT(%)")}
+        {errors.form && <Notice tone="error">{errors.form}</Notice>}
+      </div>
+    </Dialog>
   );
 }

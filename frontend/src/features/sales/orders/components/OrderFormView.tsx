@@ -218,7 +218,10 @@ function fromOrder(order: OrderDetail): Values {
 }
 
 function blank(today: string, lookups: SalesLookups, quotation?: QuotationDetail): Values {
-  const office = quotation ? lookups.offices.find((candidate) => candidate.id === quotation.officeId) : lookups.offices[0];
+  // New orders start on the head office's sales office (HO-Sales and Marketing), else the first office.
+  const office = quotation
+    ? lookups.offices.find((candidate) => candidate.id === quotation.officeId)
+    : (lookups.offices.find((candidate) => candidate.name.trim().toLowerCase() === "ho-sales and marketing") ?? lookups.offices[0]);
   return {
     officeId: office?.id ?? "",
     customerId: quotation?.customerId ?? "",
@@ -371,9 +374,10 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
     fetchCustomerCredit(values.customerId, today),
   );
 
-  // Price Type: the Standard Price types. As in Managerium it starts empty and is chosen before the items.
+  // Price Type: the Standard Price types. A new order starts on Dealer Price; another can be chosen.
   const priceTypes = useMemo(() => priceTypeOptions(setup?.priceLists ?? [], order?.priceListId ?? ""), [setup, order]);
-  const priceListId = values.priceListId;
+  const dealerPrice = priceTypes.find((list) => list.name.trim().toLowerCase() === "dealer price")?.id ?? "";
+  const priceListId = values.priceListId || (order ? "" : dealerPrice);
 
   const totals = orderTotals(
     values.lines.map((line) => ({
@@ -984,7 +988,7 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
                   lines: [{ itemId, qty: 0 }],
                 });
                 const price = result.prices.find((row) => row.itemId === itemId);
-                return { rate: price?.rate ?? null, mrp: price?.mrp ?? null };
+                return { rate: price?.rate ?? null, mrp: price?.mrp ?? null, vatPercent: price?.vatPercent ?? null, aitPercent: price?.aitPercent ?? null };
               }}
             />
             <LinesGrid
@@ -1152,7 +1156,7 @@ export function ItemEntry({
   /** Placeholder of the item box while disabled. */
   disabledHint?: string;
   /** Sales Config rate and MRP of an item. When given, Rate is read-only and comes from here. */
-  priceOf?: (itemId: string) => Promise<{ rate: number | null; mrp: number | null }>;
+  priceOf?: (itemId: string) => Promise<{ rate: number | null; mrp: number | null; vatPercent: number | null; aitPercent: number | null }>;
   /** Changes when what `priceOf` depends on changes (customer, price type, date). */
   priceKey?: string;
 }) {
@@ -1200,6 +1204,14 @@ export function ItemEntry({
   /** Rate on the entry row: the Sales Config rate when it is read-only, else what was typed. */
   const unitPrice = priceOf ? (price.data?.rate === null || price.data?.rate === undefined ? "" : String(price.data.rate)) : entry.unitPrice;
   const mrp = (priceOf ? price.data?.mrp : undefined) ?? item?.mrp ?? null;
+  // VAT and AIT come from the item's Sales Tax Setup as it is now (the item list may be older).
+  // Applied once per pick, so a typed change afterwards stays.
+  const freshTax = item ? price.data : undefined;
+  const [taxApplied, setTaxApplied] = useState<unknown>(null);
+  if (freshTax && freshTax !== taxApplied && freshTax.vatPercent !== null && freshTax.aitPercent !== null) {
+    setTaxApplied(freshTax);
+    setEntry({ ...entry, vatPercent: String(freshTax.vatPercent), aitPercent: String(freshTax.aitPercent) });
+  }
   const pending = useResource(item ? `pending:${item.id}` : null, () => fetchItemPending(item!.id));
   // ERP Login "Hide Stock In Sales": no stock is read or shown for this user.
   const hideStock = useSession().user?.hideStockInSales ?? false;
@@ -1220,6 +1232,7 @@ export function ItemEntry({
       return;
     }
     setItemId(match?.id ?? "");
+    setTaxApplied(null);
     setError(undefined);
     setPack("");
     // Quantity starts empty: the user types it.

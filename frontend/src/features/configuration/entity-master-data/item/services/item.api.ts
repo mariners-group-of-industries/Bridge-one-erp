@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api/client";
+import type { CreateTaxSetupInput, TaxSetupOption } from "../schemas/tax-setup.schema";
 import type {
   CategoryOption,
   CreateCategoryInput,
@@ -43,6 +44,7 @@ export const itemApi = {
   addDivision: (input: CreateNamedOptionInput) =>
     apiRequest<{ id: string; name: string; businessUnitId: string }>(`${BASE}/divisions`, json("POST", input)),
   addUom: (input: CreateNamedOptionInput) => apiRequest<{ name: string; businessUnitId: string }>(`${BASE}/uoms`, json("POST", input)),
+  addTaxSetup: (input: CreateTaxSetupInput) => apiRequest<TaxSetupOption>(`${BASE}/tax-setups`, json("POST", input)),
 
   openingStockOptions: () => apiRequest<OpeningStockOptions>(`${BASE}/opening-stock/options`),
   createOpeningStock: (input: OpeningStockInput) => apiRequest<OpeningStockResult>(`${BASE}/opening-stock`, json("POST", input)),

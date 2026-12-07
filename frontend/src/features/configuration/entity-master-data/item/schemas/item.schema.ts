@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { UUID_PATTERN } from "@/lib/validation/fields";
+import { taxPercent, type TaxSetupOption } from "./tax-setup.schema";
 
 // Shared by the Item Profile forms (client validation) and the API (server
 // validation). Items are the same records Sales uses. Optional text fields are
@@ -106,6 +107,8 @@ export const itemInputSchema = z
       })
       .optional()
       .default(""),
+    sdPercent: taxPercent("SD"),
+    aitPercent: taxPercent("AIT"),
   })
   .refine((data) => !data.subCategoryId || data.categoryId, { message: "Select a category first.", path: ["subCategoryId"] })
   .refine((data) => !data.minorCategoryId || data.subCategoryId, { message: "Select a sub category first.", path: ["minorCategoryId"] })
@@ -264,7 +267,10 @@ export interface ItemFormOptions {
   uoms: { name: string; businessUnitId: string }[];
   offices: { id: string; name: string; businessUnitId: string }[];
   warehouses: { id: string; name: string; officeId: string }[];
+  /** Sales Tax Setup choices: the ones added here plus the rates items already use. */
+  taxSetups: TaxSetupOption[];
 }
+
 
 export interface GlAccountOption {
   code: string;
