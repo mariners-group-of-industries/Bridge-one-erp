@@ -114,21 +114,31 @@ export async function deleteDevice(actor: Actor, id: string) {
 // ─── Punches ──────────────────────────────────────────────────────────────────
 
 /**
- * Device user number → employee id, by Attendance ID first, then Employee ID, within the device's business unit.
- * The Employee ID only counts for employees without an Attendance ID: one who has one punches with that number,
- * so another device user whose number equals their Employee ID is someone else.
+ * Device user number → employee id, by Attendance ID first, then Employee ID.
+ * Attendance IDs are matched in every business unit, since one office's device is also used by staff of
+ * other units (e.g. MOHS Group staff punching on the Head Office device); when two employees share one,
+ * the device's own business unit wins, then active employees. Employee IDs repeat between units, so they
+ * are only matched within the device's business unit, and only for employees without an Attendance ID:
+ * one who has one punches with that number, so another device user whose number equals their Employee ID
+ * is someone else.
  */
 async function employeeMap(device: { office: { businessUnitId: string } | null }, userIds: string[]) {
   if (userIds.length === 0) return new Map<string, string>();
-  const where: Prisma.EmployeeWhereInput = {
-    ...(device.office ? { office: { businessUnitId: device.office.businessUnitId } } : {}),
-    OR: [{ attendanceId: { in: userIds } }, { employeeCode: { in: userIds } }],
-  };
-  const employees = await db().employee.findMany({ where, select: { id: true, attendanceId: true, employeeCode: true, isActive: true }, orderBy: { isActive: "desc" } });
+  const unitId = device.office?.businessUnitId;
+  const select = { id: true, attendanceId: true, employeeCode: true, isActive: true, office: { select: { businessUnitId: true } } } as const;
+  const [byAttendance, byCode] = await Promise.all([
+    db().employee.findMany({ where: { attendanceId: { in: userIds } }, select }),
+    db().employee.findMany({
+      where: { employeeCode: { in: userIds }, OR: [{ attendanceId: null }, { attendanceId: "" }], ...(unitId ? { office: { businessUnitId: unitId } } : {}) },
+      select,
+      orderBy: { isActive: "desc" },
+    }),
+  ]);
   const map = new Map<string, string>();
-  for (const e of employees) if (e.employeeCode && !e.attendanceId && !map.has(e.employeeCode)) map.set(e.employeeCode, e.id);
-  // Attendance ID wins over Employee ID.
-  for (const e of employees) if (e.attendanceId) map.set(e.attendanceId, e.id);
+  for (const e of byCode) if (e.employeeCode && !map.has(e.employeeCode)) map.set(e.employeeCode, e.id);
+  // Attendance ID wins over Employee ID; among employees sharing one, the device's unit, then active, come first.
+  const rank = (e: (typeof byAttendance)[number]) => (e.office.businessUnitId === unitId ? 2 : 0) + (e.isActive ? 1 : 0);
+  for (const e of [...byAttendance].sort((a, b) => rank(a) - rank(b))) if (e.attendanceId) map.set(e.attendanceId, e.id);
   return map;
 }
 
