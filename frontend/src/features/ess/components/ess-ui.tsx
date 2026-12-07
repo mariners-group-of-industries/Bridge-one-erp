@@ -8,6 +8,7 @@ import { PageContainer, PageHead } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/ui/section";
+import { useRefreshOnBack } from "@/hooks/use-refresh-on-back";
 import { useResource } from "@/hooks/use-resource";
 import { cn } from "@/lib/cn";
 import { Panel } from "@/features/configuration/entity-master-data/employee/components/kit";
@@ -93,6 +94,13 @@ export function RequestStatusBadge({ status }: { status: string }) {
  */
 export function EssPage({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: (employee: EssEmployee) => ReactNode }) {
   const me = useResource("ess-me", essApi.me);
+  // Back/Forward to a page Next kept alive restores it as it was left; start it afresh instead
+  // (state from the URL, e.g. the correction date, and fresh data).
+  const [visit, setVisit] = useState(0);
+  useRefreshOnBack(() => {
+    me.reload();
+    setVisit((n) => n + 1);
+  });
   return (
     <PageContainer full>
       <PageHead title={title} subtitle={subtitle} actions={me.data?.linked ? actions : undefined} breadcrumbs={[{ label: "My Workspace", href: essPaths.dashboard }, { label: title, href: "#" }]} />
@@ -107,7 +115,7 @@ export function EssPage({ title, subtitle, actions, children }: { title: string;
       ) : !me.data.linked ? (
         <LinkRequired message={me.data.message} />
       ) : (
-        <div className="flex flex-col gap-4">{children(me.data.employee)}</div>
+        <div key={visit} className="flex flex-col gap-4">{children(me.data.employee)}</div>
       )}
     </PageContainer>
   );

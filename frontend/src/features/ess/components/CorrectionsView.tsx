@@ -32,12 +32,21 @@ export function CorrectionsView() {
 function Corrections({ employee }: { employee: EssEmployee }) {
   const toast = useToast();
   const params = useSearchParams();
-  const initialDate = params.get("date") && /^\d{4}-\d{2}-\d{2}$/.test(params.get("date")!) ? params.get("date")! : localToday();
-  const empty = { date: initialDate, correctionType: "Missing Check-In" as CorrectionType, requestedStatus: "Present", inTime: "", outTime: "", reason: "" };
+  const urlDate = params.get("date") && /^\d{4}-\d{2}-\d{2}$/.test(params.get("date")!) ? params.get("date")! : localToday();
+  const empty = { date: urlDate, correctionType: "Missing Check-In" as CorrectionType, requestedStatus: "Present", inTime: "", outTime: "", reason: "" };
   const [form, setForm] = useState(empty);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState("");
   const [notice, setNotice] = useState("");
+  // Next may keep this page alive and reuse it for another day's Edit link (?date=…): start a new request for that day.
+  const [formFor, setFormFor] = useState(urlDate);
+  if (formFor !== urlDate) {
+    setFormFor(urlDate);
+    setForm(empty);
+    setErrors({});
+    setFailure("");
+    setNotice("");
+  }
   const [saving, setSaving] = useState(false);
   const [withdrawing, setWithdrawing] = useState<EssCorrection | null>(null);
   const [busy, setBusy] = useState(false);

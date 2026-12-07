@@ -50,6 +50,9 @@ export interface ResolvedPrice {
   itemId: string;
   /** Null when no setup and no sales rate gives a price. */
   rate: number | null;
+  /** The item's current tax rates (Item Profile → Sales Tax Setup). */
+  vatPercent: number;
+  aitPercent: number;
   source: PriceSource | null;
   tier: PriceTier;
   /** From Standard Price; an order line may not go below it. */
