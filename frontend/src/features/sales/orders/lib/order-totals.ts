@@ -13,19 +13,17 @@ export interface OrderLineAmounts {
   grossAmount: number;
   /** Unit price after the line discount. */
   netUnitPrice: number;
-  /** What the customer pays for the line: the discounted amount; VAT/AIT are never added. */
+  /** What the customer pays for the line (VAT/AIT included). */
   lineTotal: number;
-  /** "Item Total (Without VAT)": the same discounted amount; VAT/AIT are never taken out. */
+  /** Value without VAT/AIT. */
   baseAmount: number;
   vatAmount: number;
   aitAmount: number;
 }
 
 /**
- * One order line. VAT and AIT are shown only: the line total and the amount
- * "without VAT" are both the discounted amount. With VAT-inclusive prices the
- * shown taxes are the part of that amount they make up; otherwise they are the
- * percentages of it.
+ * One order line. With VAT-inclusive prices the taxes are carved out of the
+ * discounted amount; otherwise they are added on top of it.
  */
 export function orderLineAmounts(line: OrderLineInput, priceIncludesVat: boolean): OrderLineAmounts {
   const grossAmount = round2(line.qty * line.unitPrice);
@@ -33,15 +31,17 @@ export function orderLineAmounts(line: OrderLineInput, priceIncludesVat: boolean
   const netUnitPrice = Math.round(line.unitPrice * (1 - line.discountPercent / 100) * 10_000) / 10_000;
   if (priceIncludesVat) {
     const taxPercent = line.vatPercent + line.aitPercent;
-    // Split the tax part between VAT and AIT so neither goes negative through rounding.
-    const taxes = round2(net - net / (1 + taxPercent / 100));
+    const baseAmount = round2(net / (1 + taxPercent / 100));
+    // Split the tax part between VAT and AIT so base + VAT + AIT always equals
+    // the line total and neither goes negative through rounding.
+    const taxes = round2(net - baseAmount);
     const vatAmount = taxPercent > 0 ? round2((taxes * line.vatPercent) / taxPercent) : 0;
     const aitAmount = round2(taxes - vatAmount);
-    return { grossAmount, netUnitPrice, lineTotal: net, baseAmount: net, vatAmount, aitAmount };
+    return { grossAmount, netUnitPrice, lineTotal: net, baseAmount, vatAmount, aitAmount };
   }
   const vatAmount = round2((net * line.vatPercent) / 100);
   const aitAmount = round2((net * line.aitPercent) / 100);
-  return { grossAmount, netUnitPrice, lineTotal: net, baseAmount: net, vatAmount, aitAmount };
+  return { grossAmount, netUnitPrice, lineTotal: round2(net + vatAmount + aitAmount), baseAmount: net, vatAmount, aitAmount };
 }
 
 export interface OrderCharges {

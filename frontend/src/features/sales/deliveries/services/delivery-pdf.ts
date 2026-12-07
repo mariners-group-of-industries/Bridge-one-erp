@@ -149,7 +149,7 @@ export async function deliveryInvoicePdf(actor: Actor, id: string, withHeader: b
       ["Terms & Condition:", delivery.terms?.replace(/\s+/g, " ") ?? ""],
       ...(delivery.remarks ? ([["Remarks:", delivery.remarks]] as Pair[]) : []),
     ],
-    // VAT is shown only: it is never added to (or taken out of) the total.
+    // VAT is already included in the total; shown here for reference.
     [["Total Amount:", money(delivery.totalAmount)], ["Total VAT:", money(delivery.vatAmount)], ...charges, ...(delivery.paidAmount ? ([["Paid Amount:", money(delivery.paidAmount)]] as Pair[]) : []), ["Pending Amount:", money(delivery.pendingAmount)]],
     false,
   );
