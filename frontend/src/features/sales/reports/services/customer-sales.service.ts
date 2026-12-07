@@ -8,6 +8,7 @@ import { fromDbDate, toDbDate } from "../../lib/dates";
 import { customerBalances } from "../../lib/receivables";
 import { customerInArea, customersInArea, scopedBusinessUnitIds } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
+import { paths } from "../../paths";
 import {
   customerLedgerQuerySchema,
   customerSalesQuerySchema,
@@ -261,12 +262,30 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
   const scope = { businessUnitId: { in: unitIds }, status: LIVE, customerId: query.customerId, ...(query.officeId ? { officeId: query.officeId } : {}) };
   const period = { gte: toDbDate(query.from), lte: toDbDate(query.to) };
   const office = { select: { name: true } } as const;
-  const [deliveries, returns, collections, glVouchers] = await Promise.all([
+  const before = { lt: toDbDate(query.from) };
+  const productLines = {
+    select: { uom: true, qty: true, rate: true, vatPercent: true, vatAmount: true, amount: true, item: { select: { code: true, name: true } } },
+  } as const;
+  const items = (lines: { uom: string | null; qty: Prisma.Decimal; rate: Prisma.Decimal; vatPercent: Prisma.Decimal; vatAmount: Prisma.Decimal; amount: Prisma.Decimal; item: { code: string; name: string } }[]) =>
+    lines.map((line) => ({
+      code: line.item.code,
+      name: line.item.name,
+      uom: line.uom,
+      qty: round3(num(line.qty)),
+      rate: num(line.rate),
+      vatPercent: num(line.vatPercent),
+      vatAmount: num(line.vatAmount),
+      amount: num(line.amount),
+    }));
+  const [deliveries, returns, collections, glVouchers, openDelivered, openReturned, openCollected, openGl] = await Promise.all([
     db().salesDelivery.findMany({
       where: { ...scope, deliveryDate: period },
-      select: { id: true, number: true, challanNo: true, deliveryDate: true, totalAmount: true, office, salesOrder: { select: { number: true } } },
+      select: { id: true, number: true, challanNo: true, deliveryDate: true, totalAmount: true, office, salesOrder: { select: { id: true, number: true } }, lines: productLines },
     }),
-    db().salesReturn.findMany({ where: { ...scope, returnDate: period }, select: { id: true, number: true, returnDate: true, totalAmount: true, office, delivery: { select: { number: true } } } }),
+    db().salesReturn.findMany({
+      where: { ...scope, returnDate: period },
+      select: { id: true, number: true, returnDate: true, totalAmount: true, office, delivery: { select: { number: true } }, lines: productLines },
+    }),
     db().salesCollection.findMany({ where: { ...scope, collectionDate: period }, select: { id: true, number: true, collectionDate: true, amount: true, method: true, reference: true, moneyReceiptNo: true, office } }),
     db().journalVoucher.findMany({
       where: { ...glVoucherWhere(query.officeId), transactionDate: period, lines: { some: { partnerType: "CUSTOMER", partnerId: query.customerId } } },
@@ -279,7 +298,18 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
         lines: { select: { accountName: true, narration: true, debit: true, credit: true, partnerType: true, partnerId: true }, orderBy: { lineNo: "asc" } },
       },
     }),
+    // Opening balance, worked out as the Customer Sales report does.
+    db().salesDelivery.aggregate({ where: { ...scope, deliveryDate: before }, _sum: { totalAmount: true } }),
+    db().salesReturn.aggregate({ where: { ...scope, returnDate: before }, _sum: { totalAmount: true } }),
+    db().salesCollection.aggregate({ where: { ...scope, collectionDate: before }, _sum: { amount: true } }),
+    db().journalVoucherLine.aggregate({
+      where: { partnerType: "CUSTOMER", partnerId: query.customerId, voucher: { ...glVoucherWhere(query.officeId), transactionDate: before } },
+      _sum: { debit: true, credit: true },
+    }),
   ]);
+  const opening = money(
+    num(openDelivered._sum.totalAmount) - num(openReturned._sum.totalAmount) - num(openCollected._sum.amount) + num(openGl._sum.debit) - num(openGl._sum.credit),
+  );
   const vouchers = await db().journalVoucher.findMany({
     where: { sourceType: { in: [...SALES_SOURCES] }, sourceId: { in: [...deliveries, ...returns, ...collections].map((row) => row.id) } },
     select: { id: true, voucherNumber: true, sourceId: true, lines: { select: { accountName: true, debit: true, credit: true }, orderBy: { lineNo: "asc" } } },
@@ -299,6 +329,8 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
       office: row.office?.name ?? null,
       voucherId: voucherOf.get(row.id)?.id ?? null,
       transactionNo: voucherOf.get(row.id)?.voucherNumber ?? row.number,
+      link: row.salesOrder ? paths.order(row.salesOrder.id) : paths.delivery(row.id),
+      items: items(row.lines),
       contraAccounts: contra(row.id, "credit", "Sales revenue"),
       narration: [`Sales Invoice: ${row.number}`, row.salesOrder && `Sales Order: ${row.salesOrder.number}`, row.challanNo && `Challan: ${row.challanNo}`].filter(Boolean).join(", "),
       debit: num(row.totalAmount),
@@ -309,6 +341,8 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
       office: row.office?.name ?? null,
       voucherId: voucherOf.get(row.id)?.id ?? null,
       transactionNo: voucherOf.get(row.id)?.voucherNumber ?? row.number,
+      link: paths.salesReturn(row.id),
+      items: items(row.lines),
       contraAccounts: contra(row.id, "debit", "Sales return"),
       narration: [`Sales Return: ${row.number}`, row.delivery && `Sales Invoice: ${row.delivery.number}`].filter(Boolean).join(", "),
       debit: 0,
@@ -319,6 +353,8 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
       office: row.office?.name ?? null,
       voucherId: voucherOf.get(row.id)?.id ?? null,
       transactionNo: voucherOf.get(row.id)?.voucherNumber ?? row.number,
+      link: paths.collection(row.id),
+      items: [],
       contraAccounts: contra(row.id, "debit", COLLECTION_METHOD_LABELS[row.method]),
       narration: [`Collection: ${row.number} (${COLLECTION_METHOD_LABELS[row.method]})`, row.moneyReceiptNo && `MR: ${row.moneyReceiptNo}`, row.reference].filter(Boolean).join(", "),
       debit: 0,
@@ -336,6 +372,8 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
           office: voucher.officeName,
           voucherId: voucher.id,
           transactionNo: voucher.voucherNumber,
+          link: null,
+          items: [],
           contraAccounts: [...new Set(others.map((line) => line.narration || line.accountName))].join(", "),
           narration: voucher.narration,
           debit: money(debit),
@@ -345,14 +383,15 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
     }),
   ].sort((a, b) => a.date.localeCompare(b.date) || b.debit - a.debit || a.transactionNo.localeCompare(b.transactionNo));
 
-  let balance = 0;
+  let balance = opening;
   const withBalance = entries.map((entry) => {
     balance = money(balance + entry.debit - entry.credit);
     return { ...entry, balance };
   });
   const totalDebit = money(entries.reduce((sum, entry) => sum + entry.debit, 0));
   const totalCredit = money(entries.reduce((sum, entry) => sum + entry.credit, 0));
-  return { customer, entries: withBalance, totalDebit, totalCredit, balance: money(totalDebit - totalCredit) };
+  const during = money(totalDebit - totalCredit);
+  return { customer, opening, entries: withBalance, totalDebit, totalCredit, balance: during, closing: money(opening + during) };
 }
 
 /** A voucher posted from a sales document of the actor's business units (Account Journal Details). */
