@@ -21,7 +21,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <SessionProvider>
       <ToastProvider>
-        <ShellInner>{children}</ShellInner>
+        {/* ShellInner reads usePathname() for the mobile drawer; Next.js 16 Cache Components requires a Suspense boundary on dynamic routes. */}
+        <Suspense fallback={<PageLoader label="Loading BridgeOne…" />}>
+          <ShellInner>{children}</ShellInner>
+        </Suspense>
       </ToastProvider>
     </SessionProvider>
   );
