@@ -235,7 +235,9 @@ export default function ChartOfAccountsPage() {
     traverse("__ROOT__", 0);
 
     const roots = childMap.get("__ROOT__") || [];
-    const hasStdRoots = roots.some((r) => ["1", "2", "3", "4", "5", "6", "7", "8"].includes(r.code));
+    // Offer the standard 8-group seed only to an empty chart: an imported chart
+    // (e.g. roots 01..08) already has its groups, and seeding beside it duplicates them.
+    const hasStdRoots = roots.length > 0;
 
     return {
       hierarchicalAccounts: flat.filter((item) => {
@@ -405,15 +407,16 @@ export default function ChartOfAccountsPage() {
   };
 
   // Open Create Child modal
-  const handleAddChild = (parent: AccountItem) => {
+  const handleAddChild = (parent: HierarchyNode) => {
     setEditingAccountId(null);
     setModalError("");
     const siblings = childrenByParent.get(parent.code) || [];
     const suggestedSuffix = String(siblings.length + 1).padStart(2, "0");
+    // parent.tier is normalised (imported charts store CLASS/CATEGORY/SUBCATEGORY/ACCOUNT).
     const defaultTier: TierLevel =
-      parent.tierLevel === "Group"
+      parent.tier === "Group"
         ? "Class"
-        : parent.tierLevel === "Class"
+        : parent.tier === "Class"
           ? "Category"
           : "GL";
 
@@ -436,7 +439,7 @@ export default function ChartOfAccountsPage() {
   };
 
   // Open Edit modal
-  const handleEdit = (acc: AccountItem) => {
+  const handleEdit = (acc: HierarchyNode) => {
     setEditingAccountId(acc.id);
     setModalError("");
     setAccountForm({
@@ -444,13 +447,15 @@ export default function ChartOfAccountsPage() {
       name: acc.name,
       parentCode: acc.parentCode || "",
       accountType: acc.accountType,
-      tierLevel: (acc.tierLevel as TierLevel) || (acc.isGroup ? "Group" : "GL"),
+      // Use the normalised tier: a raw "ACCOUNT" tier is not a form option and
+      // would be saved back as a group (isGroup = tier !== "GL").
+      tierLevel: acc.tier,
       accountSubtype: acc.accountSubtype,
       normalBalance: acc.normalBalance,
       openingBalance: acc.openingBalance,
       currency: acc.currency,
-      isGroup: acc.isGroup,
-      status: acc.status,
+      isGroup: acc.tier !== "GL",
+      status: acc.status.toUpperCase() === "INACTIVE" ? "INACTIVE" : "ACTIVE",
       description: acc.description || "",
     });
     setCreateUploadTab("CREATE");
@@ -1064,12 +1069,12 @@ export default function ChartOfAccountsPage() {
                               <button disabled={!perms.edit}
                                 type="button"
                                 onClick={() => toggleAccountStatus(acc.id)}
-                                title={!perms.edit ? needsPermission("edit") : (acc.status === "ACTIVE" ? "Deactivate" : "Activate")}
-                                className={`w-8 h-4 rounded-full transition-colors relative flex items-center px-0.5 cursor-pointer ${acc.status === "ACTIVE" ? "bg-[#2563eb]" : "bg-line-strong"
+                                title={!perms.edit ? needsPermission("edit") : (acc.status.toUpperCase() === "ACTIVE" ? "Deactivate" : "Activate")}
+                                className={`w-8 h-4 rounded-full transition-colors relative flex items-center px-0.5 cursor-pointer ${acc.status.toUpperCase() === "ACTIVE" ? "bg-[#2563eb]" : "bg-line-strong"
                                   } disabled:opacity-40 disabled:cursor-not-allowed`}
                               >
                                 <span
-                                  className={`w-3 h-3 rounded-full bg-surface transition-transform ${acc.status === "ACTIVE" ? "translate-x-4" : "translate-x-0"
+                                  className={`w-3 h-3 rounded-full bg-surface transition-transform ${acc.status.toUpperCase() === "ACTIVE" ? "translate-x-4" : "translate-x-0"
                                     }`}
                                 />
                               </button>
