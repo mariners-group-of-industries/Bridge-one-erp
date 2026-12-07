@@ -63,6 +63,8 @@ export interface WaiterBoard {
   orders: PosOrderDto[];
   /** Kitchen tokens still open; READY ones are waiting to be carried to the table. */
   tickets: PosTicketDto[];
+  /** Orders guests sent from the table QR code, waiting for staff to accept or decline. */
+  guestOrders: PosOrderDto[];
   serverTime: string;
 }
 

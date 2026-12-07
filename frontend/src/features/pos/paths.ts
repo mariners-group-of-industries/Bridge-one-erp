@@ -11,4 +11,5 @@ export const paths = {
   kitchen: "/pos/kitchen",
   waiter: "/pos/waiter",
   owner: "/pos/owner",
+  qrMenu: "/pos/qr-menu",
 } as const;

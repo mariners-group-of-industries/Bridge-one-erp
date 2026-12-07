@@ -342,7 +342,11 @@ export async function voidSale(actor: Actor, id: string, raw: unknown): Promise<
 
 /** Active tables of the counter's floors (all floors when the counter names none). */
 export async function counterTables(actor: Actor, counterId: string): Promise<PosTable[]> {
-  const counter = await requireCounter(actor, counterId);
+  return tablesOfCounter(await requireCounter(actor, counterId));
+}
+
+/** The active tables on the counter's floors (all floors when the counter names none). */
+export async function tablesOfCounter(counter: { businessUnitId: string; floorName: string | null }): Promise<PosTable[]> {
   const floors = (counter.floorName ?? "")
     .split(",")
     .map((f) => f.trim().toLowerCase())

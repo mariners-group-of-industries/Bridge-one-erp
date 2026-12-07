@@ -41,7 +41,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const OPEN_STATES = ["OPEN", "HELD"];
 
 /** Serialises session open/close and table checks per counter. */
-async function lockCounter(tx: Tx, counterId: string) {
+export async function lockCounter(tx: Tx, counterId: string) {
   await tx.$queryRaw`SELECT id FROM pos_counters WHERE id = ${counterId}::uuid FOR UPDATE`;
 }
 
@@ -213,7 +213,7 @@ export async function getSession(actor: Actor, id: string): Promise<PosSessionDt
 
 // ── Orders ───────────────────────────────────────────────────────────────────
 
-const orderInclude = {
+export const orderInclude = {
   counter: { select: { name: true } },
   lines: { orderBy: { lineNo: "asc" }, include: { ticket: { select: { number: true, status: true } } } },
 } satisfies Prisma.PosOrderInclude;
@@ -227,7 +227,7 @@ async function itemInfo(itemIds: string[]) {
   return new Map(items.map((i) => [i.id, { code: i.code, name: i.name, category: i.category?.name ?? "Uncategorised" }]));
 }
 
-function tablesOf(value: unknown): { id: string; name: string }[] {
+export function tablesOf(value: unknown): { id: string; name: string }[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((t): t is { id: unknown; name: unknown } => !!t && typeof t === "object")
@@ -235,7 +235,7 @@ function tablesOf(value: unknown): { id: string; name: string }[] {
     .filter((t) => t.id && t.name);
 }
 
-async function orderDtos(rows: OrderRow[]): Promise<PosOrderDto[]> {
+export async function orderDtos(rows: OrderRow[]): Promise<PosOrderDto[]> {
   const info = await itemInfo(rows.flatMap((r) => r.lines.map((l) => l.itemId)));
   return rows.map((o) => {
     const lines = o.lines.map((l) => {
@@ -317,7 +317,7 @@ export async function getOrder(actor: Actor, id: string): Promise<PosOrderDto> {
 }
 
 /** Sale prices from the item master; only active items of the counter's business unit. */
-async function priceLines(businessUnitId: string, lines: { itemId: string; qty: number; note: string | null }[]) {
+export async function priceLines(businessUnitId: string, lines: { itemId: string; qty: number; note: string | null }[]) {
   const items = await db().item.findMany({
     where: { id: { in: [...new Set(lines.map((l) => l.itemId))] }, businessUnitId, isActive: true },
     select: { id: true, salesRate: true },
@@ -351,7 +351,7 @@ export interface OrderSource {
 }
 
 /** Sends the order's unsent lines to the kitchen as one ticket; null when nothing was waiting. */
-async function sendPendingToKitchen(tx: Tx, order: { id: string; businessUnitId: string; counterId: string }, actor: Actor, source: OrderSource = {}) {
+export async function sendPendingToKitchen(tx: Tx, order: { id: string; businessUnitId: string; counterId: string }, actor: Actor, source: OrderSource = {}) {
   const pending = await tx.posOrderLine.findMany({ where: { orderId: order.id, ticketId: null }, select: { id: true } });
   if (pending.length === 0) return null;
   const number = await companyDocumentNumber(tx, order.businessUnitId, "POS_KOT", "KOT-", today());

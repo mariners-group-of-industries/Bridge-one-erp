@@ -87,11 +87,11 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
           type="button"
           onClick={onOpenSearch}
           aria-label="Search"
-          className="flex size-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-accent-line bg-accent-soft text-sm text-ink-faint hover:bg-control focus-visible:outline-2 sm:mr-1 sm:h-8 sm:w-56 sm:justify-start sm:px-3"
+          className="flex size-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-accent-line bg-accent-soft text-sm text-ink-faint hover:bg-control focus-visible:outline-2 sm:mr-1 sm:size-8 lg:w-56 lg:justify-start lg:px-3"
         >
           <Search className="size-3.5 shrink-0 text-accent" />
-          <span className="hidden flex-1 text-left sm:inline">Search…</span>
-          <span className="hidden sm:inline-flex"><Kbd>Ctrl K</Kbd></span>
+          <span className="hidden flex-1 text-left lg:inline">Search…</span>
+          <span className="hidden lg:inline-flex"><Kbd>Ctrl K</Kbd></span>
         </button>
 
         {/* Notification */}
@@ -252,7 +252,7 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
             <span className="flex size-7 items-center justify-center rounded-full bg-accent-strong text-xs font-semibold text-white">
               {user?.initials ?? "?"}
             </span>
-            <span className="hidden max-w-24 truncate text-sm text-ink sm:inline">{user?.name ?? "Guest"}</span>
+            <span className="hidden max-w-24 truncate text-sm text-ink lg:inline">{user?.name ?? "Guest"}</span>
             <ChevronDown className="hidden size-3 text-ink-faint sm:block" aria-hidden />
           </button>
 
@@ -361,7 +361,7 @@ function BusinessUnitSwitcher() {
         ) : (
           <BusinessUnitLogo name={selected?.name ?? (units.length === 1 ? units[0].name : null)} className="h-4.5 w-6" />
         )}
-        <span className="hidden max-w-36 truncate text-sm text-ink sm:inline">{label}</span>
+        <span className="hidden max-w-36 truncate text-sm text-ink lg:inline">{label}</span>
         <ChevronDown className="hidden size-3 text-ink-faint sm:block" aria-hidden />
       </button>
       {open && (
