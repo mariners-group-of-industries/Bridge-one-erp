@@ -425,17 +425,7 @@ function CustomerLedgerDialog({
         ["Date", "Office", "Transaction No", "Contra Account Name", "Remarks/Narration", "Debit", "Credit", "Closing Balance"],
         [
           ["", "", "", "", "Opening Balance", "", "", ledger.data.opening],
-          ...entries.map((entry) => [
-            formatDay(entry.date),
-            entry.office ?? "",
-            entry.transactionNo,
-            entry.contraAccounts,
-            // Products of a sale / return after its narration.
-            [entry.narration, ...entry.items.map((item) => `${item.code} ${item.name}: ${formatQty(item.qty)} ${item.uom ?? ""} @ ${formatAmount(item.rate)} = ${formatAmount(item.amount)} (VAT ${formatAmount(item.vatAmount)})`)].join("\n"),
-            entry.debit,
-            entry.credit,
-            entry.balance,
-          ]),
+          ...entries.map((entry) => [formatDay(entry.date), entry.office ?? "", entry.transactionNo, entry.contraAccounts, entry.narration, entry.debit, entry.credit, entry.balance]),
           ["", "", "", "", "Total", ledger.data.totalDebit, ledger.data.totalCredit, ""],
           ["", "", "", "", "Balance (During the Period)", ledger.data.balance, "", ""],
           ["", "", "", "", "Closing Balance", "", "", ledger.data.closing],
@@ -535,8 +525,7 @@ function CustomerLedgerDialog({
                     </tr>
                   )}
                   {entries.map((entry, index) => (
-                    <Fragment key={index}>
-                    <tr className="hover:bg-grid-hover">
+                    <tr key={index} className="hover:bg-grid-hover">
                       <td className={cn(cell, "whitespace-nowrap")}>{formatDay(entry.date).replaceAll("/", "-")}</td>
                       <td className={cell}>{entry.office ?? ""}</td>
                       <td className={cn(cell, "whitespace-nowrap")}>
@@ -585,43 +574,6 @@ function CustomerLedgerDialog({
                       <td className={cn(cell, "text-right tabular-nums")}>{formatAmount(entry.credit)}</td>
                       <td className={cn(cell, "text-right tabular-nums", entry.balance < 0 && "text-danger")}>{formatAmount(entry.balance)}</td>
                     </tr>
-                    {entry.items.length > 0 && (
-                      // Products of the sale / return, under its ledger line.
-                      <tr>
-                        <td className={cell} />
-                        <td colSpan={7} className={cn(cell, "bg-control p-1.5")}>
-                          <table className="w-full border-collapse text-[11px]">
-                            <thead className="text-ink-muted">
-                              <tr>
-                                <th className="px-1.5 py-0.5 text-left font-medium">Code</th>
-                                <th className="px-1.5 py-0.5 text-left font-medium">Product</th>
-                                <th className="px-1.5 py-0.5 text-right font-medium">Qty</th>
-                                <th className="px-1.5 py-0.5 text-right font-medium">Rate</th>
-                                <th className="px-1.5 py-0.5 text-right font-medium">VAT %</th>
-                                <th className="px-1.5 py-0.5 text-right font-medium">VAT</th>
-                                <th className="px-1.5 py-0.5 text-right font-medium">Amount</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {entry.items.map((item, line) => (
-                                <tr key={line} className="border-t border-grid-line">
-                                  <td className="px-1.5 py-0.5 whitespace-nowrap">{item.code}</td>
-                                  <td className="px-1.5 py-0.5">{item.name}</td>
-                                  <td className="px-1.5 py-0.5 text-right whitespace-nowrap tabular-nums">
-                                    {formatQty(item.qty)} {item.uom ?? ""}
-                                  </td>
-                                  <td className="px-1.5 py-0.5 text-right tabular-nums">{formatAmount(item.rate)}</td>
-                                  <td className="px-1.5 py-0.5 text-right tabular-nums">{formatAmount(item.vatPercent)}</td>
-                                  <td className="px-1.5 py-0.5 text-right tabular-nums">{formatAmount(item.vatAmount)}</td>
-                                  <td className="px-1.5 py-0.5 text-right tabular-nums">{formatAmount(item.amount)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </td>
-                      </tr>
-                    )}
-                    </Fragment>
                   ))}
                   <tr className="font-semibold">
                     <td colSpan={4} className={cell} />

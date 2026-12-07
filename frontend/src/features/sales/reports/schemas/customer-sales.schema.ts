@@ -83,17 +83,6 @@ export const customerLedgerQuerySchema = z
   .refine((query) => query.from <= query.to, range);
 export type CustomerLedgerQuery = z.input<typeof customerLedgerQuerySchema>;
 
-export interface CustomerLedgerItem {
-  code: string;
-  name: string;
-  uom: string | null;
-  qty: number;
-  rate: number;
-  vatPercent: number;
-  vatAmount: number;
-  amount: number;
-}
-
 export interface CustomerLedgerEntry {
   date: string;
   office: string | null;
@@ -103,8 +92,6 @@ export interface CustomerLedgerEntry {
   transactionNo: string;
   /** Page of the sales document behind the entry (a sale opens its Sales Order), else null. */
   link: string | null;
-  /** Products of a sale or return (empty for collections and journal vouchers). */
-  items: CustomerLedgerItem[];
   contraAccounts: string;
   narration: string;
   debit: number;

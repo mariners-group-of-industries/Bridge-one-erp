@@ -263,28 +263,14 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
   const period = { gte: toDbDate(query.from), lte: toDbDate(query.to) };
   const office = { select: { name: true } } as const;
   const before = { lt: toDbDate(query.from) };
-  const productLines = {
-    select: { uom: true, qty: true, rate: true, vatPercent: true, vatAmount: true, amount: true, item: { select: { code: true, name: true } } },
-  } as const;
-  const items = (lines: { uom: string | null; qty: Prisma.Decimal; rate: Prisma.Decimal; vatPercent: Prisma.Decimal; vatAmount: Prisma.Decimal; amount: Prisma.Decimal; item: { code: string; name: string } }[]) =>
-    lines.map((line) => ({
-      code: line.item.code,
-      name: line.item.name,
-      uom: line.uom,
-      qty: round3(num(line.qty)),
-      rate: num(line.rate),
-      vatPercent: num(line.vatPercent),
-      vatAmount: num(line.vatAmount),
-      amount: num(line.amount),
-    }));
   const [deliveries, returns, collections, glVouchers, openDelivered, openReturned, openCollected, openGl] = await Promise.all([
     db().salesDelivery.findMany({
       where: { ...scope, deliveryDate: period },
-      select: { id: true, number: true, challanNo: true, deliveryDate: true, totalAmount: true, office, salesOrder: { select: { id: true, number: true } }, lines: productLines },
+      select: { id: true, number: true, challanNo: true, deliveryDate: true, totalAmount: true, office, salesOrder: { select: { id: true, number: true } } },
     }),
     db().salesReturn.findMany({
       where: { ...scope, returnDate: period },
-      select: { id: true, number: true, returnDate: true, totalAmount: true, office, delivery: { select: { number: true } }, lines: productLines },
+      select: { id: true, number: true, returnDate: true, totalAmount: true, office, delivery: { select: { number: true } } },
     }),
     db().salesCollection.findMany({ where: { ...scope, collectionDate: period }, select: { id: true, number: true, collectionDate: true, amount: true, method: true, reference: true, moneyReceiptNo: true, office } }),
     db().journalVoucher.findMany({
@@ -330,7 +316,6 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
       voucherId: voucherOf.get(row.id)?.id ?? null,
       transactionNo: voucherOf.get(row.id)?.voucherNumber ?? row.number,
       link: row.salesOrder ? paths.order(row.salesOrder.id) : paths.delivery(row.id),
-      items: items(row.lines),
       contraAccounts: contra(row.id, "credit", "Sales revenue"),
       narration: [`Sales Invoice: ${row.number}`, row.salesOrder && `Sales Order: ${row.salesOrder.number}`, row.challanNo && `Challan: ${row.challanNo}`].filter(Boolean).join(", "),
       debit: num(row.totalAmount),
@@ -342,7 +327,6 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
       voucherId: voucherOf.get(row.id)?.id ?? null,
       transactionNo: voucherOf.get(row.id)?.voucherNumber ?? row.number,
       link: paths.salesReturn(row.id),
-      items: items(row.lines),
       contraAccounts: contra(row.id, "debit", "Sales return"),
       narration: [`Sales Return: ${row.number}`, row.delivery && `Sales Invoice: ${row.delivery.number}`].filter(Boolean).join(", "),
       debit: 0,
@@ -354,7 +338,6 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
       voucherId: voucherOf.get(row.id)?.id ?? null,
       transactionNo: voucherOf.get(row.id)?.voucherNumber ?? row.number,
       link: paths.collection(row.id),
-      items: [],
       contraAccounts: contra(row.id, "debit", COLLECTION_METHOD_LABELS[row.method]),
       narration: [`Collection: ${row.number} (${COLLECTION_METHOD_LABELS[row.method]})`, row.moneyReceiptNo && `MR: ${row.moneyReceiptNo}`, row.reference].filter(Boolean).join(", "),
       debit: 0,
@@ -373,7 +356,6 @@ export async function customerSalesLedger(actor: Actor, raw: unknown): Promise<C
           voucherId: voucher.id,
           transactionNo: voucher.voucherNumber,
           link: null,
-          items: [],
           contraAccounts: [...new Set(others.map((line) => line.narration || line.accountName))].join(", "),
           narration: voucher.narration,
           debit: money(debit),
