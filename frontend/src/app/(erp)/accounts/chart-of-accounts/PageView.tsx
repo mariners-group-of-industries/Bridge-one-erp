@@ -191,7 +191,7 @@ export default function ChartOfAccountsPage() {
         return Number(node.currentBalance || 0);
       }
       const childSum = children
-        .filter((c) => c.status === "ACTIVE")
+        .filter((c) => c.status.toUpperCase() === "ACTIVE")
         .reduce((s, c) => s + computeRollup(c.code, new Set(visited)), 0);
       return Number(node.currentBalance || 0) + childSum;
     };
@@ -239,8 +239,8 @@ export default function ChartOfAccountsPage() {
 
     return {
       hierarchicalAccounts: flat.filter((item) => {
-        if (statusFilter === "Active") return item.status === "ACTIVE";
-        if (statusFilter === "Inactive") return item.status === "INACTIVE";
+        if (statusFilter === "Active") return item.status.toUpperCase() === "ACTIVE";
+        if (statusFilter === "Inactive") return item.status.toUpperCase() === "INACTIVE";
         return true;
       }),
       rootNodes: roots,
@@ -252,7 +252,7 @@ export default function ChartOfAccountsPage() {
   const glAndAllAccountOptions = useMemo(
     () =>
       [...accounts]
-        .filter((a) => a.status === "ACTIVE")
+        .filter((a) => a.status.toUpperCase() === "ACTIVE")
         .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })),
     [accounts]
   );
