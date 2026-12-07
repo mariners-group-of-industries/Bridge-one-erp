@@ -18,7 +18,7 @@ import {
   type PosSale,
   type PosTable,
 } from "../schemas/pos.schema";
-import { setupRecordsForUnit } from "./pos-setup.service";
+import { posBusinessUnitIds, setupRecordsForUnit } from "./pos-setup.service";
 import { assertCounterDevice, deviceCounts } from "./pos-devices.service";
 import { commitPromotionUsage, lockPromotionUsage, pointsBalance, priceSale, releasePromotionUsage } from "./pos-promotions";
 
@@ -67,6 +67,8 @@ export async function requireCounter(actor: Actor, id: string) {
 export async function createCounter(actor: Actor, raw: unknown): Promise<PosCounter> {
   const input = counterSchema.parse(raw);
   const warehouse = await requireWarehouse(actor, input.warehouseId);
+  const enabledUnits = await posBusinessUnitIds(actor, warehouse.businessUnitId);
+  if (enabledUnits.length === 0) throw badRequest("POS is not enabled for this business unit.");
   const created = await db().$transaction(async (tx) => {
     // Codes count up per business unit: 11, 12, 13 …
     const count = await tx.posCounter.count({ where: { businessUnitId: warehouse.businessUnitId } });

@@ -3,6 +3,7 @@
 import { Ban, Check, ChevronDown, ChevronRight, Circle, Search } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/cn";
 import { CONTROL_CLASS } from "@/features/configuration/entity-master-data/employee/components/kit";
 import { ACTION_LABELS, PERMISSION_ACTIONS, permissionModules, type PermissionAction, type PermissionFeature } from "@/lib/permissions/registry";
@@ -56,7 +57,8 @@ const HEAD_CELL = "sticky top-0 bg-grid-head py-2 align-bottom shadow-[inset_0_-
 const SOURCE_TEXT = { group: "From group", allow: "Allowed individually", deny: "Denied individually", default: "Everyone (default)", none: "Not granted", master: "Master account" } as const;
 
 export function PermissionMatrix(props: Props) {
-  const modules = useMemo(() => permissionModules(), []);
+  const { disabledModules } = useSession();
+  const modules = useMemo(() => permissionModules().filter((m) => !disabledModules.includes(m.id)), [disabledModules]);
   const columns = useMemo(() => PERMISSION_ACTIONS.filter((a) => modules.some((m) => m.features.some((f) => f.actions.includes(a)))), [modules]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
