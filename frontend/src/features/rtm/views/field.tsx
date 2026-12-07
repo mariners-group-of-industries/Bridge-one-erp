@@ -20,6 +20,7 @@ import { employeeTracking, outletTracking, salesLayerTransfer, srCalendarSetup, 
 import { monthStart, rtmApi, today, type Lookups, type TerritoryFilters } from "../services/rtm.api";
 import { DateRange, FilterBar, RtmPage, SimpleTable, StatusBadge, options, useAction, useLookups } from "../components/kit";
 import { LayerFields, deepestNode, useTerritory } from "../components/sales-filters";
+import { AttendanceDayWise } from "../components/attendance-day-wise";
 import { MyFieldDay } from "../components/my-field-day";
 import { TeamMap } from "../components/team-map";
 import { RouteMap, STATUS_COLORS, STATUS_LABELS, formatClock, type MapOutlet, type OutletDayStatus, type RoutePoint } from "../components/route-map";
@@ -1164,6 +1165,10 @@ interface VisitRow {
   latitude: number | null;
   longitude: number | null;
   remarks: string | null;
+  accuracyM: number | null;
+  distanceM: number | null;
+  outOfArea: boolean;
+  hasPhoto: boolean;
 }
 
 interface TrackingSummaryRow {
@@ -1172,6 +1177,7 @@ interface TrackingSummaryRow {
   checkIn: string | null;
   checkOut: string | null;
   late: boolean;
+  outOfArea: boolean;
   visits: number;
   outletsVisited: number;
   lastLocation: { latitude: number; longitude: number; at: string } | null;
@@ -1218,7 +1224,7 @@ export function EmployeeTrackingView() {
   const [layers, setLayers] = useState<Record<string, string>>({});
   const [srId, setSrId] = useState("");
   const [applied, setApplied] = useState({ nodeId: "", srId: "" });
-  const [tab, setTab] = useState<"employee" | "area">("employee");
+  const [tab, setTab] = useState<"employee" | "area" | "attendance">("employee");
   const list = useResource(`rtm-emp-activity-${applied.nodeId}-${applied.srId}`, () => rtmApi.get<EmployeeActivityRow[]>("employee-tracking/employees", applied), { refreshInterval: 60_000 });
   const [query, setQuery] = useState("");
   const [viewing, setViewing] = useState<EmployeeActivityRow | null>(null);
@@ -1335,6 +1341,7 @@ export function EmployeeTrackingView() {
         tabs={[
           { id: "employee", label: "Employee Tracking(Employee Wise)" },
           { id: "area", label: "Employee Tracking(Area Wise)" },
+          { id: "attendance", label: "Attendance(Day Wise)" },
         ]}
       >
         <FilterBar>
@@ -1351,7 +1358,9 @@ export function EmployeeTrackingView() {
             {!list.loading && <Filter />} Filter
           </Button>
         </FilterBar>
-        {list.error ? (
+        {tab === "attendance" ? (
+          <AttendanceDayWise nodeId={applied.nodeId} srId={applied.srId} />
+        ) : list.error ? (
           <ErrorState message={list.error.message} onRetry={list.reload} />
         ) : !list.data ? (
           <LoadingState />
@@ -1381,7 +1390,7 @@ function DayTrail({ employee, date: initial, onClose }: { employee: EmployeeActi
           <TextField label="Date" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} className="w-44" />
           {day && (
             <dl className="flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
-              <div><dt className="text-xs text-ink-muted">Check-in</dt><dd className={cn("tabular-nums", day.late && "text-warning")}>{day.checkIn ?? "—"}{day.late && " (Late)"}</dd></div>
+              <div><dt className="text-xs text-ink-muted">Check-in</dt><dd className={cn("tabular-nums", day.late && "text-warning")}>{day.checkIn ?? "—"}{day.late && " (Late)"}{day.outOfArea && <span className="text-danger"> · Out of area</span>}</dd></div>
               <div><dt className="text-xs text-ink-muted">Check-out</dt><dd className="tabular-nums">{day.checkOut ?? "—"}</dd></div>
               <div><dt className="text-xs text-ink-muted">Visits</dt><dd className="tabular-nums">{day.visits}</dd></div>
               <div><dt className="text-xs text-ink-muted">Outlets</dt><dd className="tabular-nums">{day.outletsVisited}</dd></div>
@@ -1409,6 +1418,25 @@ function DayTrail({ employee, date: initial, onClose }: { employee: EmployeeActi
                     </a>
                   ) : (
                     "—"
+                  ),
+              },
+              {
+                // SR Attendance Config proof of a check-in / check-out.
+                header: "Proof",
+                cell: (v) =>
+                  v.accuracyM === null && v.distanceM === null && !v.hasPhoto && !v.outOfArea ? (
+                    "—"
+                  ) : (
+                    <span className="flex flex-col gap-0.5 text-[12px] tabular-nums">
+                      {v.distanceM !== null && <span className={v.outOfArea ? "text-danger" : undefined}>{v.distanceM.toLocaleString("en-US")} m away{v.outOfArea ? " · Out of area" : ""}</span>}
+                      {v.distanceM === null && v.outOfArea && <span className="text-danger">Out of area (place not checked)</span>}
+                      {v.accuracyM !== null && <span className="text-ink-muted">GPS ± {v.accuracyM.toLocaleString("en-US")} m</span>}
+                      {v.hasPhoto && (
+                        <a href={`/api/rtm/employee-tracking/visits/${v.id}/photo`} target="_blank" rel="noreferrer" className="inline-flex min-h-6 items-center text-accent-strong underline underline-offset-2 hover:text-accent">
+                          View selfie
+                        </a>
+                      )}
+                    </span>
                   ),
               },
               { header: "Remarks", cell: (v) => v.remarks ?? "—" },

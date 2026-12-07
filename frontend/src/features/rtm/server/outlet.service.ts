@@ -9,6 +9,7 @@ import { loadWorkbook } from "@/lib/excel/load-workbook";
 import { db } from "@/lib/prisma/client";
 import { getStorage } from "@/lib/storage";
 import { DATE, DISTRIBUTOR, actorName, fromDbDate, num, requireDistributor, toDbDate, unitIds, inOffice, distributorInOffice, type Tx } from "./common";
+import { branchFeature } from "./branch-config.service";
 import { getSettings } from "./masters.service";
 import { territoryFilters } from "./territory.service";
 
@@ -246,6 +247,8 @@ export async function saveOutlet(actor: Actor, raw: unknown, id?: string): Promi
   const distributor = await requireDistributor(actor, input.distributorId ?? (await distributorOfArea(actor, input.areaNodeIds[0])));
   const units = await unitIds(actor);
   const prefix = (await getSettings(distributor.businessUnitId)).outletCodePrefix;
+  // Branch Config › Outlet Approval Required off: a new outlet can take orders at once.
+  const approval = (await branchFeature(distributor.businessUnitId, "outletApprovalRequired")) ? { approvalStatus: "PENDING" as const } : { approvalStatus: "APPROVED" as const, approvedBy: "Auto (no approval required)" };
   return db().$transaction(async (tx) => {
     const nodeIds = await checkRefs(tx, distributor.businessUnitId, input);
     if (input.partnerCode) {
@@ -261,7 +264,7 @@ export async function saveOutlet(actor: Actor, raw: unknown, id?: string): Promi
       await tx.rtmOutletArea.deleteMany({ where: { outletId: id } });
     } else {
       outlet = await tx.rtmOutlet.create({
-        data: { ...profile(input), distributorId: distributor.id, businessUnitId: distributor.businessUnitId, code: await nextOutletCode(tx, distributor.businessUnitId, prefix), approvalStatus: "PENDING", createdBy: actorName(actor) },
+        data: { ...profile(input), distributorId: distributor.id, businessUnitId: distributor.businessUnitId, code: await nextOutletCode(tx, distributor.businessUnitId, prefix), ...approval, createdBy: actorName(actor) },
         select: { id: true, code: true },
       });
     }
@@ -473,12 +476,16 @@ export async function bulkCreateOutlets(actor: Actor, bytes: Uint8Array) {
   }
   if (errors.length) throw badRequest(`${errors.length} row(s) need fixing: ${errors.slice(0, 8).join(" ")}${errors.length > 8 ? " …" : ""}`);
   const prefixes = new Map<string, string>();
-  for (const unit of new Set(parsed.map((p) => p.businessUnitId))) prefixes.set(unit, (await getSettings(unit)).outletCodePrefix);
+  const approvalNeeded = new Map<string, boolean>();
+  for (const unit of new Set(parsed.map((p) => p.businessUnitId))) {
+    prefixes.set(unit, (await getSettings(unit)).outletCodePrefix);
+    approvalNeeded.set(unit, await branchFeature(unit, "outletApprovalRequired"));
+  }
   await db().$transaction(
     async (tx) => {
       for (const p of parsed) {
         const o = await tx.rtmOutlet.create({
-          data: { ...p.data, distributorId: p.distributorId, businessUnitId: p.businessUnitId, code: await nextOutletCode(tx, p.businessUnitId, prefixes.get(p.businessUnitId)!), approvalStatus: "PENDING", createdBy: actorName(actor) },
+          data: { ...p.data, distributorId: p.distributorId, businessUnitId: p.businessUnitId, code: await nextOutletCode(tx, p.businessUnitId, prefixes.get(p.businessUnitId)!), ...(approvalNeeded.get(p.businessUnitId) ? { approvalStatus: "PENDING" as const } : { approvalStatus: "APPROVED" as const, approvedBy: "Auto (no approval required)" }), createdBy: actorName(actor) },
           select: { id: true },
         });
         if (p.nodeId) await tx.rtmOutletArea.create({ data: { outletId: o.id, nodeId: p.nodeId, lineNo: 1 } });

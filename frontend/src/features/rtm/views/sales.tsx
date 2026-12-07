@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Plus, Truck, Undo2, Wallet, X } from "lucide-react";
+import { Check, Eye, Plus, Truck, Undo2, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -1110,6 +1110,8 @@ interface ReturnRow extends OutletRef {
   reason: string | null;
   total: number;
   status: string;
+  decidedBy?: string | null;
+  decisionNote?: string | null;
   lines: DocLine[];
   updatedAt: string;
 }
@@ -1121,7 +1123,7 @@ interface ReturnableDelivery extends Delivery {
   returnStatus: "NONE" | "PARTLY" | "FULL";
 }
 
-const RETURN_LABELS = { COMPLETED: "Returned" };
+const RETURN_LABELS = { COMPLETED: "Returned", PENDING: "Waiting for approval" };
 const RETURN_STATUS: Record<ReturnableDelivery["returnStatus"], { label: string; variant: "neutral" | "warning" | "success" }> = {
   NONE: { label: "Delivered", variant: "neutral" },
   PARTLY: { label: "Partly returned", variant: "warning" },
@@ -1248,8 +1250,8 @@ function ReturnDialog({ delivery: d, onClose, onDone }: { delivery: ReturnableDe
     if (!lines.length) return toast.error("Enter a quantity to return.");
     setSaving(true);
     try {
-      const r = await rtmApi.post<{ number: string }>("sales-return", { deliveryId: d.id, returnDate: date, reason, lines });
-      toast.success(`${r.number} saved. Stock is back with the distributor.`);
+      const r = await rtmApi.post<{ number: string; pending?: boolean }>("sales-return", { deliveryId: d.id, returnDate: date, reason, lines });
+      toast.success(r.pending ? `${r.number} saved. It waits for approval before stock goes back to the distributor.` : `${r.number} saved. Stock is back with the distributor.`);
       onDone();
       onClose();
     } catch (error) {
@@ -1352,7 +1354,11 @@ function ReturnDialog({ delivery: d, onClose, onDone }: { delivery: ReturnableDe
 /** The returns made against one delivery, with Cancel for one made by mistake. */
 function DeliveryReturns({ delivery: d, canCancel, onClose, onChange }: { delivery: ReturnableDelivery; canCancel: boolean; onClose: () => void; onChange: () => void }) {
   const rows = useResource(`rtm-returns-of-${d.id}`, () => rtmApi.get<ReturnRow[]>("sales-return", { deliveryId: d.id }));
+  const can = useFeaturePermissions(rtmPaths.salesReturn);
+  // The return being rejected and the reason typed for it.
+  const [rejecting, setRejecting] = useState<{ id: string; note: string } | null>(null);
   const { busy, run } = useAction(() => {
+    setRejecting(null);
     rows.reload();
     onChange();
   });
@@ -1365,17 +1371,46 @@ function DeliveryReturns({ delivery: d, canCancel, onClose, onChange }: { delive
       ) : (
         <div className="flex flex-col gap-4">
           {rows.data.map((r) => (
-            <div key={r.id} className={cn("flex flex-col gap-2 rounded border border-line p-3", r.status === "CANCELLED" && "opacity-60")}>
+            <div key={r.id} className={cn("flex flex-col gap-2 rounded border border-line p-3", (r.status === "CANCELLED" || r.status === "REJECTED") && "opacity-60")}>
               <div className="flex flex-wrap items-center gap-2 text-[13px]">
                 <span className="font-mono text-xs font-semibold">{r.number}</span>
                 <span className="text-ink-muted">{r.returnDate}</span>
                 {r.reason && <span className="text-ink-muted">· {r.reason}</span>}
                 <StatusBadge status={r.status} labels={RETURN_LABELS} />
                 <span className="ml-auto font-semibold tabular-nums">{money(r.total)}</span>
-                {canCancel && r.status !== "CANCELLED" && (
+                {can.approve && r.status === "PENDING" && (
+                  <>
+                    <RowAction label={`Approve ${r.number}`} icon={<Check className="text-success" />} loading={busy === `approve-${r.id}`} disabled={busy !== null} onClick={() => run(`approve-${r.id}`, () => rtmApi.post(`sales-return/${r.id}/approve`), `${r.number} approved. Stock is back with the distributor.`)} />
+                    <RowAction label={`Reject ${r.number}`} tone="danger" icon={<X />} disabled={busy !== null} onClick={() => setRejecting({ id: r.id, note: "" })} />
+                  </>
+                )}
+                {canCancel && r.status === "COMPLETED" && (
                   <RowAction label={`Cancel ${r.number}`} tone="danger" icon={<X />} loading={busy === r.id} onClick={() => run(r.id, () => rtmApi.post(`sales-return/${r.id}/cancel`), `${r.number} cancelled; the goods left the distributor again.`)} />
                 )}
               </div>
+              {r.decidedBy && (
+                <p className="text-xs text-ink-muted">
+                  {r.status === "REJECTED" ? "Rejected" : "Approved"} by {r.decidedBy}
+                  {r.decisionNote ? `: ${r.decisionNote}` : ""}
+                </p>
+              )}
+              {rejecting?.id === r.id && (
+                <form
+                  className="flex flex-wrap items-end gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    run(`reject-${r.id}`, () => rtmApi.post(`sales-return/${r.id}/reject`, { note: rejecting.note }), `${r.number} rejected.`);
+                  }}
+                >
+                  <TextField label="Reason for rejecting" required className="min-w-64 flex-1" value={rejecting.note} onChange={(e) => setRejecting({ id: r.id, note: e.target.value })} />
+                  <Button type="button" onClick={() => setRejecting(null)} disabled={busy !== null}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="danger" loading={busy === `reject-${r.id}`}>
+                    Reject
+                  </Button>
+                </form>
+              )}
               <LinesTable lines={r.lines} />
             </div>
           ))}

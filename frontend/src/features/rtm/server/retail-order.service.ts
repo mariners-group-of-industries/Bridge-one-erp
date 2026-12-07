@@ -4,6 +4,8 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { DATE, actorName, distributorInOffice, fromDbDate, num, r2, r3, requireEmployee, requireOutlet, toDbDate, unitIds, type Client } from "./common";
 import { logOrderVisit } from "./field-day.service";
+import { branchFeature } from "./branch-config.service";
+import { orderableStock } from "./order-stock";
 import { territoryFilters } from "./territory.service";
 import { randomUUID } from "node:crypto";
 import { validateAttachment, type UploadedFile } from "@/features/configuration/entity-master-data/supplier/server/supplier.service";
@@ -254,6 +256,8 @@ export async function retailOrderForm(actor: Actor, raw: unknown) {
     db().rtmNoOrder.findUnique({ where: { outletId_orderDate: { outletId: outlet.id, orderDate: toDbDate(f.date) } }, select: { id: true, reason: true, note: true, imageKey: true } }),
     activeNoOrderReasons(outlet.businessUnitId),
   ]);
+  // Branch Config › Stock Check in Secondary Sales: only what the distributor can still supply.
+  const available = (await branchFeature(outlet.businessUnitId, "stockCheckInSecondarySales")) ? await orderableStock(db(), outlet.distributorId, f.date) : null;
   const names = new Map<string, string>();
   for (const l of territory.layers) for (const n of l.nodes) names.set(n.id, n.name);
   const main = detail.areas[0]?.nodeId;
@@ -289,10 +293,14 @@ export async function retailOrderForm(actor: Actor, raw: unknown) {
     date: f.date,
     salesForce: salesForce.map((s) => ({ id: s.id, code: s.code, name: s.name })),
     categories: [...new Map(items.filter((i) => i.categoryId).map((i) => [i.categoryId!, { id: i.categoryId!, name: i.category ?? "" }])).values()].sort((a, b) => a.name.localeCompare(b.name)),
-    items: items.map((i) => {
-      const o = itemOffer.get(i.id);
-      return { ...i, offer: o?.text.join(" · ") || null, minQty: o?.minQty ?? 0 };
-    }),
+    items: items
+      .filter((i) => !available || (available.get(i.id) ?? 0) > 0)
+      .map((i) => {
+        const o = itemOffer.get(i.id);
+        return { ...i, offer: o?.text.join(" · ") || null, minQty: o?.minQty ?? 0, available: available ? (available.get(i.id) ?? 0) : null };
+      }),
+    /** Branch Config › Stock Check in Secondary Sales is on: items are limited to `available`. */
+    stockChecked: available !== null,
     specialDiscounts: offers.filter((o) => o.kind === "SPECIAL").map((o) => ({ id: o.id, name: specialText(o), auto: o.isAutoApplied })),
     existingOrder: existing,
     noOrder: none ? { id: none.id, reason: none.reason, note: none.note, hasImage: Boolean(none.imageKey) } : null,

@@ -8,6 +8,7 @@ import {
   dateRange,
   documentNumber,
   fromDbDate,
+  lockDistributor,
   num,
   postDistributorStock,
   r2,
@@ -24,6 +25,8 @@ import {
 import { getSettings } from "./masters.service";
 import { assertNoOrderYet, priceLines, retailOrderInput } from "./retail-order.service";
 import { logOrderVisit } from "./field-day.service";
+import { assertMayCreateAsSr, branchFeature } from "./branch-config.service";
+import { assertActiveFieldDay, assertOrderable, orderableStock } from "./order-stock";
 import { salesForceScope } from "./territory.service";
 
 const optUuid = z.preprocess((v) => (v === "" ? undefined : v), z.guid().optional());
@@ -59,7 +62,8 @@ export async function outletBalances(client: Client, outletIds: string[]) {
   const [d, c, r] = await Promise.all([
     client.rtmDelivery.groupBy({ by: ["outletId"], where, _sum: { total: true } }),
     client.rtmCollection.groupBy({ by: ["outletId"], where, _sum: { amount: true } }),
-    client.rtmReturn.groupBy({ by: ["outletId"], where, _sum: { total: true } }),
+    // A return counts once it is posted (not pending approval or rejected).
+    client.rtmReturn.groupBy({ by: ["outletId"], where: { ...where, status: "COMPLETED" }, _sum: { total: true } }),
   ]);
   const balance = new Map(outletIds.map((id) => [id, 0]));
   for (const x of d) balance.set(x.outletId, (balance.get(x.outletId) ?? 0) + num(x._sum.total));
@@ -149,10 +153,19 @@ export async function createOrder(actor: Actor, raw: unknown) {
   if (!outlet.isActive) throw badRequest("The outlet is inactive.");
   if (outlet.approvalStatus !== "APPROVED") throw badRequest(`${outlet.name} is not approved yet (Outlet Setup).`);
   if (input.srId) await requireEmployee(actor, input.srId);
+  // Branch Config switches.
+  await assertMayCreateAsSr(actor, outlet.businessUnitId, "retail orders");
+  await assertActiveFieldDay(actor, outlet.businessUnitId);
+  const checkStock = await branchFeature(outlet.businessUnitId, "stockCheckInSecondarySales");
   const id = await db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rtm-order:${outlet.id}:${input.orderDate}`}))`;
     await assertNoOrderYet(tx, outlet.id, input.orderDate);
     const priced = await priceLines(tx, { businessUnitId: outlet.businessUnitId, date: input.orderDate, outletId: outlet.id, channelId: outlet.channelId, lines: input.lines, specialOfferId: input.specialOfferId });
+    if (checkStock) {
+      await lockDistributor(tx, outlet.distributorId);
+      const names = new Map((await tx.item.findMany({ where: { id: { in: priced.lines.map((l) => l.itemId) } }, select: { id: true, name: true } })).map((i) => [i.id, i.name]));
+      assertOrderable(await orderableStock(tx, outlet.distributorId, input.orderDate), priced.lines, names);
+    }
     const offerId = priced.special?.id ?? priced.lines.find((l) => l.offerId)?.offerId ?? null;
     const order = await tx.rtmOrder.create({
       data: {
@@ -251,6 +264,7 @@ const deliverSchema = z.object({
 export async function deliverOrder(actor: Actor, raw: unknown) {
   const input = deliverSchema.parse(raw);
   const units = await unitIds(actor);
+  await assertMayDeliver(actor, units, [input.orderId]);
   const number = await db().$transaction((tx) => deliverInTx(tx, actor, units, input));
   return { number };
 }
@@ -267,6 +281,7 @@ const clearSchema = z.object({
 export async function deliverOrders(actor: Actor, raw: unknown) {
   const input = clearSchema.parse(raw);
   const units = await unitIds(actor);
+  await assertMayDeliver(actor, units, input.orderIds);
   const delivered: { orderId: string; number: string }[] = [];
   const failed: { orderId: string; number: string; message: string }[] = [];
   for (const orderId of [...new Set(input.orderIds)]) {
@@ -279,6 +294,12 @@ export async function deliverOrders(actor: Actor, raw: unknown) {
     }
   }
   return { delivered, failed };
+}
+
+/** Branch Config › Order Create Above SR Level, for the units of the orders (checked before the transaction). */
+async function assertMayDeliver(actor: Actor, units: string[], orderIds: string[]) {
+  const orders = await db().rtmOrder.findMany({ where: { id: { in: orderIds }, businessUnitId: { in: units } }, distinct: ["businessUnitId"], select: { businessUnitId: true } });
+  for (const o of orders) await assertMayCreateAsSr(actor, o.businessUnitId, "deliveries");
 }
 
 async function deliverInTx(
@@ -357,6 +378,7 @@ export async function directDelivery(actor: Actor, raw: unknown) {
   if (!outlet.isActive) throw badRequest("The outlet is inactive.");
   if (outlet.approvalStatus !== "APPROVED") throw badRequest(`${outlet.name} is not approved yet (Outlet Setup).`);
   if ((await getSettings(outlet.businessUnitId)).allowDirectDelivery !== "true") throw badRequest("Direct deliveries are turned off in RTM Configuration.");
+  await assertMayCreateAsSr(actor, outlet.businessUnitId, "deliveries");
   if (input.srId) await requireEmployee(actor, input.srId);
   return db().$transaction(async (tx) => {
     const priced = await priceLines(tx, { businessUnitId: outlet.businessUnitId, date: input.deliveryDate, outletId: outlet.id, channelId: outlet.channelId, lines: input.lines, specialOfferId: input.specialOfferId });
@@ -442,6 +464,7 @@ export async function createCollection(actor: Actor, raw: unknown) {
   const input = collectionSchema.parse(raw);
   const outlet = await requireOutlet(actor, input.outletId);
   if (input.srId) await requireEmployee(actor, input.srId);
+  await assertMayCreateAsSr(actor, outlet.businessUnitId, "collections");
   const created = await db().$transaction(async (tx) => {
     // One collection of an outlet at a time, so two cannot both take the same due.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rtm-collect:${outlet.id}`}))`;
@@ -518,6 +541,8 @@ export async function listReturns(actor: Actor, f: ListFilters & { deliveryType?
     reason: r.reason,
     total: num(r.total),
     status: r.status,
+    decidedBy: r.decidedBy,
+    decisionNote: r.decisionNote,
     lines: linesDto(r.lines),
     updatedAt: r.createdAt.toISOString(),
   }));
@@ -532,7 +557,7 @@ export async function outletLedger(actor: Actor, outletId: string, from?: string
   const [deliveries, collections, returns, before] = await Promise.all([
     db().rtmDelivery.findMany({ where: { outletId, status: { not: "CANCELLED" }, ...(range ? { deliveryDate: range } : {}) }, select: { number: true, deliveryDate: true, total: true, isDirect: true } }),
     db().rtmCollection.findMany({ where: { outletId, status: { not: "CANCELLED" }, ...(range ? { collectionDate: range } : {}) }, select: { number: true, collectionDate: true, amount: true, method: true } }),
-    db().rtmReturn.findMany({ where: { outletId, status: { not: "CANCELLED" }, ...(range ? { returnDate: range } : {}) }, select: { number: true, returnDate: true, total: true } }),
+    db().rtmReturn.findMany({ where: { outletId, status: "COMPLETED", ...(range ? { returnDate: range } : {}) }, select: { number: true, returnDate: true, total: true } }),
     from ? openingBalance(outletId, from) : Promise.resolve(0),
   ]);
   const rows = [
@@ -553,7 +578,7 @@ async function openingBalance(outletId: string, from: string) {
   const [d, c, r] = await Promise.all([
     db().rtmDelivery.aggregate({ where: { outletId, status: { not: "CANCELLED" }, deliveryDate: before }, _sum: { total: true } }),
     db().rtmCollection.aggregate({ where: { outletId, status: { not: "CANCELLED" }, collectionDate: before }, _sum: { amount: true } }),
-    db().rtmReturn.aggregate({ where: { outletId, status: { not: "CANCELLED" }, returnDate: before }, _sum: { total: true } }),
+    db().rtmReturn.aggregate({ where: { outletId, status: "COMPLETED", returnDate: before }, _sum: { total: true } }),
   ]);
   return num(d._sum.total) - num(c._sum.amount) - num(r._sum.total);
 }

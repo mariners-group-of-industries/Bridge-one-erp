@@ -722,6 +722,7 @@ export async function employeeTracking(actor: Actor, date: string, employeeId?: 
       checkIn: checkIn ? time(checkIn.visitedAt) : null,
       checkOut: checkOut ? time(checkOut.visitedAt) : null,
       late: !!checkIn && time(checkIn.visitedAt) > start,
+      outOfArea: !!checkIn?.outOfArea,
       visits: list.filter((v) => v.kind === "VISIT").length,
       outletsVisited: new Set(list.filter((v) => v.outletId).map((v) => v.outletId)).size,
       lastLocation: located ? { latitude: num(located.latitude), longitude: num(located.longitude), at: time(located.visitedAt) } : null,
@@ -738,6 +739,10 @@ export async function employeeTracking(actor: Actor, date: string, employeeId?: 
       latitude: v.latitude === null ? null : num(v.latitude),
       longitude: v.longitude === null ? null : num(v.longitude),
       remarks: v.remarks,
+      accuracyM: v.accuracyM,
+      distanceM: v.distanceM,
+      outOfArea: v.outOfArea,
+      hasPhoto: v.photoKey !== null,
     })),
   };
 }

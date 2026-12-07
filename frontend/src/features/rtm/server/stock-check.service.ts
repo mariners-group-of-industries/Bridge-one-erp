@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { actorName, unitIds } from "./common";
 import { ITEM_SELECT, categoryPaths, itemRow } from "./masters.service";
+import { inSerialOrder } from "./item-serial-order";
 
 /**
  * RTM Configuration › Stock Check Configuration (Managerium "Stock Check Setup"): the
@@ -42,7 +43,7 @@ export async function stockCheckOptions(actor: Actor, businessUnitId?: string) {
   ]);
   return {
     categories: all.map((c) => ({ id: c.id, parentId: c.parentId, level: c.level, name: c.name })).sort((a, b) => a.name.localeCompare(b.name)),
-    items: items.map((i) => itemRow(i, paths)),
+    items: (await inSerialOrder(items, [id])).map((i) => itemRow(i, paths)),
   };
 }
 
