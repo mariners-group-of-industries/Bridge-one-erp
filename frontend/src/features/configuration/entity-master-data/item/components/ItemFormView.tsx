@@ -711,7 +711,7 @@ function ItemEditor({ itemId, title, initial, options, onOptionsChange, onSavedN
                       <Select
                         id={id}
                         value={taxValue}
-                        placeholder="VAT-[15%] SD-[0%] AIT-[0%]"
+                        placeholder="Select Sales Tax Setup"
                         disabled={!unit}
                         title={unitMissing}
                         options={taxOptions}
