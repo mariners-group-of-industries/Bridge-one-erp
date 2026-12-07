@@ -25,6 +25,8 @@ describe("advance collection approval (Account Officer → Manager → CEO)", ()
   let officer: Actor;
   let manager: Actor;
   let ceo: Actor;
+  let bankId: string;
+  let receivableId: string;
 
   const advance = (amount = 20000) => createCollection(dsm, { kind: "ADVANCE", officeId, customerId, collectionDate: TODAY, method: "BANK", amount });
   /** The customer's ledger (negative = we owe them: an advance). Undefined when nothing counts. */
@@ -41,6 +43,11 @@ describe("advance collection approval (Account Officer → Manager → CEO)", ()
     unitId = (await prisma.businessUnit.create({ data: { ...businessUnitInput, companyId } })).id;
     officeId = (await prisma.office.create({ data: { ...officeInput, businessUnitId: unitId } })).id;
     customerId = (await createCustomer(adminActor, { businessUnitId: unitId, name: "Test_Customer", creditDays: 7 })).id;
+    // Posting Setup: an advance's voucher needs the bank / cash and receivable roles.
+    const account = (code: string, name: string) => prisma.account.create({ data: { code, name, accountType: "ASSET", accountSubtype: name, normalBalance: "DEBIT" } });
+    bankId = (await account("1020", "Bank")).id;
+    receivableId = (await account("1100", "Trade Receivable")).id;
+    await prisma.postingAccount.createMany({ data: [{ key: "BANK", accountId: bankId }, { key: "CASH", accountId: bankId }, { key: "RECEIVABLE", accountId: receivableId }] });
     const user = async (name: string, phone: string) => (await prisma.user.create({ data: { name, phone, passwordHash: "x" } })).id;
     const as = (id: string): Actor => ({ ...adminActor, id, isMaster: false });
     officer = as(await user("Account Officer", "01700000011"));
@@ -116,6 +123,11 @@ describe("advance collection approval (Account Officer → Manager → CEO)", ()
 
   it("applies to the Advance voucher too", async () => {
     const cash = await prisma.account.create({ data: { code: "1010", name: "Cash in Hand", accountType: "ASSET", accountSubtype: "Cash", normalBalance: "DEBIT" } });
+    // Without the receivable role the voucher cannot be made: the save stops rather than hide the advance.
+    await prisma.postingAccount.delete({ where: { key: "RECEIVABLE" } });
+    const employee = (await prisma.employee.create({ data: { officeId, employeeCode: "E-X", name: "X", joiningDate: new Date("2024-01-01") } })).id;
+    await expect(createAdvanceVoucher(dsm, { officeId, collectionDate: TODAY, employeeId: employee, voucherType: "BANK_RECEIVE" as const, cashAccountId: cash.id, rows: [{ customerId, amount: 10 }] })).rejects.toThrow(/Posting Setup/);
+    await prisma.postingAccount.create({ data: { key: "RECEIVABLE", accountId: receivableId } });
     const employeeId = (await prisma.employee.create({ data: { officeId, employeeCode: "E-DSM", name: "DSM", joiningDate: new Date("2024-01-01") } })).id;
     const saved = await createAdvanceVoucher(dsm, { officeId, collectionDate: TODAY, employeeId, voucherType: "BANK_RECEIVE" as const, cashAccountId: cash.id, rows: [{ customerId, amount: 1000 }] });
     expect(saved[0].status).toBe("DRAFT");
@@ -124,11 +136,8 @@ describe("advance collection approval (Account Officer → Manager → CEO)", ()
   });
 
   it("puts a pending voucher in the Journal Voucher queue; the last approval posts it", async () => {
-    const account = (code: string, name: string, accountType: string, normalBalance: string) =>
-      prisma.account.create({ data: { code, name, accountType, accountSubtype: name, normalBalance } });
-    const bank = await account("1020", "Bank", "ASSET", "DEBIT");
-    const receivable = await account("1100", "Trade Receivable", "ASSET", "DEBIT");
-    await prisma.postingAccount.createMany({ data: [{ key: "BANK", accountId: bank.id }, { key: "RECEIVABLE", accountId: receivable.id }] });
+    const bank = { id: bankId };
+    const receivable = { id: receivableId };
 
     const saved = await advance(20000);
     const voucher = () => prisma.journalVoucher.findUnique({ where: { sourceType_sourceId: { sourceType: "SALES_COLLECTION", sourceId: saved.id } }, include: { lines: true } });

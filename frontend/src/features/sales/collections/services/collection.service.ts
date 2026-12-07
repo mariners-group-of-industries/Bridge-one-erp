@@ -541,7 +541,7 @@ export async function createCollection(actor: Actor, raw: unknown): Promise<Coll
       },
       select: { id: true, status: true },
     });
-    if (created.status === PENDING) await createPendingCollectionVoucher(tx, created.id, voucherBy(actor));
+    if (created.status === PENDING) await pendingVoucher(tx, created.id, actor);
     return created.id;
   });
   return getCollection(actor, id);
@@ -680,7 +680,7 @@ export async function createAdvanceVoucher(actor: Actor, raw: unknown): Promise<
         },
         select: { id: true, number: true, status: true },
       });
-      if (record.status === PENDING) await createPendingCollectionVoucher(tx, record.id, voucherBy(actor));
+      if (record.status === PENDING) await pendingVoucher(tx, record.id, actor);
       created.push(record);
     }
     return created;
@@ -716,6 +716,17 @@ export async function adjustAdvance(actor: Actor, id: string, raw: unknown): Pro
 async function claimPending(tx: Tx, id: string, version?: string) {
   const { count } = await tx.salesCollection.updateMany({ where: { id, status: PENDING, ...(version ? { updatedAt: new Date(version) } : {}) }, data: { updatedAt: new Date() } });
   if (count === 0) throw conflict("This advance was already decided or changed. Reload it and try again.");
+}
+
+/**
+ * The pending Journal Voucher an advance is approved through (Multilayer
+ * Approval › Journal Voucher). Without it nobody would see the advance, so the
+ * save stops when the voucher cannot be built.
+ */
+async function pendingVoucher(tx: Tx, id: string, actor: Actor) {
+  if (!(await createPendingCollectionVoucher(tx, id, voucherBy(actor)))) {
+    throw badRequest("The advance's journal voucher cannot be made: map Accounts Receivable and Cash / Bank in Accounts › Posting Setup (or pick an Adjustment GL), then save again.");
+  }
 }
 
 /** Name stamped on the advance's voucher (Created / Approved By). */
