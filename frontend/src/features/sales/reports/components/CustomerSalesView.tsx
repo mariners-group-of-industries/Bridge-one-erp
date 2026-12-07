@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Download, Info, Printer, RefreshCw, Search } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronUp, Download, Info, Printer, RefreshCw, Search } from "lucide-react";
+import Link from "next/link";
 import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -100,8 +101,12 @@ interface Filters {
 
 /** Sales Analytics › Customer Sales (Details). `reportSelect` is the shared Report Type field. */
 export function CustomerSalesPanel({ today, reportSelect, onExport }: { today: string; reportSelect: ReactNode; onExport: (table: ExportTable | null) => void }) {
-  const { offices, groups, lookups } = useFilterLookups();
+  const { offices, groups, lookups, setup } = useFilterLookups();
   const tree = useResource("sales-area-tree", fetchSalesAreaTree);
+  // Show the filters only once units/offices, customer groups and the Sales Setup areas are in,
+  // so the form appears whole instead of fields popping in (and the Business Unit changing) later.
+  const loaded = (resource: { data?: unknown; error?: unknown }) => Boolean(resource.data || resource.error);
+  const filtersReady = loaded(lookups) && loaded(setup) && loaded(tree);
   const unitId = lookups.data?.businessUnits[0]?.id;
   const customers = useResource(unitId ? `customers:${unitId}` : null, () => fetchCustomers(unitId!));
   const [filters, setFilters] = useState<Filters>({
@@ -209,7 +214,8 @@ export function CustomerSalesPanel({ today, reportSelect, onExport }: { today: s
   return (
     <>
       <div>
-        {open && (
+        {open && !filtersReady && <LoadingState label="Loading filters…" />}
+        {open && filtersReady && (
           <form onSubmit={submit} className="flex flex-col gap-3 p-4">
             <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {reportSelect}
@@ -418,9 +424,11 @@ function CustomerLedgerDialog({
         `General Ledger Of: (Customer) ${customer.name} - Office: ${officeLabel} - ${formatDay(query.from)} to ${formatDay(query.to)}`,
         ["Date", "Office", "Transaction No", "Contra Account Name", "Remarks/Narration", "Debit", "Credit", "Closing Balance"],
         [
+          ["", "", "", "", "Opening Balance", "", "", ledger.data.opening],
           ...entries.map((entry) => [formatDay(entry.date), entry.office ?? "", entry.transactionNo, entry.contraAccounts, entry.narration, entry.debit, entry.credit, entry.balance]),
           ["", "", "", "", "Total", ledger.data.totalDebit, ledger.data.totalCredit, ""],
           ["", "", "", "", "Balance (During the Period)", ledger.data.balance, "", ""],
+          ["", "", "", "", "Closing Balance", "", "", ledger.data.closing],
         ],
       );
     } catch (failure) {
@@ -503,6 +511,12 @@ function CustomerLedgerDialog({
                   </tr>
                 </thead>
                 <tbody>
+                  <tr className="font-semibold">
+                    <td colSpan={4} className={cell} />
+                    <td className={cell}>Opening Balance</td>
+                    <td colSpan={2} className={cell} />
+                    <td className={cn(cell, "text-right tabular-nums", ledger.data.opening < 0 && "text-danger")}>{formatAmount(ledger.data.opening)}</td>
+                  </tr>
                   {entries.length === 0 && (
                     <tr>
                       <td colSpan={8} className={cn(cell, "py-6 text-center text-ink-muted")}>
@@ -515,19 +529,46 @@ function CustomerLedgerDialog({
                       <td className={cn(cell, "whitespace-nowrap")}>{formatDay(entry.date).replaceAll("/", "-")}</td>
                       <td className={cell}>{entry.office ?? ""}</td>
                       <td className={cn(cell, "whitespace-nowrap")}>
-                        {entry.voucherId ? (
-                          <button
-                            type="button"
-                            onClick={() => setVoucherId(entry.voucherId)}
-                            className="min-h-6 text-accent-strong underline underline-offset-2 hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:outline-none"
-                          >
-                            {entry.transactionNo}
-                          </button>
-                        ) : (
-                          <span title="Not posted to accounts yet">{entry.transactionNo}</span>
-                        )}
+                        <span className="inline-flex items-center gap-1">
+                          {entry.link ? (
+                            // The sales document behind the entry (a sale opens its Sales Order), in a new tab so the report stays open.
+                            <Link
+                              href={entry.link}
+                              target="_blank"
+                              rel="noopener"
+                              title="Open the document"
+                              className="inline-flex min-h-6 items-center text-accent-strong underline underline-offset-2 hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:outline-none"
+                            >
+                              {entry.transactionNo}
+                            </Link>
+                          ) : entry.voucherId ? (
+                            <button
+                              type="button"
+                              onClick={() => setVoucherId(entry.voucherId)}
+                              className="min-h-6 text-accent-strong underline underline-offset-2 hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:outline-none"
+                            >
+                              {entry.transactionNo}
+                            </button>
+                          ) : (
+                            <span title="Not posted to accounts yet">{entry.transactionNo}</span>
+                          )}
+                          {entry.link && entry.voucherId && (
+                            <button
+                              type="button"
+                              onClick={() => setVoucherId(entry.voucherId)}
+                              aria-label={`Account journal of ${entry.transactionNo}`}
+                              title="Account journal"
+                              className="inline-flex size-6 items-center justify-center rounded text-ink-muted hover:bg-grid-hover hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:outline-none"
+                            >
+                              <BookOpen aria-hidden="true" className="size-3.5" />
+                            </button>
+                          )}
+                        </span>
                       </td>
-                      <td className={cell}>{entry.contraAccounts}</td>
+                      <td className={cell}>
+                        {entry.contraAccounts}
+                        {!entry.voucherId && <span className="block text-[11px] text-warning">Not posted to accounts yet</span>}
+                      </td>
                       <td className={cell}>{entry.narration}</td>
                       <td className={cn(cell, "text-right tabular-nums")}>{formatAmount(entry.debit)}</td>
                       <td className={cn(cell, "text-right tabular-nums")}>{formatAmount(entry.credit)}</td>
@@ -546,6 +587,12 @@ function CustomerLedgerDialog({
                     <td className={cell}>Balance (During the Period)</td>
                     <td className={cn(cell, "text-right tabular-nums", ledger.data.balance < 0 && "text-danger")}>{formatAmount(ledger.data.balance)}</td>
                     <td colSpan={2} className={cell} />
+                  </tr>
+                  <tr className="bg-grid-head font-semibold">
+                    <td colSpan={4} className={cell} />
+                    <td className={cell}>Closing Balance</td>
+                    <td colSpan={2} className={cell} />
+                    <td className={cn(cell, "text-right tabular-nums", ledger.data.closing < 0 && "text-danger")}>{formatAmount(ledger.data.closing)}</td>
                   </tr>
                 </tbody>
               </table>
