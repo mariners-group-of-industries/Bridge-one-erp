@@ -151,6 +151,14 @@ export const cancelSchema = z.object({
   reason: optionalText("Reason", 500).refine((value) => value !== null, "Enter why it is cancelled."),
 });
 
+/** Approve an advance waiting for approval (multilayer: one stage at a time). */
+export const approveCollectionSchema = z.object({ version, remarks: optionalText("Remarks", 500) });
+/** Reject an advance waiting for approval: it is cancelled and never reaches the ledger. */
+export const rejectCollectionSchema = z.object({
+  version,
+  reason: optionalText("Reason", 500).refine((value) => value !== null, "Enter why it is rejected."),
+});
+
 export const billInputSchema = z.object({
   officeId: z.guid({ error: "Select an office." }),
   customerId: z.guid({ error: "Select a customer." }),
@@ -336,7 +344,20 @@ export interface CollectionRow {
   invoices: number;
   /** Collected on a delivery (managed by the delivery). */
   onDelivery: boolean;
+  /** DRAFT (waiting for approval): the stage it waits at, when an approval pipeline applies. */
+  waitingStage: string | null;
   updatedAt: string;
+}
+
+/** One stage of an advance's multilayer approval (Configuration › Approval Setup › Sales Collection). */
+export interface CollectionApprovalStage {
+  stageNo: number;
+  name: string;
+  status: string;
+  approverNames: string[];
+  actedBy: string | null;
+  actedAt: string | null;
+  comment: string | null;
 }
 
 export interface CollectionList {
@@ -382,6 +403,10 @@ export interface CollectionDetail extends CollectionRow {
   cancelledAt: string | null;
   cancelReason: string | null;
   allocations: { deliveryId: string; invoiceNumber: string; invoiceDate: string; invoiceAmount: number; amount: number }[];
+  /** Approval stages (empty without a pipeline). */
+  approval: CollectionApprovalStage[];
+  /** The signed-in user may approve / reject it now. */
+  canDecide: boolean;
 }
 
 export interface BillDetail extends BillRow {

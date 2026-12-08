@@ -157,6 +157,8 @@ export function AdvanceCollectionForm({
         }
       }
       if (failed.length) toast.error(`Advance saved, but some attachments failed. ${failed.join(" ")}`);
+      else if (saved.some((row) => row.status === "DRAFT"))
+        toast.success(`Advance saved: ${saved.map((row) => row.number).join(", ")}. Sent for approval; the customer's ledger is credited after the last approval.`);
       else toast.success(`Advance saved: ${saved.map((row) => row.number).join(", ")}.`);
       onSaved();
       router.replace(paths.collectionTab("advance"));

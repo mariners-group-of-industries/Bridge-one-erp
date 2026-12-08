@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { badRequest } from "@/lib/api/errors";
 import { nextMonthlyDocNo } from "@/lib/doc-serial";
+import { applyVoucherLinesToAccounts } from "./accounts-service";
 import { db } from "@/lib/prisma/client";
 import {
   POSTING_KEYS,
@@ -38,7 +39,8 @@ import {
  */
 
 const num = (value: unknown) => Number(value ?? 0);
-const cost = (lines: { qty: unknown; item: { purchasePrice: unknown } }[]) => lines.reduce((t, l) => t + num(l.qty) * num(l.item.purchasePrice), 0);
+const cost = (lines: { qty: unknown; item: { purchasePrice: unknown } }[]) =>
+  lines.reduce((t, l) => t + num(l.qty) * num(l.item.purchasePrice), 0);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BATCH = 500;
 
@@ -56,8 +58,60 @@ interface SourceDef {
   cancelled?: (posted: string[]) => Promise<string[]>;
 }
 
-const notIn = (posted: string[]) => (posted.length ? { id: { notIn: posted } } : {});
-const itemCost = { select: { qty: true, item: { select: { purchasePrice: true } } } } as const;
+const COLLECTION_SELECT = {
+  id: true,
+  number: true,
+  collectionDate: true,
+  officeId: true,
+  amount: true,
+  method: true,
+  reference: true,
+  moneyReceiptNo: true,
+  cashAccountId: true,
+  adjustAccountId: true,
+  customer: { select: { id: true, name: true } },
+  deductions: { select: { accountId: true, amount: true } },
+} as const;
+type CollectionForJournal = Prisma.SalesCollectionGetPayload<{
+  select: typeof COLLECTION_SELECT;
+}>;
+
+/** A customer collection's voucher: cash / bank debit, receivable credit (less bank deductions). */
+function collectionJournal(c: CollectionForJournal): Journal {
+  const isCash = c.method === "CASH";
+  const modeLabel = isCash ? "Cash Receive" : "Bank Receive";
+  const trRef = (c.reference || c.moneyReceiptNo || "").trim();
+  return {
+    date: c.collectionDate,
+    number: c.number,
+    voucherPrefix: isCash ? "CR" : "BR",
+    narration: `${modeLabel}- ${c.number}${trRef ? ` TrId-${trRef}` : ""}`,
+    narrationForVoucher: (voucherNo) =>
+      `${modeLabel}- ${voucherNo}${trRef ? ` TrId-${trRef}` : ""}`,
+    officeId: c.officeId,
+    partner: {
+      type: "CUSTOMER" as const,
+      id: c.customer.id,
+      name: c.customer.name,
+    },
+    lines: collectionLines({
+      amount: num(c.amount),
+      method: c.method,
+      cashAccountId: c.cashAccountId,
+      adjustAccountId: c.adjustAccountId,
+      deductions: c.deductions.map((d) => ({
+        accountId: d.accountId,
+        amount: num(d.amount),
+      })),
+    }),
+  };
+}
+
+const notIn = (posted: string[]) =>
+  posted.length ? { id: { notIn: posted } } : {};
+const itemCost = {
+  select: { qty: true, item: { select: { purchasePrice: true } } },
+} as const;
 
 const SOURCES: SourceDef[] = [
   {
@@ -82,8 +136,11 @@ const SOURCES: SourceDef[] = [
           take: BATCH,
         })
       ).map((d) => {
-        const verb = d.confirmation === "CONFIRMED" ? "Sales Confirm to" : "Sales to";
-        const soPart = d.salesOrder?.number ? `, Sales Order:${d.salesOrder.number}` : "";
+        const verb =
+          d.confirmation === "CONFIRMED" ? "Sales Confirm to" : "Sales to";
+        const soPart = d.salesOrder?.number
+          ? `, Sales Order:${d.salesOrder.number}`
+          : "";
         return {
           id: d.id,
           journal: {
@@ -91,13 +148,28 @@ const SOURCES: SourceDef[] = [
             number: d.number,
             narration: `${verb} ${d.customer.name} Sales Invoice :${d.number}${soPart}`,
             officeId: d.officeId,
-            partner: { type: "CUSTOMER" as const, id: d.customer.id, name: d.customer.name },
-            lines: saleLines({ total: num(d.totalAmount), vat: num(d.vatAmount), cost: cost(d.lines) }),
+            partner: {
+              type: "CUSTOMER" as const,
+              id: d.customer.id,
+              name: d.customer.name,
+            },
+            lines: saleLines({
+              total: num(d.totalAmount),
+              vat: num(d.vatAmount),
+              cost: cost(d.lines),
+            }),
           },
         };
       }),
     cancelled: async (posted) =>
-      posted.length ? (await db().salesDelivery.findMany({ where: { id: { in: posted }, status: "CANCELLED" }, select: { id: true } })).map((d) => d.id) : [],
+      posted.length
+        ? (
+            await db().salesDelivery.findMany({
+              where: { id: { in: posted }, status: "CANCELLED" },
+              select: { id: true },
+            })
+          ).map((d) => d.id)
+        : [],
   },
   {
     type: "SALES_RETURN",
@@ -126,12 +198,29 @@ const SOURCES: SourceDef[] = [
           number: r.number,
           narration: `Sales Return to ${r.customer.name} with Receive code:${r.number}${r.delivery?.number ? `, Sales Invoice:${r.delivery.number}` : ""}`,
           officeId: r.officeId,
-          partner: { type: "CUSTOMER" as const, id: r.customer.id, name: r.customer.name },
-          lines: reverse(saleLines({ total: num(r.totalAmount), vat: num(r.vatAmount), cost: cost(r.lines) })),
+          partner: {
+            type: "CUSTOMER" as const,
+            id: r.customer.id,
+            name: r.customer.name,
+          },
+          lines: reverse(
+            saleLines({
+              total: num(r.totalAmount),
+              vat: num(r.vatAmount),
+              cost: cost(r.lines),
+            }),
+          ),
         },
       })),
     cancelled: async (posted) =>
-      posted.length ? (await db().salesReturn.findMany({ where: { id: { in: posted }, status: "CANCELLED" }, select: { id: true } })).map((d) => d.id) : [],
+      posted.length
+        ? (
+            await db().salesReturn.findMany({
+              where: { id: { in: posted }, status: "CANCELLED" },
+              select: { id: true },
+            })
+          ).map((d) => d.id)
+        : [],
   },
   {
     type: "SALES_COLLECTION",
@@ -140,48 +229,19 @@ const SOURCES: SourceDef[] = [
       (
         await db().salesCollection.findMany({
           where: { status: "SUBMITTED", ...notIn(posted) },
-          select: {
-            id: true,
-            number: true,
-            collectionDate: true,
-            officeId: true,
-            amount: true,
-            method: true,
-            reference: true,
-            moneyReceiptNo: true,
-            cashAccountId: true,
-            adjustAccountId: true,
-            customer: { select: { id: true, name: true } },
-            deductions: { select: { accountId: true, amount: true } },
-          },
+          select: COLLECTION_SELECT,
           take: BATCH,
         })
-      ).map((c) => {
-        const isCash = c.method === "CASH";
-        const modeLabel = isCash ? "Cash Receive" : "Bank Receive";
-        const trRef = (c.reference || c.moneyReceiptNo || "").trim();
-        return {
-          id: c.id,
-          journal: {
-            date: c.collectionDate,
-            number: c.number,
-            voucherPrefix: isCash ? "CR" : "BR",
-            narration: `${modeLabel}- ${c.number}${trRef ? ` TrId-${trRef}` : ""}`,
-            narrationForVoucher: (voucherNo) => `${modeLabel}- ${voucherNo}${trRef ? ` TrId-${trRef}` : ""}`,
-            officeId: c.officeId,
-            partner: { type: "CUSTOMER" as const, id: c.customer.id, name: c.customer.name },
-            lines: collectionLines({
-              amount: num(c.amount),
-              method: c.method,
-              cashAccountId: c.cashAccountId,
-              adjustAccountId: c.adjustAccountId,
-              deductions: c.deductions.map((d) => ({ accountId: d.accountId, amount: num(d.amount) })),
-            }),
-          },
-        };
-      }),
+      ).map((c) => ({ id: c.id, journal: collectionJournal(c) })),
     cancelled: async (posted) =>
-      posted.length ? (await db().salesCollection.findMany({ where: { id: { in: posted }, status: "CANCELLED" }, select: { id: true } })).map((d) => d.id) : [],
+      posted.length
+        ? (
+            await db().salesCollection.findMany({
+              where: { id: { in: posted }, status: "CANCELLED" },
+              select: { id: true },
+            })
+          ).map((d) => d.id)
+        : [],
   },
   {
     type: "PURCHASE_RECEIPT",
@@ -208,12 +268,23 @@ const SOURCES: SourceDef[] = [
           number: g.number,
           narration: `Purchase From ${g.supplier.name} GRN :${g.number}${g.order?.number ? `, PO:${g.order.number}` : ""}`,
           officeId: g.officeId,
-          partner: { type: "SUPPLIER" as const, id: g.supplier.id, name: g.supplier.name },
+          partner: {
+            type: "SUPPLIER" as const,
+            id: g.supplier.id,
+            name: g.supplier.name,
+          },
           lines: receiptLines(num(g.totalAmount)),
         },
       })),
     cancelled: async (posted) =>
-      posted.length ? (await db().goodsReceipt.findMany({ where: { id: { in: posted }, status: "CANCELLED" }, select: { id: true } })).map((d) => d.id) : [],
+      posted.length
+        ? (
+            await db().goodsReceipt.findMany({
+              where: { id: { in: posted }, status: "CANCELLED" },
+              select: { id: true },
+            })
+          ).map((d) => d.id)
+        : [],
   },
   {
     type: "PURCHASE_RETURN",
@@ -240,12 +311,23 @@ const SOURCES: SourceDef[] = [
           number: r.number,
           narration: `Purchase Return to ${r.supplier.name} Return :${r.number}${r.receipt?.number ? `, GRN:${r.receipt.number}` : ""}`,
           officeId: r.officeId,
-          partner: { type: "SUPPLIER" as const, id: r.supplier.id, name: r.supplier.name },
+          partner: {
+            type: "SUPPLIER" as const,
+            id: r.supplier.id,
+            name: r.supplier.name,
+          },
           lines: reverse(receiptLines(num(r.totalAmount))),
         },
       })),
     cancelled: async (posted) =>
-      posted.length ? (await db().purchaseReturn.findMany({ where: { id: { in: posted }, status: "CANCELLED" }, select: { id: true } })).map((r) => r.id) : [],
+      posted.length
+        ? (
+            await db().purchaseReturn.findMany({
+              where: { id: { in: posted }, status: "CANCELLED" },
+              select: { id: true },
+            })
+          ).map((r) => r.id)
+        : [],
   },
   {
     type: "SUPPLIER_BILL",
@@ -253,7 +335,11 @@ const SOURCES: SourceDef[] = [
     pending: async (posted) =>
       (
         await db().supplierBill.findMany({
-          where: { receiptId: null, status: { not: "CANCELLED" }, ...notIn(posted) },
+          where: {
+            receiptId: null,
+            status: { not: "CANCELLED" },
+            ...notIn(posted),
+          },
           select: {
             id: true,
             number: true,
@@ -269,12 +355,23 @@ const SOURCES: SourceDef[] = [
           date: b.billDate,
           number: b.number,
           narration: `Supplier Bill from ${b.supplier.name} Bill :${b.number}`,
-          partner: { type: "SUPPLIER" as const, id: b.supplier.id, name: b.supplier.name },
+          partner: {
+            type: "SUPPLIER" as const,
+            id: b.supplier.id,
+            name: b.supplier.name,
+          },
           lines: billLines(num(b.amount)),
         },
       })),
     cancelled: async (posted) =>
-      posted.length ? (await db().supplierBill.findMany({ where: { id: { in: posted }, status: "CANCELLED" }, select: { id: true } })).map((d) => d.id) : [],
+      posted.length
+        ? (
+            await db().supplierBill.findMany({
+              where: { id: { in: posted }, status: "CANCELLED" },
+              select: { id: true },
+            })
+          ).map((d) => d.id)
+        : [],
   },
   {
     type: "SUPPLIER_PAYMENT",
@@ -310,13 +407,28 @@ const SOURCES: SourceDef[] = [
             voucherPrefix: p.method === "CASH" ? "CP" : "BP",
             narration: `Due Payment for: ${refDoc} (${p.supplier.name})${trRef}`,
             officeId: p.officeId,
-            partner: { type: "SUPPLIER" as const, id: p.supplier.id, name: p.supplier.name },
-            lines: supplierPaymentLines(num(p.amount), p.method, p.cashAccountId ?? p.bankAccount?.glAccountId),
+            partner: {
+              type: "SUPPLIER" as const,
+              id: p.supplier.id,
+              name: p.supplier.name,
+            },
+            lines: supplierPaymentLines(
+              num(p.amount),
+              p.method,
+              p.cashAccountId ?? p.bankAccount?.glAccountId,
+            ),
           },
         };
       }),
     cancelled: async (posted) =>
-      posted.length ? (await db().supplierPayment.findMany({ where: { id: { in: posted }, status: "CANCELLED" }, select: { id: true } })).map((d) => d.id) : [],
+      posted.length
+        ? (
+            await db().supplierPayment.findMany({
+              where: { id: { in: posted }, status: "CANCELLED" },
+              select: { id: true },
+            })
+          ).map((d) => d.id)
+        : [],
   },
   {
     type: "POS_SALE",
@@ -363,52 +475,89 @@ const SOURCES: SourceDef[] = [
       });
     },
     cancelled: async (posted) =>
-      posted.length ? (await db().posSale.findMany({ where: { id: { in: posted }, status: "VOIDED" }, select: { id: true } })).map((d) => d.id) : [],
+      posted.length
+        ? (
+            await db().posSale.findMany({
+              where: { id: { in: posted }, status: "VOIDED" },
+              select: { id: true },
+            })
+          ).map((d) => d.id)
+        : [],
   },
   {
     type: "INVENTORY",
     label: "Stock updates, store issues and conversions",
     pending: async (posted) => {
       const docs = await db().inventoryDocument.findMany({
-          where: { type: { in: ["STOCK_UPDATE", "STORE_ISSUE", "CONVERSION"] }, status: "COMPLETED", ...notIn(posted) },
-          select: {
-            id: true,
-            type: true,
-            number: true,
-            docDate: true,
-            meta: true,
-            warehouse: { select: { officeId: true } },
-            request: { select: { meta: true } },
-            lines: { select: { qty: true, toQty: true, item: { select: { purchasePrice: true } }, toItem: { select: { purchasePrice: true } } } },
+        where: {
+          type: { in: ["STOCK_UPDATE", "STORE_ISSUE", "CONVERSION"] },
+          status: "COMPLETED",
+          ...notIn(posted),
+        },
+        select: {
+          id: true,
+          type: true,
+          number: true,
+          docDate: true,
+          meta: true,
+          warehouse: { select: { officeId: true } },
+          request: { select: { meta: true } },
+          lines: {
+            select: {
+              qty: true,
+              toQty: true,
+              item: { select: { purchasePrice: true } },
+              toItem: { select: { purchasePrice: true } },
+            },
           },
-          take: BATCH,
-        });
+        },
+        take: BATCH,
+      });
       // A store issue is charged to its "Issue For" expense account when that is a ledger account.
       const issueFor = (d: (typeof docs)[number]) => {
         const id = (d.meta as { issueForId?: unknown } | null)?.issueForId;
         return d.type === "STORE_ISSUE" && typeof id === "string" ? id : null;
       };
-      const wanted = [...new Set(docs.map(issueFor).filter((id): id is string => !!id && UUID.test(id)))];
+      const wanted = [
+        ...new Set(
+          docs
+            .map(issueFor)
+            .filter((id): id is string => !!id && UUID.test(id)),
+        ),
+      ];
       const ledgers = new Set(
-        wanted.length ? (await db().account.findMany({ where: { id: { in: wanted }, isGroup: false }, select: { id: true } })).map((a) => a.id) : [],
+        wanted.length
+          ? (
+              await db().account.findMany({
+                where: { id: { in: wanted }, isGroup: false },
+                select: { id: true },
+              })
+            ).map((a) => a.id)
+          : [],
       );
       return docs.map((d) => {
         // At cost: updates add (or remove) their value, issues remove it, conversions post the difference.
         const value = d.lines.reduce((t, l) => {
           const out = num(l.qty) * num(l.item.purchasePrice);
           if (d.type === "STORE_ISSUE") return t - out;
-          if (d.type === "CONVERSION") return t + num(l.toQty) * num(l.toItem?.purchasePrice) - out;
+          if (d.type === "CONVERSION")
+            return t + num(l.toQty) * num(l.toItem?.purchasePrice) - out;
           return t + out;
         }, 0);
         // An issue against a production order's requisition moves the materials into work in progress, not to expense.
-        const meta = d.request?.meta as { productionOrderId?: unknown } | null | undefined;
-        const toProduction = d.type === "STORE_ISSUE" && typeof meta?.productionOrderId === "string";
+        const meta = d.request?.meta as
+          { productionOrderId?: unknown } | null | undefined;
+        const toProduction =
+          d.type === "STORE_ISSUE" &&
+          typeof meta?.productionOrderId === "string";
         return {
           id: d.id,
           journal: {
             date: d.docDate,
             number: d.number,
-            narration: toProduction ? `Store issue ${d.number} to production` : `Inventory ${d.number}`,
+            narration: toProduction
+              ? `Store issue ${d.number} to production`
+              : `Inventory ${d.number}`,
             officeId: d.warehouse?.officeId,
             lines: toProduction
               ? productionIssueLines(-value)
@@ -426,48 +575,121 @@ const SOURCES: SourceDef[] = [
     pending: async (posted) => {
       const entries = await db().productionEntry.findMany({
         where: { status: "POSTED", ...notIn(posted) },
-        select: { id: true, number: true, productionDate: true, officeId: true, materials: { select: { itemId: true, actualQty: true, item: { select: { purchasePrice: true } } } } },
+        select: {
+          id: true,
+          number: true,
+          productionDate: true,
+          officeId: true,
+          materials: {
+            select: {
+              itemId: true,
+              actualQty: true,
+              item: { select: { purchasePrice: true } },
+            },
+          },
+        },
         take: BATCH,
       });
       if (!entries.length) return [];
       // What the entry took straight from the warehouse (beyond what was issued to the order). Cancellations add positive rows: skip them.
       const directRows = await db().stockEntry.findMany({
-        where: { source: "PRODUCTION_CONSUMPTION", sourceId: { in: entries.map((e) => e.id) }, qty: { lt: 0 } },
+        where: {
+          source: "PRODUCTION_CONSUMPTION",
+          sourceId: { in: entries.map((e) => e.id) },
+          qty: { lt: 0 },
+        },
         select: { sourceId: true, itemId: true, qty: true },
       });
       const directQty = new Map<string, number>();
-      for (const row of directRows) directQty.set(`${row.sourceId}:${row.itemId}`, (directQty.get(`${row.sourceId}:${row.itemId}`) ?? 0) - num(row.qty));
+      for (const row of directRows)
+        directQty.set(
+          `${row.sourceId}:${row.itemId}`,
+          (directQty.get(`${row.sourceId}:${row.itemId}`) ?? 0) - num(row.qty),
+        );
       return entries.map((e) => {
         let fromWip = 0;
         let direct = 0;
         for (const m of e.materials) {
           const used = num(m.actualQty);
-          const fromStock = Math.min(used, directQty.get(`${e.id}:${m.itemId}`) ?? 0);
+          const fromStock = Math.min(
+            used,
+            directQty.get(`${e.id}:${m.itemId}`) ?? 0,
+          );
           const price = num(m.item.purchasePrice);
           direct += fromStock * price;
           fromWip += (used - fromStock) * price;
         }
         return {
           id: e.id,
-          journal: { date: e.productionDate, number: e.number, narration: `Production entry ${e.number}`, officeId: e.officeId, lines: productionLines({ fromWip, direct }) },
+          journal: {
+            date: e.productionDate,
+            number: e.number,
+            narration: `Production entry ${e.number}`,
+            officeId: e.officeId,
+            lines: productionLines({ fromWip, direct }),
+          },
         };
       });
     },
     cancelled: async (posted) =>
-      posted.length ? (await db().productionEntry.findMany({ where: { id: { in: posted }, status: "CANCELLED" }, select: { id: true } })).map((e) => e.id) : [],
+      posted.length
+        ? (
+            await db().productionEntry.findMany({
+              where: { id: { in: posted }, status: "CANCELLED" },
+              select: { id: true },
+            })
+          ).map((e) => e.id)
+        : [],
   },
   {
     type: "PAYROLL",
     label: "Processed payroll",
     // Legacy processed runs, and salary batches once their last approval stage is done.
     pending: async (posted) => [
-      ...(await db().payrollRun.findMany({ where: notIn(posted), select: { id: true, month: true, toDate: true, officeId: true, netAmount: true }, take: BATCH })).map((p) => ({
+      ...(
+        await db().payrollRun.findMany({
+          where: notIn(posted),
+          select: {
+            id: true,
+            month: true,
+            toDate: true,
+            officeId: true,
+            netAmount: true,
+          },
+          take: BATCH,
+        })
+      ).map((p) => ({
         id: p.id,
-        journal: { date: p.toDate, number: `PAY-${p.month}`, narration: `Payroll ${p.month}`, officeId: p.officeId, lines: payrollLines(num(p.netAmount)) },
+        journal: {
+          date: p.toDate,
+          number: `PAY-${p.month}`,
+          narration: `Payroll ${p.month}`,
+          officeId: p.officeId,
+          lines: payrollLines(num(p.netAmount)),
+        },
       })),
-      ...(await db().payrollBatch.findMany({ where: { status: "Approved", ...notIn(posted) }, select: { id: true, reference: true, month: true, payrollDate: true, officeId: true, totalNet: true }, take: BATCH })).map((p) => ({
+      ...(
+        await db().payrollBatch.findMany({
+          where: { status: "Approved", ...notIn(posted) },
+          select: {
+            id: true,
+            reference: true,
+            month: true,
+            payrollDate: true,
+            officeId: true,
+            totalNet: true,
+          },
+          take: BATCH,
+        })
+      ).map((p) => ({
         id: p.id,
-        journal: { date: p.payrollDate, number: p.reference, narration: `Payroll ${p.month} (${p.reference})`, officeId: p.officeId, lines: payrollLines(num(p.totalNet)) },
+        journal: {
+          date: p.payrollDate,
+          number: p.reference,
+          narration: `Payroll ${p.month} (${p.reference})`,
+          officeId: p.officeId,
+          lines: payrollLines(num(p.totalNet)),
+        },
       })),
     ],
   },
@@ -480,7 +702,17 @@ const SOURCES: SourceDef[] = [
       (
         await db().asset.findMany({
           where: { acquisitionType: "PO_GRN", ...notIn(posted) },
-          select: { id: true, assetTag: true, assetName: true, poNumber: true, purchaseCost: true, officeId: true, supplierId: true, supplierName: true, createdAt: true },
+          select: {
+            id: true,
+            assetTag: true,
+            assetName: true,
+            poNumber: true,
+            purchaseCost: true,
+            officeId: true,
+            supplierId: true,
+            supplierName: true,
+            createdAt: true,
+          },
           take: BATCH,
         })
       ).map((a) => ({
@@ -490,14 +722,29 @@ const SOURCES: SourceDef[] = [
           number: a.assetTag,
           narration: `Asset ${a.assetTag} (${a.assetName}) received${a.poNumber ? ` on ${a.poNumber}` : ""}${a.supplierName ? ` from ${a.supplierName}` : ""}`,
           officeId: a.officeId,
-          ...(a.supplierId && a.supplierName ? { partner: { type: "SUPPLIER" as const, id: a.supplierId, name: a.supplierName } } : {}),
+          ...(a.supplierId && a.supplierName
+            ? {
+                partner: {
+                  type: "SUPPLIER" as const,
+                  id: a.supplierId,
+                  name: a.supplierName,
+                },
+              }
+            : {}),
           lines: assetPurchaseLines(num(a.purchaseCost)),
         },
       })),
     // An asset deleted after posting (a mistaken entry with no history) is reversed.
     cancelled: async (posted) => {
       if (!posted.length) return [];
-      const alive = new Set((await db().asset.findMany({ where: { id: { in: posted } }, select: { id: true } })).map((a) => a.id));
+      const alive = new Set(
+        (
+          await db().asset.findMany({
+            where: { id: { in: posted } },
+            select: { id: true },
+          })
+        ).map((a) => a.id),
+      );
       return posted.filter((id) => !alive.has(id));
     },
   },
@@ -507,14 +754,25 @@ const SOURCES: SourceDef[] = [
     pending: async (posted) => {
       const caps = await db().assetCapitalization.findMany({
         where: { status: "POSTED", ...notIn(posted) },
-        select: { id: true, capitalizationNo: true, assetId: true, assetTag: true, capitalizationDate: true, capitalizedValue: true, additionalCosts: true },
+        select: {
+          id: true,
+          capitalizationNo: true,
+          assetId: true,
+          assetTag: true,
+          capitalizationDate: true,
+          capitalizedValue: true,
+          additionalCosts: true,
+        },
         take: BATCH,
       });
       const assets = await assetInfo(caps.map((c) => c.assetId));
       return caps.map((c) => {
         const asset = assets.get(c.assetId);
         // A PO asset is already in fixed assets at its purchase cost: only the extra costs are added.
-        const amount = asset?.acquisitionType === "PO_GRN" ? num(c.additionalCosts) : num(c.capitalizedValue);
+        const amount =
+          asset?.acquisitionType === "PO_GRN"
+            ? num(c.additionalCosts)
+            : num(c.capitalizedValue);
         return {
           id: c.id,
           journal: {
@@ -535,12 +793,26 @@ const SOURCES: SourceDef[] = [
     pending: async (posted) => {
       const runs = await db().assetDepreciationRun.findMany({
         where: { status: "POSTED", bookType: "FINANCIAL", ...notIn(posted) },
-        select: { id: true, runNo: true, periodKey: true, totalDepreciation: true, entries: { select: { assetId: true } } },
+        select: {
+          id: true,
+          runNo: true,
+          periodKey: true,
+          totalDepreciation: true,
+          entries: { select: { assetId: true } },
+        },
         take: BATCH,
       });
-      const assets = await assetInfo(runs.flatMap((r) => r.entries.map((e) => e.assetId)));
+      const assets = await assetInfo(
+        runs.flatMap((r) => r.entries.map((e) => e.assetId)),
+      );
       return runs.map((r) => {
-        const offices = [...new Set(r.entries.map((e) => assets.get(e.assetId)?.officeId).filter((id): id is string => !!id))];
+        const offices = [
+          ...new Set(
+            r.entries
+              .map((e) => assets.get(e.assetId)?.officeId)
+              .filter((id): id is string => !!id),
+          ),
+        ];
         return {
           id: r.id,
           journal: {
@@ -556,7 +828,14 @@ const SOURCES: SourceDef[] = [
     // Reversed, or replaced by a new run of the same period (the reversed run is then deleted).
     cancelled: async (posted) => {
       if (!posted.length) return [];
-      const live = new Set((await db().assetDepreciationRun.findMany({ where: { id: { in: posted }, status: "POSTED" }, select: { id: true } })).map((r) => r.id));
+      const live = new Set(
+        (
+          await db().assetDepreciationRun.findMany({
+            where: { id: { in: posted }, status: "POSTED" },
+            select: { id: true },
+          })
+        ).map((r) => r.id),
+      );
       return posted.filter((id) => !live.has(id));
     },
   },
@@ -566,7 +845,16 @@ const SOURCES: SourceDef[] = [
     pending: async (posted) => {
       const rows = await db().assetValuation.findMany({
         where: { status: "POSTED", ...notIn(posted) },
-        select: { id: true, valuationNo: true, valuationType: true, assetId: true, assetTag: true, valuationDate: true, previousNbv: true, newValue: true },
+        select: {
+          id: true,
+          valuationNo: true,
+          valuationType: true,
+          assetId: true,
+          assetTag: true,
+          valuationDate: true,
+          previousNbv: true,
+          newValue: true,
+        },
         take: BATCH,
       });
       const assets = await assetInfo(rows.map((v) => v.assetId));
@@ -588,7 +876,17 @@ const SOURCES: SourceDef[] = [
     pending: async (posted) => {
       const rows = await db().assetDisposal.findMany({
         where: { status: "APPROVED", ...notIn(posted) },
-        select: { id: true, disposalNo: true, disposalMethod: true, assetId: true, assetTag: true, disposalDate: true, netBookValue: true, saleProceeds: true, disposalExpenses: true },
+        select: {
+          id: true,
+          disposalNo: true,
+          disposalMethod: true,
+          assetId: true,
+          assetTag: true,
+          disposalDate: true,
+          netBookValue: true,
+          saleProceeds: true,
+          disposalExpenses: true,
+        },
         take: BATCH,
       });
       const assets = await assetInfo(rows.map((d) => d.assetId));
@@ -614,8 +912,21 @@ const SOURCES: SourceDef[] = [
     label: "Asset maintenance (completed work orders)",
     pending: async (posted) => {
       const rows = await db().assetMaintenance.findMany({
-        where: { status: { in: ["COMPLETED", "VERIFIED", "CLOSED"] }, totalCost: { gt: 0 }, ...notIn(posted) },
-        select: { id: true, workOrderNo: true, assetId: true, assetTag: true, completionDate: true, scheduledDate: true, totalCost: true, serviceVendor: true },
+        where: {
+          status: { in: ["COMPLETED", "VERIFIED", "CLOSED"] },
+          totalCost: { gt: 0 },
+          ...notIn(posted),
+        },
+        select: {
+          id: true,
+          workOrderNo: true,
+          assetId: true,
+          assetTag: true,
+          completionDate: true,
+          scheduledDate: true,
+          totalCost: true,
+          serviceVendor: true,
+        },
         take: BATCH,
       });
       const assets = await assetInfo(rows.map((m) => m.assetId));
@@ -636,13 +947,34 @@ const SOURCES: SourceDef[] = [
 /** Office, acquisition type and accumulated depreciation of assets, for their documents' vouchers. */
 async function assetInfo(ids: string[]) {
   const unique = [...new Set(ids)];
-  if (!unique.length) return new Map<string, { officeId: string | null; acquisitionType: string; accumulatedDepreciation: unknown }>();
+  if (!unique.length)
+    return new Map<
+      string,
+      {
+        officeId: string | null;
+        acquisitionType: string;
+        accumulatedDepreciation: unknown;
+      }
+    >();
   return new Map(
-    (await db().asset.findMany({ where: { id: { in: unique } }, select: { id: true, officeId: true, acquisitionType: true, accumulatedDepreciation: true } })).map((a) => [a.id, a]),
+    (
+      await db().asset.findMany({
+        where: { id: { in: unique } },
+        select: {
+          id: true,
+          officeId: true,
+          acquisitionType: true,
+          accumulatedDepreciation: true,
+        },
+      })
+    ).map((a) => [a.id, a]),
   );
 }
 
-export const POSTING_SOURCES = SOURCES.map((s) => ({ type: s.type, label: s.label }));
+export const POSTING_SOURCES = SOURCES.map((s) => ({
+  type: s.type,
+  label: s.label,
+}));
 
 type Tx = Prisma.TransactionClient;
 
@@ -653,45 +985,117 @@ class MissingRoles extends Error {
 }
 
 async function mapping(): Promise<Map<string, string>> {
-  return new Map((await db().postingAccount.findMany()).map((p) => [p.key, p.accountId]));
+  return new Map(
+    (await db().postingAccount.findMany()).map((p) => [p.key, p.accountId]),
+  );
 }
 
 async function postedIds(type: string): Promise<string[]> {
-  return (await db().journalVoucher.findMany({ where: { sourceType: type }, select: { sourceId: true } })).map((v) => v.sourceId!).filter(Boolean);
+  return (
+    await db().journalVoucher.findMany({
+      where: { sourceType: type },
+      select: { sourceId: true },
+    })
+  )
+    .map((v) => v.sourceId!)
+    .filter(Boolean);
 }
 
 /** Writes one voucher and moves the account balances, in one transaction. */
-async function writeVoucher(type: string, sourceId: string, journal: Journal, roles: Map<string, string>, createdBy: string) {
-  const missing = [...new Set(journal.lines.filter((l) => l.key && !roles.has(l.key)).map((l) => l.key!))];
+async function writeVoucher(
+  type: string,
+  sourceId: string,
+  journal: Journal,
+  roles: Map<string, string>,
+  createdBy: string,
+) {
+  return db().$transaction((tx: Tx) =>
+    writeVoucherTx(tx, type, sourceId, journal, roles, createdBy, "POSTED"),
+  );
+}
+
+/**
+ * Writes one voucher in the caller's transaction. POSTED moves the account
+ * balances now; PENDING waits for approval (Journal Voucher queue) and moves
+ * them only when posted (postPendingVoucher).
+ */
+async function writeVoucherTx(
+  tx: Tx,
+  type: string,
+  sourceId: string,
+  journal: Journal,
+  roles: Map<string, string>,
+  createdBy: string,
+  status: "POSTED" | "PENDING",
+) {
+  const missing = [
+    ...new Set(
+      journal.lines
+        .filter((l) => l.key && !roles.has(l.key))
+        .map((l) => l.key!),
+    ),
+  ];
   if (missing.length) throw new MissingRoles(missing);
   if (!isBalanced(journal.lines)) return "skipped" as const; // nothing to post (zero amounts)
 
-  const lines = journal.lines.map((l) => ({ ...l, accountId: l.accountId ?? roles.get(l.key!)! }));
-  await db().$transaction(async (tx: Tx) => {
+  const posted = status === "POSTED";
+  const lines = journal.lines.map((l) => ({
+    ...l,
+    accountId: l.accountId ?? roles.get(l.key!)!,
+  }));
+  {
     const accounts = new Map(
-      (await tx.account.findMany({ where: { id: { in: [...new Set(lines.map((l) => l.accountId))] } }, select: { id: true, code: true, name: true, normalBalance: true } })).map((a) => [a.id, a]),
+      (
+        await tx.account.findMany({
+          where: { id: { in: [...new Set(lines.map((l) => l.accountId))] } },
+          select: { id: true, code: true, name: true, normalBalance: true },
+        })
+      ).map((a) => [a.id, a]),
     );
-    const office = journal.officeId ? await tx.office.findUnique({ where: { id: journal.officeId }, select: { name: true } }) : null;
+    const office = journal.officeId
+      ? await tx.office.findUnique({
+          where: { id: journal.officeId },
+          select: { name: true },
+        })
+      : null;
     const debit = lines.reduce((t, l) => t + l.debit, 0);
     const prefix =
       journal.voucherPrefix ??
-      (type.startsWith("SUPPLIER_PAYMENT") ? "CP" : type.startsWith("SALES_COLLECTION") ? "BR" : "JV");
-    const voucherNumber = await nextMonthlyDocNo(prefix, office?.name, journal.date, async (stem) =>
-      (
-        await tx.journalVoucher.findFirst({
-          where: { voucherNumber: { startsWith: stem } },
-          orderBy: { voucherNumber: "desc" },
-          select: { voucherNumber: true },
-        })
-      )?.voucherNumber,
+      (type.startsWith("SUPPLIER_PAYMENT")
+        ? "CP"
+        : type.startsWith("SALES_COLLECTION")
+          ? "BR"
+          : "JV");
+    const voucherNumber = await nextMonthlyDocNo(
+      prefix,
+      office?.name,
+      journal.date,
+      async (stem) =>
+        (
+          await tx.journalVoucher.findFirst({
+            where: { voucherNumber: { startsWith: stem } },
+            orderBy: { voucherNumber: "desc" },
+            select: { voucherNumber: true },
+          })
+        )?.voucherNumber,
     );
-    const narration = journal.narrationForVoucher ? journal.narrationForVoucher(voucherNumber) : journal.narration;
+    const narration = journal.narrationForVoucher
+      ? journal.narrationForVoucher(voucherNumber)
+      : journal.narration;
     const partnerForLine = (l: (typeof lines)[number]) => {
       if (l.partnerId && l.partnerType) {
-        return { partnerType: l.partnerType, partnerId: l.partnerId, partnerName: l.partnerName ?? null };
+        return {
+          partnerType: l.partnerType,
+          partnerId: l.partnerId,
+          partnerName: l.partnerName ?? null,
+        };
       }
       if (journal.partner && (l.key === "RECEIVABLE" || l.key === "PAYABLE")) {
-        return { partnerType: journal.partner.type, partnerId: journal.partner.id, partnerName: journal.partner.name };
+        return {
+          partnerType: journal.partner.type,
+          partnerId: journal.partner.id,
+          partnerName: journal.partner.name,
+        };
       }
       return { partnerType: null, partnerId: null, partnerName: null };
     };
@@ -709,11 +1113,11 @@ async function writeVoucher(type: string, sourceId: string, journal: Journal, ro
         totalDebit: debit,
         totalCredit: debit,
         amount: debit,
-        status: "POSTED",
+        status,
         createdBy,
         preparedBy: createdBy,
-        approvedBy: createdBy,
-        postedAt: new Date(),
+        approvedBy: posted ? createdBy : null,
+        postedAt: posted ? new Date() : null,
         sourceType: type,
         sourceId,
         lines: {
@@ -734,14 +1138,89 @@ async function writeVoucher(type: string, sourceId: string, journal: Journal, ro
         },
       },
     });
-    for (const l of lines) {
-      const account = accounts.get(l.accountId);
-      if (!account) continue;
-      const change = account.normalBalance === "DEBIT" ? l.debit - l.credit : l.credit - l.debit;
-      await tx.account.update({ where: { id: l.accountId }, data: { currentBalance: { increment: change } } });
+    if (posted) {
+      for (const l of lines) {
+        const account = accounts.get(l.accountId);
+        if (!account) continue;
+        const change =
+          account.normalBalance === "DEBIT"
+            ? l.debit - l.credit
+            : l.credit - l.debit;
+        await tx.account.update({
+          where: { id: l.accountId },
+          data: { currentBalance: { increment: change } },
+        });
+      }
     }
-  });
+  }
   return "posted" as const;
+}
+
+/**
+ * An advance collection waiting for approval: its voucher is written PENDING so
+ * it shows in Multilayer Approval › Journal Voucher. Returns false when the
+ * posting roles are not mapped yet (the advance still waits; the voucher is
+ * posted by the sweep once it is approved).
+ */
+export async function createPendingCollectionVoucher(
+  tx: Tx,
+  collectionId: string,
+  createdBy: string,
+): Promise<boolean> {
+  const collection = await tx.salesCollection.findUniqueOrThrow({
+    where: { id: collectionId },
+    select: COLLECTION_SELECT,
+  });
+  const roles = new Map(
+    (await tx.postingAccount.findMany()).map((p) => [p.key, p.accountId]),
+  );
+  try {
+    return (
+      (await writeVoucherTx(
+        tx,
+        "SALES_COLLECTION",
+        collectionId,
+        collectionJournal(collection),
+        roles,
+        createdBy,
+        "PENDING",
+      )) === "posted"
+    );
+  } catch (error) {
+    if (error instanceof MissingRoles) return false;
+    throw error;
+  }
+}
+
+/** Posts a document's PENDING voucher (after its last approval): balances move now. */
+export async function postPendingVoucher(
+  tx: Tx,
+  sourceType: string,
+  sourceId: string,
+  approvedBy: string,
+): Promise<void> {
+  const voucher = await tx.journalVoucher.findUnique({
+    where: { sourceType_sourceId: { sourceType, sourceId } },
+    select: { id: true, status: true },
+  });
+  if (!voucher || voucher.status !== "PENDING") return;
+  const res = await tx.journalVoucher.update({
+    where: { id: voucher.id },
+    data: { status: "POSTED", approvedBy, postedAt: new Date() },
+    include: { lines: true },
+  });
+  await applyVoucherLinesToAccounts(tx, res.lines, 1);
+}
+
+/** Drops a document's PENDING voucher (rejected before it was posted). */
+export async function dropPendingVoucher(
+  tx: Tx,
+  sourceType: string,
+  sourceId: string,
+): Promise<void> {
+  await tx.journalVoucher.deleteMany({
+    where: { sourceType, sourceId, status: "PENDING" },
+  });
 }
 
 export interface PostingRun {
@@ -752,7 +1231,9 @@ export interface PostingRun {
 }
 
 /** Posts every document not posted yet (and reverses cancelled ones). Safe to run at any time. */
-export async function postPendingDocuments(createdBy = "System (auto-posting)"): Promise<PostingRun> {
+export async function postPendingDocuments(
+  createdBy = "System (auto-posting)",
+): Promise<PostingRun> {
   const roles = await mapping();
   const result: PostingRun = { posted: {}, missing: [], failed: 0 };
   const missing = new Set<PostingKey>();
@@ -762,11 +1243,24 @@ export async function postPendingDocuments(createdBy = "System (auto-posting)"):
     let count = 0;
     for (const doc of await source.pending(posted)) {
       try {
-        if ((await writeVoucher(source.type, doc.id, doc.journal, roles, createdBy)) === "posted") count++;
+        if (
+          (await writeVoucher(
+            source.type,
+            doc.id,
+            doc.journal,
+            roles,
+            createdBy,
+          )) === "posted"
+        )
+          count++;
       } catch (error) {
-        if (error instanceof MissingRoles) error.keys.forEach((k) => missing.add(k));
+        if (error instanceof MissingRoles)
+          error.keys.forEach((k) => missing.add(k));
         // Another sweep posted it first (unique source): nothing to do.
-        else if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+        else if (!(
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === "P2002"
+        )) {
           result.failed++;
           console.error("[posting]", source.type, doc.id, error);
         }
@@ -774,24 +1268,44 @@ export async function postPendingDocuments(createdBy = "System (auto-posting)"):
     }
     if (source.cancelled) {
       const reversed = new Set(await postedIds(`${source.type}_CANCEL`));
-      for (const id of (await source.cancelled(posted)).filter((id) => !reversed.has(id))) {
+      for (const id of (await source.cancelled(posted)).filter(
+        (id) => !reversed.has(id),
+      )) {
         const original = await db().journalVoucher.findUnique({
-          where: { sourceType_sourceId: { sourceType: source.type, sourceId: id } },
+          where: {
+            sourceType_sourceId: { sourceType: source.type, sourceId: id },
+          },
           include: { lines: true },
         });
         if (!original) continue;
-        const lines: RuleLine[] = reverse(original.lines.map((l) => ({ accountId: l.accountId ?? undefined, debit: num(l.debit), credit: num(l.credit), narration: l.narration ?? undefined })));
+        const lines: RuleLine[] = reverse(
+          original.lines.map((l) => ({
+            accountId: l.accountId ?? undefined,
+            debit: num(l.debit),
+            credit: num(l.credit),
+            narration: l.narration ?? undefined,
+          })),
+        );
         try {
           await writeVoucher(
             `${source.type}_CANCEL`,
             id,
-            { date: new Date(), number: original.referenceNumber ?? original.voucherNumber, narration: `Cancelled: ${original.narration}`, officeId: original.officeId, lines },
+            {
+              date: new Date(),
+              number: original.referenceNumber ?? original.voucherNumber,
+              narration: `Cancelled: ${original.narration}`,
+              officeId: original.officeId,
+              lines,
+            },
             roles,
             createdBy,
           );
           count++;
         } catch (error) {
-          if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+          if (!(
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === "P2002"
+          )) {
             result.failed++;
             console.error("[posting]", `${source.type}_CANCEL`, id, error);
           }
@@ -800,7 +1314,10 @@ export async function postPendingDocuments(createdBy = "System (auto-posting)"):
     }
     if (count) result.posted[source.type] = count;
   }
-  result.missing = [...missing].map((key) => ({ key, label: POSTING_KEYS[key] }));
+  result.missing = [...missing].map((key) => ({
+    key,
+    label: POSTING_KEYS[key],
+  }));
   return result;
 }
 
@@ -808,29 +1325,61 @@ export async function postPendingDocuments(createdBy = "System (auto-posting)"):
 export async function postingStatus() {
   const [roles, accounts] = await Promise.all([
     db().postingAccount.findMany(),
-    db().account.findMany({ where: { isGroup: false, status: "ACTIVE" }, select: { id: true, code: true, name: true, accountType: true }, orderBy: { code: "asc" } }),
+    db().account.findMany({
+      where: { isGroup: false, status: "ACTIVE" },
+      select: { id: true, code: true, name: true, accountType: true },
+      orderBy: { code: "asc" },
+    }),
   ]);
-  const waiting: { type: string; label: string; waiting: number; posted: number }[] = [];
+  const waiting: {
+    type: string;
+    label: string;
+    waiting: number;
+    posted: number;
+  }[] = [];
   for (const source of SOURCES) {
     const posted = await postedIds(source.type);
-    waiting.push({ type: source.type, label: source.label, waiting: (await source.pending(posted)).length, posted: posted.length });
+    waiting.push({
+      type: source.type,
+      label: source.label,
+      waiting: (await source.pending(posted)).length,
+      posted: posted.length,
+    });
   }
   return {
-    roles: (Object.keys(POSTING_KEYS) as PostingKey[]).map((key) => ({ key, label: POSTING_KEYS[key], accountId: roles.find((r) => r.key === key)?.accountId ?? null })),
+    roles: (Object.keys(POSTING_KEYS) as PostingKey[]).map((key) => ({
+      key,
+      label: POSTING_KEYS[key],
+      accountId: roles.find((r) => r.key === key)?.accountId ?? null,
+    })),
     accounts,
     sources: waiting,
   };
 }
 
-export async function savePostingRoles(input: Record<string, string | null>, updatedBy: string) {
-  const keys = Object.keys(input).filter((k): k is PostingKey => k in POSTING_KEYS);
-  const accountIds = [...new Set(keys.map((k) => input[k]).filter((v): v is string => !!v))];
-  const found = await db().account.count({ where: { id: { in: accountIds }, isGroup: false } });
-  if (found !== accountIds.length) throw badRequest("Choose ledger accounts (not group accounts).");
+export async function savePostingRoles(
+  input: Record<string, string | null>,
+  updatedBy: string,
+) {
+  const keys = Object.keys(input).filter(
+    (k): k is PostingKey => k in POSTING_KEYS,
+  );
+  const accountIds = [
+    ...new Set(keys.map((k) => input[k]).filter((v): v is string => !!v)),
+  ];
+  const found = await db().account.count({
+    where: { id: { in: accountIds }, isGroup: false },
+  });
+  if (found !== accountIds.length)
+    throw badRequest("Choose ledger accounts (not group accounts).");
   await db().$transaction(
     keys.map((key) =>
       input[key]
-        ? db().postingAccount.upsert({ where: { key }, create: { key, accountId: input[key]!, updatedBy }, update: { accountId: input[key]!, updatedBy } })
+        ? db().postingAccount.upsert({
+            where: { key },
+            create: { key, accountId: input[key]!, updatedBy },
+            update: { accountId: input[key]!, updatedBy },
+          })
         : db().postingAccount.deleteMany({ where: { key } }),
     ),
   );
