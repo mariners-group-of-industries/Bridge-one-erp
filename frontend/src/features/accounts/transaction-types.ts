@@ -1,3 +1,4 @@
+
 /**
  * Journal transaction types, named as iBOS names them. Vouchers posted
  * automatically carry their source document type (src/lib/accounting/posting.service.ts),

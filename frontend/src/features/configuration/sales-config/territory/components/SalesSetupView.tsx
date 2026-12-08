@@ -99,8 +99,9 @@ export function SalesSetupView({ initialTab }: { initialTab?: string }) {
           <>
             {data && (
               // Fixed widths: the control class is full width by default.
-              <div className="flex items-center gap-2">
-                <div className="w-44 shrink-0">
+              // Phones: the two pickers share one row half and half.
+              <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+                <div className="min-w-0 sm:w-44 sm:shrink-0">
                 <Select
                   aria-label="Business unit"
                   title="Business unit"
@@ -117,7 +118,7 @@ export function SalesSetupView({ initialTab }: { initialTab?: string }) {
                   }}
                 />
                 </div>
-                <div className="w-52 shrink-0">
+                <div className="min-w-0 sm:w-52 sm:shrink-0">
                 <Select
                   aria-label="Office"
                   title="Office"

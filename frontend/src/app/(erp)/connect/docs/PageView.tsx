@@ -15,9 +15,9 @@ import {
 
 export default function BrgConnectDocsPage() {
   return (
-    <div className="p-6 space-y-8 max-w-6xl mx-auto">
+    <div className="p-4 sm:p-6 space-y-8 max-w-6xl mx-auto">
       {/* Header */}
-      <div data-sticky-head className="sticky top-14 z-20 -mx-6 -mt-6 px-6 pt-6 pb-2 bg-canvas">
+      <div data-sticky-head className="sticky top-14 z-20 -mx-4 -mt-4 px-4 pt-4 pb-2 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 bg-canvas">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-line">
           <div>
             <div className="flex items-center gap-2">

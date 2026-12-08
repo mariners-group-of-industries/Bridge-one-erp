@@ -134,7 +134,7 @@ export function PermissionGroupListView() {
               <table className="data-grid w-full min-w-max">
                 <thead>
                   <tr>
-                    {["SL", "Action", "Group Name", "Code", "Status", "Permissions", "Users", "Created By", "Created At", "Updated At"].map((h) => (
+                    {["SL", "Group Name", "Code", "Status", "Permissions", "Users", "Created By", "Created At", "Updated At", "Action"].map((h) => (
                       <th key={h} scope="col" className="px-2.5 py-2 text-left whitespace-nowrap">
                         {h}
                       </th>
@@ -145,6 +145,26 @@ export function PermissionGroupListView() {
                   {shown.rows.map((row, index) => (
                     <tr key={row.id}>
                       <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap">
+                        <Link href={securityPaths.permissionGroupEdit(row.id)} className="font-medium text-accent-strong hover:underline dark:text-accent">
+                          {row.name}
+                        </Link>
+                        {row.description && <p className="max-w-80 truncate text-xs text-ink-faint">{row.description}</p>}
+                      </td>
+                      <td className="px-2.5 py-2 font-mono text-xs whitespace-nowrap">{row.code}</td>
+                      <td className="px-2.5 py-2">
+                        <Indicator color={row.status === "ACTIVE" ? "green" : "gray"}>{row.status === "ACTIVE" ? "Active" : "Inactive"}</Indicator>
+                        {row.fullAccess && (
+                          <Indicator color="orange" className="ml-1">
+                            Full access
+                          </Indicator>
+                        )}
+                      </td>
+                      <td className="px-2.5 py-2 text-right tabular-nums">{row.permissionCount}</td>
+                      <td className="px-2.5 py-2 text-right tabular-nums">{row.userCount}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap">{row.createdBy ?? <span className="text-ink-faint">—</span>}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{dateTime(row.createdAt)}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{dateTime(row.updatedAt)}</td>
                       <td className="px-1.5 py-1">
                         <div className="flex items-center gap-1">
                           <Link href={securityPaths.permissionGroupEdit(row.id)} title={mayEdit ? "Edit" : "View"} aria-label={`${mayEdit ? "Edit" : "View"} ${row.name}`} className={cn(buttonClasses("ghost", "icon"), "hover:bg-accent-soft hover:text-accent-strong")}>
@@ -188,26 +208,6 @@ export function PermissionGroupListView() {
                           )}
                         </div>
                       </td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">
-                        <Link href={securityPaths.permissionGroupEdit(row.id)} className="font-medium text-accent-strong hover:underline dark:text-accent">
-                          {row.name}
-                        </Link>
-                        {row.description && <p className="max-w-80 truncate text-xs text-ink-faint">{row.description}</p>}
-                      </td>
-                      <td className="px-2.5 py-2 font-mono text-xs whitespace-nowrap">{row.code}</td>
-                      <td className="px-2.5 py-2">
-                        <Indicator color={row.status === "ACTIVE" ? "green" : "gray"}>{row.status === "ACTIVE" ? "Active" : "Inactive"}</Indicator>
-                        {row.fullAccess && (
-                          <Indicator color="orange" className="ml-1">
-                            Full access
-                          </Indicator>
-                        )}
-                      </td>
-                      <td className="px-2.5 py-2 text-right tabular-nums">{row.permissionCount}</td>
-                      <td className="px-2.5 py-2 text-right tabular-nums">{row.userCount}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">{row.createdBy ?? <span className="text-ink-faint">—</span>}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{dateTime(row.createdAt)}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{dateTime(row.updatedAt)}</td>
                     </tr>
                   ))}
                 </tbody>

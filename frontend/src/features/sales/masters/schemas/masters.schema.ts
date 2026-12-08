@@ -168,6 +168,8 @@ export const optionalBusinessUnitQuerySchema = z.object({ businessUnitId: z.guid
 
 export interface OfficeOption {
   id: string;
+  /** Office serial code (1101…); null when not set. */
+  code?: string | null;
   name: string;
   address: string;
   businessUnitId: string;

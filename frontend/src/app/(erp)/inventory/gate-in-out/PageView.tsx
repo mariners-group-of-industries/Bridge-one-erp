@@ -320,7 +320,6 @@ export default function GateInOutPage() {
             <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
               <tr>
                 <th className="px-2.5 py-2 border-b border-line w-12 text-center">SL</th>
-                <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                 <th className="px-2.5 py-2 border-b border-line w-36">Gate Pass No</th>
                 <th className="px-2.5 py-2 border-b border-line w-28">Ref Type</th>
                 <th className="px-2.5 py-2 border-b border-line w-32">Ref No</th>
@@ -331,6 +330,7 @@ export default function GateInOutPage() {
                 <th className="px-2.5 py-2 border-b border-line">Party / Supplier</th>
                 <th className="px-2.5 py-2 border-b border-line">Purpose</th>
                 <th className="px-2.5 py-2 border-b border-line w-20 text-center">Status</th>
+                <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -348,16 +348,6 @@ export default function GateInOutPage() {
                   <tr key={row.sl} className="hover:bg-canvas/80 transition-colors">
                     <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                       {row.sl}
-                    </td>
-                    <td className="px-2.5 py-2 border-b border-line text-center">
-                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
-                        <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="View">
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
                     </td>
                     <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
                       {row.gatePassNo}
@@ -392,6 +382,16 @@ export default function GateInOutPage() {
                         {row.status}
                       </span>
                     </td>
+                    <td className="px-2.5 py-2 border-b border-line text-center">
+                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
+                        <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="View">
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))
               )}
@@ -406,7 +406,6 @@ export default function GateInOutPage() {
             <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
               <tr>
                 <th className="px-2.5 py-2 border-b border-line w-12 text-center">SL</th>
-                <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                 <th className="px-2.5 py-2 border-b border-line w-36">Gate Pass No</th>
                 <th className="px-2.5 py-2 border-b border-line w-28">Ref Type</th>
                 <th className="px-2.5 py-2 border-b border-line w-32">Ref No</th>
@@ -417,6 +416,7 @@ export default function GateInOutPage() {
                 <th className="px-2.5 py-2 border-b border-line">Destination / Party</th>
                 <th className="px-2.5 py-2 border-b border-line">Purpose</th>
                 <th className="px-2.5 py-2 border-b border-line w-20 text-center">Status</th>
+                <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -434,16 +434,6 @@ export default function GateInOutPage() {
                   <tr key={row.sl} className="hover:bg-canvas/80 transition-colors">
                     <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                       {row.sl}
-                    </td>
-                    <td className="px-2.5 py-2 border-b border-line text-center">
-                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
-                        <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="View">
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
                     </td>
                     <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
                       {row.gatePassNo}
@@ -478,6 +468,16 @@ export default function GateInOutPage() {
                         {row.status}
                       </span>
                     </td>
+                    <td className="px-2.5 py-2 border-b border-line text-center">
+                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
+                        <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="View">
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))
               )}
@@ -492,7 +492,6 @@ export default function GateInOutPage() {
             <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
               <tr>
                 <th className="px-2.5 py-2 border-b border-line w-12 text-center">SL</th>
-                <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
                 <th className="px-2.5 py-2 border-b border-line w-32">Pass No</th>
                 <th className="px-2.5 py-2 border-b border-line w-24">Date</th>
                 <th className="px-2.5 py-2 border-b border-line w-20">In Time</th>
@@ -505,6 +504,7 @@ export default function GateInOutPage() {
                 <th className="px-2.5 py-2 border-b border-line">Purpose</th>
                 <th className="px-2.5 py-2 border-b border-line w-16 text-center">Badge</th>
                 <th className="px-2.5 py-2 border-b border-line w-20 text-center">Status</th>
+                <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -522,26 +522,6 @@ export default function GateInOutPage() {
                   <tr key={row.sl} className="hover:bg-canvas/80 transition-colors">
                     <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                       {row.sl}
-                    </td>
-                    <td className="px-2.5 py-2 border-b border-line text-center">
-                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
-                        {row.status === "Inside" && (
-                          <button title={!perms.edit ? needsPermission("edit") : undefined}
-                            type="button"
-                            disabled={(exitingId === row.id) || !perms.edit}
-                            onClick={() => markExit(row)}
-                            className="px-1.5 py-0.5 rounded bg-slate-700 text-white text-[11px] font-semibold disabled:opacity-50"
-                          >
-                            Mark Exit
-                          </button>
-                        )}
-                        <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="View">
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
                     </td>
                     <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
                       {row.visitorPassNo}
@@ -586,6 +566,26 @@ export default function GateInOutPage() {
                       >
                         {row.status}
                       </span>
+                    </td>
+                    <td className="px-2.5 py-2 border-b border-line text-center">
+                      <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
+                        {row.status === "Inside" && (
+                          <button title={!perms.edit ? needsPermission("edit") : undefined}
+                            type="button"
+                            disabled={(exitingId === row.id) || !perms.edit}
+                            onClick={() => markExit(row)}
+                            className="px-1.5 py-0.5 rounded bg-slate-700 text-white text-[11px] font-semibold disabled:opacity-50"
+                          >
+                            Mark Exit
+                          </button>
+                        )}
+                        <button type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="View">
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-1 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

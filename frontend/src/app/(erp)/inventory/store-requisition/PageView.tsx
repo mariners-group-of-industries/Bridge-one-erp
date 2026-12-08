@@ -346,7 +346,6 @@ export default function StoreRequisitionPage() {
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
                   <th className="px-2.5 py-2 border-b border-line w-12 text-center">SL</th>
-                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                   <th className="px-2.5 py-2 border-b border-line w-36">Requisition Code</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">User Type</th>
@@ -354,6 +353,7 @@ export default function StoreRequisitionPage() {
                   <th className="px-2.5 py-2 border-b border-line">Remarks</th>
                   <th className="px-2.5 py-2 border-b border-line w-24 text-center">Status</th>
                   <th className="px-2.5 py-2 border-b border-line w-32">Review Comment</th>
+                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -371,6 +371,27 @@ export default function StoreRequisitionPage() {
                     <tr key={row.id} className="hover:bg-canvas/80 transition-colors">
                       <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                         {row.sl}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
+                        {row.reqCode}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
+                        {row.date}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
+                        {row.userType}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
+                        {row.user}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line text-ink">
+                        {row.remarks}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line text-center">
+                        {renderStatus(row.status)}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
+                        {row.reviewComment}
                       </td>
                       <td className="px-2.5 py-2 border-b border-line text-center">
                         <div className="row-actions flex items-center justify-center gap-1 text-ink-muted">
@@ -413,27 +434,6 @@ export default function StoreRequisitionPage() {
                           </button>
                         </div>
                       </td>
-                      <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
-                        {row.reqCode}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
-                        {row.date}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
-                        {row.userType}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
-                        {row.user}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-ink">
-                        {row.remarks}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-center">
-                        {renderStatus(row.status)}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-ink-muted">
-                        {row.reviewComment}
-                      </td>
                     </tr>
                   ))
                 )}
@@ -453,7 +453,6 @@ export default function StoreRequisitionPage() {
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
                   <th className="px-2.5 py-2 border-b border-line w-12 text-center">SL</th>
-                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Actions</th>
                   <th className="px-2.5 py-2 border-b border-line w-32">Item Code</th>
                   <th className="px-2.5 py-2 border-b border-line">Item Name</th>
                   <th className="px-2.5 py-2 border-b border-line">Item Category</th>
@@ -461,6 +460,7 @@ export default function StoreRequisitionPage() {
                   <th className="px-2.5 py-2 border-b border-line w-28 text-right">Total Req. Qty</th>
                   <th className="px-2.5 py-2 border-b border-line w-28 text-right">Issued Qty</th>
                   <th className="px-2.5 py-2 border-b border-line w-28 text-right">Pending Qty</th>
+                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -478,17 +478,6 @@ export default function StoreRequisitionPage() {
                     <tr key={row.sl} className="hover:bg-canvas/80 transition-colors">
                       <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                         {row.sl}
-                      </td>
-                      <td className="px-2.5 py-2 border-b border-line text-center">
-                        <div className="row-actions flex items-center justify-center">
-                          <button
-                            type="button"
-                            className="p-1 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted"
-                            title="View"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
                       </td>
                       <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink">
                         {row.itemCode}
@@ -510,6 +499,17 @@ export default function StoreRequisitionPage() {
                       </td>
                       <td className="px-2.5 py-2 border-b border-line text-right font-mono text-amber-700 dark:text-amber-300 font-medium">
                         {row.pendingQty.toFixed(2)}
+                      </td>
+                      <td className="px-2.5 py-2 border-b border-line text-center">
+                        <div className="row-actions flex items-center justify-center">
+                          <button
+                            type="button"
+                            className="p-1 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted"
+                            title="View"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))

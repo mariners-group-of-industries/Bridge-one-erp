@@ -4,7 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { fromDbDate, toDbDate } from "@/features/sales/lib/dates";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
-import { companyDocumentNumber } from "@/features/sales/lib/sequence";
+import { officeDocumentNumber, warehouseOfficeId } from "@/features/sales/lib/sequence";
 import { assertStockAvailable, lockWarehouse, requireWarehouse } from "@/features/sales/deliveries/services/stock.service";
 import {
   counterPatchSchema,
@@ -18,7 +18,7 @@ import {
   type PosSale,
   type PosTable,
 } from "../schemas/pos.schema";
-import { setupRecordsForUnit } from "./pos-setup.service";
+import { posBusinessUnitIds, setupRecordsForUnit } from "./pos-setup.service";
 import { assertCounterDevice, deviceCounts } from "./pos-devices.service";
 import { commitPromotionUsage, lockPromotionUsage, pointsBalance, priceSale, releasePromotionUsage } from "./pos-promotions";
 
@@ -67,6 +67,8 @@ export async function requireCounter(actor: Actor, id: string) {
 export async function createCounter(actor: Actor, raw: unknown): Promise<PosCounter> {
   const input = counterSchema.parse(raw);
   const warehouse = await requireWarehouse(actor, input.warehouseId);
+  const enabledUnits = await posBusinessUnitIds(actor, warehouse.businessUnitId);
+  if (enabledUnits.length === 0) throw badRequest("POS is not enabled for this business unit.");
   const created = await db().$transaction(async (tx) => {
     // Codes count up per business unit: 11, 12, 13 …
     const count = await tx.posCounter.count({ where: { businessUnitId: warehouse.businessUnitId } });
@@ -206,7 +208,7 @@ export async function createSale(
     await assertStockAvailable(tx, counter.warehouseId, needs, new Map(items.map((i) => [i.id, i.name])));
 
     const date = today();
-    const number = await companyDocumentNumber(tx, counter.businessUnitId, "POS_SALE", "POS-", date);
+    const number = await officeDocumentNumber(tx, { businessUnitId: counter.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_SALE", prefix: "POS-", date });
     const sale = await tx.posSale.create({
       data: {
         businessUnitId: counter.businessUnitId,
@@ -371,19 +373,23 @@ export async function counterCatalog(actor: Actor, counterId: string) {
   const [items, stock] = await Promise.all([
     db().item.findMany({
       where: { businessUnitId: counter.businessUnitId, isActive: true },
-      select: { id: true, code: true, name: true, uom: true, salesRate: true, category: { select: { name: true } } },
+      select: { id: true, code: true, name: true, uom: true, itemType: true, salesRate: true, category: { select: { name: true } } },
       orderBy: { name: "asc" },
     }),
     db().stockEntry.groupBy({ by: ["itemId"], where: { warehouseId: counter.warehouseId }, _sum: { qty: true } }),
   ]);
   const onHand = new Map(stock.map((s) => [s.itemId, Math.round(num(s._sum.qty) * 1000) / 1000]));
-  return items.map((i) => ({
-    id: i.id,
-    code: i.code,
-    name: i.name,
-    uom: i.uom,
-    category: i.category?.name ?? "Uncategorised",
-    rate: num(i.salesRate),
-    inStock: onHand.get(i.id) ?? 0,
-  }));
+  return items.map((i) => {
+    const service = isServiceItem(i.itemType);
+    return {
+      id: i.id,
+      code: i.code,
+      name: i.name,
+      uom: i.uom,
+      category: i.category?.name ?? "Uncategorised",
+      rate: num(i.salesRate),
+      isService: service,
+      inStock: service ? 999_999 : (onHand.get(i.id) ?? 0),
+    };
+  });
 }

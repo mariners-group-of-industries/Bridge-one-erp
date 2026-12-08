@@ -49,19 +49,19 @@ describe("orderTotals", () => {
     { qty: 200, unitPrice: 46.7, discountPercent: 0, vatPercent: 0, aitPercent: 0 },
   ];
 
-  it("shows the VAT inside VAT-inclusive prices without taking it out", () => {
+  it("carves VAT out of VAT-inclusive prices", () => {
     const totals = orderTotals(lines, { priceIncludesVat: true, discountAmount: 0, deliveryCharge: 0, unloadingCharge: 0 });
-    expect(totals.lines[0]).toMatchObject({ grossAmount: 7008, lineTotal: 7008, baseAmount: 7008, vatAmount: 914.09, aitAmount: 0 });
-    expect(totals).toMatchObject({ totalQty: 680, itemsTotal: 16348, itemsBase: 16348, vatAmount: 914.09, salesTotal: 16348 });
+    expect(totals.lines[0]).toMatchObject({ grossAmount: 7008, lineTotal: 7008, baseAmount: 6093.91, vatAmount: 914.09, aitAmount: 0 });
+    expect(totals).toMatchObject({ totalQty: 680, itemsTotal: 16348, itemsBase: 15433.91, vatAmount: 914.09, salesTotal: 16348 });
   });
 
-  it("shows VAT and AIT of exclusive prices without adding them, then discount and charges", () => {
+  it("adds VAT and AIT on top of exclusive prices, then discount and charges", () => {
     const totals = orderTotals(
       [{ qty: 10, unitPrice: 100, discountPercent: 10, vatPercent: 15, aitPercent: 2 }],
       { priceIncludesVat: false, discountAmount: 53, deliveryCharge: 100, unloadingCharge: 50 },
     );
-    expect(totals.lines[0]).toMatchObject({ grossAmount: 1000, netUnitPrice: 90, baseAmount: 900, vatAmount: 135, aitAmount: 18, lineTotal: 900 });
-    expect(totals.salesTotal).toBe(900 - 53 + 150);
+    expect(totals.lines[0]).toMatchObject({ grossAmount: 1000, netUnitPrice: 90, baseAmount: 900, vatAmount: 135, aitAmount: 18, lineTotal: 1053 });
+    expect(totals.salesTotal).toBe(1053 - 53 + 150);
   });
 
   it("never lets rounding push AIT below zero (VAT-inclusive)", () => {
@@ -71,7 +71,7 @@ describe("orderTotals", () => {
       deliveryCharge: 0,
       unloadingCharge: 0,
     }).lines;
-    expect(line).toMatchObject({ lineTotal: 1460, baseAmount: 1460, vatAmount: 190.43, aitAmount: 0 });
+    expect(line).toMatchObject({ lineTotal: 1460, baseAmount: 1269.57, vatAmount: 190.43, aitAmount: 0 });
   });
 
   it("converts to the alt. unit", () => {
@@ -392,7 +392,7 @@ describe("sales orders", () => {
       version: draft.updatedAt,
       data: input({ priceIncludesVat: false, deliveryCharge: 200, lines: [input().lines[0]] }),
     });
-    expect(edited).toMatchObject({ itemsTotal: 7008, salesTotal: 7208 });
+    expect(edited).toMatchObject({ itemsTotal: 8059.2, salesTotal: 8259.2 });
     await expect(updateOrder(adminActor, draft.id, { version: draft.updatedAt, data: input() })).rejects.toMatchObject({
       status: 409,
       message: expect.stringContaining("Someone else"),

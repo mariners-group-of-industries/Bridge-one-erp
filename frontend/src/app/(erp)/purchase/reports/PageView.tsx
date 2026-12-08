@@ -446,7 +446,7 @@ export default function PurchaseReportsPage() {
             </label>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 [&>button]:whitespace-nowrap">
             <button
               type="button"
               onClick={() => refetch()}

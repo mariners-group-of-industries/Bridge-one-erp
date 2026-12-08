@@ -359,18 +359,23 @@ function ItemsTab({ search, filters, refresh, onRefresh }: { search: string; fil
           <thead className="sticky top-0 z-10">
             <tr>
               <th scope="col" className="w-12 px-2.5 py-2 text-left">SL</th>
-              <th scope="col" className="px-2.5 py-2 text-center">Action</th>
               {COLUMNS.map((column) => (
                 <th key={column.header} scope="col" className="px-2.5 py-2 text-left">
                   {column.header}
                 </th>
               ))}
+              <th scope="col" className="px-2.5 py-2 text-center">Action</th>
             </tr>
           </thead>
           <tbody>
             {shown.rows.map((row, index) => (
               <tr key={row.id}>
                 <td className="px-2.5 py-2 text-right text-ink-faint tabular-nums">{startIndex + index + 1}</td>
+                {COLUMNS.map((column) => (
+                  <td key={column.header} className={cn("px-2.5 py-2", column.className)}>
+                    {column.cell(row)}
+                  </td>
+                ))}
                 <td className="px-1.5 py-1">
                   <div className="flex items-center justify-center gap-1">
                     <button
@@ -401,11 +406,6 @@ function ItemsTab({ search, filters, refresh, onRefresh }: { search: string; fil
                     </Link>
                   </div>
                 </td>
-                {COLUMNS.map((column) => (
-                  <td key={column.header} className={cn("px-2.5 py-2", column.className)}>
-                    {column.cell(row)}
-                  </td>
-                ))}
               </tr>
             ))}
           </tbody>

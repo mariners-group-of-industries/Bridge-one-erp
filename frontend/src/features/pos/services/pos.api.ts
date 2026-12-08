@@ -16,6 +16,7 @@ export interface CatalogItem {
   uom: string;
   category: string;
   rate: number;
+  isService?: boolean;
   inStock: number;
 }
 

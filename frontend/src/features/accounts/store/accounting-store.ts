@@ -209,9 +209,28 @@ function toDateStr(d: unknown): string {
 }
 
 let inFlightSync: Promise<void> | null = null;
+let queuedSync: Promise<void> | null = null;
 
+/**
+ * Reloads the store from the database. A sync already running may have read the
+ * database before a save that just finished, so a call made while one runs
+ * queues one more fresh read after it rather than reusing the stale one.
+ */
 async function syncFromDatabase(): Promise<void> {
   if (typeof window === "undefined") return;
+  if (inFlightSync) {
+    if (!queuedSync) {
+      queuedSync = inFlightSync.then(() => {
+        queuedSync = null;
+        return runSync();
+      });
+    }
+    return queuedSync;
+  }
+  return runSync();
+}
+
+async function runSync(): Promise<void> {
   if (inFlightSync) return inFlightSync;
 
   inFlightSync = (async () => {
@@ -563,7 +582,7 @@ function getFullState(): AccountingState {
 
     toggleAccountStatus: (id) => {
       const target = internalData.accounts.find((a) => a.id === id);
-      const nextStatus = target?.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+      const nextStatus = target?.status?.toUpperCase() === "ACTIVE" ? "INACTIVE" : "ACTIVE";
       updateData((prev) => ({
         ...prev,
         accounts: prev.accounts.map((acc) =>
@@ -623,7 +642,7 @@ function getFullState(): AccountingState {
 
     toggleCoaPermission: (id) => {
       const target = internalData.coaPermissions.find((p) => p.id === id);
-      const nextStatus = target?.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+      const nextStatus = target?.status?.toUpperCase() === "ACTIVE" ? "INACTIVE" : "ACTIVE";
       updateData((prev) => ({
         ...prev,
         coaPermissions: prev.coaPermissions.map((p) =>

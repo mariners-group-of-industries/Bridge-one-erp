@@ -219,10 +219,15 @@ export function PendingApprovalView() {
           ) : list.data.rows.length === 0 ? (
             <EmptyBlock icon={<ClipboardCheck />} title={`No pending ${label} applications`} />
           ) : (
-            <Grid headers={["SL", "Action", ...list.data.columns.map((c) => c.label)]} loading={list.loading}>
+            <Grid headers={["SL", ...list.data.columns.map((c) => c.label), "Action"]} loading={list.loading}>
               {list.data.rows.map((row, i) => (
                 <tr key={row.id} className={TABLE.row}>
                   <td className={`${TABLE.td} text-right text-ink-faint tabular-nums`}>{i + 1}</td>
+                  {list.data!.columns.map((c) => (
+                    <td key={c.key} className={cn(TABLE.td, c.align === "right" ? "text-right tabular-nums" : c.key === "reason" ? "max-w-72 whitespace-normal" : "whitespace-nowrap")}>
+                      {row[c.key]}
+                    </td>
+                  ))}
                   <td className={`${TABLE.td} px-1 py-1`}>
                     <div className="flex items-center justify-center gap-0.5">
                       <Button variant="ghost" size="icon" className="hover:text-success" title="Approve" aria-label="Approve" disabled={busy} onClick={() => void decide(row.id, "approve")}>
@@ -233,11 +238,6 @@ export function PendingApprovalView() {
                       </Button>
                     </div>
                   </td>
-                  {list.data!.columns.map((c) => (
-                    <td key={c.key} className={cn(TABLE.td, c.align === "right" ? "text-right tabular-nums" : c.key === "reason" ? "max-w-72 whitespace-normal" : "whitespace-nowrap")}>
-                      {row[c.key]}
-                    </td>
-                  ))}
                 </tr>
               ))}
             </Grid>

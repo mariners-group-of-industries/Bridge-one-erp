@@ -60,7 +60,7 @@ export function Tabs<T extends string>({
         role="tablist"
         aria-label={label}
         onKeyDown={onKeyDown}
-        className={cn("flex gap-5 overflow-x-auto overflow-y-hidden border-b border-line px-5", className)}
+        className={cn("flex gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-line px-3 [scrollbar-width:none] sm:gap-5 sm:px-5 [&::-webkit-scrollbar]:hidden", className)}
       >
         {tabs.map((tab) => {
           const selected = tab.id === value;
@@ -79,7 +79,7 @@ export function Tabs<T extends string>({
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(tab.id)}
               className={cn(
-                "-mb-px inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs font-bold tracking-wide whitespace-nowrap uppercase transition-colors focus-visible:outline-2",
+                "-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 text-xs pointer-coarse:min-h-11 font-bold tracking-wide whitespace-nowrap uppercase transition-colors focus-visible:outline-2",
                 !selected && "border-transparent text-ink-faint hover:text-ink",
                 // Both tones use the blue underline of the Purchase module.
                 selected && "border-accent-strong text-accent-strong dark:border-accent dark:text-accent",

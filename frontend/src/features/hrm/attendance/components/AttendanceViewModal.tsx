@@ -72,7 +72,7 @@ export function AttendanceViewModal({
           </div>
 
           {/* Timing details */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="p-3 rounded border border-line bg-surface">
               <div className="flex items-center gap-1.5 text-ink-muted mb-1 font-medium">
                 <Clock className="size-3.5 text-success" />

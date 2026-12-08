@@ -235,7 +235,9 @@ export default function ChartOfAccountsPage() {
     traverse("__ROOT__", 0);
 
     const roots = childMap.get("__ROOT__") || [];
-    const hasStdRoots = roots.some((r) => ["1", "2", "3", "4", "5", "6", "7", "8"].includes(r.code));
+    // Offer the standard 8-group seed only to an empty chart: an imported chart
+    // (e.g. roots 01..08) already has its groups, and seeding beside it duplicates them.
+    const hasStdRoots = roots.length > 0;
 
     return {
       hierarchicalAccounts: flat.filter((item) => {
@@ -405,15 +407,16 @@ export default function ChartOfAccountsPage() {
   };
 
   // Open Create Child modal
-  const handleAddChild = (parent: AccountItem) => {
+  const handleAddChild = (parent: HierarchyNode) => {
     setEditingAccountId(null);
     setModalError("");
     const siblings = childrenByParent.get(parent.code) || [];
     const suggestedSuffix = String(siblings.length + 1).padStart(2, "0");
+    // parent.tier is normalised (imported charts store CLASS/CATEGORY/SUBCATEGORY/ACCOUNT).
     const defaultTier: TierLevel =
-      parent.tierLevel === "Group"
+      parent.tier === "Group"
         ? "Class"
-        : parent.tierLevel === "Class"
+        : parent.tier === "Class"
           ? "Category"
           : "GL";
 
@@ -436,7 +439,7 @@ export default function ChartOfAccountsPage() {
   };
 
   // Open Edit modal
-  const handleEdit = (acc: AccountItem) => {
+  const handleEdit = (acc: HierarchyNode) => {
     setEditingAccountId(acc.id);
     setModalError("");
     setAccountForm({
@@ -444,13 +447,15 @@ export default function ChartOfAccountsPage() {
       name: acc.name,
       parentCode: acc.parentCode || "",
       accountType: acc.accountType,
-      tierLevel: (acc.tierLevel as TierLevel) || (acc.isGroup ? "Group" : "GL"),
+      // Use the normalised tier: a raw "ACCOUNT" tier is not a form option and
+      // would be saved back as a group (isGroup = tier !== "GL").
+      tierLevel: acc.tier,
       accountSubtype: acc.accountSubtype,
       normalBalance: acc.normalBalance,
       openingBalance: acc.openingBalance,
       currency: acc.currency,
-      isGroup: acc.isGroup,
-      status: acc.status,
+      isGroup: acc.tier !== "GL",
+      status: acc.status.toUpperCase() === "INACTIVE" ? "INACTIVE" : "ACTIVE",
       description: acc.description || "",
     });
     setCreateUploadTab("CREATE");
@@ -985,11 +990,11 @@ export default function ChartOfAccountsPage() {
               <thead className="bg-grid-head border-b border-line text-[12px] font-bold text-ink">
                 <tr>
                   <th className="px-3 py-2 w-12 border-r border-line text-center">SL</th>
-                  <th className="px-3 py-2 w-40 border-r border-line text-center print:hidden">Action</th>
                   <th className="px-3 py-2 w-28 border-r border-line">Code</th>
                   <th className="px-4 py-2 border-r border-line">Description</th>
                   <th className="px-3 py-2 w-36 border-r border-line text-right">Amount</th>
                   <th className="px-3 py-2 w-32">Account Type</th>
+                  <th className="px-3 py-2 w-40 border-r border-line text-center print:hidden">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -1022,6 +1027,43 @@ export default function ChartOfAccountsPage() {
                       >
                         <td className="px-3 py-2 text-center text-ink-faint border-r border-line text-[12px] tabular-nums">
                           {index + 1}
+                        </td>
+
+                        <td className="px-3 py-2 text-ink border-r border-line text-xs tabular-nums">
+                          {acc.code}
+                        </td>
+
+                        <td className={`py-2 pr-4 border-r border-line ${paddingLeft}`}>
+                          <span
+                            className={
+                              isGroup
+                                ? "font-semibold text-ink"
+                                : isClass || isCategory
+                                  ? "font-medium text-ink"
+                                  : "text-ink-muted"
+                            }
+                          >
+                            {acc.name}
+                          </span>
+                        </td>
+
+                        <td className="px-3 py-2 text-right text-ink border-r border-line text-xs tabular-nums">
+                          {isGL ? (
+                            <button
+                              type="button"
+                              onClick={() => setLedgerAccount(acc)}
+                              title="View General Ledger transactions"
+                              className="underline decoration-ink-faint hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer tabular-nums"
+                            >
+                              {fmtAmount(acc.rollupBalance)}
+                            </button>
+                          ) : (
+                            <span>{fmtAmount(acc.rollupBalance)}</span>
+                          )}
+                        </td>
+
+                        <td className="px-3 py-2 text-ink-muted text-xs">
+                          {acc.tier}
                         </td>
 
                         <td className="px-3 py-2 text-center border-r border-line print:hidden">
@@ -1064,12 +1106,12 @@ export default function ChartOfAccountsPage() {
                               <button disabled={!perms.edit}
                                 type="button"
                                 onClick={() => toggleAccountStatus(acc.id)}
-                                title={!perms.edit ? needsPermission("edit") : (acc.status === "ACTIVE" ? "Deactivate" : "Activate")}
-                                className={`w-8 h-4 rounded-full transition-colors relative flex items-center px-0.5 cursor-pointer ${acc.status === "ACTIVE" ? "bg-[#2563eb]" : "bg-line-strong"
+                                title={!perms.edit ? needsPermission("edit") : (acc.status.toUpperCase() === "ACTIVE" ? "Deactivate" : "Activate")}
+                                className={`w-8 h-4 rounded-full transition-colors relative flex items-center px-0.5 cursor-pointer ${acc.status.toUpperCase() === "ACTIVE" ? "bg-[#2563eb]" : "bg-line-strong"
                                   } disabled:opacity-40 disabled:cursor-not-allowed`}
                               >
                                 <span
-                                  className={`w-3 h-3 rounded-full bg-surface transition-transform ${acc.status === "ACTIVE" ? "translate-x-4" : "translate-x-0"
+                                  className={`w-3 h-3 rounded-full bg-surface transition-transform ${acc.status.toUpperCase() === "ACTIVE" ? "translate-x-4" : "translate-x-0"
                                     }`}
                                 />
                               </button>
@@ -1091,43 +1133,6 @@ export default function ChartOfAccountsPage() {
                               </button>
                             )}
                           </div>
-                        </td>
-
-                        <td className="px-3 py-2 text-ink border-r border-line text-xs tabular-nums">
-                          {acc.code}
-                        </td>
-
-                        <td className={`py-2 pr-4 border-r border-line ${paddingLeft}`}>
-                          <span
-                            className={
-                              isGroup
-                                ? "font-semibold text-ink"
-                                : isClass || isCategory
-                                  ? "font-medium text-ink"
-                                  : "text-ink-muted"
-                            }
-                          >
-                            {acc.name}
-                          </span>
-                        </td>
-
-                        <td className="px-3 py-2 text-right text-ink border-r border-line text-xs tabular-nums">
-                          {isGL ? (
-                            <button
-                              type="button"
-                              onClick={() => setLedgerAccount(acc)}
-                              title="View General Ledger transactions"
-                              className="underline decoration-ink-faint hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer tabular-nums"
-                            >
-                              {fmtAmount(acc.rollupBalance)}
-                            </button>
-                          ) : (
-                            <span>{fmtAmount(acc.rollupBalance)}</span>
-                          )}
-                        </td>
-
-                        <td className="px-3 py-2 text-ink-muted text-xs">
-                          {acc.tier}
                         </td>
                       </tr>
                     );
@@ -1283,10 +1288,10 @@ export default function ChartOfAccountsPage() {
               <thead className="bg-grid-head border-b border-line text-[12px] font-bold text-ink">
                 <tr>
                   <th className="px-3 py-2 w-16 border-r border-line text-center">SL</th>
-                  <th className="px-3 py-2 w-32 border-r border-line text-center">Action</th>
                   <th className="px-4 py-2 border-r border-line">Employee Name</th>
                   <th className="px-4 py-2 border-r border-line">Voucher Type</th>
                   <th className="px-4 py-2">Account Head</th>
+                  <th className="px-3 py-2 w-32 border-r border-line text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -1301,6 +1306,23 @@ export default function ChartOfAccountsPage() {
                     <tr key={perm.id} className="hover:bg-canvas/70 transition">
                       <td className="px-3 py-2 text-center text-ink-faint border-r border-line tabular-nums">
                         {index + 1}
+                      </td>
+                      <td className="px-4 py-2 font-medium text-ink border-r border-line">
+                        {perm.employeeName}
+                        <span className="text-[11px] text-ink-faint block font-mono">
+                          {perm.employeeId}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2 text-ink-muted border-r border-line">
+                        <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[12px] font-semibold">
+                          {perm.voucherType}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2 text-ink">
+                        <span className="font-mono text-blue-700 dark:text-blue-300 font-semibold mr-1.5">
+                          {perm.accountHeadCode}
+                        </span>
+                        {perm.accountHeadName}
                       </td>
                       <td className="px-3 py-2 text-center border-r border-line">
                         <div className="row-actions flex items-center justify-center gap-2">
@@ -1327,23 +1349,6 @@ export default function ChartOfAccountsPage() {
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      </td>
-                      <td className="px-4 py-2 font-medium text-ink border-r border-line">
-                        {perm.employeeName}
-                        <span className="text-[11px] text-ink-faint block font-mono">
-                          {perm.employeeId}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2 text-ink-muted border-r border-line">
-                        <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[12px] font-semibold">
-                          {perm.voucherType}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2 text-ink">
-                        <span className="font-mono text-blue-700 dark:text-blue-300 font-semibold mr-1.5">
-                          {perm.accountHeadCode}
-                        </span>
-                        {perm.accountHeadName}
                       </td>
                     </tr>
                   ))
@@ -1395,7 +1400,7 @@ export default function ChartOfAccountsPage() {
 
           {createUploadTab === "CREATE" ? (
             <form onSubmit={handleSaveAccount} className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Account Code *
@@ -1449,7 +1454,7 @@ export default function ChartOfAccountsPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Parent Account
@@ -1490,7 +1495,7 @@ export default function ChartOfAccountsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
                     Opening Balance

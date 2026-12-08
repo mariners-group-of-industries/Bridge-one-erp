@@ -295,32 +295,6 @@ function ApprovedOrdersTab({ today, search, onQuery }: { today: string; search: 
   const columns: Column<ApprovedOrderRow>[] = [
     { id: "sl", header: "SL", cell: (_row, index) => <span className="tabular-nums">{index + 1}</span>, className: "w-10 text-center" },
     {
-      id: "actions",
-      header: "Action",
-      cell: (row) => (
-        <span className="flex items-center gap-0.5">
-          <a href={orderPdfUrl(row.id)} target="_blank" rel="noopener" aria-label={`Print ${row.number}`} title="Print (PDF)" className={buttonClasses("ghost", "icon")}>
-            <Printer />
-          </a>
-          <Link href={paths.deliverOrder(row.id)} aria-label={`Deliver ${row.number}`} title="Deliver" className={buttonClasses("ghost", "icon")}>
-            <Truck />
-          </Link>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Close ${row.number}`}
-            title="Close order (no more delivery)"
-            onClick={() => {
-              setRemarks("");
-              setClosing(row);
-            }}
-          >
-            <Ban />
-          </Button>
-        </span>
-      ),
-    },
-    {
       id: "status",
       header: "Status",
       cell: (row) => (
@@ -380,6 +354,32 @@ function ApprovedOrdersTab({ today, search, onQuery }: { today: string; search: 
           </select>
           <Button variant="ghost" size="icon" aria-label={`Reason history of ${row.number}`} title="Write a reason / previous reasons" onClick={() => setReasonFor(row)}>
             <History />
+          </Button>
+        </span>
+      ),
+    },
+    {
+      id: "actions",
+      header: "Action",
+      cell: (row) => (
+        <span className="flex items-center gap-0.5">
+          <a href={orderPdfUrl(row.id)} target="_blank" rel="noopener" aria-label={`Print ${row.number}`} title="Print (PDF)" className={buttonClasses("ghost", "icon")}>
+            <Printer />
+          </a>
+          <Link href={paths.deliverOrder(row.id)} aria-label={`Deliver ${row.number}`} title="Deliver" className={buttonClasses("ghost", "icon")}>
+            <Truck />
+          </Link>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Close ${row.number}`}
+            title="Close order (no more delivery)"
+            onClick={() => {
+              setRemarks("");
+              setClosing(row);
+            }}
+          >
+            <Ban />
           </Button>
         </span>
       ),
@@ -656,7 +656,6 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
       ? [sl, dateCol, orderDateCol, soCol, invoiceCol, challanCol, groupCol, codeCol, customerCol, outletCol, shipCol, money("total", "Total Amount", (row) => row.totalAmount), money("returned", "Return Amount", (row) => row.returnAmount), money("paid", "Paid Amount", (row) => row.paidAmount), money("pending", "Pending Amount", (row) => row.pendingAmount), salesForceCol, paymentCol, confirmationCol, typeCol, actions]
       : [
           sl,
-          actions,
           typeCol,
           confirmationCol,
           dateCol,
@@ -681,6 +680,7 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
           { id: "refInvoice", header: "Ref Invoice", cell: (row) => text(row.refInvoice), hideBelow: "lg" },
           paymentCol,
           money("amount", "Amount", (row) => row.totalAmount),
+          actions,
         ];
 
   return (

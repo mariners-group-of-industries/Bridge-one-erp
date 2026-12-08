@@ -583,7 +583,6 @@ export default function ItemStockConversionPage() {
                 <thead>
                   <tr className="bg-canvas border-b border-line text-ink-muted font-semibold uppercase text-[12px] tracking-wider">
                     <th className="py-2.5 px-3 w-12 text-center">SL</th>
-                    <th className="py-2.5 px-3 text-center w-24">Action</th>
                     <th className="py-2.5 px-3">Date</th>
                     <th className="py-2.5 px-3">Conversion Code</th>
                     <th className="py-2.5 px-3">Office</th>
@@ -595,6 +594,7 @@ export default function ItemStockConversionPage() {
                     <th className="py-2.5 px-3 text-right">Converted Qty</th>
                     <th className="py-2.5 px-3 text-center">Loss / Waste</th>
                     <th className="py-2.5 px-3 text-center">Status</th>
+                    <th className="py-2.5 px-3 text-center w-24">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -612,26 +612,6 @@ export default function ItemStockConversionPage() {
                       >
                         <td className="py-2 px-3 text-center text-ink-faint font-medium">
                           {idx + 1}
-                        </td>
-                        <td className="py-2 px-3 text-center whitespace-nowrap">
-                          <div className="row-actions flex items-center justify-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setViewRecord(row)}
-                              title="View Details"
-                              className="p-1 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded"
-                            >
-                              <Eye className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => invPrint.print(docs.data?.find((d) => d.id === row.id))}
-                              title="Print Voucher"
-                              className="p-1 text-ink-muted hover:text-ink hover:bg-control rounded"
-                            >
-                              <Printer className="w-4 h-4" />
-                            </button>
-                          </div>
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap text-ink-muted">
                           {formatReportDate(row.conversionDate)}
@@ -694,6 +674,26 @@ export default function ItemStockConversionPage() {
                               <XCircle className="w-3 h-3" /> Rejected
                             </span>
                           )}
+                        </td>
+                        <td className="py-2 px-3 text-center whitespace-nowrap">
+                          <div className="row-actions flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setViewRecord(row)}
+                              title="View Details"
+                              className="p-1 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => invPrint.print(docs.data?.find((d) => d.id === row.id))}
+                              title="Print Voucher"
+                              className="p-1 text-ink-muted hover:text-ink hover:bg-control rounded"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))

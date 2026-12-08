@@ -46,6 +46,45 @@ export interface ApprovalSummary {
   oldestPending: PendingDocument[];
 }
 
+/** A file the approver can open to verify the document. */
+export interface ApprovalDocumentFile {
+  id: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  /** Opens the file (inline) through an authorised route. */
+  url: string;
+}
+
+/** Everything an approver needs to check a document before deciding it. */
+/** A journal voucher as one row of the Journal Voucher approval list. */
+export interface ApprovalVoucherSummary {
+  number: string;
+  createdAt: string;
+  transactionDate: string;
+  officeId: string | null;
+  officeName: string | null;
+  /** "Bank Receive Voucher", "Cash Receive Voucher", "Journal Voucher" … */
+  transType: string;
+  narration: string | null;
+  createdBy: string | null;
+  debit: number;
+  credit: number;
+}
+
+export interface ApprovalDocumentDetails {
+  /** Journal vouchers: the list row (Trans. No., Office, Trans. Type …). */
+  voucher?: ApprovalVoucherSummary;
+  /** e.g. "Advance collection CR-1104261200001". */
+  heading: string;
+  fields: { label: string; value: string }[];
+  /** Voucher lines (journal vouchers). */
+  lines: { account: string; partner: string | null; narration: string | null; debit: number; credit: number }[];
+  /** The document's approval stages, with who approved and when. */
+  stages: { stageNo: number; name: string; status: string; approvers: string[]; actedBy: string | null; actedAt: string | null; comment: string | null }[];
+  files: ApprovalDocumentFile[];
+}
+
 /** One pending document, as listed when a category is opened on the Multilayer Approval page. */
 export interface PendingListDocument {
   id: string;
@@ -53,6 +92,8 @@ export interface PendingListDocument {
   createdAt: string;
   /** Optimistic-lock token the module's approve endpoint expects, when it needs one. */
   version: string | null;
+  /** Full details, for categories that provide them (journal vouchers, incl. advance collections). */
+  details?: ApprovalDocumentDetails | null;
 }
 
 export interface PendingList {

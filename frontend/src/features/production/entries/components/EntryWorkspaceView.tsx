@@ -178,24 +178,6 @@ function ListTab({ search, today }: { search: string; today: string }) {
   const right = "text-right tabular-nums";
   const columns: Column<EntryRow>[] = [
     { id: "sl", header: "SL", cell: (_row, index) => index + 1, className: `w-10 tabular-nums` },
-    {
-      id: "action",
-      header: "Action",
-      className: `w-28`,
-      cell: (row) => (
-        <span className="flex items-center gap-1">
-          <Button size="icon" variant="ghost" aria-label={`View ${row.number}`} title="View" onClick={() => setViewing(row.id)}>
-            <Eye aria-hidden="true" />
-          </Button>
-          <Button size="icon" variant="ghost" aria-label={`Process wise wastage of ${row.number}`} title="Process Wise Wastage Entry" onClick={() => setWastageFor(row.id)}>
-            <CirclePlus aria-hidden="true" />
-          </Button>
-          <a href={entryPdfUrl(row.id)} target="_blank" rel="noopener" aria-label={`Print ${row.number}`} title="Print slip" className={buttonClasses("ghost", "icon")}>
-            <Printer aria-hidden="true" />
-          </a>
-        </span>
-      ),
-    },
     { id: "date", header: "Production Entry Date", cell: (row) => day(row.entryDate), sortValue: (row) => row.entryDate },
     {
       id: "number",
@@ -239,6 +221,24 @@ function ListTab({ search, today }: { search: string; today: string }) {
     },
     { id: "weight", header: "Net Weight", cell: (row) => qty2(row.netWeight), sortValue: (row) => row.netWeight, className: right, hideBelow: "md" },
     { id: "createdBy", header: "Created By", cell: (row) => row.createdByName, sortValue: (row) => row.createdByName, hideBelow: "md" },
+    {
+      id: "action",
+      header: "Action",
+      className: `w-28`,
+      cell: (row) => (
+        <span className="flex items-center gap-1">
+          <Button size="icon" variant="ghost" aria-label={`View ${row.number}`} title="View" onClick={() => setViewing(row.id)}>
+            <Eye aria-hidden="true" />
+          </Button>
+          <Button size="icon" variant="ghost" aria-label={`Process wise wastage of ${row.number}`} title="Process Wise Wastage Entry" onClick={() => setWastageFor(row.id)}>
+            <CirclePlus aria-hidden="true" />
+          </Button>
+          <a href={entryPdfUrl(row.id)} target="_blank" rel="noopener" aria-label={`Print ${row.number}`} title="Print slip" className={buttonClasses("ghost", "icon")}>
+            <Printer aria-hidden="true" />
+          </a>
+        </span>
+      ),
+    },
   ];
 
   return (

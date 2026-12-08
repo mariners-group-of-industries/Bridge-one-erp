@@ -147,6 +147,8 @@ async function buildDays(self: SelfEmployee, from: string, to: string) {
       scheduledOut: scheduled?.endTime ?? null,
       actualIn: row?.inTime ?? null,
       actualOut: row?.outTime ?? null,
+      inTimeLocked: Boolean(row?.inTimeLocked),
+      outTimeLocked: Boolean(row?.outTimeLocked),
       lateMinutes,
       earlyLeaveMinutes,
       workedMinutes,

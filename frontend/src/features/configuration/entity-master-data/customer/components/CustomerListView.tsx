@@ -497,18 +497,23 @@ function CustomerTable({
       <thead>
         <tr>
           <th scope="col" className="w-12 px-2.5 py-2 text-left">SL</th>
-          <th scope="col" className="px-2.5 py-2 text-center">Action</th>
           {columns.map((id) => (
             <th key={id} scope="col" className="px-2.5 py-2 text-left">
               {COLUMN_DEFS[id].header}
             </th>
           ))}
+          <th scope="col" className="px-2.5 py-2 text-center">Action</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((row, index) => (
           <tr key={row.id}>
             <td className="px-2.5 py-2 text-right text-ink-faint tabular-nums">{serial(index)}</td>
+            {columns.map((id) => (
+              <td key={id} className={cn("px-2.5 py-2", COLUMN_DEFS[id].className)}>
+                {COLUMN_DEFS[id].cell(row)}
+              </td>
+            ))}
             <td className="px-1.5 py-1">
               <div className="flex items-center justify-center gap-1">
                 <button
@@ -551,11 +556,6 @@ function CustomerTable({
                 </Link>
               </div>
             </td>
-            {columns.map((id) => (
-              <td key={id} className={cn("px-2.5 py-2", COLUMN_DEFS[id].className)}>
-                {COLUMN_DEFS[id].cell(row)}
-              </td>
-            ))}
           </tr>
         ))}
       </tbody>

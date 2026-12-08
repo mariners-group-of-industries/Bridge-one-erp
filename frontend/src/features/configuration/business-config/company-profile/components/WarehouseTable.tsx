@@ -56,7 +56,7 @@ export function WarehouseTable({ officeId, onCountChange }: WarehouseTableProps)
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="overflow-hidden rounded border border-line">
+      <div className="overflow-x-auto rounded border border-line">
         <table className="data-grid w-full">
           <thead className="bg-accent-soft text-xs font-medium text-accent-strong dark:text-accent">
             <tr className="border-b border-accent-line">

@@ -161,7 +161,7 @@ function WastageEditor({ form, onClose, onSaved }: { form: EntryWastageForm; onC
       )}
 
       {/* No overflow clipping here: the row dropdowns open below the table. */}
-      <div className="rounded-md border border-line">
+      <div className="overflow-x-auto rounded-md border border-line">
         <table className="w-full text-sm">
           <thead className="bg-accent-soft text-xs text-ink">
             <tr>

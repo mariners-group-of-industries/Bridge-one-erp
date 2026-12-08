@@ -2155,7 +2155,7 @@ function AllocateTaskDialog({
             <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Monthly supplier reconciliation" />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-medium text-ink">Priority</label>
               <Select value={priority} onValueChange={(v) => setPriority(v as TaskPriority)}>
@@ -2273,7 +2273,7 @@ function AllocateTaskDialog({
 
             {showMore && (
               <div className="mt-3 flex flex-col gap-3 border-t border-line pt-3">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="flex flex-col gap-1.5">
                     <label className="text-[12px] font-medium text-ink-muted">Project / Space</label>
                     <Select value={projectName} onValueChange={setProjectName}>
@@ -2305,7 +2305,7 @@ function AllocateTaskDialog({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="flex flex-col gap-1.5">
                     <label className="text-[12px] font-medium text-ink-muted">Start Date</label>
                     <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />

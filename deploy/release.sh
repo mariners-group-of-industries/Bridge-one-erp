@@ -89,6 +89,7 @@ else
   exit 1
 fi
 
-# Prune old releases (never the live one).
+# Prune old releases (never the live one). grep finds nothing on the first
+# deploy, which must not fail the run (set -o pipefail).
 live="$(readlink -f "$APP_DIR/current")"
-ls -1dt "$APP_DIR"/releases/*/ | sed 's:/$::' | grep -vxF "$live" | tail -n +"$KEEP_RELEASES" | xargs -r rm -rf
+ls -1dt "$APP_DIR"/releases/*/ | sed 's:/$::' | { grep -vxF "$live" || true; } | tail -n +"$KEEP_RELEASES" | xargs -r rm -rf

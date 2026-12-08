@@ -133,10 +133,15 @@ export function PolicyRecordsPanel({ tab, label, filter, options }: { tab: Polic
             Use {def.createLabel} to add one.
           </EmptyBlock>
         ) : (
-          <Grid headers={["SL", "Action", ...def.columns.map((c) => columnLabel(def, c))]} loading={records.loading}>
+          <Grid headers={["SL", ...def.columns.map((c) => columnLabel(def, c)), "Action"]} loading={records.loading}>
             {records.data.map((r, i) => (
               <tr key={r.id} className={TABLE.row}>
                 <td className={`${TABLE.td} text-right text-ink-faint tabular-nums`}>{i + 1}</td>
+                {def.columns.map((c) => (
+                  <td key={c.key} className={cn(TABLE.td, isTick(def, c) ? "text-center" : isNumeric(def, c) ? "text-right tabular-nums" : "max-w-72 whitespace-normal", c.key.startsWith("@") && "whitespace-nowrap")}>
+                    {cell(def, c, r)}
+                  </td>
+                ))}
                 <td className={`${TABLE.td} px-1 py-1`}>
                   <div className="flex items-center justify-center gap-0.5">
                     <Button variant="ghost" size="icon" className="hover:text-accent-strong" title="Edit" aria-label={`Edit ${def.noun}`} onClick={() => setEditing(r)}>
@@ -147,11 +152,6 @@ export function PolicyRecordsPanel({ tab, label, filter, options }: { tab: Polic
                     </Button>
                   </div>
                 </td>
-                {def.columns.map((c) => (
-                  <td key={c.key} className={cn(TABLE.td, isTick(def, c) ? "text-center" : isNumeric(def, c) ? "text-right tabular-nums" : "max-w-72 whitespace-normal", c.key.startsWith("@") && "whitespace-nowrap")}>
-                    {cell(def, c, r)}
-                  </td>
-                ))}
               </tr>
             ))}
           </Grid>

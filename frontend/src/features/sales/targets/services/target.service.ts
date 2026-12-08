@@ -5,7 +5,7 @@ import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { customerInArea, requireBusinessUnit, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
-import { formatNumber, nextNumber } from "../../lib/sequence";
+import { officeDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import {
   assignInputSchema,
@@ -370,13 +370,12 @@ async function planData(actor: Actor, raw: unknown) {
 
 export async function createPlan(actor: Actor, raw: unknown): Promise<PlanDetail> {
   const { businessUnitId, header, lines } = await planData(actor, raw);
-  const year = header.createDate.getUTCFullYear();
   const id = await db().$transaction(async (tx) => {
     const created = await tx.salesTargetPlan.create({
       data: {
         ...header,
         businessUnitId,
-        number: formatNumber("ST", year, await nextNumber(tx, businessUnitId, "SALES_TARGET_PLAN", year)),
+        number: await officeDocumentNumber(tx, { businessUnitId, officeId: header.officeId, docType: "SALES_TARGET_PLAN", prefix: "ST-", date: header.createDate.toISOString().slice(0, 10) }),
         createdBy: actor.id,
         updatedBy: actor.id,
         lines: { create: lines },

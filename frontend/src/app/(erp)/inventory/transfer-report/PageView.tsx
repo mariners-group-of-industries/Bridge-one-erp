@@ -415,10 +415,10 @@ export default function TransferReportPage() {
               <thead>
                 <tr className="bg-blue-100/70 text-left font-semibold text-ink dark:bg-blue-500/15 dark:text-ink">
                   <th className="border-b border-line px-2.5 py-2">SL</th>
-                  {hasAction && <th className="border-b border-line px-2.5 py-2 text-center">Action</th>}
                   {columns.map((c) => (
                     <th key={c.key} className={`border-b border-line px-2.5 py-2 ${c.kind ? "text-right" : ""}`}>{c.label}</th>
                   ))}
+                  {hasAction && <th className="border-b border-line px-2.5 py-2 text-center">Action</th>}
                 </tr>
               </thead>
               <tbody>
@@ -434,6 +434,9 @@ export default function TransferReportPage() {
                     <Fragment key={row._key}>
                       <tr className="hover:bg-canvas">
                         <td className="border-b border-line px-2.5 py-2 text-ink-muted">{i + 1}</td>
+                        {columns.map((c) => (
+                          <td key={c.key} className={`border-b border-line px-2.5 py-2 ${c.kind ? "whitespace-nowrap text-right tabular-nums" : NOWRAP.has(c.key) ? "whitespace-nowrap" : ""}`}>{fmt(row[c.key], c.kind)}</td>
+                        ))}
                         {hasAction && (
                           <td className="border-b border-line px-1 py-1 text-center">
                             <button
@@ -447,9 +450,6 @@ export default function TransferReportPage() {
                             </button>
                           </td>
                         )}
-                        {columns.map((c) => (
-                          <td key={c.key} className={`border-b border-line px-2.5 py-2 ${c.kind ? "whitespace-nowrap text-right tabular-nums" : NOWRAP.has(c.key) ? "whitespace-nowrap" : ""}`}>{fmt(row[c.key], c.kind)}</td>
-                        ))}
                       </tr>
                       {open && nested && (
                         <tr>
@@ -479,12 +479,12 @@ export default function TransferReportPage() {
                 <tfoot>
                   <tr className="bg-control font-semibold">
                     <td className="px-2.5 py-2" />
-                    {hasAction && <td />}
                     {columns.map((c, ci) => (
                       <td key={c.key} className={`px-2.5 py-2 ${c.kind ? "whitespace-nowrap text-right tabular-nums" : ""}`}>
                         {ci === firstNumeric - 1 ? "Total" : c.kind ? fmt(totals[c.key], c.kind) : ""}
                       </td>
                     ))}
+                    {hasAction && <td />}
                   </tr>
                 </tfoot>
               )}

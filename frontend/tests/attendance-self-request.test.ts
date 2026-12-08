@@ -73,16 +73,22 @@ beforeEach(async () => {
 });
 
 describe("Employee Self Service › attendance change requests", () => {
-  it("lets an employee ask for their own change, which applies only once the pipeline approver approves", async () => {
+  it("lets an employee ask for their own change, refuses altering punch-machine times, and applies status only once approved", async () => {
     expect((await myAttendanceDay(rahim, day))?.actualAttendance).toBe("Late");
 
-    const { id } = await requestOwnAttendanceChange(rahim, { date: day, requestedStatus: "Present", inTime: "09:05", reason: "The device did not take my 9:05 punch." });
+    // Machine-recorded In-Time (10:00 AM) cannot be changed to another time.
+    await expect(
+      requestOwnAttendanceChange(rahim, { date: day, requestedStatus: "Present", inTime: "09:05", reason: "Trying to alter machine time" }),
+    ).rejects.toThrow(/punch machine and cannot be changed/i);
+
+    // Status change (and filling a missing Out-Time) is still allowed, keeping the machine In-Time locked.
+    const { id } = await requestOwnAttendanceChange(rahim, { date: day, requestedStatus: "Present", outTime: "18:00", reason: "Official morning errand before reaching gate." });
     // Still Late while pending; HR sees it with the status the server read, not one the employee sent.
     expect((await myAttendanceDay(rahim, day))?.actualAttendance).toBe("Late");
     const pending = await pendingApprovals(adminActor, "attendance");
     expect(pending.rows).toHaveLength(1);
     expect(pending.rows[0]).toMatchObject({ id, current: "Late", requested: "Present" });
-    expect(await myAttendanceRequests(rahim)).toMatchObject([{ id, status: "Pending", originalStatus: "Late", requestedStatus: "Present", inTime: "09:05 AM" }]);
+    expect(await myAttendanceRequests(rahim)).toMatchObject([{ id, status: "Pending", originalStatus: "Late", requestedStatus: "Present", inTime: null, outTime: "06:00 PM" }]);
 
     // Other HR staff who are not on the pipeline cannot approve it.
     await expect(decidePending(other, "attendance", id, "Approved")).rejects.toThrow(/waiting for Sabbir HR/);
@@ -90,7 +96,7 @@ describe("Employee Self Service › attendance change requests", () => {
 
     await decidePending(hr, "attendance", id, "Approved");
     const row = (await getDailyAttendance({ fromDate: day, toDate: day, viewBy: "Employee", employeeId: rahimId, officeId: "ALL", status: "ALL", pageSize: 50, page: 1 })).records[0];
-    expect(row).toMatchObject({ actualAttendance: "Present", inTime: "09:05 AM", adjustmentStatus: "Approved", lastActionBy: "Sabbir HR" });
+    expect(row).toMatchObject({ actualAttendance: "Present", inTime: "10:00 AM", inTimeLocked: true, outTime: "06:00 PM", adjustmentStatus: "Approved", lastActionBy: "Sabbir HR" });
     expect((await myAttendanceRequests(rahim))[0].status).toBe("Approved");
     // A decided request cannot be withdrawn.
     await expect(withdrawOwnAttendanceRequest(rahim, id)).rejects.toThrow(/Only a pending request/);

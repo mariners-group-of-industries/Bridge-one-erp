@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { deviceInputSchema, punchUploadSchema, type DeviceFormOptions, type DeviceInput, type DeviceRow, type PunchUpload, type PunchUploadResult } from "../schemas/attendance-device.schema";
 import { handleNewAttendancePunches } from "@/features/configuration/gateways/attendance-notifications/server/attendance-notification.service";
+import { logPunchesToGoogleSheet, type PunchSheetEntry } from "./punch-sheet-logger";
 
 // ─── Scoping ──────────────────────────────────────────────────────────────────
 
@@ -199,16 +200,37 @@ export async function storePunches(
   status: { error?: string; serialNumber?: string } = {},
 ): Promise<PunchUploadResult> {
   const deviceId = device.id;
+  const deviceLabel = device.name?.trim() || device.serialNumber?.trim() || "Punch Device";
+  const trackSheet = Boolean(process.env.ATTENDANCE_SHEET_WEBHOOK_URL?.trim() && process.env.ATTENDANCE_SHEET_WEBHOOK_SECRET?.trim());
   let inserted = 0;
   const mappedPunches: Array<{ employeeId: string | null; punchTime: Date }> = [];
+  const newSheetPunches: PunchSheetEntry[] = [];
   if (punches.length) {
     const map = await employeeMap(device, [...new Set(punches.map((p) => p.userId))]);
     for (let i = 0; i < punches.length; i += 1000) {
       const rows = punches.slice(i, i + 1000).map((p) => ({ deviceId, deviceUserId: p.userId, employeeId: map.get(p.userId) ?? null, punchTime: p.time, punchState: p.state }));
+      let existingKeys: Set<string> | null = null;
+      if (trackSheet) {
+        const times = rows.map((r) => r.punchTime);
+        const existing = await db().attendancePunch.findMany({
+          where: { deviceId, punchTime: { in: times } },
+          select: { deviceUserId: true, punchTime: true },
+        });
+        existingKeys = new Set(existing.map((e) => `${e.deviceUserId}|${e.punchTime.getTime()}`));
+      }
       const { count } = await db().attendancePunch.createMany({ data: rows, skipDuplicates: true });
       inserted += count;
       if (count > 0) {
-        for (const r of rows) mappedPunches.push({ employeeId: r.employeeId, punchTime: r.punchTime });
+        for (const r of rows) {
+          mappedPunches.push({ employeeId: r.employeeId, punchTime: r.punchTime });
+          if (existingKeys) {
+            const key = `${r.deviceUserId}|${r.punchTime.getTime()}`;
+            if (!existingKeys.has(key)) {
+              existingKeys.add(key);
+              newSheetPunches.push({ deviceUserId: r.deviceUserId, employeeId: r.employeeId, punchTime: r.punchTime, deviceName: deviceLabel });
+            }
+          }
+        }
       }
     }
   }
@@ -224,6 +246,9 @@ export async function storePunches(
       ...(status.serialNumber && !device.serialNumber ? { serialNumber: status.serialNumber } : {}),
     },
   });
+  if (newSheetPunches.length > 0) {
+    await logPunchesToGoogleSheet(newSheetPunches);
+  }
   if (inserted > 0 && mappedPunches.length > 0 && !isSilentNotificationDevice(device)) {
     await handleNewAttendancePunches(mappedPunches);
   }

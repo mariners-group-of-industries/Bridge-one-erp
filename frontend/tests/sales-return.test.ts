@@ -110,7 +110,7 @@ describe("sales return", () => {
 
     const pending = await createReturn(clerk, against(delivery.id, "PARTIAL", [{ deliveryLineId: noodles.id, qty: 24, reason: "Damaged" }]));
     // The delivery line's own amounts, pro rata: 24 of 240 noodles.
-    expect(pending).toMatchObject({ number: "SRP-MG260000001", status: "DRAFT", mode: "PARTIAL", kind: "SALES", deliveryNumber: delivery.number });
+    expect(pending).toMatchObject({ number: "SRP-1100261000001", status: "DRAFT", mode: "PARTIAL", kind: "SALES", deliveryNumber: delivery.number });
     expect(pending).toMatchObject({ totalQty: 24, itemsBase: 304.7, vatAmount: 45.7, itemsTotal: 350.4, totalAmount: 350.4 });
     expect(pending.lines[0]).toMatchObject({ itemName: "Marine Noodles 120 gm (1x24)", rate: 14.6, vatPercent: 15, reason: "Damaged" });
     // Pending: no stock or credit yet, but the quantity is held.
@@ -210,7 +210,7 @@ describe("sales return", () => {
 
   it("puts a market return into stock only after factory receipt and QC", async () => {
     const market = await createReturn(clerk, withoutReference({ kind: "MARKET" }));
-    expect(market).toMatchObject({ number: "MRT-MG260000001", kind: "MARKET", marketStage: "PENDING" });
+    expect(market).toMatchObject({ number: "MRT-1100261000001", kind: "MARKET", marketStage: "PENDING" });
     const line = market.lines[0].id;
     await expect(receiveMarketReturn(clerk, market.id, { version: market.updatedAt, lines: [{ lineId: line, qty: 12 }] })).rejects.toMatchObject({ status: 409 });
 
@@ -244,7 +244,7 @@ describe("sales return", () => {
   it("numbers returns the Managerium way, searches, pages and exports them", async () => {
     const first = await createReturn(clerk, withoutReference({ refNo: "REF-1", requestNo: "REQ-1" }));
     const second = await createReturn(clerk, withoutReference());
-    expect([first.number, second.number]).toEqual(["RWF-MG260000001", "RWF-MG260000002"]);
+    expect([first.number, second.number]).toEqual(["RWF-1100261000001", "RWF-1100261000002"]);
     expect((await listReturns(adminActor, { search: "req-1" })).rows.map((row) => row.id)).toEqual([first.id]);
     expect((await listReturns(adminActor, { search: "arif" })).totalCount).toBe(2);
     const page = await listReturns(adminActor, { page: 2, pageSize: 25 });
@@ -255,7 +255,7 @@ describe("sales return", () => {
     expect(pk(await returnTabExcel(adminActor, "returns", {}))).toBe("PK");
     expect(pk(await returnTabExcel(adminActor, "deliveries", {}))).toBe("PK");
     const pdf = await returnChallanPdf(adminActor, first.id);
-    expect(pdf.number).toBe("RWF-MG260000001");
+    expect(pdf.number).toBe("RWF-1100261000001");
     expect(Buffer.from(pdf.bytes.slice(0, 5)).toString()).toBe("%PDF-");
   });
 
@@ -264,7 +264,7 @@ describe("sales return", () => {
     const details = await getDeliveryForReturn(adminActor, delivery.id);
     expect(details).toMatchObject({ customerName: "M/S Arif Enterprise", totalAmount: delivery.totalAmount });
     const market = await createReturn(clerk, { ...against(delivery.id, "PARTIAL", [{ deliveryLineId: delivery.lines[0].id, qty: 12 }]), kind: "MARKET" });
-    expect(market).toMatchObject({ number: "MRT-MG260000001", kind: "MARKET", mode: "PARTIAL", marketStage: "PENDING" });
+    expect(market).toMatchObject({ number: "MRT-1100261000001", kind: "MARKET", mode: "PARTIAL", marketStage: "PENDING" });
     // A market return cannot turn into a sales return (or back) on edit.
     await expect(
       updateReturn(clerk, market.id, { version: market.updatedAt, data: { ...against(delivery.id, "PARTIAL", [{ deliveryLineId: delivery.lines[0].id, qty: 12 }]), kind: "SALES" } }),

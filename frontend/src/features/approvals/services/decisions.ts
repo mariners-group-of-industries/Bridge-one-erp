@@ -106,7 +106,10 @@ const ACTIONS: Record<string, CategoryActions> = {
     reject: ({ doc, remarks }) => post(`/api/production/orders/${id(doc)}/actions`, { action: "reject", version: needVersion(doc), comment: remarks }),
   },
   // ── Accounts ──
-  "journal-voucher": { approve: ({ doc }) => legacy(`/api/accounts/journal/${id(doc)}`, "PATCH", { action: "POST" }) },
+  "journal-voucher": {
+    approve: ({ doc, remarks }) => legacy(`/api/accounts/journal/${id(doc)}`, "PATCH", { action: "POST", comment: remarks || undefined }),
+    reject: ({ doc, remarks }) => legacy(`/api/accounts/journal/${id(doc)}`, "PATCH", { action: "REJECT", reason: remarks }),
+  },
   expense: {
     approve: ({ doc }) => legacy(`/api/accounts/expenses/${id(doc)}`, "PATCH", { status: "APPROVED" }),
     reject: ({ doc }) => legacy(`/api/accounts/expenses/${id(doc)}`, "PATCH", { status: "REJECTED" }),

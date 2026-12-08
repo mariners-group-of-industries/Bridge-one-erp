@@ -182,11 +182,11 @@ describe("sales quotations", () => {
     expect((await getSalesLookups(scopedActor([OTHER_COMPANY]))).offices).toEqual([]);
   });
 
-  it("creates a pending quotation with per-line VAT / AIT, rich text, terms and an SQ-MG number", async () => {
+  it("creates a pending quotation with per-line VAT / AIT, rich text, terms and an office-coded SQ number", async () => {
     const quotation = await createQuotation(adminActor, input());
     // Line 1: 1,000 − 100 + 135 + 18 = 1,053; line 2: 100
     expect(quotation).toMatchObject({
-      number: "SQ-MG260000001",
+      number: "SQ-1100261000001",
       status: "DRAFT",
       customerName: "Vai Vai Traders",
       billingAddress: "Gaibandha Sadar",
@@ -210,11 +210,21 @@ describe("sales quotations", () => {
       [2, "Dal Vaja 10gm", "Pkt", 0, 0, 100, null, null],
     ]);
 
-    expect((await createQuotation(adminActor, input())).number).toBe("SQ-MG260000002");
-    expect((await createQuotation(adminActor, input({ quotationDate: "2027-01-02", validTill: "2027-01-10", lines: [{ itemId, qty: 1, rate: 10 }] }))).number).toBe("SQ-MG270000001");
+    expect((await createQuotation(adminActor, input())).number).toBe("SQ-1100261000002");
+    expect((await createQuotation(adminActor, input({ quotationDate: "2027-01-02", validTill: "2027-01-10", lines: [{ itemId, qty: 1, rate: 10 }] }))).number).toBe("SQ-1100270100001");
 
     const inclusive = await createQuotation(adminActor, input({ includingVat: true, lines: [{ itemId, qty: 10, rate: 115, vatPercent: 15 }] }));
     expect(inclusive).toMatchObject({ vatAmount: 150, grandTotal: 1150 });
+  });
+
+  it("numbers by the office's own code, with a separate counter per office", async () => {
+    await prisma.office.update({ where: { id: officeId }, data: { code: "1104" } });
+    try {
+      expect((await createQuotation(adminActor, input())).number).toBe("SQ-1104261000001");
+      expect((await createQuotation(adminActor, input())).number).toBe("SQ-1104261000002");
+    } finally {
+      await prisma.office.update({ where: { id: officeId }, data: { code: null } });
+    }
   });
 
   it("issues distinct numbers to concurrent creates", async () => {
@@ -284,13 +294,13 @@ describe("sales quotations", () => {
 
     const today = "2026-10-11";
     const numbers = async (query: object) => (await listQuotations(adminActor, { today, ...query })).map((row) => row.number);
-    expect(await numbers({})).toEqual(["SQ-MG260000003", "SQ-MG260000002", "SQ-MG260000001"]);
-    expect(await numbers({ status: "EXPIRED" })).toEqual(["SQ-MG260000001"]);
-    expect(await numbers({ status: "SUBMITTED" })).toEqual(["SQ-MG260000002"]);
-    expect(await numbers({ status: "DRAFT" })).toEqual(["SQ-MG260000003"]);
-    expect(await numbers({ from: "2026-10-02", to: "2026-10-31" })).toEqual(["SQ-MG260000003", "SQ-MG260000002"]);
+    expect(await numbers({})).toEqual(["SQ-1100261000003", "SQ-1100261000002", "SQ-1100261000001"]);
+    expect(await numbers({ status: "EXPIRED" })).toEqual(["SQ-1100261000001"]);
+    expect(await numbers({ status: "SUBMITTED" })).toEqual(["SQ-1100261000002"]);
+    expect(await numbers({ status: "DRAFT" })).toEqual(["SQ-1100261000003"]);
+    expect(await numbers({ from: "2026-10-02", to: "2026-10-31" })).toEqual(["SQ-1100261000003", "SQ-1100261000002"]);
     expect(await numbers({ search: "vai vai" })).toHaveLength(3);
-    expect(await numbers({ search: "000002" })).toEqual(["SQ-MG260000002"]);
+    expect(await numbers({ search: "000002" })).toEqual(["SQ-1100261000002"]);
     expect(await numbers({ officeId: otherUnitOfficeId })).toEqual([]);
     expect(await listQuotations(scopedActor([OTHER_COMPANY]), { today })).toEqual([]);
 
@@ -299,7 +309,7 @@ describe("sales quotations", () => {
 
     expect(Buffer.from((await quotationsExcel(adminActor, { today })).slice(0, 2)).toString()).toBe("PK");
     const pdf = await quotationPdf(adminActor, current.id);
-    expect(pdf.number).toBe("SQ-MG260000002");
+    expect(pdf.number).toBe("SQ-1100261000002");
     expect(Buffer.from(pdf.bytes.slice(0, 5)).toString()).toBe("%PDF-");
   });
 });
