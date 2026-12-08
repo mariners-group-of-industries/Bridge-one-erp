@@ -8,7 +8,7 @@ import { createBusinessUnit } from "@/features/configuration/business-config/com
 import { saveCompany } from "@/features/configuration/business-config/company-profile/server/company.service";
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import { createNode } from "@/features/configuration/sales-config/territory/server/territory.service";
-import { getCalendar, listCalendars, reviewTourPlanMonth, saveCalendar, saveTourPlanMonth, tourPlanMonthList, tourPlanTsms } from "@/features/rtm/server/field.service";
+import { getCalendar, getCalendarRange, getWeeklyRoutes, listCalendars, reviewTourPlanMonth, saveCalendar, saveTourPlanMonth, saveWeeklyRoutes, tourPlanMonthList, tourPlanTsms } from "@/features/rtm/server/field.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
 
@@ -89,6 +89,72 @@ describe("SR Calendar Setup list", () => {
     const otherUnit = (await createBusinessUnit(adminActor, { ...businessUnitInput, name: "Other Unit" })).id;
     const foreign = (await createNode(adminActor, { businessUnitId: otherUnit, parentId: "", name: "Elsewhere" })).id;
     await expect(saveCalendar(adminActor, { employeeId: sr.id, month: "2026-12", days: [{ day: "2026-12-05", dayType: "WORKING", routeNodeId: foreign }] })).rejects.toThrow(/business unit/);
+  });
+
+  it("lists by any area: national, division, territory or base point", async () => {
+    const national = await node("", "Bangladesh");
+    const dhaka = await node(national, "Dhaka");
+    const ctg = await node(national, "Chattogram");
+    const tongi = await node(await node(dhaka, "Gazipur"), "Tongi");
+    const patiya = await node(await node(ctg, "Patiya T"), "Patiya");
+    const a = await employee("301", "Sales Representative");
+    const b = await employee("302", "Sales Representative");
+    await testPrisma().salesTerritoryEmployee.create({ data: { nodeId: tongi, employeeId: a.id } });
+    await testPrisma().salesTerritoryEmployee.create({ data: { nodeId: patiya, employeeId: b.id } });
+    await create(a.id);
+    await create(b.id);
+    const names = async (nodeId: string) => (await listCalendars(adminActor, { status: "ACTIVE", nodeId })).map((r) => r.name);
+    expect(await names(national)).toEqual(["SR 301", "SR 302"]);
+    expect(await names(dhaka)).toEqual(["SR 301"]);
+    expect(await names(ctg)).toEqual(["SR 302"]);
+  });
+
+  it("From – To: every date in the range, saved with its category and route", async () => {
+    const point = await node(await node(await node(await node("", "Bangladesh"), "Dhaka"), "Gazipur"), "Tongi");
+    const route = await node(point, "Tongi Bazar");
+    const sr = await employee("401", "Sales Representative");
+    const days = await getCalendarRange(adminActor, sr.id, "2026-12-28", "2027-01-03");
+    expect(days.map((d) => d.day)).toEqual(["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"]);
+    await saveCalendar(adminActor, { employeeId: sr.id, days: days.map((d) => ({ day: d.day, dayType: d.day === "2027-01-01" ? "HOLIDAY" : d.dayType, routeNodeId: route })) });
+    const saved = await getCalendarRange(adminActor, sr.id, "2026-12-28", "2027-01-03");
+    expect(saved.find((d) => d.day === "2027-01-01")).toMatchObject({ dayType: "HOLIDAY", routeNodeId: "" });
+    expect(saved.filter((d) => d.dayType === "WORKING").every((d) => d.routeNodeId === route)).toBe(true);
+    await expect(getCalendarRange(adminActor, sr.id, "2027-01-03", "2026-12-28")).rejects.toThrow(/on or after/);
+    await expect(getCalendarRange(adminActor, sr.id, "2026-01-01", "2027-06-01")).rejects.toThrow(/at most/);
+  });
+
+  it("Is Repeated: the weekday routes come back every 7 days for a year; holiday and leave stay", async () => {
+    const point = await node(await node(await node(await node("", "Bangladesh"), "Dhaka"), "Gazipur"), "Tongi");
+    const sat = await node(point, "Saturday Route");
+    const sun = await node(point, "Sunday Route");
+    const sr = await employee("501", "Sales Representative");
+    // 2026-12-10 is a Thursday; a leave already marked on Saturday 2026-12-19.
+    await testPrisma().rtmSrCalendarDay.create({ data: { businessUnitId: unitId, employeeId: sr.id, day: new Date("2026-12-19"), dayType: "LEAVE" } });
+    const routes = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"].map((weekday) => ({ weekday, routeNodeId: weekday === "SATURDAY" ? sat : weekday === "SUNDAY" ? sun : undefined }));
+    const result = await saveWeeklyRoutes(adminActor, { employeeId: sr.id, routes }, "2026-12-10");
+    expect(result).toMatchObject({ from: "2026-12-10", to: "2027-12-09", kept: 1 });
+
+    const dec = await getCalendarRange(adminActor, sr.id, "2026-12-10", "2026-12-31");
+    expect(dec.filter((d) => d.weekday === "SATURDAY").map((d) => [d.day, d.dayType, d.routeNodeId])).toEqual([
+      ["2026-12-12", "WORKING", sat],
+      ["2026-12-19", "LEAVE", ""],
+      ["2026-12-26", "WORKING", sat],
+    ]);
+    expect(dec.filter((d) => d.weekday === "SUNDAY").every((d) => d.routeNodeId === sun)).toBe(true);
+    // A year on, still the same.
+    expect((await getCalendarRange(adminActor, sr.id, "2027-12-04", "2027-12-04"))[0]).toMatchObject({ weekday: "SATURDAY", routeNodeId: sat });
+    // Edit (Is Repeated) shows the pattern back, Sunday first.
+    const week = await getWeeklyRoutes(adminActor, sr.id, "2026-12-10");
+    expect(week.map((w) => [w.index, w.weekday, w.routeNodeId])).toEqual([
+      [1, "SUNDAY", sun],
+      [2, "MONDAY", ""],
+      [3, "TUESDAY", ""],
+      [4, "WEDNESDAY", ""],
+      [5, "THURSDAY", ""],
+      [6, "FRIDAY", ""],
+      [7, "SATURDAY", sat],
+    ]);
+    expect(week[0].basePointId).toBe(point);
   });
 
   it("Tour Plan Setup lists every active employee, TSMs first", async () => {

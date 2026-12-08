@@ -25,22 +25,34 @@ async function employeeUnit(employeeId: string) {
 /** Every day of the month with its type: saved, or WORKING / WEEKEND from the weekly holiday. */
 export async function getCalendar(actor: Actor, employeeId: string, month: string) {
   if (!MONTH.test(month)) throw badRequest("Use a YYYY-MM month.");
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return getCalendarRange(actor, employeeId, `${month}-01`, `${month}-${String(last).padStart(2, "0")}`);
+}
+
+/** Longest From – To span one calendar screen holds. */
+const MAX_DAYS = 366;
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const weekdayOf = (day: string) => DAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()];
+
+/** Every day From – To with its type: saved, or WORKING / WEEKEND from the weekly holiday. */
+export async function getCalendarRange(actor: Actor, employeeId: string, from: string, to: string) {
+  if (!DATE.test(from) || !DATE.test(to)) throw badRequest("Pick the From and To dates.");
+  if (to < from) throw badRequest("To Date must be on or after From Date.");
+  const count = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+  if (count > MAX_DAYS) throw badRequest(`Pick at most ${MAX_DAYS} days.`);
   await requireEmployee(actor, employeeId);
   const unit = await employeeUnit(employeeId);
   const weekly = (await getSettings(unit)).weeklyHoliday;
-  const [y, m] = month.split("-").map(Number);
-  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const saved = await db().rtmSrCalendarDay.findMany({
-    where: { employeeId, day: { gte: toDbDate(`${month}-01`), lte: toDbDate(`${month}-${String(days).padStart(2, "0")}`) } },
+    where: { employeeId, day: { gte: toDbDate(from), lte: toDbDate(to) } },
     include: { route: { select: { name: true } } },
   });
   const byDay = new Map(saved.map((d) => [fromDbDate(d.day), d]));
-  // The Base Point is the one the SR's routes hang under (the latest saved route).
-  const lastRoute = await db().rtmSrCalendarDay.findFirst({ where: { employeeId, routeNodeId: { not: null } }, orderBy: { day: "desc" }, select: { route: { select: { parentId: true } } } });
-  const basePointId = lastRoute?.route?.parentId ?? null;
-  const list = Array.from({ length: days }, (_, i) => {
-    const day = `${month}-${String(i + 1).padStart(2, "0")}`;
-    const weekday = DAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()];
+  const basePointId = await calendarBasePoint(employeeId);
+  return Array.from({ length: count }, (_, i) => {
+    const day = addDays(from, i);
+    const weekday = weekdayOf(day);
     const s = byDay.get(day);
     return {
       day,
@@ -53,25 +65,37 @@ export async function getCalendar(actor: Actor, employeeId: string, month: strin
       basePointId,
     };
   });
-  return list;
+}
+
+/** The Base Point the SR's routes hang under (the latest saved route). */
+async function calendarBasePoint(employeeId: string) {
+  const lastRoute = await db().rtmSrCalendarDay.findFirst({ where: { employeeId, routeNodeId: { not: null } }, orderBy: { day: "desc" }, select: { route: { select: { parentId: true } } } });
+  return lastRoute?.route?.parentId ?? null;
 }
 
 const calendarSchema = z.object({
   employeeId: z.guid(),
-  month: z.string().regex(MONTH),
-  days: z.array(z.object({ day: z.string().regex(DATE), dayType: z.enum(DAY_TYPES), remarks: text(200), routeNodeId: optUuid })).max(31),
+  /** Optional: when given, every day must be in it. */
+  month: z.string().regex(MONTH).optional(),
+  days: z.array(z.object({ day: z.string().regex(DATE), dayType: z.enum(DAY_TYPES), remarks: text(200), routeNodeId: optUuid })).max(MAX_DAYS),
 });
 
+/** Routes must be territory nodes of the SR's business unit. */
+async function requireRoutes(unit: string, ids: (string | undefined | null)[]) {
+  const routeIds = [...new Set(ids.filter((id): id is string => !!id))];
+  if (routeIds.length && (await db().salesTerritoryNode.count({ where: { id: { in: routeIds }, businessUnitId: unit } })) !== routeIds.length) {
+    throw badRequest("A route is not in this employee's business unit.");
+  }
+}
+
+/** Saves the days shown (a month, or any From – To range): type and route of each date. */
 export async function saveCalendar(actor: Actor, raw: unknown) {
   const input = calendarSchema.parse(raw);
   await requireEmployee(actor, input.employeeId);
   const unit = await employeeUnit(input.employeeId);
-  if (input.days.some((d) => !d.day.startsWith(input.month))) throw badRequest("All days must be in the chosen month.");
-  // Routes must be territory nodes of the SR's business unit.
-  const routeIds = [...new Set(input.days.map((d) => d.routeNodeId).filter((id): id is string => !!id))];
-  if (routeIds.length && (await db().salesTerritoryNode.count({ where: { id: { in: routeIds }, businessUnitId: unit } })) !== routeIds.length) {
-    throw badRequest("A route is not in this employee's business unit.");
-  }
+  if (input.month && input.days.some((d) => !d.day.startsWith(input.month!))) throw badRequest("All days must be in the chosen month.");
+  if (new Set(input.days.map((d) => d.day)).size !== input.days.length) throw badRequest("A date is listed twice.");
+  await requireRoutes(unit, input.days.map((d) => d.routeNodeId));
   // Only working days have a route.
   for (const d of input.days) if (d.dayType !== "WORKING") d.routeNodeId = undefined;
   await db().$transaction(
@@ -83,11 +107,72 @@ export async function saveCalendar(actor: Actor, raw: unknown) {
       }),
     ),
   );
-  return getCalendar(actor, input.employeeId, input.month);
+  if (input.month) return getCalendar(actor, input.employeeId, input.month);
+  const sorted = input.days.map((d) => d.day).sort();
+  return sorted.length ? getCalendarRange(actor, input.employeeId, sorted[0], sorted.at(-1)!) : [];
+}
+
+// ── Is Repeated: one route per weekday, every 7 days ─────────────────────────
+
+/** How far ahead a weekly pattern is written (from today). */
+export const REPEAT_DAYS = 365;
+
+/**
+ * The SR's weekly routes (Sunday … Saturday): for each weekday, the route of its
+ * next saved date from today (else the latest before today).
+ */
+export async function getWeeklyRoutes(actor: Actor, employeeId: string, today = dhakaDay()) {
+  await requireEmployee(actor, employeeId);
+  const near = async (where: Prisma.RtmSrCalendarDayWhereInput, order: "asc" | "desc") =>
+    db().rtmSrCalendarDay.findMany({ where: { employeeId, ...where }, orderBy: { day: order }, take: 7 * 8, include: { route: { select: { name: true } } } });
+  const rows = [...(await near({ day: { gte: toDbDate(today) } }, "asc")), ...(await near({ day: { lt: toDbDate(today) } }, "desc"))];
+  const basePointId = await calendarBasePoint(employeeId);
+  return DAY_NAMES.map((weekday, index) => {
+    const hit = rows.find((r) => weekdayOf(fromDbDate(r.day)) === weekday && r.dayType === "WORKING");
+    return { index: index + 1, weekday, routeNodeId: hit?.routeNodeId ?? "", routeName: hit?.route?.name ?? null, basePointId };
+  });
+}
+
+const weeklySchema = z.object({
+  employeeId: z.guid(),
+  routes: z.array(z.object({ weekday: z.enum(DAY_NAMES as [string, ...string[]]), routeNodeId: optUuid })).length(7),
+});
+
+/**
+ * Is Repeated: writes the weekly routes on every date from today for a year, so the
+ * same route comes back every 7 days. Dates already marked Holiday or Leave keep that;
+ * a weekday with no route is the weekly holiday (Weekend) or a working day without a route.
+ */
+export async function saveWeeklyRoutes(actor: Actor, raw: unknown, today = dhakaDay()) {
+  const input = weeklySchema.parse(raw);
+  if (new Set(input.routes.map((r) => r.weekday)).size !== 7) throw badRequest("Give each weekday once.");
+  await requireEmployee(actor, input.employeeId);
+  const unit = await employeeUnit(input.employeeId);
+  await requireRoutes(unit, input.routes.map((r) => r.routeNodeId));
+  const weekly = (await getSettings(unit)).weeklyHoliday;
+  const routeOf = new Map(input.routes.map((r) => [r.weekday, r.routeNodeId ?? null]));
+  const to = addDays(today, REPEAT_DAYS - 1);
+  const kept = new Set(
+    (await db().rtmSrCalendarDay.findMany({ where: { employeeId: input.employeeId, day: { gte: toDbDate(today), lte: toDbDate(to) }, dayType: { in: ["HOLIDAY", "LEAVE"] } }, select: { day: true } })).map((d) => fromDbDate(d.day)),
+  );
+  const days = Array.from({ length: REPEAT_DAYS }, (_, i) => addDays(today, i)).filter((day) => !kept.has(day));
+  await db().$transaction(async (tx) => {
+    await tx.rtmSrCalendarDay.deleteMany({ where: { employeeId: input.employeeId, day: { in: days.map(toDbDate) } } });
+    await tx.rtmSrCalendarDay.createMany({
+      data: days.map((day) => {
+        const weekday = weekdayOf(day);
+        const routeNodeId = routeOf.get(weekday) ?? null;
+        return { businessUnitId: unit, employeeId: input.employeeId, day: toDbDate(day), dayType: routeNodeId || weekday !== weekly ? "WORKING" : "WEEKEND", routeNodeId };
+      }),
+    });
+  }, { timeout: 30_000 });
+  return { from: today, to, days: days.length, kept: kept.size };
 }
 
 const calendarListSchema = z.object({
   basePointId: optUuid,
+  /** Any Sales Setup node (National, Division, Territory, Base Point …): SRs placed under it. */
+  nodeId: optUuid,
   employeeId: optUuid,
   status: z.enum(["ACTIVE", "INACTIVE", ""]).optional(),
 });
@@ -99,6 +184,7 @@ const calendarListSchema = z.object({
  */
 export async function listCalendars(actor: Actor, raw: unknown) {
   const f = calendarListSchema.parse(raw);
+  const area = f.nodeId ?? f.basePointId;
   const units = await unitIds(actor);
   const withDays = await db().rtmSrCalendarDay.groupBy({
     by: ["employeeId"],
@@ -143,7 +229,7 @@ export async function listCalendars(actor: Actor, raw: unknown) {
         status: e.isActive ? "ACTIVE" : "INACTIVE",
         from: range.get(e.id)?.from ?? null,
         to: range.get(e.id)?.to ?? null,
-        onBasePoint: !f.basePointId || places.some((path) => path.includes(f.basePointId!)),
+        onBasePoint: !area || places.some((path) => path.includes(area)),
       };
     })
     .filter((row) => row.onBasePoint)

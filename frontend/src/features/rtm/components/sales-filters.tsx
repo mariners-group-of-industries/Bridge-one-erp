@@ -54,7 +54,7 @@ export function areaReady(territory: TerritoryFilters | undefined, v: TerritoryV
  * value keeps Base Point, Route and Market (what the lists filter on) and the
  * deepest pick above the base point.
  */
-export function TerritoryFields({ value, onChange, territory, withSr = true, required = false }: { value: TerritoryValue; onChange: (v: TerritoryValue) => void; territory: TerritoryFilters | undefined; withSr?: boolean; /** Base Point, Route and Market must be picked (the lists need a market). */ required?: boolean }) {
+export function TerritoryFields({ value, onChange, territory, withSr = true, required = false, toBasePoint = false }: { value: TerritoryValue; onChange: (v: TerritoryValue) => void; territory: TerritoryFilters | undefined; withSr?: boolean; /** Base Point, Route and Market must be picked (the lists need a market). */ required?: boolean; /** Stop at Base Point (no Route / Market selects). */ toBasePoint?: boolean }) {
   const layers = territory?.layers ?? [];
   const sets = {
     basePoint: new Set((territory?.basePoints ?? []).map((n) => n.id)),
@@ -71,7 +71,7 @@ export function TerritoryFields({ value, onChange, territory, withSr = true, req
   const path = deepest ? (pathOf.get(deepest) ?? []) : [];
   // The node picked on a layer: on the path of the deepest pick.
   const pickedOn = (layer: (typeof layers)[number]) => layer.nodes.find((n) => path.includes(n.id))?.id ?? "";
-  const shown = layers.filter((l) => kindOf(l) !== "below");
+  const shown = layers.filter((l) => (toBasePoint ? kindOf(l) === "above" || kindOf(l) === "basePoint" : kindOf(l) !== "below"));
 
   const keepSr = (next: TerritoryValue) => {
     const n = nodeOf(next);
