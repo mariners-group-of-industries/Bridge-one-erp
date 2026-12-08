@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, Clock } from "lucide-react";
+import { X, Clock, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AttendanceRecord } from "../types";
 import { isoToDmy } from "@/components/ui/date-input";
@@ -25,8 +25,10 @@ function AttendanceEditForm({
   onClose,
   onSave,
 }: Omit<AttendanceEditModalProps, "open" | "record"> & { record: AttendanceRecord }) {
-  const [inTime, setInTime] = useState(record.inTime || "09:00 AM");
-  const [outTime, setOutTime] = useState(record.outTime || "06:00 PM");
+  const inLocked = Boolean(record.inTimeLocked && record.inTime);
+  const outLocked = Boolean(record.outTimeLocked && record.outTime);
+  const [inTime, setInTime] = useState(record.inTime || "");
+  const [outTime, setOutTime] = useState(record.outTime || "");
   // requestAttendance reads "Present (Pending HR approval)"; the select needs the bare status.
   const [requestedStatus, setRequestedStatus] = useState(
     record.requestAttendance?.split(" (")[0] || "Present",
@@ -37,7 +39,12 @@ function AttendanceEditForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    const accepted = await onSave({ inTime, outTime, requestedStatus, remarks });
+    const accepted = await onSave({
+      inTime: inLocked ? "" : inTime,
+      outTime: outLocked ? "" : outTime,
+      requestedStatus,
+      remarks,
+    });
     setSaving(false);
     if (accepted) onClose();
   };
@@ -75,26 +82,49 @@ function AttendanceEditForm({
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <label className="font-semibold text-ink">In-Time</label>
+              <label className="flex items-center justify-between font-semibold text-ink">
+                <span>In-Time</span>
+                {inLocked && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-ink-muted">
+                    <Lock className="size-3" /> Machine locked
+                  </span>
+                )}
+              </label>
               <input
                 type="text"
                 value={inTime}
-                onChange={(e) => setInTime(e.target.value)}
+                readOnly={inLocked}
+                disabled={inLocked}
+                onChange={(e) => !inLocked && setInTime(e.target.value)}
                 placeholder="e.g. 9:00 AM"
-                className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none"
+                className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-control disabled:text-ink-muted"
               />
             </div>
             <div className="space-y-1">
-              <label className="font-semibold text-ink">Out-Time</label>
+              <label className="flex items-center justify-between font-semibold text-ink">
+                <span>Out-Time</span>
+                {outLocked && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-ink-muted">
+                    <Lock className="size-3" /> Machine locked
+                  </span>
+                )}
+              </label>
               <input
                 type="text"
                 value={outTime}
-                onChange={(e) => setOutTime(e.target.value)}
+                readOnly={outLocked}
+                disabled={outLocked}
+                onChange={(e) => !outLocked && setOutTime(e.target.value)}
                 placeholder="e.g. 6:00 PM"
-                className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none"
+                className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-control disabled:text-ink-muted"
               />
             </div>
           </div>
+          {(inLocked || outLocked) && (
+            <p className="rounded border border-line bg-canvas px-2.5 py-1.5 text-[11px] text-ink-muted">
+              Times recorded by the biometric punch machine are locked and cannot be modified. You can still update status, remarks, or missing punches.
+            </p>
+          )}
 
           <div className="space-y-1">
             <label className="font-semibold text-ink">Requested Attendance Status</label>

@@ -181,38 +181,6 @@ function OrderList({ today }: { today: string }) {
   const columns: Column<OrderListRow>[] = [
     { id: "sl", header: "SL", cell: (_row, index) => <span className="tabular-nums">{index + 1}</span>, className: "w-10 text-center" },
     {
-      id: "actions",
-      header: "Action",
-      cell: (row) => (
-        <span className="flex items-center gap-0.5">
-          <Link href={paths.order(row.id)} aria-label={`View ${row.number}`} title="View" className={buttonClasses("ghost", "icon")}>
-            <Eye />
-          </Link>
-          {EDITABLE_ORDER_STATUSES.includes(row.status) ? (
-            <Link href={paths.editOrder(row.id)} aria-label={`Edit ${row.number}`} title="Edit" className={buttonClasses("ghost", "icon")}>
-              <Pencil />
-            </Link>
-          ) : (
-            <span aria-hidden="true" title="Only pending orders can be edited" className={buttonClasses("ghost", "icon") + " opacity-30"}>
-              <Pencil />
-            </span>
-          )}
-          {row.status === "APPROVED" ? (
-            <Button variant="ghost" size="icon" aria-label={`Reverse ${row.number}`} title="Reverse (back to Pending)" onClick={() => setReversing(row)}>
-              <RotateCcw />
-            </Button>
-          ) : (
-            <span aria-hidden="true" title="Only approved orders can be reversed" className={buttonClasses("ghost", "icon") + " opacity-30"}>
-              <RotateCcw />
-            </span>
-          )}
-          <a href={orderPdfUrl(row.id)} target="_blank" rel="noopener" aria-label={`Print ${row.number}`} title="Print (PDF)" className={buttonClasses("ghost", "icon")}>
-            <Printer />
-          </a>
-        </span>
-      ),
-    },
-    {
       id: "status",
       header: "Status",
       cell: (row) => (
@@ -260,6 +228,38 @@ function OrderList({ today }: { today: string }) {
     { id: "territory", header: "Base Name", cell: (row) => <span className="block min-w-28">{text(row.territory)}</span>, hideBelow: "md" },
     { id: "orderType", header: "Type", cell: (row) => <span className="font-medium text-success">{ORDER_TYPE_LABELS[row.orderType]}</span>, hideBelow: "lg" },
     { id: "payment", header: "Payment Method", cell: (row) => PAYMENT_METHOD_LABELS[row.paymentMethod], hideBelow: "lg" },
+    {
+      id: "actions",
+      header: "Action",
+      cell: (row) => (
+        <span className="flex items-center gap-0.5">
+          <Link href={paths.order(row.id)} aria-label={`View ${row.number}`} title="View" className={buttonClasses("ghost", "icon")}>
+            <Eye />
+          </Link>
+          {EDITABLE_ORDER_STATUSES.includes(row.status) ? (
+            <Link href={paths.editOrder(row.id)} aria-label={`Edit ${row.number}`} title="Edit" className={buttonClasses("ghost", "icon")}>
+              <Pencil />
+            </Link>
+          ) : (
+            <span aria-hidden="true" title="Only pending orders can be edited" className={buttonClasses("ghost", "icon") + " opacity-30"}>
+              <Pencil />
+            </span>
+          )}
+          {row.status === "APPROVED" ? (
+            <Button variant="ghost" size="icon" aria-label={`Reverse ${row.number}`} title="Reverse (back to Pending)" onClick={() => setReversing(row)}>
+              <RotateCcw />
+            </Button>
+          ) : (
+            <span aria-hidden="true" title="Only approved orders can be reversed" className={buttonClasses("ghost", "icon") + " opacity-30"}>
+              <RotateCcw />
+            </span>
+          )}
+          <a href={orderPdfUrl(row.id)} target="_blank" rel="noopener" aria-label={`Print ${row.number}`} title="Print (PDF)" className={buttonClasses("ghost", "icon")}>
+            <Printer />
+          </a>
+        </span>
+      ),
+    },
   ];
 
   const offices = lookups.data?.offices ?? [];

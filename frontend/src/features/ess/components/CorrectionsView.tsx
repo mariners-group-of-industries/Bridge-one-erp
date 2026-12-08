@@ -53,6 +53,8 @@ function Corrections({ employee }: { employee: EssEmployee }) {
 
   const list = useResource("ess-corrections", essApi.corrections);
   const day = useResource(form.date ? `ess-day:${form.date}` : null, () => essApi.day(form.date));
+  const inLocked = Boolean(day.data?.day.inTimeLocked);
+  const outLocked = Boolean(day.data?.day.outTimeLocked);
   const paged = usePaged(list.data ?? []);
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -61,8 +63,8 @@ function Corrections({ employee }: { employee: EssEmployee }) {
     const next: Record<string, string> = {};
     if (!form.date) next.date = "Choose the date.";
     else if (form.date > localToday()) next.date = "You can only correct today or an earlier day.";
-    if (form.correctionType === "Missing Check-In" && !form.inTime) next.inTime = "Enter the check-in time.";
-    if (form.correctionType === "Missing Check-Out" && !form.outTime) next.outTime = "Enter the check-out time.";
+    if (form.correctionType === "Missing Check-In" && !inLocked && !form.inTime) next.inTime = "Enter the check-in time.";
+    if (form.correctionType === "Missing Check-Out" && !outLocked && !form.outTime) next.outTime = "Enter the check-out time.";
     if (!form.reason.trim()) next.reason = "Explain what happened.";
     setErrors(next);
     setFailure("");
@@ -70,7 +72,8 @@ function Corrections({ employee }: { employee: EssEmployee }) {
     if (Object.keys(next).length) return;
     setSaving(true);
     try {
-      const result = await essApi.requestCorrection(form);
+      const payload = { ...form, inTime: inLocked ? "" : form.inTime, outTime: outLocked ? "" : form.outTime };
+      const result = await essApi.requestCorrection(payload);
       toast.success("Correction submitted for HR approval.");
       setNotice(result.warning ?? "");
       setForm({ ...empty, date: form.date });
@@ -156,11 +159,39 @@ function Corrections({ employee }: { employee: EssEmployee }) {
                 <Field label="Requested Status" required hint="What the day should be once corrected.">
                   {(id) => <Select id={id} placeholder={false} value={form.requestedStatus} onChange={(e) => set("requestedStatus", e.target.value)} options={ADJUSTABLE_STATUSES} />}
                 </Field>
-                <Field label="Requested Check-In" required={form.correctionType === "Missing Check-In"} error={errors.inTime}>
-                  {(id) => <Input id={id} type="time" value={form.inTime} onChange={(e) => set("inTime", e.target.value)} aria-invalid={!!errors.inTime} />}
+                <Field
+                  label="Requested Check-In"
+                  required={form.correctionType === "Missing Check-In" && !inLocked}
+                  hint={inLocked ? `Machine punch (${day.data?.day.actualIn}) is locked and cannot be changed.` : undefined}
+                  error={errors.inTime}
+                >
+                  {(id) => (
+                    <Input
+                      id={id}
+                      type="time"
+                      value={inLocked ? "" : form.inTime}
+                      disabled={inLocked}
+                      onChange={(e) => set("inTime", e.target.value)}
+                      aria-invalid={!!errors.inTime}
+                    />
+                  )}
                 </Field>
-                <Field label="Requested Check-Out" required={form.correctionType === "Missing Check-Out"} error={errors.outTime}>
-                  {(id) => <Input id={id} type="time" value={form.outTime} onChange={(e) => set("outTime", e.target.value)} aria-invalid={!!errors.outTime} />}
+                <Field
+                  label="Requested Check-Out"
+                  required={form.correctionType === "Missing Check-Out" && !outLocked}
+                  hint={outLocked ? `Machine punch (${day.data?.day.actualOut}) is locked and cannot be changed.` : undefined}
+                  error={errors.outTime}
+                >
+                  {(id) => (
+                    <Input
+                      id={id}
+                      type="time"
+                      value={outLocked ? "" : form.outTime}
+                      disabled={outLocked}
+                      onChange={(e) => set("outTime", e.target.value)}
+                      aria-invalid={!!errors.outTime}
+                    />
+                  )}
                 </Field>
                 <Field label="Reason" required span="full" error={errors.reason}>
                   {(id) => <TextArea id={id} rows={3} maxLength={400} value={form.reason} onChange={(e) => set("reason", e.target.value)} placeholder="e.g. The device was offline when I arrived at 9:02 AM." aria-invalid={!!errors.reason} />}

@@ -208,10 +208,20 @@ function CustomerTable({ search, refresh }: { search: string; refresh: number })
   return (
     <>
       <div className="overflow-x-auto">
-        <Grid headers={["SL", "Action", "Customer Code", "Customer Name", "Price Type", "Items", "Last Updated", "Status"]}>
+        <Grid headers={["SL", "Customer Code", "Customer Name", "Price Type", "Items", "Last Updated", "Status", "Action"]}>
           {shown.rows.map((row, index) => (
             <tr key={row.id}>
               <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{first + index}</td>
+              <td className="px-2.5 py-2 font-medium whitespace-nowrap">{row.customerCode}</td>
+              <td className="px-2.5 py-2 whitespace-nowrap">
+                <Link href={salesConfigPaths.customerPriceEdit("customer", row.id)} className="font-medium text-accent-strong hover:underline dark:text-accent">
+                  {row.customerName}
+                </Link>
+              </td>
+              <td className="px-2.5 py-2 whitespace-nowrap">{row.priceListName ?? NONE}</td>
+              <td className="px-2.5 py-2 text-right tabular-nums">{row.itemCount}</td>
+              <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{date(row.updatedAt)}</td>
+              <td className="px-2.5 py-2"><StatusBadge active={row.isActive} /></td>
               <td className="w-24 px-1.5 py-1">
                 <div className="flex items-center justify-center gap-1">
                   <Toggle
@@ -233,16 +243,6 @@ function CustomerTable({ search, refresh }: { search: string; refresh: number })
                   <EditLink href={salesConfigPaths.customerPriceEdit("customer", row.id)} label={`Edit prices of ${row.customerName}`} />
                 </div>
               </td>
-              <td className="px-2.5 py-2 font-medium whitespace-nowrap">{row.customerCode}</td>
-              <td className="px-2.5 py-2 whitespace-nowrap">
-                <Link href={salesConfigPaths.customerPriceEdit("customer", row.id)} className="font-medium text-accent-strong hover:underline dark:text-accent">
-                  {row.customerName}
-                </Link>
-              </td>
-              <td className="px-2.5 py-2 whitespace-nowrap">{row.priceListName ?? NONE}</td>
-              <td className="px-2.5 py-2 text-right tabular-nums">{row.itemCount}</td>
-              <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{date(row.updatedAt)}</td>
-              <td className="px-2.5 py-2"><StatusBadge active={row.isActive} /></td>
             </tr>
           ))}
         </Grid>
@@ -266,10 +266,30 @@ function GroupTable({ search, refresh }: { search: string; refresh: number }) {
   return (
     <>
       <div className="overflow-x-auto">
-        <Grid headers={["SL", "Action", "Create Date", "Office", "Customer Group", "Price Type", "Circular/Notice", "Items", "Price Running"]}>
+        <Grid headers={["SL", "Create Date", "Office", "Customer Group", "Price Type", "Circular/Notice", "Items", "Price Running", "Action"]}>
           {shown.rows.map((row, index) => (
             <tr key={row.id}>
               <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{first + index}</td>
+              <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{date(row.createDate)}</td>
+              <td className="px-2.5 py-2 whitespace-nowrap">{row.officeName}</td>
+              <td className="px-2.5 py-2 whitespace-nowrap">
+                <Link href={salesConfigPaths.customerPriceEdit("group", row.id)} className="font-medium text-accent-strong hover:underline dark:text-accent">
+                  {row.customerGroupName}
+                </Link>
+              </td>
+              <td className="px-2.5 py-2 whitespace-nowrap">{row.priceListName ?? NONE}</td>
+              <td className="px-2.5 py-2 whitespace-nowrap">{row.circularNo ?? NONE}</td>
+              <td className="px-2.5 py-2 text-right tabular-nums">{row.itemCount}</td>
+              <td className="px-2.5 py-2">
+                <span
+                  className={cn(
+                    "inline-flex h-5 items-center rounded border px-2 text-[11px] font-semibold tracking-wide uppercase",
+                    row.isRunning ? "border-success/30 bg-success/10 text-success" : "border-line-strong bg-control text-ink-muted",
+                  )}
+                >
+                  {row.isRunning ? "Running" : "Stopped"}
+                </span>
+              </td>
               <td className="w-24 px-1.5 py-1">
                 <div className="flex items-center justify-center gap-1">
                   <Toggle
@@ -290,26 +310,6 @@ function GroupTable({ search, refresh }: { search: string; refresh: number }) {
                   />
                   <EditLink href={salesConfigPaths.customerPriceEdit("group", row.id)} label={`Edit ${row.customerGroupName} prices`} />
                 </div>
-              </td>
-              <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{date(row.createDate)}</td>
-              <td className="px-2.5 py-2 whitespace-nowrap">{row.officeName}</td>
-              <td className="px-2.5 py-2 whitespace-nowrap">
-                <Link href={salesConfigPaths.customerPriceEdit("group", row.id)} className="font-medium text-accent-strong hover:underline dark:text-accent">
-                  {row.customerGroupName}
-                </Link>
-              </td>
-              <td className="px-2.5 py-2 whitespace-nowrap">{row.priceListName ?? NONE}</td>
-              <td className="px-2.5 py-2 whitespace-nowrap">{row.circularNo ?? NONE}</td>
-              <td className="px-2.5 py-2 text-right tabular-nums">{row.itemCount}</td>
-              <td className="px-2.5 py-2">
-                <span
-                  className={cn(
-                    "inline-flex h-5 items-center rounded border px-2 text-[11px] font-semibold tracking-wide uppercase",
-                    row.isRunning ? "border-success/30 bg-success/10 text-success" : "border-line-strong bg-control text-ink-muted",
-                  )}
-                >
-                  {row.isRunning ? "Running" : "Stopped"}
-                </span>
               </td>
             </tr>
           ))}

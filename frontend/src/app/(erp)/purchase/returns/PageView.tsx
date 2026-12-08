@@ -653,7 +653,6 @@ export default function PurchaseReturnsPage() {
               <thead className="bg-grid-head text-ink font-semibold text-[12px] border-b border-line-strong select-none">
                 <tr>
                   <th className="p-2 border border-line-strong w-10 text-center">SL</th>
-                  <th className="p-2 border border-line-strong w-24 text-center">Actions</th>
                   <th className="p-2 border border-line-strong w-36">Office Name</th>
                   <th className="p-2 border border-line-strong w-24">Return Date</th>
                   <th className="p-2 border border-line-strong w-24">PO No</th>
@@ -663,6 +662,7 @@ export default function PurchaseReturnsPage() {
                   <th className="p-2 border border-line-strong w-28 text-right">Amount</th>
                   <th className="p-2 border border-line-strong w-24 text-center">Return Type</th>
                   <th className="p-2 border border-line-strong w-24 text-center">Status</th>
+                  <th className="p-2 border border-line-strong w-24 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -682,6 +682,41 @@ export default function PurchaseReturnsPage() {
                         </td>
 
                         {/* Actions: View, Print, Edit */}
+                        <td className="p-2 border border-line-strong text-ink-muted whitespace-nowrap">
+                          {row.officeName}
+                        </td>
+
+                        <td className="p-2 border border-line-strong whitespace-nowrap text-ink-muted">
+                          {tableDate(row.returnDate)}
+                        </td>
+                        <td className="p-2 border border-line-strong font-mono text-ink whitespace-nowrap">
+                          {row.poNo}
+                        </td>
+                        <td className="p-2 border border-line-strong whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 font-mono text-ink font-medium">
+                            <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 inline shrink-0" />
+                            <span>{row.returnNo}</span>
+                          </span>
+                        </td>
+                        <td className="p-2 border border-line-strong text-ink-muted max-w-xs truncate" title={row.remarks}>
+                          {row.remarks}
+                        </td>
+                        <td className="p-2 border border-line-strong text-ink" title={row.supplier}>
+                          {row.supplier}
+                        </td>
+                        <td className="p-2 border border-line-strong text-right font-mono font-medium text-ink whitespace-nowrap">
+                          {formatCurrency(row.amount)}
+                        </td>
+                        <td className="p-2 border border-line-strong text-center whitespace-nowrap">
+                          <span className="text-amber-700 dark:text-amber-300 font-medium">
+                            {row.returnType}
+                          </span>
+                        </td>
+                        <td className="p-2 border border-line-strong text-center whitespace-nowrap">
+                          <span className={row.status === "Cancelled" ? "text-rose-600 dark:text-rose-400 font-semibold" : row.status === "Pending Approval" ? "text-amber-700 dark:text-amber-300 font-semibold" : "text-emerald-700 dark:text-emerald-300 font-semibold"}>
+                            {row.status}
+                          </span>
+                        </td>
                         <td className="p-2 border border-line-strong text-center whitespace-nowrap">
                           <div className="flex items-center justify-center gap-0.5">
                             <button
@@ -714,41 +749,6 @@ export default function PurchaseReturnsPage() {
                               <Ban className="w-3.5 h-3.5" />
                             </button>
                           </div>
-                        </td>
-
-                        <td className="p-2 border border-line-strong text-ink-muted whitespace-nowrap">
-                          {row.officeName}
-                        </td>
-                        <td className="p-2 border border-line-strong whitespace-nowrap text-ink-muted">
-                          {tableDate(row.returnDate)}
-                        </td>
-                        <td className="p-2 border border-line-strong font-mono text-ink whitespace-nowrap">
-                          {row.poNo}
-                        </td>
-                        <td className="p-2 border border-line-strong whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 font-mono text-ink font-medium">
-                            <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 inline shrink-0" />
-                            <span>{row.returnNo}</span>
-                          </span>
-                        </td>
-                        <td className="p-2 border border-line-strong text-ink-muted max-w-xs truncate" title={row.remarks}>
-                          {row.remarks}
-                        </td>
-                        <td className="p-2 border border-line-strong text-ink" title={row.supplier}>
-                          {row.supplier}
-                        </td>
-                        <td className="p-2 border border-line-strong text-right font-mono font-medium text-ink whitespace-nowrap">
-                          {formatCurrency(row.amount)}
-                        </td>
-                        <td className="p-2 border border-line-strong text-center whitespace-nowrap">
-                          <span className="text-amber-700 dark:text-amber-300 font-medium">
-                            {row.returnType}
-                          </span>
-                        </td>
-                        <td className="p-2 border border-line-strong text-center whitespace-nowrap">
-                          <span className={row.status === "Cancelled" ? "text-rose-600 dark:text-rose-400 font-semibold" : row.status === "Pending Approval" ? "text-amber-700 dark:text-amber-300 font-semibold" : "text-emerald-700 dark:text-emerald-300 font-semibold"}>
-                            {row.status}
-                          </span>
                         </td>
                       </tr>
                     );

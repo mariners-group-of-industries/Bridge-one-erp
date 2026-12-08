@@ -201,6 +201,8 @@ async function punchRecords(filters: AttendanceFilterState, employees: EmployeeO
         calendarName: calendarLabel(plan),
         inTime: first ? clock.format(first.at) : null,
         outTime: last ? clock.format(last.at) : null,
+        inTimeLocked: Boolean(first),
+        outTimeLocked: Boolean(last),
         inTimeLocation: first?.device ?? null,
         outTimeLocation: last?.device ?? null,
         actualAttendance: status,
@@ -392,10 +394,11 @@ async function applyAdjustments(rows: Map<string, AttendanceRecord>, filters: At
       lastActionTime: null,
     };
     if (a.status === "Approved") {
+      // Punch-machine recorded times are immutable: adjustments can only fill missing punches or change status/remarks.
       Object.assign(row, {
         actualAttendance: a.requestedStatus as AttendanceRecord["actualAttendance"],
-        inTime: a.inTime ?? row.inTime,
-        outTime: a.outTime ?? row.outTime,
+        inTime: row.inTimeLocked ? row.inTime : (a.inTime ?? row.inTime),
+        outTime: row.outTimeLocked ? row.outTime : (a.outTime ?? row.outTime),
         remarks: a.remarks ?? row.remarks,
         requestAttendance: `${a.requestedStatus} (Approved)`,
         adjustmentId: a.id,
@@ -427,9 +430,26 @@ export interface AttendanceAdjustmentInput {
   originalStatus?: string | null;
 }
 
+/** Canonicalizes "9:05 am", "09:05 AM", or "09:05" to "09:05 AM" for lock comparisons. */
+function canonicalClock(value: string | null | undefined): string | null {
+  const raw = value?.trim();
+  if (!raw) return null;
+  const m24 = raw.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (m24) {
+    const h = Number(m24[1]);
+    return `${String(((h + 11) % 12) + 1).padStart(2, "0")}:${m24[2]} ${h < 12 ? "AM" : "PM"}`;
+  }
+  const m12 = raw.match(/^(\d{1,2}):([0-5]\d)\s*(AM|PM)$/i);
+  if (m12) {
+    return `${String(Number(m12[1])).padStart(2, "0")}:${m12[2]} ${m12[3].toUpperCase()}`;
+  }
+  return raw.toUpperCase();
+}
+
 /**
  * Submits a manual adjustment for HR approval. A pending request for the same
  * employee and day is replaced (its approval progress starts over).
+ * Punch-machine recorded In/Out times are immutable and cannot be changed.
  */
 export async function submitAttendanceAdjustment(
   actor: Actor,
@@ -437,15 +457,60 @@ export async function submitAttendanceAdjustment(
 ) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(Date.parse(input.date))) throw badRequest("Choose a valid date.");
   if (!(ADJUSTABLE_STATUSES as readonly string[]).includes(input.requestedStatus)) throw badRequest("Choose a valid attendance status.");
-  const employee = await db().employee.findFirst({ where: { ...employeeScope(actor), id: input.employeeId }, select: { id: true } });
+  const employee = await db().employee.findFirst({
+    where: { ...employeeScope(actor), id: input.employeeId },
+    select: {
+      id: true,
+      employeeCode: true,
+      name: true,
+      designation: true,
+      department: true,
+      departmentSection: true,
+      officeId: true,
+      office: { select: { name: true } },
+    },
+  });
   if (!employee) throw notFound("Employee");
 
   const text = (value: string | null | undefined, max: number) => (value?.trim() ? value.trim().slice(0, max) : null);
+  let inTime = text(input.inTime, 20);
+  let outTime = text(input.outTime, 20);
+
+  // Enforce immutability of punch-machine recorded times on this date.
+  const empOption: EmployeeOption = {
+    id: employee.id,
+    employeeCode: employee.employeeCode,
+    name: employee.name,
+    designation: employee.designation || "",
+    department: employee.department || "",
+    departmentSection: employee.departmentSection || "",
+    officeId: employee.officeId,
+    officeName: employee.office.name,
+  };
+  const { rows: machineRows } = await punchRecords(
+    { fromDate: input.date, toDate: input.date, viewBy: "Employee", employeeId: employee.id, officeId: "ALL", status: "ALL", pageSize: 1, page: 1 },
+    [empOption],
+    [employee.id],
+  );
+  const machine = machineRows.find((r) => r.date === input.date);
+  if (machine?.inTimeLocked && machine.inTime) {
+    if (inTime && canonicalClock(inTime) !== canonicalClock(machine.inTime)) {
+      throw badRequest(`In-Time (${machine.inTime}) was recorded by the punch machine and cannot be changed.`);
+    }
+    inTime = null;
+  }
+  if (machine?.outTimeLocked && machine.outTime) {
+    if (outTime && canonicalClock(outTime) !== canonicalClock(machine.outTime)) {
+      throw badRequest(`Out-Time (${machine.outTime}) was recorded by the punch machine and cannot be changed.`);
+    }
+    outTime = null;
+  }
+
   const data = {
     requestedStatus: input.requestedStatus,
     originalStatus: text(input.originalStatus, 20),
-    inTime: text(input.inTime, 20),
-    outTime: text(input.outTime, 20),
+    inTime,
+    outTime,
     remarks: text(input.remarks, 500),
     createdById: actorUserId(actor),
     createdByName: (actor.name ?? "ERP User").slice(0, 150),

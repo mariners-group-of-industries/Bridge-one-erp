@@ -172,20 +172,10 @@ export function AttendanceTab({ options }: { options: LeaveMovementOptions }) {
           </div>
         ) : (
           <div className="p-4">
-            <Grid headers={["SL", "Action", "Date", "Was", "Change To", "In Time", "Out Time", "Reason", "Status", "Requested On"]} loading={list.loading}>
+            <Grid headers={["SL", "Date", "Was", "Change To", "In Time", "Out Time", "Reason", "Status", "Requested On", "Action"]} loading={list.loading}>
               {list.data.map((row, index) => (
                 <tr key={row.id} className={TABLE.row}>
                   <td className={`${TABLE.td} text-right text-ink-faint tabular-nums`}>{index + 1}</td>
-                  <td className={`${TABLE.td} px-1 py-1`}>
-                    {row.status === "Pending" ? (
-                      <Button size="sm" variant="ghost" loading={withdrawing === row.id} onClick={() => withdraw(row.id)} aria-label={`Withdraw the request for ${isoToDmy(row.date)}`}>
-                        <Undo2 aria-hidden="true" className="size-3.5" />
-                        Withdraw
-                      </Button>
-                    ) : (
-                      <span className="px-2 text-ink-faint">—</span>
-                    )}
-                  </td>
                   <td className={`${TABLE.td} whitespace-nowrap tabular-nums`}>{isoToDmy(row.date)}</td>
                   <td className={TABLE.td}>{row.originalStatus ?? "—"}</td>
                   <td className={`${TABLE.td} font-medium`}>{row.requestedStatus}</td>
@@ -196,6 +186,16 @@ export function AttendanceTab({ options }: { options: LeaveMovementOptions }) {
                     <ApplicationStatusBadge status={row.status as ApplicationStatus} />
                   </td>
                   <td className={`${TABLE.td} whitespace-nowrap tabular-nums`}>{formatDay(row.requestedAt)}</td>
+                  <td className={`${TABLE.td} px-1 py-1`}>
+                    {row.status === "Pending" ? (
+                      <Button size="sm" variant="ghost" loading={withdrawing === row.id} onClick={() => withdraw(row.id)} aria-label={`Withdraw the request for ${isoToDmy(row.date)}`}>
+                        <Undo2 aria-hidden="true" className="size-3.5" />
+                        Withdraw
+                      </Button>
+                    ) : (
+                      <span className="px-2 text-ink-faint">—</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </Grid>

@@ -1808,12 +1808,12 @@ export default function FinanceBankingPage() {
               <thead className="bg-grid-head border-b border-line text-[12px] font-semibold text-ink">
                 <tr>
                   <th className="px-3.5 py-2.5 w-12 text-center">SL</th>
-                  <th className="px-3.5 py-2.5 text-center w-24">Action</th>
                   <th className="px-3.5 py-2.5">Bank Name</th>
                   <th className="px-3.5 py-2.5">Branch Name</th>
                   <th className="px-3.5 py-2.5">Account Holder</th>
                   <th className="px-3.5 py-2.5">Account Type</th>
                   <th className="px-3.5 py-2.5 font-mono">Account No</th>
+                  <th className="px-3.5 py-2.5 text-center w-24">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink-muted">
@@ -1825,6 +1825,11 @@ export default function FinanceBankingPage() {
                   pageRows(filteredBankAccounts).map((b, idx) => (
                     <tr key={b.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-500/10 transition-colors">
                       <td className="px-3.5 py-2.5 text-center text-ink-faint font-medium">{idx + 1}</td>
+                      <td className="px-3.5 py-2.5 font-semibold text-ink">{b.bankName}</td>
+                      <td className="px-3.5 py-2.5 text-ink-muted">{b.branchName}</td>
+                      <td className="px-3.5 py-2.5 text-ink-muted font-medium">{b.accountHolder}</td>
+                      <td className="px-3.5 py-2.5 text-ink-muted">{b.accountType}</td>
+                      <td className="px-3.5 py-2.5 font-mono font-medium text-ink">{b.accountNumber}</td>
                       <td className="px-3.5 py-2.5 text-center">
                         <div className="row-actions flex items-center justify-center gap-2 text-ink-faint">
                           <button
@@ -1853,11 +1858,6 @@ export default function FinanceBankingPage() {
                           </button>
                         </div>
                       </td>
-                      <td className="px-3.5 py-2.5 font-semibold text-ink">{b.bankName}</td>
-                      <td className="px-3.5 py-2.5 text-ink-muted">{b.branchName}</td>
-                      <td className="px-3.5 py-2.5 text-ink-muted font-medium">{b.accountHolder}</td>
-                      <td className="px-3.5 py-2.5 text-ink-muted">{b.accountType}</td>
-                      <td className="px-3.5 py-2.5 font-mono font-medium text-ink">{b.accountNumber}</td>
                     </tr>
                   ))
                 )}

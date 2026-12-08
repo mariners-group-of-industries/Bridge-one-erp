@@ -264,10 +264,10 @@ export function PurchaseOrderDetails({
             <thead>
               <tr className="bg-grid-head text-grid-head-ink font-semibold border-b border-grid-head-line">
                 <th className="px-3 py-2 border-r border-grid-head-line w-10 text-center">SL</th>
-                <th className="px-3 py-2 border-r border-grid-head-line">Action</th>
                 <th className="px-3 py-2 border-r border-grid-head-line">Actor Name</th>
                 <th className="px-3 py-2 border-r border-grid-head-line">Comment</th>
                 <th className="px-3 py-2">Date Time</th>
+                <th className="px-3 py-2 border-r border-grid-head-line">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -281,10 +281,10 @@ export function PurchaseOrderDetails({
                 history.map((h, i) => (
                   <tr key={h.id} className="border-b border-grid-line">
                     <td className="px-3 py-2 border-r border-grid-line text-center">{i + 1}</td>
-                    <td className="px-3 py-2 border-r border-grid-line font-semibold text-ink">{h.action.replace(/_/g, " ")}</td>
                     <td className="px-3 py-2 border-r border-grid-line">{h.actorName}</td>
                     <td className="px-3 py-2 border-r border-grid-line text-ink-muted">{h.comments || "N/A"}</td>
                     <td className="px-3 py-2 font-mono text-ink-muted">{stamp(h.timestamp)}</td>
+                    <td className="px-3 py-2 border-r border-grid-line font-semibold text-ink">{h.action.replace(/_/g, " ")}</td>
                   </tr>
                 ))
               )}
