@@ -42,7 +42,7 @@ export function GroupListView({ kind }: { kind: keyof typeof KINDS }) {
   const shown = list.data;
   const [deleting, setDeleting] = useState<GroupRow | null>(null);
   const [busy, setBusy] = useState(false);
-  const headers = ["SL", "Action", "Group Name", config.countLabel, "Last Action By", "Last Action Date & Time"];
+  const headers = ["SL", "Group Name", config.countLabel, "Last Action By", "Last Action Date & Time", "Action"];
 
   return (
     <PageContainer full>
@@ -117,6 +117,14 @@ export function GroupListView({ kind }: { kind: keyof typeof KINDS }) {
                   {shown.rows.map((row, index) => (
                     <tr key={row.id}>
                       <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap">
+                        <Link href={config.editPath(row.id)} className="font-medium text-accent-strong hover:underline dark:text-accent">
+                          {row.name}
+                        </Link>
+                      </td>
+                      <td className="px-2.5 py-2 text-right tabular-nums">{row.count}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap">{row.lastActionBy ?? <span className="text-ink-faint">—</span>}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{dateTime(row.lastActionAt)}</td>
                       <td className="w-24 px-1.5 py-1">
                         <div className="flex items-center justify-center gap-1">
                           <Link
@@ -132,14 +140,6 @@ export function GroupListView({ kind }: { kind: keyof typeof KINDS }) {
                           </Button>
                         </div>
                       </td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">
-                        <Link href={config.editPath(row.id)} className="font-medium text-accent-strong hover:underline dark:text-accent">
-                          {row.name}
-                        </Link>
-                      </td>
-                      <td className="px-2.5 py-2 text-right tabular-nums">{row.count}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">{row.lastActionBy ?? <span className="text-ink-faint">—</span>}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{dateTime(row.lastActionAt)}</td>
                     </tr>
                   ))}
                 </tbody>

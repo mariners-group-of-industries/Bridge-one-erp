@@ -541,97 +541,6 @@ export default function RequisitionsView() {
       cell: (_: any, idx: number) => idx + 1,
     },
     {
-      header: "Actions",
-      className: "w-[125px] min-w-[125px] text-center whitespace-nowrap",
-      cell: (row: PurchaseRequisition) => (
-        <div className="flex items-center justify-center gap-0.5 text-ink-muted">
-          {/* Edit */}
-          <button
-            type="button"
-            disabled={!can.edit(row.status) || !perms.requisitions.edit}
-            onClick={() => router.push(`/purchase/requisitions/edit/${row.id}`)}
-            className={`${actionBtn} hover:bg-hover/80 hover:text-ink`}
-            title={
-              !perms.requisitions.edit
-                ? "Requires Edit permission in Configuration"
-                : can.edit(row.status)
-                  ? "Edit requisition"
-                  : "Approved, ordered or cancelled requisitions cannot be edited; reverse it first"
-            }
-            aria-label={`Edit ${row.requisitionNumber}`}
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
-
-          {/* Print */}
-          <button
-            type="button"
-            onClick={() => setPrintReq(row)}
-            className={`${actionBtn} hover:bg-hover/80 hover:text-ink`}
-            title="Print requisition voucher"
-            aria-label={`Print ${row.requisitionNumber}`}
-          >
-            <Printer className="w-3.5 h-3.5" />
-          </button>
-
-          {/* Close / Cancel */}
-          <button
-            type="button"
-            disabled={!can.cancel(row.status) || !perms.requisitions.delete}
-            onClick={() => {
-              setCloseModal(row);
-            }}
-            className={`${actionBtn} hover:bg-rose-100 dark:hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300`}
-            title={!perms.requisitions.delete ? "Requires Delete permission in Configuration" : "Close / cancel requisition"}
-            aria-label={`Cancel ${row.requisitionNumber}`}
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-
-          {/* Reverse / Audit History */}
-          <button
-            type="button"
-            disabled={!can.reverse(row.status) || !perms.requisitions.edit}
-            onClick={() => {
-              setReverseModal(row);
-            }}
-            className={`${actionBtn} hover:bg-amber-100 dark:hover:bg-amber-500/15 hover:text-amber-800 dark:hover:text-amber-300`}
-            title={!perms.requisitions.edit ? "Requires Edit permission in Configuration" : "Reverse to submitted"}
-            aria-label={`Reverse ${row.requisitionNumber}`}
-          >
-            <History className="w-3.5 h-3.5" />
-          </button>
-
-          {/* New PR (Duplicate / Template) */}
-          <button
-            type="button"
-            disabled={!perms.requisitions.create}
-            onClick={() => setNewPrFrom(row)}
-            className={`${actionBtn} hover:bg-sky-100 dark:hover:bg-sky-500/15 hover:text-sky-700 dark:hover:text-sky-300`}
-            title={!perms.requisitions.create ? "Requires Create permission in Configuration" : "New PR (Duplicate from Template)"}
-            aria-label={`New requisition from ${row.requisitionNumber}`}
-          >
-            <PlusCircle className="w-3.5 h-3.5" />
-          </button>
-
-          {/* View Requisition */}
-          <button
-            type="button"
-            onClick={() => {
-              setViewReqTab("ITEM_LIST");
-              setSelectedViewItems([]);
-              setViewReq(row);
-            }}
-            className={`${actionBtn} hover:bg-hover/80 hover:text-ink`}
-            title="View requisition details"
-            aria-label={`View ${row.requisitionNumber}`}
-          >
-            <Eye className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ),
-    },
-    {
       header: "Requisition Code",
       className: "whitespace-nowrap font-mono font-semibold text-sky-700 dark:text-sky-300 text-left",
       cell: (row: PurchaseRequisition) => (
@@ -724,6 +633,97 @@ export default function RequisitionsView() {
         const lastComment = [...(row.approvalHistory ?? [])].reverse().find((h) => h.comments)?.comments;
         return <span>{lastComment || ""}</span>;
       },
+    },
+    {
+      header: "Actions",
+      className: "w-[125px] min-w-[125px] text-center whitespace-nowrap",
+      cell: (row: PurchaseRequisition) => (
+        <div className="flex items-center justify-center gap-0.5 text-ink-muted">
+          {/* Edit */}
+          <button
+            type="button"
+            disabled={!can.edit(row.status) || !perms.requisitions.edit}
+            onClick={() => router.push(`/purchase/requisitions/edit/${row.id}`)}
+            className={`${actionBtn} hover:bg-hover/80 hover:text-ink`}
+            title={
+              !perms.requisitions.edit
+                ? "Requires Edit permission in Configuration"
+                : can.edit(row.status)
+                  ? "Edit requisition"
+                  : "Approved, ordered or cancelled requisitions cannot be edited; reverse it first"
+            }
+            aria-label={`Edit ${row.requisitionNumber}`}
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Print */}
+          <button
+            type="button"
+            onClick={() => setPrintReq(row)}
+            className={`${actionBtn} hover:bg-hover/80 hover:text-ink`}
+            title="Print requisition voucher"
+            aria-label={`Print ${row.requisitionNumber}`}
+          >
+            <Printer className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Close / Cancel */}
+          <button
+            type="button"
+            disabled={!can.cancel(row.status) || !perms.requisitions.delete}
+            onClick={() => {
+              setCloseModal(row);
+            }}
+            className={`${actionBtn} hover:bg-rose-100 dark:hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300`}
+            title={!perms.requisitions.delete ? "Requires Delete permission in Configuration" : "Close / cancel requisition"}
+            aria-label={`Cancel ${row.requisitionNumber}`}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Reverse / Audit History */}
+          <button
+            type="button"
+            disabled={!can.reverse(row.status) || !perms.requisitions.edit}
+            onClick={() => {
+              setReverseModal(row);
+            }}
+            className={`${actionBtn} hover:bg-amber-100 dark:hover:bg-amber-500/15 hover:text-amber-800 dark:hover:text-amber-300`}
+            title={!perms.requisitions.edit ? "Requires Edit permission in Configuration" : "Reverse to submitted"}
+            aria-label={`Reverse ${row.requisitionNumber}`}
+          >
+            <History className="w-3.5 h-3.5" />
+          </button>
+
+          {/* New PR (Duplicate / Template) */}
+          <button
+            type="button"
+            disabled={!perms.requisitions.create}
+            onClick={() => setNewPrFrom(row)}
+            className={`${actionBtn} hover:bg-sky-100 dark:hover:bg-sky-500/15 hover:text-sky-700 dark:hover:text-sky-300`}
+            title={!perms.requisitions.create ? "Requires Create permission in Configuration" : "New PR (Duplicate from Template)"}
+            aria-label={`New requisition from ${row.requisitionNumber}`}
+          >
+            <PlusCircle className="w-3.5 h-3.5" />
+          </button>
+
+          {/* View Requisition */}
+          <button
+            type="button"
+            onClick={() => {
+              setViewReqTab("ITEM_LIST");
+              setSelectedViewItems([]);
+              setViewReq(row);
+            }}
+            className={`${actionBtn} hover:bg-hover/80 hover:text-ink`}
+            title="View requisition details"
+            aria-label={`View ${row.requisitionNumber}`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ),
     },
   ];
 
@@ -1406,7 +1406,6 @@ export default function RequisitionsView() {
                   <thead>
                     <tr>
                       <th>SL</th>
-                      <th className="text-center">Action</th>
                       <th>Section / Department</th>
                       <th className="text-center">Total Requests</th>
                       <th className="text-right">Total Est. Amount</th>
@@ -1415,6 +1414,7 @@ export default function RequisitionsView() {
                       <th className="text-center">Approved</th>
                       <th className="text-center">Converted to PO</th>
                       <th className="text-center">Rejected/Closed</th>
+                      <th className="text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1428,6 +1428,16 @@ export default function RequisitionsView() {
                       departmentSummary.map((d, idx) => (
                         <tr key={d.department} className="hover:bg-canvas transition-colors">
                           <td className="text-center font-mono text-ink-faint">{idx + 1}</td>
+                          <td className="font-semibold text-ink">{d.department}</td>
+                          <td className="text-center font-mono font-medium">{d.totalCount}</td>
+                          <td className="text-right font-mono font-bold text-ink">
+                            {formatCurrency(d.totalAmount)}
+                          </td>
+                          <td className="text-center font-mono text-sky-600 dark:text-sky-400">{d.submitted}</td>
+                          <td className="text-center font-mono text-amber-600 dark:text-amber-400">{d.pending}</td>
+                          <td className="text-center font-mono text-emerald-600 dark:text-emerald-400 font-semibold">{d.approved}</td>
+                          <td className="text-center font-mono text-blue-600 dark:text-blue-400 font-semibold">{d.converted}</td>
+                          <td className="text-center font-mono text-rose-500">{d.rejected}</td>
                           <td className="text-center">
                             <div className="row-actions flex items-center justify-center">
                               <button
@@ -1442,16 +1452,6 @@ export default function RequisitionsView() {
                               </button>
                             </div>
                           </td>
-                          <td className="font-semibold text-ink">{d.department}</td>
-                          <td className="text-center font-mono font-medium">{d.totalCount}</td>
-                          <td className="text-right font-mono font-bold text-ink">
-                            {formatCurrency(d.totalAmount)}
-                          </td>
-                          <td className="text-center font-mono text-sky-600 dark:text-sky-400">{d.submitted}</td>
-                          <td className="text-center font-mono text-amber-600 dark:text-amber-400">{d.pending}</td>
-                          <td className="text-center font-mono text-emerald-600 dark:text-emerald-400 font-semibold">{d.approved}</td>
-                          <td className="text-center font-mono text-blue-600 dark:text-blue-400 font-semibold">{d.converted}</td>
-                          <td className="text-center font-mono text-rose-500">{d.rejected}</td>
                         </tr>
                       ))
                     )}

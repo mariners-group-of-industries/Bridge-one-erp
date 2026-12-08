@@ -492,12 +492,12 @@ export default function ChequeIssuePage() {
             <thead className="bg-grid-head border-b border-line text-[12px] font-semibold text-ink">
               <tr>
                 <th className="px-3.5 py-2.5 w-12 text-center">SL</th>
-                <th className="px-3.5 py-2.5 text-center w-24">Action</th>
                 <th className="px-3.5 py-2.5">Bank Name</th>
                 <th className="px-3.5 py-2.5 font-mono">Transaction NO</th>
                 <th className="px-3.5 py-2.5">Payee</th>
                 <th className="px-3.5 py-2.5">Cheque Date</th>
                 <th className="px-3.5 py-2.5 text-right font-bold text-ink">Amount</th>
+                <th className="px-3.5 py-2.5 text-center w-24">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line text-ink-muted">
@@ -521,6 +521,23 @@ export default function ChequeIssuePage() {
                     </td>
 
                     {/* Action */}
+                    <td className="px-3.5 py-2.5 font-semibold text-ink">{c.bankName}</td>
+
+                    {/* Bank Name */}
+                    <td className="px-3.5 py-2.5 font-mono text-ink">{c.transactionNumber}</td>
+
+                    {/* Transaction NO */}
+                    <td className="px-3.5 py-2.5 text-ink-muted font-medium">{c.payeeName}</td>
+
+                    {/* Payee */}
+                    <td className="px-3.5 py-2.5 text-ink-muted">{c.chequeDate}</td>
+
+                    {/* Cheque Date */}
+                    <td className="px-3.5 py-2.5 text-right font-mono font-bold text-ink text-xs">
+                      ৳{c.amount.toLocaleString()}
+                    </td>
+
+                    {/* Amount */}
                     <td className="px-3.5 py-2.5 text-center">
                       <div className="row-actions flex items-center justify-center gap-2 text-ink-faint">
                         <button
@@ -556,23 +573,6 @@ export default function ChequeIssuePage() {
                           </button>
                         )}
                       </div>
-                    </td>
-
-                    {/* Bank Name */}
-                    <td className="px-3.5 py-2.5 font-semibold text-ink">{c.bankName}</td>
-
-                    {/* Transaction NO */}
-                    <td className="px-3.5 py-2.5 font-mono text-ink">{c.transactionNumber}</td>
-
-                    {/* Payee */}
-                    <td className="px-3.5 py-2.5 text-ink-muted font-medium">{c.payeeName}</td>
-
-                    {/* Cheque Date */}
-                    <td className="px-3.5 py-2.5 text-ink-muted">{c.chequeDate}</td>
-
-                    {/* Amount */}
-                    <td className="px-3.5 py-2.5 text-right font-mono font-bold text-ink text-xs">
-                      ৳{c.amount.toLocaleString()}
                     </td>
                   </tr>
                 ))

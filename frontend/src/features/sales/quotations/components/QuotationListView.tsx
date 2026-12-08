@@ -126,23 +126,6 @@ function QuotationList({ today, search, onQuery }: { today: string; search: stri
   const columns: Column<QuotationListRow>[] = [
     { id: "sl", header: "SL", cell: (_row, index) => index + 1, className: "w-10 tabular-nums" },
     {
-      id: "actions",
-      header: "Actions",
-      className: "w-20",
-      cell: (row) => (
-        <span className="flex items-center gap-1">
-          <Link href={paths.quotation(row.id)} aria-label={`View ${row.number}`} title="View" className={buttonClasses("ghost", "icon")}>
-            <Eye aria-hidden="true" />
-          </Link>
-          {row.status === "DRAFT" && (
-            <Link href={paths.editQuotation(row.id)} aria-label={`Edit ${row.number}`} title="Edit" className={buttonClasses("ghost", "icon")}>
-              <Pencil aria-hidden="true" />
-            </Link>
-          )}
-        </span>
-      ),
-    },
-    {
       id: "status",
       header: "Status",
       cell: (row) => <QuotationStatusIndicator status={displayStatus(row.status, row.validTill, today)} />,
@@ -160,6 +143,23 @@ function QuotationList({ today, search, onQuery }: { today: string; search: stri
       cell: (row) => <span className="text-ink tabular-nums">{formatAmount(row.grandTotal)}</span>,
       sortValue: (row) => row.grandTotal,
       className: "text-right",
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      className: "w-20",
+      cell: (row) => (
+        <span className="flex items-center gap-1">
+          <Link href={paths.quotation(row.id)} aria-label={`View ${row.number}`} title="View" className={buttonClasses("ghost", "icon")}>
+            <Eye aria-hidden="true" />
+          </Link>
+          {row.status === "DRAFT" && (
+            <Link href={paths.editQuotation(row.id)} aria-label={`Edit ${row.number}`} title="Edit" className={buttonClasses("ghost", "icon")}>
+              <Pencil aria-hidden="true" />
+            </Link>
+          )}
+        </span>
+      ),
     },
   ];
 

@@ -119,15 +119,12 @@ export function MovementTab({ options, refresh = 0 }: { options: LeaveMovementOp
         ) : (
           <div className="p-4">
             <Grid
-              headers={["SL", "Action", ...(options.canManage ? ["Employee"] : []), "Leave Type", "From Date", "To Date", "Start Time", "End Time", "Location", "Reason", "Status", "Applied On"]}
+              headers={["SL", ...(options.canManage ? ["Employee"] : []), "Leave Type", "From Date", "To Date", "Start Time", "End Time", "Location", "Reason", "Status", "Applied On", "Action"]}
               loading={list.loading}
             >
               {list.data.map((row, index) => (
                 <tr key={row.id} className={TABLE.row}>
                   <td className={`${TABLE.td} text-right text-ink-faint tabular-nums`}>{index + 1}</td>
-                  <td className={`${TABLE.td} px-1 py-1`}>
-                    <ApplicationActions kind="movements" row={row} onDone={list.reload} />
-                  </td>
                   {options.canManage && (
                     <td className={`${TABLE.td} whitespace-nowrap`}>
                       <span className="tabular-nums">{row.employeeCode}</span> — {row.employeeName}
@@ -144,6 +141,9 @@ export function MovementTab({ options, refresh = 0 }: { options: LeaveMovementOp
                     <ApplicationStatusBadge status={row.status} />
                   </td>
                   <td className={`${TABLE.td} whitespace-nowrap tabular-nums`}>{formatDay(row.appliedAt)}</td>
+                  <td className={`${TABLE.td} px-1 py-1`}>
+                    <ApplicationActions kind="movements" row={row} onDone={list.reload} />
+                  </td>
                 </tr>
               ))}
             </Grid>

@@ -515,7 +515,6 @@ export default function BudgetManagementPage() {
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[12px]">
-                      <th className="py-2.5 px-3 w-16 text-center">Action</th>
                       <th className="py-2.5 px-3 whitespace-nowrap">Account Head</th>
                       <th className="py-2.5 px-3 whitespace-nowrap">Expense Name</th>
                       {periodMonths.map((k) => (
@@ -524,6 +523,7 @@ export default function BudgetManagementPage() {
                         </th>
                       ))}
                       <th className="py-2.5 px-3 text-right">Total</th>
+                      <th className="py-2.5 px-3 w-16 text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -537,16 +537,6 @@ export default function BudgetManagementPage() {
                     ) : (
                       createForm.items.map((it) => (
                         <tr key={it.id} className="hover:bg-slate-50/50">
-                          <td className="py-2 px-3 text-center">
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveLineItem(it.id)}
-                              className="text-slate-400 hover:text-rose-600 transition"
-                              title="Remove item"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
                           <td className="py-2 px-3 text-slate-700 whitespace-nowrap">{it.headName}</td>
                           <td className="py-2 px-3 font-medium text-slate-900 whitespace-nowrap">
                             {it.accountCode} - {it.accountName}
@@ -557,6 +547,16 @@ export default function BudgetManagementPage() {
                             </td>
                           ))}
                           <td className="py-2 px-3 text-right font-semibold text-slate-900">{formatAmount(it.allocatedAmount)}</td>
+                          <td className="py-2 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveLineItem(it.id)}
+                              className="text-slate-400 hover:text-rose-600 transition"
+                              title="Remove item"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
                         </tr>
                       ))
                     )}
@@ -564,11 +564,11 @@ export default function BudgetManagementPage() {
                   {createForm.items.length > 0 && (
                     <tfoot>
                       <tr className="bg-slate-50 font-semibold text-slate-900 border-t border-slate-200">
-                        <td />
                         <td colSpan={periodMonths.length + 2} className="py-2.5 px-3 text-right">
                           Total Budget:
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono">৳{formatAmount(createTotal)}</td>
+                        <td />
                       </tr>
                     </tfoot>
                   )}
@@ -675,7 +675,6 @@ export default function BudgetManagementPage() {
                 <tr className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                   <th className="w-10 px-2 py-2 text-center border-r border-line"></th>
                   <th className="w-12 px-2.5 py-2 text-center border-r border-line">SL</th>
-                  <th className="w-28 px-3 py-2 text-center border-r border-line">Action</th>
                   <th className="px-3.5 py-2 border-r border-line">Budget Code</th>
                   <th className="px-3 py-2 border-r border-line">Create Date</th>
                   <th className="px-3.5 py-2 border-r border-line">Budget Year</th>
@@ -683,6 +682,7 @@ export default function BudgetManagementPage() {
                   <th className="px-3.5 py-2 border-r border-line">Budget Type</th>
                   <th className="px-3.5 py-2 text-right border-r border-line">Total Budget Amount</th>
                   <th className="px-3.5 py-2 text-center">Status</th>
+                  <th className="w-28 px-3 py-2 text-center border-r border-line">Action</th>
                 </tr>
               </thead>
 
@@ -725,6 +725,43 @@ export default function BudgetManagementPage() {
                           </td>
 
                           {/* 3. Action Icons */}
+                          <td className="px-3.5 py-2 border-r border-line/80 font-normal text-ink whitespace-nowrap">
+                            {b.budgetCode}
+                          </td>
+
+                          {/* 4. Budget Code */}
+                          <td className="px-3 py-2 border-r border-line/80 text-ink-muted whitespace-nowrap">
+                            {b.createDate || "19-09-2026"}
+                          </td>
+
+                          {/* 5. Create Date */}
+                          <td className="px-3.5 py-2 border-r border-line/80 text-ink-muted whitespace-nowrap">
+                            {b.budgetYear}
+                          </td>
+
+                          {/* 6. Budget Year */}
+                          <td className="px-3.5 py-2 border-r border-line/80 text-ink whitespace-nowrap font-medium">
+                            {b.budgetName}
+                          </td>
+
+                          {/* 7. Budget Name */}
+                          <td className="px-3.5 py-2 border-r border-line/80 text-ink-muted whitespace-nowrap">
+                            {b.budgetType}
+                          </td>
+
+                          {/* 8. Budget Type */}
+                          <td className="px-3.5 py-2 text-right border-r border-line/80 font-normal text-ink whitespace-nowrap">
+                            {formatAmount(totalAmt)}
+                          </td>
+
+                          {/* 9. Total Budget Amount */}
+                          <td className="px-3.5 py-2 text-center whitespace-nowrap">
+                            <span className="text-success font-medium text-xs">
+                              {b.status || b.approvalStatus || "Approved"}
+                            </span>
+                          </td>
+
+                          {/* 10. Status */}
                           <td className="px-3 py-2 border-r border-line/80">
                             <div className="row-actions flex items-center justify-center gap-1.5 text-ink-faint">
                               {/* Edit Pencil */}
@@ -783,43 +820,6 @@ export default function BudgetManagementPage() {
                                 <PlusCircle className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                          </td>
-
-                          {/* 4. Budget Code */}
-                          <td className="px-3.5 py-2 border-r border-line/80 font-normal text-ink whitespace-nowrap">
-                            {b.budgetCode}
-                          </td>
-
-                          {/* 5. Create Date */}
-                          <td className="px-3 py-2 border-r border-line/80 text-ink-muted whitespace-nowrap">
-                            {b.createDate || "19-09-2026"}
-                          </td>
-
-                          {/* 6. Budget Year */}
-                          <td className="px-3.5 py-2 border-r border-line/80 text-ink-muted whitespace-nowrap">
-                            {b.budgetYear}
-                          </td>
-
-                          {/* 7. Budget Name */}
-                          <td className="px-3.5 py-2 border-r border-line/80 text-ink whitespace-nowrap font-medium">
-                            {b.budgetName}
-                          </td>
-
-                          {/* 8. Budget Type */}
-                          <td className="px-3.5 py-2 border-r border-line/80 text-ink-muted whitespace-nowrap">
-                            {b.budgetType}
-                          </td>
-
-                          {/* 9. Total Budget Amount */}
-                          <td className="px-3.5 py-2 text-right border-r border-line/80 font-normal text-ink whitespace-nowrap">
-                            {formatAmount(totalAmt)}
-                          </td>
-
-                          {/* 10. Status */}
-                          <td className="px-3.5 py-2 text-center whitespace-nowrap">
-                            <span className="text-success font-medium text-xs">
-                              {b.status || b.approvalStatus || "Approved"}
-                            </span>
                           </td>
                         </tr>
 

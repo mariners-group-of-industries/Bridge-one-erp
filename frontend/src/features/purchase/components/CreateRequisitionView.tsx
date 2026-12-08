@@ -1254,13 +1254,13 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
               <table className="w-full text-left text-xs text-ink-muted dark:text-slate-300 border-collapse">
                 <thead className="bg-grid-head dark:bg-slate-800 text-[12px] font-semibold text-ink-muted dark:text-slate-200 border-b border-line dark:border-slate-700">
                   <tr>
-                    <th className="py-2.5 px-3 w-16 text-center font-semibold">Actions</th>
                     <th className="py-2.5 px-3 w-36 font-semibold">Code</th>
                     <th className="py-2.5 px-3 font-semibold">Item Name & Details</th>
                     <th className="py-2.5 px-3 w-20 text-center font-semibold">UoM</th>
                     <th className="py-2.5 px-3 w-28 text-right font-semibold">Req Qty</th>
                     <th className="py-2.5 px-3 w-28 text-right font-semibold">Est. Rate</th>
                     <th className="py-2.5 px-3 w-28 text-right font-semibold">Total</th>
+                    <th className="py-2.5 px-3 w-16 text-center font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line dark:divide-slate-800 bg-surface dark:bg-slate-900">
@@ -1277,16 +1277,6 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                         {/* Line Items */}
                         {group.lines.map((line) => (
                           <tr key={line.id} className="hover:bg-canvas/60 dark:hover:bg-slate-800/40 transition">
-                            <td className="py-2 px-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteSoLine(line.id)}
-                                className="p-1 rounded text-ink-faint hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950 transition"
-                                title="Remove item"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </td>
                             <td className="py-2 px-3 text-ink-muted dark:text-slate-300 font-mono text-[12px]">
                               {line.itemCode}
                             </td>
@@ -1319,12 +1309,22 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                             <td className="py-2 px-3 text-right font-medium text-ink dark:text-slate-200">
                               {line.total.toFixed(2)}
                             </td>
+                            <td className="py-2 px-3 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSoLine(line.id)}
+                                className="p-1 rounded text-ink-faint hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950 transition"
+                                title="Remove item"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
                           </tr>
                         ))}
 
                         {/* Subtotal Allocation Row */}
                         <tr className="bg-canvas dark:bg-slate-800/60 font-bold border-b border-line dark:border-slate-700 text-xs">
-                          <td colSpan={4} className="py-2 px-3 text-right text-ink dark:text-slate-100">
+                          <td colSpan={3} className="py-2 px-3 text-right text-ink dark:text-slate-100">
                             Subtotal Allocation for {group.soNumber}:
                           </td>
                           <td className="py-2 px-3 text-right text-ink dark:text-slate-100">
@@ -1334,6 +1334,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                           <td className="py-2 px-3 text-right text-ink dark:text-slate-100">
                             {group.subtotalTotal.toFixed(2)} BDT
                           </td>
+                          <td className="py-2 px-3" />
                         </tr>
                       </React.Fragment>
                     ))
@@ -1351,7 +1352,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                 {soGroupedLines.length > 0 && (
                   <tfoot>
                     <tr className="bg-control dark:bg-slate-800 font-bold border-t-2 border-line-strong dark:border-slate-600 text-xs">
-                      <td colSpan={4} className="py-2.5 px-3 text-right text-ink dark:text-white">
+                      <td colSpan={3} className="py-2.5 px-3 text-right text-ink dark:text-white">
                         Total Quantity Sum:
                       </td>
                       <td className="py-2.5 px-3 text-right text-ink dark:text-white">
@@ -1363,6 +1364,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                       <td className="py-2.5 px-3 text-right text-ink dark:text-white">
                         {grandSoTotalSum.toFixed(2)} BDT
                       </td>
+                      <td className="py-2 px-3" />
                     </tr>
                   </tfoot>
                 )}
@@ -1640,7 +1642,6 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                   <thead className="bg-grid-head dark:bg-slate-800 border-b border-line dark:border-slate-700 text-[12px] font-semibold text-ink dark:text-slate-100">
                     <tr>
                       <th className="py-2.5 px-3 w-12 text-center">SL</th>
-                      <th className="py-2.5 px-3 w-16 text-center">Action</th>
                       <th className="py-2.5 px-3">Item Code & Name</th>
                       <th className="py-2.5 px-3">Category</th>
                       <th className="py-2.5 px-3 w-20 text-center">UOM</th>
@@ -1649,6 +1650,7 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                       <th className="py-2.5 px-3 w-28 text-right">Last Cost</th>
                       <th className="py-2.5 px-3 w-28 text-right">Line Total</th>
                       <th className="py-2.5 px-3">Remarks</th>
+                      <th className="py-2.5 px-3 w-16 text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line dark:divide-slate-800 bg-surface dark:bg-slate-900">
@@ -1656,16 +1658,6 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                       addedItems.map((item, idx) => (
                         <tr key={item.id} className="hover:bg-canvas/80 dark:hover:bg-slate-800/50 transition">
                           <td className="py-2 px-3 text-center text-ink-faint font-medium">{idx + 1}</td>
-                          <td className="py-2 px-3 text-center">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteItem(item.id)}
-                              className="p-1 rounded text-red-500 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950 transition"
-                              title="Remove item"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </td>
                           <td className="py-2 px-3">
                             <div className="font-semibold text-ink dark:text-white"><BatchItemMark itemId={item.itemId} />{item.itemName}</div>
                             <div className="text-[11px] text-ink-faint">{item.itemCode}</div>
@@ -1708,6 +1700,16 @@ function CreateRequisitionForm({ templateReq, editReq }: { templateReq: Purchase
                               placeholder="Line note..."
                               className="w-full h-7 px-2 border border-line dark:border-slate-700 rounded text-xs bg-surface dark:bg-slate-800 text-ink-muted dark:text-slate-300"
                             />
+                          </td>
+                          <td className="py-2 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteItem(item.id)}
+                              className="p-1 rounded text-red-500 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950 transition"
+                              title="Remove item"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </td>
                         </tr>
                       ))

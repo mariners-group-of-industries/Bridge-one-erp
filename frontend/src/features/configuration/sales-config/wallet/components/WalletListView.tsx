@@ -18,7 +18,7 @@ import type { WalletRow } from "../schemas/wallet.schema";
 import { walletApi } from "../services/wallet.api";
 
 const BREADCRUMBS = entityMasterDataBreadcrumbs(salesConfigPaths.walletSetup);
-const HEADERS = ["SL", "Action", "Wallet Name", "Wallet Commission (%)", "Account No", "Reference Code", "Is Rounding", "Is Coupon", "Is Wallet Charge"];
+const HEADERS = ["SL", "Wallet Name", "Wallet Commission (%)", "Account No", "Reference Code", "Is Rounding", "Is Coupon", "Is Wallet Charge", "Action"];
 
 function YesNo({ on }: { on: boolean }) {
   return (
@@ -110,21 +110,6 @@ export function WalletListView() {
                   {shown.rows.map((row, index) => (
                     <tr key={row.id}>
                       <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
-                      <td className="w-24 px-1.5 py-1">
-                        <div className="flex items-center justify-center gap-1">
-                          <Link
-                            href={salesConfigPaths.walletEdit(row.id)}
-                            title="Edit"
-                            aria-label={`Edit ${row.name}`}
-                            className={cn(buttonClasses("ghost", "icon"), "hover:bg-accent-soft hover:text-accent-strong")}
-                          >
-                            <Pencil aria-hidden="true" />
-                          </Link>
-                          <Button variant="ghost" size="icon" className="hover:text-danger" aria-label={`Delete ${row.name}`} title="Delete" onClick={() => setDeleting(row)}>
-                            <Trash2 />
-                          </Button>
-                        </div>
-                      </td>
                       <td className="px-2.5 py-2 whitespace-nowrap">
                         <Link href={salesConfigPaths.walletEdit(row.id)} className="font-medium text-accent-strong hover:underline dark:text-accent">
                           {row.name}
@@ -141,6 +126,21 @@ export function WalletListView() {
                       </td>
                       <td className="px-2.5 py-2">
                         <YesNo on={row.isWalletCharge} />
+                      </td>
+                      <td className="w-24 px-1.5 py-1">
+                        <div className="flex items-center justify-center gap-1">
+                          <Link
+                            href={salesConfigPaths.walletEdit(row.id)}
+                            title="Edit"
+                            aria-label={`Edit ${row.name}`}
+                            className={cn(buttonClasses("ghost", "icon"), "hover:bg-accent-soft hover:text-accent-strong")}
+                          >
+                            <Pencil aria-hidden="true" />
+                          </Link>
+                          <Button variant="ghost" size="icon" className="hover:text-danger" aria-label={`Delete ${row.name}`} title="Delete" onClick={() => setDeleting(row)}>
+                            <Trash2 />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -74,22 +74,6 @@ export function WorkCenterListView() {
 
   const columns: Column<WorkCenterRow>[] = [
     { id: "sl", header: "SL", cell: (_row, index) => index + 1, className: "w-12 tabular-nums" },
-    {
-      id: "action",
-      header: "Action",
-      className: "w-28",
-      cell: (row) => (
-        <span className="flex items-center gap-1">
-          <Link href={paths.editWorkCenter(row.id)} aria-label={`Edit ${row.name}`} title="Edit" className={buttonClasses("ghost", "icon")}>
-            <Pencil aria-hidden="true" />
-          </Link>
-          <Button size="icon" variant="ghost" aria-label={`View ${row.name}`} title="View" onClick={() => setViewing(row.id)}>
-            <Eye aria-hidden="true" />
-          </Button>
-          <Switch checked={row.isActive} label={`${row.name} active`} disabled={toggling === row.id} onChange={(checked) => toggle(row, checked)} />
-        </span>
-      ),
-    },
     { id: "office", header: "Office", cell: (row) => dash(row.officeName), sortValue: (row) => row.officeName ?? "", hideBelow: "md" },
     { id: "department", header: "Department", cell: (row) => dash(row.departmentName), sortValue: (row) => row.departmentName ?? "" },
     { id: "section", header: "Department Section", cell: (row) => dash(row.sectionName), sortValue: (row) => row.sectionName ?? "" },
@@ -110,6 +94,22 @@ export function WorkCenterListView() {
     { id: "capacity", header: "Capacity Per Hour", cell: (row) => formatQty(row.capacityPerHour), sortValue: (row) => row.capacityPerHour, className: "tabular-nums" },
     { id: "rated", header: "Rated Capacity Per Hour", cell: (row) => formatQty(row.ratedCapacityPerHour), sortValue: (row) => row.ratedCapacityPerHour, className: "tabular-nums" },
     { id: "operators", header: "Operator Tagging", cell: (row) => row.operatorCount, sortValue: (row) => row.operatorCount, className: "text-center tabular-nums" },
+    {
+      id: "action",
+      header: "Action",
+      className: "w-28",
+      cell: (row) => (
+        <span className="flex items-center gap-1">
+          <Link href={paths.editWorkCenter(row.id)} aria-label={`Edit ${row.name}`} title="Edit" className={buttonClasses("ghost", "icon")}>
+            <Pencil aria-hidden="true" />
+          </Link>
+          <Button size="icon" variant="ghost" aria-label={`View ${row.name}`} title="View" onClick={() => setViewing(row.id)}>
+            <Eye aria-hidden="true" />
+          </Button>
+          <Switch checked={row.isActive} label={`${row.name} active`} disabled={toggling === row.id} onChange={(checked) => toggle(row, checked)} />
+        </span>
+      ),
+    },
   ];
 
   return (

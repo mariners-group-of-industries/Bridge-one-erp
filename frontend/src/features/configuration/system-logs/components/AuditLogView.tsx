@@ -17,7 +17,7 @@ import { ACTION_LABELS, AUDIT_ACTIONS, type AuditLogRow } from "../schemas/audit
 import { auditLogApi } from "../services/audit-log.api";
 
 const BREADCRUMBS = entityMasterDataBreadcrumbs(systemLogsPaths.auditLogs);
-const HEADERS = ["SL", "Action", "Feature Name", "User", "Action Type", "IP Address", "Device", "Action Date"];
+const HEADERS = ["SL", "Feature Name", "User", "Action Type", "IP Address", "Device", "Action Date", "Action"];
 const EMPTY = { feature: "", userId: "", actionType: "", from: "", to: "" };
 type Filters = typeof EMPTY;
 
@@ -154,11 +154,6 @@ export function AuditLogView() {
                   {shown.rows.map((row, index) => (
                     <tr key={row.id}>
                       <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
-                      <td className="w-16 px-1.5 py-1 text-center">
-                        <Button variant="ghost" size="icon" className="hover:text-accent-strong" aria-label={`View log entry ${index + 1}`} title="View" onClick={() => setViewing(row)}>
-                          <Eye />
-                        </Button>
-                      </td>
                       <td className="px-2.5 py-2 font-medium whitespace-nowrap">{row.feature}</td>
                       <td className="px-2.5 py-2 whitespace-nowrap">{row.userName ?? <span className="text-ink-faint">—</span>}</td>
                       <td className="px-2.5 py-2">
@@ -169,6 +164,11 @@ export function AuditLogView() {
                         {deviceName(row.userAgent) ?? <span className="text-ink-faint">—</span>}
                       </td>
                       <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{dateTime(row.createdAt)}</td>
+                      <td className="w-16 px-1.5 py-1 text-center">
+                        <Button variant="ghost" size="icon" className="hover:text-accent-strong" aria-label={`View log entry ${index + 1}`} title="View" onClick={() => setViewing(row)}>
+                          <Eye />
+                        </Button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

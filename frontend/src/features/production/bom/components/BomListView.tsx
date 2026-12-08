@@ -109,22 +109,6 @@ export function BomListView() {
 
   const columns: Column<ListRow>[] = [
     { id: "sl", header: "SL", cell: (_row, index) => index + 1, className: "w-10 tabular-nums" },
-    {
-      id: "action",
-      header: "Action",
-      className: "w-28",
-      cell: ({ bom }) => (
-        <span className="flex items-center gap-1">
-          <Switch checked={bom.isActive} label={`${bom.name} active`} disabled={toggling === bom.id} onChange={(checked) => toggle(bom, checked)} />
-          <Button size="icon" variant="ghost" aria-label={`View ${bom.name}`} title="View" onClick={() => setViewing(bom.id)}>
-            <Eye aria-hidden="true" />
-          </Button>
-          <Button size="icon" variant="ghost" aria-label={`Tag child BOM to ${bom.name}`} title="Tag Child BOM" onClick={() => setTagging(bom)}>
-            <Plus aria-hidden="true" />
-          </Button>
-        </span>
-      ),
-    },
     { id: "date", header: "Date", cell: ({ bom }) => <span className="whitespace-nowrap">{day(bom.createdAt)}</span>, sortValue: ({ bom }) => bom.createdAt },
     {
       id: "name",
@@ -187,6 +171,22 @@ export function BomListView() {
       className: "text-right tabular-nums",
     },
     { id: "createdBy", header: "Created By", cell: ({ bom }) => bom.createdByName, sortValue: ({ bom }) => bom.createdByName, hideBelow: "md" },
+    {
+      id: "action",
+      header: "Action",
+      className: "w-28",
+      cell: ({ bom }) => (
+        <span className="flex items-center gap-1">
+          <Switch checked={bom.isActive} label={`${bom.name} active`} disabled={toggling === bom.id} onChange={(checked) => toggle(bom, checked)} />
+          <Button size="icon" variant="ghost" aria-label={`View ${bom.name}`} title="View" onClick={() => setViewing(bom.id)}>
+            <Eye aria-hidden="true" />
+          </Button>
+          <Button size="icon" variant="ghost" aria-label={`Tag child BOM to ${bom.name}`} title="Tag Child BOM" onClick={() => setTagging(bom)}>
+            <Plus aria-hidden="true" />
+          </Button>
+        </span>
+      ),
+    },
   ];
 
   return (

@@ -676,13 +676,13 @@ export default function ChequeSetupPage() {
               <thead>
                 <tr className="bg-[#e6f2fb] border-b border-slate-200 text-slate-800 font-semibold text-[12px]">
                   <th className="py-2.5 px-3 w-12 text-center">SL</th>
-                  <th className="py-2.5 px-3 w-16 text-center">Action</th>
                   <th className="py-2.5 px-3 w-32">Date</th>
                   <th className="py-2.5 px-3 min-w-[220px]">Customer Name</th>
                   <th className="py-2.5 px-3 min-w-[200px]">Bank Name</th>
                   <th className="py-2.5 px-3 w-36">Instrument No</th>
                   <th className="py-2.5 px-3 w-32">Instrument Date</th>
                   <th className="py-2.5 px-3 w-32 text-right">Amount</th>
+                  <th className="py-2.5 px-3 w-16 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -695,34 +695,6 @@ export default function ChequeSetupPage() {
                         <span className="text-[11px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
                           {idx === 0 ? "New" : idx + 1}
                         </span>
-                      </td>
-                      <td className="py-2 px-3">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setReceiveRows([
-                                ...receiveRows.slice(0, idx + 1),
-                                blankReceiveRow(),
-                                ...receiveRows.slice(idx + 1),
-                              ])
-                            }
-                            className="text-emerald-600 hover:text-emerald-800 text-base font-bold"
-                            title="Add row"
-                          >
-                            +
-                          </button>
-                          {receiveRows.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => setReceiveRows(receiveRows.filter((x) => x.key !== r.key))}
-                              className="text-slate-400 hover:text-rose-600"
-                              title="Delete row"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
                       </td>
                       <td className="py-2 px-3">
                         <NativeDateInput
@@ -777,6 +749,34 @@ export default function ChequeSetupPage() {
                           placeholder="Amount"
                           className="h-8 w-full border border-slate-300 rounded px-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 text-right font-mono"
                         />
+                      </td>
+                      <td className="py-2 px-3">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReceiveRows([
+                                ...receiveRows.slice(0, idx + 1),
+                                blankReceiveRow(),
+                                ...receiveRows.slice(idx + 1),
+                              ])
+                            }
+                            className="text-emerald-600 hover:text-emerald-800 text-base font-bold"
+                            title="Add row"
+                          >
+                            +
+                          </button>
+                          {receiveRows.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setReceiveRows(receiveRows.filter((x) => x.key !== r.key))}
+                              className="text-slate-400 hover:text-rose-600"
+                              title="Delete row"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1207,7 +1207,6 @@ export default function ChequeSetupPage() {
                 <thead className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                   <tr>
                     <th className="px-3.5 py-2.5 w-12">SL</th>
-                    <th className="px-3 py-2.5 w-16 text-center">Action</th>
                     <th className="px-3.5 py-2.5">Account Number</th>
                     <th className="px-3.5 py-2.5">Bank Name</th>
                     <th className="px-3.5 py-2.5">Branch Name</th>
@@ -1216,6 +1215,7 @@ export default function ChequeSetupPage() {
                     <th className="px-3.5 py-2.5 text-center">Total Leaf</th>
                     <th className="px-3.5 py-2.5">Book Name</th>
                     <th className="px-3.5 py-2.5">Status</th>
+                    <th className="px-3 py-2.5 w-16 text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line text-ink">
@@ -1230,6 +1230,20 @@ export default function ChequeSetupPage() {
                       <tr key={b.id} className="hover:bg-blue-50/30 dark:hover:bg-blue-500/10 transition-colors">
                         <td className="px-3.5 py-2 font-medium text-ink-faint">
                           {idx + 1}
+                        </td>
+                        <td className="px-3.5 py-2 font-mono text-ink-muted">{b.accountNumber}</td>
+                        <td className="px-3.5 py-2 font-semibold text-ink">{b.bankName}</td>
+                        <td className="px-3.5 py-2 text-ink-muted">{b.branchName || "Main"}</td>
+                        <td className="px-3.5 py-2 font-mono text-ink-muted">{b.startChequeNumber}</td>
+                        <td className="px-3.5 py-2 font-mono text-ink-muted">{b.endChequeNumber}</td>
+                        <td className="px-3.5 py-2 text-center font-mono font-medium text-ink">
+                          {b.totalLeaves}
+                        </td>
+                        <td className="px-3.5 py-2 text-ink font-medium">{b.bookName}</td>
+                        <td className="px-3.5 py-2">
+                          <span className="text-success font-semibold text-xs">
+                            {b.status === "ACTIVE" ? "Running" : b.status}
+                          </span>
                         </td>
                         <td className="px-3 py-2 text-center">
                           <div className="row-actions flex items-center justify-center gap-1.5 text-ink-faint">
@@ -1250,20 +1264,6 @@ export default function ChequeSetupPage() {
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
                           </div>
-                        </td>
-                        <td className="px-3.5 py-2 font-mono text-ink-muted">{b.accountNumber}</td>
-                        <td className="px-3.5 py-2 font-semibold text-ink">{b.bankName}</td>
-                        <td className="px-3.5 py-2 text-ink-muted">{b.branchName || "Main"}</td>
-                        <td className="px-3.5 py-2 font-mono text-ink-muted">{b.startChequeNumber}</td>
-                        <td className="px-3.5 py-2 font-mono text-ink-muted">{b.endChequeNumber}</td>
-                        <td className="px-3.5 py-2 text-center font-mono font-medium text-ink">
-                          {b.totalLeaves}
-                        </td>
-                        <td className="px-3.5 py-2 text-ink font-medium">{b.bookName}</td>
-                        <td className="px-3.5 py-2">
-                          <span className="text-success font-semibold text-xs">
-                            {b.status === "ACTIVE" ? "Running" : b.status}
-                          </span>
                         </td>
                       </tr>
                     ))

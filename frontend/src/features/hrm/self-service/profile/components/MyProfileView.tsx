@@ -16,7 +16,7 @@ import { hrmPaths } from "../../../paths";
 import type { ProfileList } from "../types";
 
 const TABS = [{ id: "basic", label: "Basic Information" }] as const;
-const HEADERS = ["SL", "Action", "Code", "Employee Name", "Designation", "Department", "Employee Type", "Date Of Joining", "Supervisor"];
+const HEADERS = ["SL", "Code", "Employee Name", "Designation", "Department", "Employee Type", "Date Of Joining", "Supervisor", "Action"];
 const date = (iso: string) => iso.split("-").reverse().join("/");
 const dash = (value: string | null) => value || <span className="text-ink-faint">—</span>;
 
@@ -57,6 +57,13 @@ export function MyProfileView() {
                   {shown.rows.map((row, index) => (
                     <tr key={row.id}>
                       <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
+                      <td className="px-2.5 py-2 font-medium whitespace-nowrap tabular-nums">{row.code}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap">{row.name}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap">{dash(row.designation)}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap">{dash(row.department)}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap">{dash(row.employeeType)}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{date(row.joiningDate)}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap">{dash(row.supervisor)}</td>
                       <td className="w-16 px-1.5 py-1 text-center">
                         <Button
                           variant="ghost"
@@ -69,13 +76,6 @@ export function MyProfileView() {
                           <Eye />
                         </Button>
                       </td>
-                      <td className="px-2.5 py-2 font-medium whitespace-nowrap tabular-nums">{row.code}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">{row.name}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">{dash(row.designation)}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">{dash(row.department)}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">{dash(row.employeeType)}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{date(row.joiningDate)}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">{dash(row.supervisor)}</td>
                     </tr>
                   ))}
                 </tbody>
