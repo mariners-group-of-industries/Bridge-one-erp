@@ -98,6 +98,9 @@ async function loadAreaScope(userId: string): Promise<Prisma.CustomerWhereInput 
     const pointIds = used.map((c) => c.basePointId!).filter((id) => below.has(id));
     if (pointIds.length) OR.push({ basePointId: { in: pointIds } });
     if (areaIds.length) OR.push({ territoryId: { in: areaIds } });
+    // Customers not placed yet (no Base Point, no Territory: e.g. imported from ledgers) are
+    // open to every sales user of their business unit until a place is set on them.
+    OR.push({ businessUnitId: { in: [...new Set(roots.map((r) => r.businessUnitId))] }, basePointId: null, territoryId: null });
   }
   // A place with no customers yet shows nothing (an empty OR would match every customer).
   return OR.length ? { OR } : { id: { in: [] } };

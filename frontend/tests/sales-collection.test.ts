@@ -300,6 +300,10 @@ describe("sales collection", () => {
     expect(await getCollection(adminActor, saved[0].id)).toMatchObject({ employeeName: "Md. Usuf Ali", attachments: [{ originalName: "slip.pdf" }] });
     expect((await readCollectionAttachment(clerk, saved[0].id, file.id)).bytes).toEqual(pdf);
     await expect(addCollectionAttachment(clerk, saved[0].id, { name: "x.pdf", type: "application/pdf", size: 4, bytes: new Uint8Array([1, 2, 3, 4]) })).rejects.toThrow("does not match its type");
+    // 2 MB at most: one byte over is refused.
+    const big = new Uint8Array(2 * 1024 * 1024 + 1);
+    big.set(pdf);
+    await expect(addCollectionAttachment(clerk, saved[0].id, { name: "big.pdf", type: "application/pdf", size: big.byteLength, bytes: big })).rejects.toMatchObject({ status: 413 });
     await expect(createAdvanceVoucher(clerk, { ...input, rows: [{ customerId, adjustmentAmount: 10, amount: 5 }], controlAmount: null })).rejects.toThrow();
   });
 

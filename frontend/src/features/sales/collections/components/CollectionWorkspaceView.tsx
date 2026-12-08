@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Eye, FilePlus2, HandCoins, Paperclip, Printer, Search, Wallet } from "lucide-react";
+import { Download, Eye, FilePlus2, HandCoins, Paperclip, Pencil, Printer, Search, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent } from "react";
@@ -402,6 +402,8 @@ function CollectionsTab({ kind, today, onExport }: { kind: "INVOICE" | "ADVANCE"
   const [filterError, setFilterError] = useState<string>();
   const list = useResource(`collections:${JSON.stringify(query)}`, () => fetchCollections(query), { refreshOnFocus: true });
   const data = list.data;
+  // Edit an advance before its first approval (its creator only).
+  const [editId, setEditId] = useState<string | null>(null);
 
   function view(event: FormEvent) {
     event.preventDefault();
@@ -498,6 +500,16 @@ function CollectionsTab({ kind, today, onExport }: { kind: "INVOICE" | "ADVANCE"
               </span>
             ),
           },
+          {
+            id: "actions",
+            header: "Action",
+            cell: (row) =>
+              row.canModify ? (
+                <Button variant="ghost" size="icon" aria-label={`Edit ${row.number}`} title="Edit (until the first approval)" onClick={() => setEditId(row.id)}>
+                  <Pencil />
+                </Button>
+              ) : null,
+          },
         ] satisfies Column<CollectionRow>[])
       : []),
   ];
@@ -582,6 +594,7 @@ function CollectionsTab({ kind, today, onExport }: { kind: "INVOICE" | "ADVANCE"
           )
         }
       </Results>
+      {editId && today && <AdvanceCollectionDialog today={today} editId={editId} onClose={() => setEditId(null)} onSaved={list.reload} />}
     </>
   );
 }

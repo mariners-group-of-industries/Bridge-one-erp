@@ -77,9 +77,9 @@ describe("sales area limit", () => {
     const { national, dhaka, gazipur, tongi } = await setup();
     const all = ["Agrabad Store", "Gazipur Store", "Savar Store", "Tongi Store", "Unplaced Store"];
     expect(await visible(await salesUser("1", national))).toEqual(all); // NSM: the whole business unit
-    expect(await visible(await salesUser("2", dhaka))).toEqual(["Gazipur Store", "Savar Store", "Tongi Store"]); // DSM
-    expect(await visible(await salesUser("3", gazipur))).toEqual(["Gazipur Store", "Tongi Store"]); // TSM
-    expect(await visible(await salesUser("4", tongi))).toEqual(["Tongi Store"]); // SR
+    expect(await visible(await salesUser("2", dhaka))).toEqual(["Gazipur Store", "Savar Store", "Tongi Store", "Unplaced Store"]); // DSM (+ customers with no place yet)
+    expect(await visible(await salesUser("3", gazipur))).toEqual(["Gazipur Store", "Tongi Store", "Unplaced Store"]); // TSM
+    expect(await visible(await salesUser("4", tongi))).toEqual(["Tongi Store", "Unplaced Store"]); // SR
   });
 
   it("adds up places when someone is on more than one", async () => {
@@ -87,7 +87,7 @@ describe("sales area limit", () => {
     const sr = await salesUser("5", tongi);
     const employee = await testPrisma().employee.findFirstOrThrow({ where: { employeeCode: "5" } });
     await assignEmployees(adminActor, ctg, { employees: [{ employeeId: employee.id }] });
-    expect(await visible({ ...sr })).toEqual(["Agrabad Store", "Tongi Store"]);
+    expect(await visible({ ...sr })).toEqual(["Agrabad Store", "Tongi Store", "Unplaced Store"]);
   });
 
   it("leaves users without a place, the master account and API tokens unlimited", async () => {
@@ -102,12 +102,17 @@ describe("sales area limit", () => {
     const sr = await salesUser("7", tongi);
     await expect(assertCustomerInArea(sr, c.tongi)).resolves.toBeUndefined();
     await expect(assertCustomerInArea(sr, c.savar)).rejects.toBeInstanceOf(AppError);
+    // A customer with no Base Point or Territory yet is open to every sales user.
+    await expect(assertCustomerInArea(sr, c.nowhere)).resolves.toBeUndefined();
     await expect(getCustomerCredit(sr, c.agrabad, "2026-12-01")).rejects.toMatchObject({ status: 404 });
   });
 
-  it("shows nothing on a place with no customers yet", async () => {
+  it("shows only unplaced customers on a place with no customers yet", async () => {
     const { national } = await setup();
     const empty = await node(national, "Rajshahi");
-    expect(await visible(await salesUser("8", empty))).toEqual([]);
+    expect(await visible(await salesUser("8", empty))).toEqual(["Unplaced Store"]);
+    // Once placed, it leaves that user.
+    await testPrisma().customer.updateMany({ where: { name: "Unplaced Store" }, data: { territoryId: (await testPrisma().salesTerritoryNode.findFirstOrThrow({ where: { name: "Savar" } })).salesAreaId } });
+    expect(await visible(await salesUser("9", empty))).toEqual([]);
   });
 });

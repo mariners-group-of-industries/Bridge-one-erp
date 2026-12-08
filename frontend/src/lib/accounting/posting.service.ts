@@ -67,6 +67,7 @@ const COLLECTION_SELECT = {
   method: true,
   reference: true,
   moneyReceiptNo: true,
+  narration: true,
   cashAccountId: true,
   adjustAccountId: true,
   customer: { select: { id: true, name: true } },
@@ -81,13 +82,17 @@ function collectionJournal(c: CollectionForJournal): Journal {
   const isCash = c.method === "CASH";
   const modeLabel = isCash ? "Cash Receive" : "Bank Receive";
   const trRef = (c.reference || c.moneyReceiptNo || "").trim();
+  // The transaction id the user typed in Narration follows the voucher number, labelled "ID"
+  // (e.g. "Bank Receive- BR-1104261200004 ID 537770628"); not doubled when they typed "ID" themselves.
+  const typed = (c.narration ?? "").trim();
+  const id = typed && !/^ID\b/i.test(typed) ? `ID ${typed}` : typed;
+  const tail = `${id ? ` ${id}` : ""}${trRef ? ` TrId-${trRef}` : ""}`;
   return {
     date: c.collectionDate,
     number: c.number,
     voucherPrefix: isCash ? "CR" : "BR",
-    narration: `${modeLabel}- ${c.number}${trRef ? ` TrId-${trRef}` : ""}`,
-    narrationForVoucher: (voucherNo) =>
-      `${modeLabel}- ${voucherNo}${trRef ? ` TrId-${trRef}` : ""}`,
+    narration: `${modeLabel}- ${c.number}${tail}`,
+    narrationForVoucher: (voucherNo) => `${modeLabel}- ${voucherNo}${tail}`,
     officeId: c.officeId,
     partner: {
       type: "CUSTOMER" as const,

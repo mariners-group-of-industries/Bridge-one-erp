@@ -1,7 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AppError, badRequest, conflict, notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, canOn, type Actor } from "@/lib/auth/actor";
-import { approvalOutlook, currentApproverIds, hasApprovalPipeline, recordApproval, recordRejection, waitingStages } from "@/lib/approval/engine";
+import { approvalOutlook, currentApproverIds, featureAliases, hasApprovalPipeline, recordApproval, recordRejection, resetApproval, waitingStages } from "@/lib/approval/engine";
 import { createPendingCollectionVoucher, dropPendingVoucher, postPendingVoucher } from "@/lib/accounting/posting.service";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
@@ -21,6 +21,7 @@ import {
   dueInvoiceQuerySchema,
   dueQuerySchema,
   rejectCollectionSchema,
+  updateAdvanceSchema,
   type AllocationRow,
   type BillDetail,
   type BillRow,
@@ -372,9 +373,24 @@ function toRow(record: CollectionRecord): CollectionRow {
     invoices: record.allocations.length,
     onDelivery: record.deliveryId !== null,
     waitingStage: null,
+    canModify: false,
     updatedAt: record.updatedAt.toISOString(),
   };
 }
+
+/** Pending advances among `ids` that someone has already approved at some stage. */
+async function approvalStarted(client: Client, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const acted = await client.documentApproval.findMany({
+    where: { feature: { in: featureAliases(ADVANCE_APPROVAL_FEATURE) }, documentId: { in: ids }, OR: [{ status: { not: "PENDING" } }, { approvedUserIds: { isEmpty: false } }] },
+    select: { documentId: true },
+  });
+  return new Set(acted.map((row) => row.documentId));
+}
+
+/** Its creator (or the master account) may edit an advance until the first approval. */
+const mayModify = (actor: Actor, record: { kind: string; status: string; createdBy: string | null }, started: boolean) =>
+  record.kind === "ADVANCE" && record.status === PENDING && !started && (actor.isMaster || record.createdBy === actor.id) && canOn(actor, "/sales/collections", "create", "sales:write");
 
 /** Collected Invoice (kind INVOICE) and Advance Collection (kind ADVANCE) tabs. */
 export async function listCollections(actor: Actor, raw: unknown): Promise<CollectionList> {
@@ -415,7 +431,12 @@ export async function listCollections(actor: Actor, raw: unknown): Promise<Colle
         pending.map((record) => ({ documentId: record.id, businessUnitId: record.businessUnitId, amount: num(record.amount) })),
       )
     : new Map();
-  const rows = records.map((record) => ({ ...toRow(record), waitingStage: record.status === PENDING ? (stages.get(record.id)?.stageName ?? "Approval") : null }));
+  const started = await approvalStarted(db(), pending.map((record) => record.id));
+  const rows = records.map((record) => ({
+    ...toRow(record),
+    waitingStage: record.status === PENDING ? (stages.get(record.id)?.stageName ?? "Approval") : null,
+    canModify: mayModify(actor, record, started.has(record.id)),
+  }));
   return { rows, allocations, totalCount: aggregate._count, totalAmount: num(aggregate._sum.amount) };
 }
 
@@ -430,21 +451,26 @@ async function loadCollection(actor: Actor, id: string): Promise<CollectionRecor
 export async function getCollection(actor: Actor, id: string): Promise<CollectionDetail> {
   const record = await loadCollection(actor, id);
   const target = { feature: ADVANCE_APPROVAL_FEATURE, documentId: record.id, businessUnitId: record.businessUnitId, amount: num(record.amount) };
-  const [nameOf, approval, approvers] = await Promise.all([
+  const [nameOf, approval, approvers, started] = await Promise.all([
     userNames([record.createdBy, record.cancelledBy]),
     record.kind === "ADVANCE" ? approvalOutlook(target) : Promise.resolve([]),
     record.status === PENDING ? currentApproverIds(target) : Promise.resolve([] as string[]),
+    record.status === PENDING ? approvalStarted(db(), [record.id]) : Promise.resolve(new Set<string>()),
   ]);
   const canDecide =
     record.status === PENDING && canOn(actor, "/sales/collections", "approve", "sales:approve") && (actor.isMaster || approvers === null || approvers.includes(actor.id));
   const account = (value: { code: string; name: string } | null) => (value ? `${value.code} - ${value.name}` : null);
   return {
     ...toRow(record),
+    canModify: mayModify(actor, record, started.has(record.id)),
     moneyReceiptNo: record.moneyReceiptNo,
     cashType: record.cashType,
     adjustAccount: account(record.adjustAccount),
     voucherType: (record.voucherType as CollectionDetail["voucherType"]) ?? null,
     cashAccount: account(record.cashAccount),
+    cashAccountId: record.cashAccountId,
+    adjustAccountId: record.adjustAccountId,
+    employeeId: record.employeeId,
     cashRemarks: record.cashRemarks,
     project: record.project,
     narration: record.narration,
@@ -783,6 +809,73 @@ export async function rejectAdvance(actor: Actor, id: string, raw: unknown): Pro
   requireDecider(actor);
   const { version, reason } = rejectCollectionSchema.parse(raw);
   await decideAdvance(actor, id, "reject", reason, version);
+  return getCollection(actor, id);
+}
+
+/**
+ * Loads an advance its creator still may change: waiting for approval and nobody has
+ * approved any stage yet. The version guard also stops an approval made meanwhile.
+ */
+async function requireModifiable(actor: Actor, id: string) {
+  const existing = await loadCollection(actor, id);
+  const started = (await approvalStarted(db(), [id])).has(id);
+  if (!mayModify(actor, existing, started)) {
+    if (existing.kind !== "ADVANCE" || existing.status !== PENDING || started) throw conflict("This advance can no longer be changed: it has been approved (at least one stage) or cancelled.");
+    throw new AppError(403, "FORBIDDEN", "Only the person who entered this advance can change it.");
+  }
+  return existing;
+}
+
+async function claimUnapproved(tx: Tx, id: string, version: string) {
+  const { count } = await tx.salesCollection.updateMany({ where: { id, status: PENDING, updatedAt: new Date(version) }, data: { updatedAt: new Date() } });
+  if (count === 0 || (await approvalStarted(tx, [id])).has(id)) throw conflict("This advance was approved or changed meanwhile. Reload it and try again.");
+}
+
+/** Edits an advance nobody has approved yet; its approval starts over from the first stage. */
+export async function updateAdvance(actor: Actor, id: string, raw: unknown): Promise<CollectionDetail> {
+  const input = updateAdvanceSchema.parse(raw);
+  const existing = await requireModifiable(actor, id);
+  const businessUnitId = existing.businessUnitId;
+  await requireCustomers(db(), businessUnitId, [input.customerId]);
+  await assertCustomerInArea(actor, input.customerId);
+  await requireAccounts(db(), [input.cashAccountId, input.adjustAccountId]);
+  const employee = await db().employee.findFirst({ where: { id: input.employeeId, isActive: true, office: { businessUnitId } }, select: { id: true } });
+  if (!employee) throw badRequest("Employee must be an active employee of this business unit.");
+  if (input.salesOrderId) {
+    const order = await db().salesOrder.findFirst({ where: { id: input.salesOrderId, customerId: input.customerId, status: { not: "CANCELLED" } }, select: { id: true } });
+    if (!order) throw badRequest("The SO No does not belong to that partner.");
+  }
+  await db().$transaction(async (tx) => {
+    await claimUnapproved(tx, id, input.version);
+    await lockCustomer(tx, input.customerId);
+    const status = await advanceStatus(tx, businessUnitId, input.amount);
+    await tx.salesCollection.update({
+      where: { id },
+      data: {
+        customerId: input.customerId,
+        collectionDate: toDbDate(input.collectionDate),
+        method: input.voucherType === "BANK_RECEIVE" ? "BANK" : "CASH",
+        amount: input.amount,
+        remarks: input.remarks,
+        voucherType: input.voucherType,
+        cashAccountId: input.cashAccountId,
+        cashRemarks: input.cashRemarks,
+        adjustAccountId: input.adjustAccountId,
+        project: input.project,
+        narration: input.narration,
+        // One row now: a control amount of the old voucher no longer applies.
+        controlAmount: null,
+        adjustmentAmount: input.adjustmentAmount,
+        salesOrderId: input.salesOrderId,
+        employeeId: input.employeeId,
+        status,
+      },
+    });
+    // The approvers see the new figures from the first stage again.
+    await resetApproval(tx, ADVANCE_APPROVAL_FEATURE, id);
+    await dropPendingVoucher(tx, "SALES_COLLECTION", id);
+    if (status === PENDING) await pendingVoucher(tx, id, actor);
+  });
   return getCollection(actor, id);
 }
 

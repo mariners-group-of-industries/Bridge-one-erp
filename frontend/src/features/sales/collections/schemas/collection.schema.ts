@@ -3,7 +3,10 @@ import { optionalText } from "@/lib/validation/fields";
 
 // ─── Enums ───────────────────────────────────────────────────────────────────
 
-export const COLLECTION_METHODS = ["CASH", "BANK", "CHEQUE", "MOBILE_BANKING"] as const;
+/** Largest Sales Collection attachment (money receipt, bank slip): 2 MB. */
+export const MAX_COLLECTION_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+
+export const COLLECTION_METHODS =["CASH", "BANK", "CHEQUE", "MOBILE_BANKING"] as const;
 export type CollectionMethod = (typeof COLLECTION_METHODS)[number];
 export const COLLECTION_METHOD_LABELS: Record<CollectionMethod, string> = {
   CASH: "Cash",
@@ -145,7 +148,31 @@ export const advanceVoucherSchema = z
   });
 export type AdvanceVoucherInput = z.input<typeof advanceVoucherSchema>;
 
-export const adjustAdvanceSchema = z.object({ version, allocations: allocations.min(1, "Enter an amount for at least one invoice.") });
+/**
+ * Edit of one advance while nobody has approved it yet (its office and number stay).
+ * Saving starts its approval over.
+ */
+export const updateAdvanceSchema = z
+  .object({
+    version,
+    collectionDate: isoDate("Date"),
+    employeeId: z.guid({ error: "Select the employee." }),
+    voucherType: z.enum(VOUCHER_TYPES),
+    project: optionalText("Project", 150),
+    narration: optionalText("Narration", 500),
+    cashAccountId: z.guid({ error: "Select the cash account." }),
+    cashRemarks: optionalText("Cash remarks", 300),
+    adjustAccountId: optionalId,
+    customerId: z.guid({ error: "Select a partner." }),
+    salesOrderId: optionalId,
+    adjustmentAmount: z.number({ error: "Adjustment amount must be a number." }).min(0, "Adjustment amount cannot be negative.").max(MAX_AMOUNT).default(0),
+    amount: amount("Amount"),
+    remarks: optionalText("Remarks", 500),
+  })
+  .refine((row) => row.adjustmentAmount <= row.amount, { error: "Adjustment amount cannot be more than the amount.", path: ["adjustmentAmount"] });
+export type UpdateAdvanceInput = z.input<typeof updateAdvanceSchema>;
+
+export const adjustAdvanceSchema =z.object({ version, allocations: allocations.min(1, "Enter an amount for at least one invoice.") });
 export const cancelSchema = z.object({
   version,
   reason: optionalText("Reason", 500).refine((value) => value !== null, "Enter why it is cancelled."),
@@ -346,6 +373,8 @@ export interface CollectionRow {
   onDelivery: boolean;
   /** DRAFT (waiting for approval): the stage it waits at, when an approval pipeline applies. */
   waitingStage: string | null;
+  /** The signed-in user may still edit it: an advance they entered that nobody has approved yet. */
+  canModify: boolean;
   updatedAt: string;
 }
 
@@ -380,6 +409,9 @@ export interface CollectionDetail extends CollectionRow {
   adjustAccount: string | null;
   voucherType: VoucherType | null;
   cashAccount: string | null;
+  cashAccountId: string | null;
+  adjustAccountId: string | null;
+  employeeId: string | null;
   cashRemarks: string | null;
   project: string | null;
   narration: string | null;

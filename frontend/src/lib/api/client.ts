@@ -36,6 +36,10 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
 
   if (!response.ok || !payload || "error" in payload) {
     const error = payload && "error" in payload ? payload.error : undefined;
+    // The web server (nginx) refused the upload before it reached the app: its own page, not JSON.
+    if (response.status === 413 && !error) {
+      throw new ApiClientError(413, "PAYLOAD_TOO_LARGE", "The file is too large for the server's upload limit. Ask the administrator to raise it (nginx client_max_body_size).");
+    }
     throw new ApiClientError(
       response.status,
       error?.code ?? "INTERNAL_ERROR",

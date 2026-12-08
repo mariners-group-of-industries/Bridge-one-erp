@@ -17,6 +17,7 @@ import type {
   DueListRow,
   DueQuery,
   LedgerRow,
+  UpdateAdvanceInput,
 } from "../schemas/collection.schema";
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
@@ -49,6 +50,8 @@ export const adjustAdvance = (id: string, version: string, allocations: { delive
 export const cancelCollection = (id: string, version: string, reason: string) => apiRequest<CollectionDetail>(`${C}/${id}/cancel`, json("POST", { version, reason }));
 export const approveCollection = (id: string, version: string, remarks: string) => apiRequest<CollectionDetail>(`${C}/${id}/approve`, json("POST", { version, remarks }));
 export const rejectCollection = (id: string, version: string, reason: string) => apiRequest<CollectionDetail>(`${C}/${id}/reject`, json("POST", { version, reason }));
+/** Edit an advance before anyone approves it (its creator only). */
+export const updateAdvance = (id: string, input: UpdateAdvanceInput) => apiRequest<CollectionDetail>(`${C}/${id}`, json("PATCH", input));
 
 const B = "/api/sales/bills";
 export const fetchBills = (filters: DueQuery) => apiRequest<BillRow[]>(`${B}${query(filters)}`);

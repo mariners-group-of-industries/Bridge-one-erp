@@ -4,12 +4,12 @@
  * Excel exports (one file per customer) — using ONLY what the files hold:
  *   - customer: name (= billing name) from the file title; code from the app's own
  *     CUST-xxxxx sequence (as Customer Profile does when no code is typed). Nothing
- *     else is filled: no office, group, base or phone is copied or guessed.
+ *     else is filled: no group, base or phone. Office = CUSTOMER_OFFICE (given by the user).
  *   - one posted voucher per Managerium voucher number, keeping that number, date and
  *     narration; per file row:  Dr/Cr Accounts Receivable (1200), partner = the customer
  *                               Cr/Dr the contra account named by "Description".
  *     A voucher number met in several files / rows becomes one voucher with all its lines.
- *     The voucher's office is the row's "Office Name" when an office has exactly that name.
+ *     The voucher's office comes from OFFICE_MAP (row "Office Name" to ERP office code).
  *
  * Stops (writes nothing) when: a running balance does not add up, a customer name
  * already exists, a voucher number already exists, a voucher number has two dates,
@@ -38,6 +38,10 @@ const SOURCE = "CUSTOMER_LEDGER_IMPORT";
 const UNIT = "Mariners Group";
 const AR_CODE = "1200";
 const BY = "Ledger import (Managerium)";
+/** Managerium "Office Name" → ERP office code. */
+const OFFICE_MAP: Record<string, string> = { "Dhaka Head Office": "1101", "MG Sirajganj Factory": "1102", "MBBL-HO": "1104" };
+/** Office the customers themselves are created under. */
+const CUSTOMER_OFFICE = "1104";
 const apply = process.argv.includes("--apply");
 const dir = process.argv.slice(2).find((a) => !a.startsWith("--"));
 
@@ -165,12 +169,23 @@ async function main() {
   console.log(`vouchers: ${groups.size} (${shared.length} numbers carry more than one row)`);
   for (const [code, g] of shared) console.log(`  ${code}: ${g.map((r) => `${r.customer} ${r.debit ? `Dr ${r.debit}` : `Cr ${r.credit}`}`).join(" | ")}`);
 
-  // Offices by exact name.
-  const offices = await db.office.findMany({ select: { id: true, name: true } });
-  const officeOf = new Map<string, { id: string; name: string } | null>();
-  for (const name of new Set(rows.map((r) => r.office))) officeOf.set(name, offices.find((o) => o.name.trim().toLowerCase() === name.toLowerCase()) ?? null);
+  // Offices: the Managerium office names mapped to ERP office codes (given by the user, 2026-12-08).
+  const offices = await db.office.findMany({ where: { businessUnitId: unit.id }, select: { id: true, name: true, code: true } });
+  const byCode = (code: string) => {
+    const o = offices.find((x) => x.code === code);
+    if (!o) throw new Error(`Office ${code} not found in ${UNIT}`);
+    return o;
+  };
+  const officeOf = new Map<string, { id: string; name: string }>();
+  for (const name of new Set(rows.map((r) => r.office))) {
+    const code = OFFICE_MAP[name];
+    if (!code) throw new Error(`No office mapping for "${name}"`);
+    officeOf.set(name, byCode(code));
+  }
+  const customerOffice = byCode(CUSTOMER_OFFICE);
   console.log("offices:");
-  for (const [name, o] of officeOf) console.log(`  "${name}" → ${o ? "linked" : "NO OFFICE WITH THIS NAME (name kept on the voucher only)"} (${rows.filter((r) => r.office === name).length} rows)`);
+  for (const [name, o] of officeOf) console.log(`  "${name}" → ${o.name} (${rows.filter((r) => r.office === name).length} rows)`);
+  console.log(`  customers created under → ${customerOffice.name}`);
 
   // Accounts.
   const ar = await db.account.findUniqueOrThrow({ where: { code: AR_CODE }, select: { id: true, code: true, name: true, normalBalance: true } });
@@ -254,7 +269,7 @@ async function main() {
           code = `CUST-${String(seq.lastNumber).padStart(5, "0")}`;
           if (!(await tx.customer.findUnique({ where: { businessUnitId_code: { businessUnitId: unit.id, code } } }))) break;
         }
-        const c = await tx.customer.create({ data: { businessUnitId: unit.id, code, name: l.customer, billingName: l.customer }, select: { id: true, name: true, code: true } });
+        const c = await tx.customer.create({ data: { businessUnitId: unit.id, officeId: customerOffice.id, code, name: l.customer, billingName: l.customer }, select: { id: true, name: true, code: true } });
         customerOf.set(l.file, c);
       }
       console.log(`  ${customerOf.size} customers created`);
@@ -270,13 +285,13 @@ async function main() {
         const kinds = g.map(classify);
         const amount = round2(g.reduce((s, r) => s + r.debit + r.credit, 0));
         const date = new Date(`${first.date}T00:00:00Z`);
-        const office = officeOf.get(first.office) ?? null;
+        const office = officeOf.get(first.office)!;
         vouchers.push({
           id,
           voucherNumber: code,
           transactionDate: date,
-          officeId: office?.id ?? null,
-          officeName: office?.name ?? (first.office || null),
+          officeId: office.id,
+          officeName: office.name,
           fiscalYear: fiscalYearOf(date),
           journalType: kinds[0].journalType,
           transType: kinds[0].transType,
