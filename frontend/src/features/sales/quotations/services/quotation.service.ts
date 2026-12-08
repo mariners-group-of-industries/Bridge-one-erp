@@ -5,7 +5,7 @@ import { db } from "@/lib/prisma/client";
 import { richTextToPlain, type RichTextNode } from "@/lib/rich-text";
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
-import { companyDocumentNumber } from "../../lib/sequence";
+import { officeDocumentNumber } from "../../lib/sequence";
 import { assertMinPrices, salesPricing } from "../../pricing/services/pricing.service";
 import { quotationTotals } from "../lib/totals";
 import {
@@ -302,7 +302,7 @@ export async function createQuotation(actor: Actor, raw: QuotationInput | unknow
   const { businessUnitId, header, lines } = await prepare(actor, input);
 
   const created = await db().$transaction(async (tx) => {
-    const number = await companyDocumentNumber(tx, businessUnitId, DOC_TYPE, PREFIX, input.quotationDate);
+    const number = await officeDocumentNumber(tx, { businessUnitId, officeId: input.officeId, docType: DOC_TYPE, prefix: PREFIX, date: input.quotationDate });
     return tx.salesQuotation.create({
       data: { ...header, businessUnitId, number, createdBy: actor.id, lines: { create: lines } },
       select: { id: true },

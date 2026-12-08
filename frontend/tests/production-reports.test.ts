@@ -124,9 +124,9 @@ describe("production reports", () => {
     expect(detail).toMatchObject({ title: "Production Report", company: "Mariners Group" });
     expect(detail.subtitle).toContain("From: 20-10-2026  To: 23-10-2026");
     expect(detail.rows.map((row) => [row.entry, row.shift, row.planned, row.actual, row.variance, row.value])).toEqual([
-      ["PE-MG260000001", "Morning", 100, 90, -10, 2250],
-      ["PE-MG260000002", "Night", 50, 50, 0, 1250],
-      ["PE-MG260000003", "Morning", 80, 80, 0, 2000],
+      ["PE-1100261000001", "Morning", 100, 90, -10, 2250],
+      ["PE-1100261000002", "Night", 50, 50, 0, 1250],
+      ["PE-1100261000003", "Morning", 80, 80, 0, 2000],
     ]);
     expect(detail.totals).toMatchObject({ planned: 230, actual: 220, variance: -10, value: 5500 });
 
@@ -183,7 +183,7 @@ describe("production reports", () => {
     expect(batches.subtitle.slice(0, 2)).toEqual(["Office:All", "Process And Date Wise Production Report"]);
     expect(batches.rows[0]).toMatchObject({
       date: "2026-10-21",
-      batch: "PE-MG260000001",
+      batch: "PE-1100261000001",
       process: "Snacks / FR-01 - Fryer",
       shift: "Morning",
       hours: 6,
@@ -195,7 +195,7 @@ describe("production reports", () => {
     expect(batches.totals).toMatchObject({ hours: 13, batchQty: 230, wastage: 10, net: 220 });
 
     const details = await report("details");
-    expect(details.rows[0]).toMatchObject({ order: "PRO-MG260000001", lotSize: 100, orderQty: 500, total: 100, reject: 10, net: 90 });
+    expect(details.rows[0]).toMatchObject({ order: "PRO-1100261000001", lotSize: 100, orderQty: 500, total: 100, reject: 10, net: 90 });
     expect((await report("details", { shift: "Night" })).rows.map((row) => row.total)).toEqual([50]);
 
     const view = await report("details-view");
@@ -212,7 +212,7 @@ describe("production reports", () => {
     const cogs = await report("cogs");
     // Entry 1: potato 105 × 20 = 2,100; pouches 200 × 1 = 200; overhead 3 per unit × 90 = 270 → 2,570 for 90 units
     // The BOM's only overhead is on the "Power" account, so it is Power / Utility.
-    expect(cogs.rows[0]).toMatchObject({ batch: "PE-MG260000001 / PRO-MG260000001", material: 2100, packaging: 200, labour: 0, power: 270, other: 0, cogs: 2570, unitCost: 28.5556 });
+    expect(cogs.rows[0]).toMatchObject({ batch: "PE-1100261000001 / PRO-1100261000001", material: 2100, packaging: 200, labour: 0, power: 270, other: 0, cogs: 2570, unitCost: 28.5556 });
   });
 
   it("work center by month, output vs consumption, sales order planning and defects", async () => {

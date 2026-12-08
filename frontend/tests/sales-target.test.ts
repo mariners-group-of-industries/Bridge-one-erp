@@ -140,7 +140,7 @@ describe("sales targets and commissions", () => {
       customerGroupWise: false,
       lines: [{ customerId: arif, itemId: noodles, rate: 10, qty: 500, amount: 5000 }],
     });
-    expect(plan).toMatchObject({ number: "ST-2026-00001", customers: 1, assigned: 0 });
+    expect(plan).toMatchObject({ number: "ST-1100261000001", customers: 1, assigned: 0 });
     await assignPlan(adminActor, {
       planId: plan.id,
       rows: [

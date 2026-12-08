@@ -4,7 +4,7 @@ import { canOn, type Actor } from "@/lib/auth/actor";
 import { approvalTrail, recordApproval, recordRejection, resetApproval } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
 import { notifyEmployees } from "@/lib/notifications/notify";
-import { formatNumber, nextNumber } from "@/features/sales/lib/sequence";
+import { officeDocumentNumber } from "@/features/sales/lib/sequence";
 import { decisionBy, isoDate, num, officeScope, requireHr, toDate } from "../../shared/hr-access";
 import { hrmPaths } from "../../paths";
 import {
@@ -327,8 +327,7 @@ export async function createPayrollBatch(actor: Actor, input: GenerateInput): Pr
       }
       const clash = await overlappingBatch(tx, data.officeId, data.salaryType, fromDate, periodTo, periodKey);
       if (clash) throw conflict(overlapMessage(clash, fromDate, periodTo));
-      const year = Number(data.month.slice(0, 4));
-      const reference = formatNumber("PAY", year, await nextNumber(tx, c.loaded.office.businessUnitId, "PAYROLL_BATCH", year));
+      const reference = await officeDocumentNumber(tx, { businessUnitId: c.loaded.office.businessUnitId, officeId: c.loaded.office.id, docType: "PAYROLL_BATCH", prefix: "PAY-", date: `${data.month.slice(0, 7)}-01` });
       const batch = await tx.payrollBatch.create({
         data: {
           reference,

@@ -218,7 +218,7 @@ describe("opening stock", () => {
       itemType: "INVENTORY",
       lines: [{ itemId: feed.id, quantity: "30", rate: "120" }],
     });
-    expect(second).toMatchObject({ number: "OS-2026-00002", lineCount: 1, totalAmount: "3600.00" });
+    expect(second).toMatchObject({ number: "OS-1100260200001", lineCount: 1, totalAmount: "3600.00" });
 
     const [row] = (await listItems(adminActor, { page: 1, pageSize: 10 })).rows;
     expect(row).toMatchObject({ currentStock: "40", lastCost: "120", avgCost: "115" });
@@ -238,7 +238,7 @@ describe("opening stock", () => {
     await expectAppError(createOpeningStock(adminActor, receipt({ lines: [{ itemId: truck.id, quantity: "1", rate: "5" }] })), 400);
     await expectAppError(createOpeningStock(adminActor, receipt({ lines: [{ itemId: feed.id, quantity: "1.5", rate: "5" }] })), 400);
     const ok = await createOpeningStock(adminActor, receipt({ itemType: "ASSET", lines: [{ itemId: truck.id, quantity: "1", rate: "500000" }] }));
-    expect(ok.number).toBe("OS-2026-00001");
+    expect(ok.number).toBe("OS-1100260100001");
 
     const otherOffice = await createOffice(adminActor, unitId, { ...officeInput, name: "Branch" });
     await expectAppError(createOpeningStock(adminActor, receipt({ officeId: otherOffice.id, lines: [{ itemId: feed.id, quantity: "1", rate: "5" }] })), 400);

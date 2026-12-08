@@ -7,7 +7,7 @@ import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { assertCustomerInArea, customerInArea, customersInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
-import { companyDocumentNumber, formatNumber, nextNumber } from "../../lib/sequence";
+import { officeDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import {
   adjustAdvanceSchema,
@@ -45,7 +45,7 @@ const num = (value: Prisma.Decimal | null | undefined) => (value ? value.toNumbe
 const LIVE = "SUBMITTED" as const;
 /** An advance waiting for approval: not in the customer's ledger yet. */
 const PENDING = "DRAFT" as const;
-/** Configuration › Approval Setup feature that advance collections go through. */
+/** Configuration Ã¢â‚¬Âº Approval Setup feature that advance collections go through. */
 export const ADVANCE_APPROVAL_FEATURE = "Sales Collection";
 
 /** An advance waits for approval when the Sales Collection pipeline applies to it; otherwise it counts at once. */
@@ -69,7 +69,7 @@ async function lockCustomer(tx: Tx, customerId: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`collect:${customerId}`}))`;
 }
 
-// ─── Invoice dues ────────────────────────────────────────────────────────────
+// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Invoice dues Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 const dueSelect = {
   id: true,
@@ -160,7 +160,7 @@ async function ledgers(unitIds: string[], customerIds?: string[]) {
   return result;
 }
 
-// ─── Reads ───────────────────────────────────────────────────────────────────
+// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Reads Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 /** Due List: one row per customer with something owed. */
 export async function listDue(actor: Actor, raw: unknown): Promise<DueListRow[]> {
@@ -490,7 +490,7 @@ export async function getCollection(actor: Actor, id: string): Promise<Collectio
   };
 }
 
-// ─── Writes ──────────────────────────────────────────────────────────────────
+// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Writes Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 /** Checks each amount against what is still owed on that invoice of the customer. */
 async function assertPayable(tx: Tx, customerId: string, rows: { deliveryId: string; amount: number }[], asOf: string) {
@@ -524,7 +524,7 @@ export async function createCollection(actor: Actor, raw: unknown): Promise<Coll
     const created = await tx.salesCollection.create({
       data: {
         businessUnitId: office.businessUnitId,
-        number: await companyDocumentNumber(tx, office.businessUnitId, "SALES_COLLECTION", "CR-", input.collectionDate),
+        number: await officeDocumentNumber(tx, { businessUnitId: office.businessUnitId, officeId: office.id, docType: "SALES_COLLECTION", prefix: "CR-", date: input.collectionDate }),
         kind: input.kind,
         officeId: office.id,
         customerId: input.customerId,
@@ -605,7 +605,7 @@ export async function createDueCollection(actor: Actor, raw: unknown): Promise<{
       const record = await tx.salesCollection.create({
         data: {
           businessUnitId: office.businessUnitId,
-          number: await companyDocumentNumber(tx, office.businessUnitId, "SALES_COLLECTION", "CR-", input.collectionDate),
+          number: await officeDocumentNumber(tx, { businessUnitId: office.businessUnitId, officeId: office.id, docType: "SALES_COLLECTION", prefix: "CR-", date: input.collectionDate }),
           kind: "INVOICE",
           officeId: office.id,
           customerId: row.customerId,
@@ -657,7 +657,7 @@ export async function createAdvanceVoucher(actor: Actor, raw: unknown): Promise<
       const record = await tx.salesCollection.create({
         data: {
           businessUnitId: office.businessUnitId,
-          number: await companyDocumentNumber(tx, office.businessUnitId, "SALES_COLLECTION", "CR-", input.collectionDate),
+          number: await officeDocumentNumber(tx, { businessUnitId: office.businessUnitId, officeId: office.id, docType: "SALES_COLLECTION", prefix: "CR-", date: input.collectionDate }),
           kind: "ADVANCE",
           officeId: office.id,
           customerId: row.customerId,
@@ -720,12 +720,12 @@ async function claimPending(tx: Tx, id: string, version?: string) {
 
 /**
  * The pending Journal Voucher an advance is approved through (Multilayer
- * Approval › Journal Voucher). Without it nobody would see the advance, so the
+ * Approval Ã¢â‚¬Âº Journal Voucher). Without it nobody would see the advance, so the
  * save stops when the voucher cannot be built.
  */
 async function pendingVoucher(tx: Tx, id: string, actor: Actor) {
   if (!(await createPendingCollectionVoucher(tx, id, voucherBy(actor)))) {
-    throw badRequest("The advance's journal voucher cannot be made: map Accounts Receivable and Cash / Bank in Accounts › Posting Setup (or pick an Adjustment GL), then save again.");
+    throw badRequest("The advance's journal voucher cannot be made: map Accounts Receivable and Cash / Bank in Accounts Ã¢â‚¬Âº Posting Setup (or pick an Adjustment GL), then save again.");
   }
 }
 
@@ -739,8 +739,8 @@ function requireDecider(actor: Actor) {
 }
 
 /**
- * Approves a pending advance at its current stage (Account Officer → Manager →
- * CEO … as set in Approval Setup › Sales Collection). Only the last stage makes
+ * Approves a pending advance at its current stage (Account Officer Ã¢â€ â€™ Manager Ã¢â€ â€™
+ * CEO Ã¢â‚¬Â¦ as set in Approval Setup Ã¢â‚¬Âº Sales Collection). Only the last stage makes
  * it live: from then on it credits the customer's ledger.
  */
 export async function approveAdvance(actor: Actor, id: string, raw: unknown): Promise<CollectionDetail> {
@@ -803,7 +803,6 @@ export async function cancelCollection(actor: Actor, id: string, raw: unknown): 
 export async function createBill(actor: Actor, raw: unknown, asOf: string): Promise<BillDetail> {
   const input = billInputSchema.parse(raw);
   const office = await requireParty(actor, { ...input, salesPersonId: null });
-  const year = Number(input.billDate.slice(0, 4));
   const id = await db().$transaction(async (tx) => {
     await lockCustomer(tx, input.customerId);
     const dues = new Map((await invoiceDues(tx, { id: { in: input.deliveryIds }, customerId: input.customerId }, input.billDate)).map((row) => [row.deliveryId, row]));
@@ -824,7 +823,7 @@ export async function createBill(actor: Actor, raw: unknown, asOf: string): Prom
     const created = await tx.salesBill.create({
       data: {
         businessUnitId: office.businessUnitId,
-        number: formatNumber("BL", year, await nextNumber(tx, office.businessUnitId, "SALES_BILL", year)),
+        number: await officeDocumentNumber(tx, { businessUnitId: office.businessUnitId, officeId: office.id, docType: "SALES_BILL", prefix: "BL-", date: input.billDate }),
         officeId: office.id,
         customerId: input.customerId,
         billDate: toDbDate(input.billDate),

@@ -4,7 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { fromDbDate, toDbDate } from "@/features/sales/lib/dates";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
-import { companyDocumentNumber } from "@/features/sales/lib/sequence";
+import { officeDocumentNumber, warehouseOfficeId } from "@/features/sales/lib/sequence";
 import { assertStockAvailable, lockWarehouse, requireWarehouse } from "@/features/sales/deliveries/services/stock.service";
 import {
   counterPatchSchema,
@@ -208,7 +208,7 @@ export async function createSale(
     await assertStockAvailable(tx, counter.warehouseId, needs, new Map(items.map((i) => [i.id, i.name])));
 
     const date = today();
-    const number = await companyDocumentNumber(tx, counter.businessUnitId, "POS_SALE", "POS-", date);
+    const number = await officeDocumentNumber(tx, { businessUnitId: counter.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_SALE", prefix: "POS-", date });
     const sale = await tx.posSale.create({
       data: {
         businessUnitId: counter.businessUnitId,

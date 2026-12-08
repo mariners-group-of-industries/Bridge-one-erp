@@ -4,7 +4,7 @@ import { AppError, badRequest } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { toDbDate } from "@/features/sales/lib/dates";
-import { companyDocumentNumber } from "@/features/sales/lib/sequence";
+import { officeDocumentNumber, warehouseOfficeId } from "@/features/sales/lib/sequence";
 import { lockWarehouse } from "@/features/sales/deliveries/services/stock.service";
 import { ORDER_TYPE_LABELS } from "../schemas/pos-orders.schema";
 import {
@@ -85,7 +85,7 @@ async function saveOne(actor: Actor, counter: Counter, raw: unknown): Promise<Of
       const out = new Map<string, number>();
       for (const l of input.lines) if (!service.has(l.itemId)) out.set(l.itemId, (out.get(l.itemId) ?? 0) + l.qty);
 
-      const number = await companyDocumentNumber(tx, counter.businessUnitId, "POS_SALE", "POS-", date);
+      const number = await officeDocumentNumber(tx, { businessUnitId: counter.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_SALE", prefix: "POS-", date });
       const label = ORDER_TYPE_LABELS[input.orderType] ?? "Order";
       const created = await tx.posSale.create({
         data: {

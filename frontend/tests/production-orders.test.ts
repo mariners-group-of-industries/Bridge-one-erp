@@ -105,8 +105,8 @@ describe("production orders", () => {
 
     const first = await createOrder(planner, input());
     const second = await createOrder(planner, input({ quantity: 10 }));
-    expect(first.number).toBe("PRO-MG260000001");
-    expect(second.number).toBe("PRO-MG260000002");
+    expect(first.number).toBe("PRO-1100261000001");
+    expect(second.number).toBe("PRO-1100261000002");
     expect(first).toMatchObject({
       status: "PENDING_APPROVAL",
       orderQty: 81,

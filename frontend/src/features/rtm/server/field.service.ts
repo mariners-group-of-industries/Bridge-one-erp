@@ -541,7 +541,7 @@ export async function createLayerTransfer(actor: Actor, raw: unknown) {
     await tx.rtmLayerTransfer.create({
       data: {
         businessUnitId: source.businessUnitId,
-        number: await documentNumber(tx, source.businessUnitId, "LAYER_TRANSFER", date),
+        number: await documentNumber(tx, source.businessUnitId, null, "LAYER_TRANSFER", date),
         transferDate: toDbDate(date),
         type: input.type,
         layerId: source.layerId,

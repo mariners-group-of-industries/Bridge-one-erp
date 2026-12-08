@@ -1,4 +1,4 @@
-import { formatNumber, nextNumber } from "@/features/sales/lib/sequence";
+import { nextNumber, officeDocumentNumber } from "@/features/sales/lib/sequence";
 import { Prisma } from "@/generated/prisma/client";
 import { badRequest, conflict, inUse, notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
@@ -606,10 +606,9 @@ export async function createOpeningStock(actor: Actor, input: OpeningStockInput)
     const rate = new Prisma.Decimal(line.rate);
     return { sortOrder: index, itemId: line.itemId, quantity, rate, amount: quantity.mul(rate).toDecimalPlaces(2) };
   });
-  const year = Number(data.receiptDate.slice(0, 4));
 
   const receipt = await db().$transaction(async (tx) => {
-    const number = formatNumber("OS", year, await nextNumber(tx, office.businessUnitId, "OPENING_STOCK", year));
+    const number = await officeDocumentNumber(tx, { businessUnitId: office.businessUnitId, officeId: office.id, docType: "OPENING_STOCK", prefix: "OS-", date: data.receiptDate });
     const created = await tx.openingStockReceipt.create({
       data: {
         businessUnitId: office.businessUnitId,

@@ -402,7 +402,7 @@ export async function createEntry(actor: Actor, raw: unknown): Promise<EntryDeta
     const entry = await tx.productionEntry.create({
       data: {
         businessUnitId,
-        number: await productionNumber(tx, businessUnitId, "PRODUCTION_ENTRY", "PE-", input.entryDate),
+        number: await productionNumber(tx, businessUnitId, order.officeId, "PRODUCTION_ENTRY", "PE-", input.entryDate),
         orderId: order.id,
         officeId: order.officeId,
         workCenterId: input.workCenterId ?? null,
