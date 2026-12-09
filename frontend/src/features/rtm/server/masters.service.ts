@@ -3,6 +3,7 @@ import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { DISTRIBUTOR, MONTH, actorName, num, requireDistributor, requireEmployee, unitIds, inOffice, distributorInOffice, selectedOffice } from "./common";
+import { inSerialOrder } from "./item-serial-order";
 
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
 const uuid = z.guid();
@@ -90,7 +91,7 @@ export async function lookups(actor: Actor) {
     channels,
     routes,
     srs: srs.map((e) => ({ id: e.id, code: e.employeeCode, name: e.name, designation: e.designation })),
-    items: items.map((i) => ({ id: i.id, code: i.code, name: i.name, uom: i.uom, rate: num(i.salesRate), businessUnitId: i.businessUnitId })),
+    items: (await inSerialOrder(items, units)).map((i) => ({ id: i.id, code: i.code, name: i.name, uom: i.uom, rate: num(i.salesRate), businessUnitId: i.businessUnitId })),
   };
 }
 
@@ -163,7 +164,7 @@ export async function channelOptions(actor: Actor) {
   const [{ all, paths }, items] = await Promise.all([categoryPaths(units), db().item.findMany({ where: { businessUnitId: { in: units }, isActive: true }, select: ITEM_SELECT, orderBy: { name: "asc" } })]);
   return {
     categories: all.map((c) => ({ id: c.id, parentId: c.parentId, level: c.level, name: c.name })).sort((a, b) => a.name.localeCompare(b.name)),
-    items: items.map((i) => itemRow(i, paths)),
+    items: (await inSerialOrder(items, units)).map((i) => itemRow(i, paths)),
   };
 }
 

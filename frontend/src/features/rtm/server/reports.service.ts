@@ -30,7 +30,7 @@ async function periodData(units: string[], from: string, to: string, extra: { di
       },
     }),
     db().rtmCollection.findMany({ where: { ...where, collectionDate: dateRange(from, to) }, select: { collectionDate: true, amount: true, distributorId: true, srId: true } }),
-    db().rtmReturn.findMany({ where: { ...where, returnDate: dateRange(from, to) }, select: { total: true, distributorId: true } }),
+    db().rtmReturn.findMany({ where: { ...where, status: "COMPLETED", returnDate: dateRange(from, to) }, select: { total: true, distributorId: true } }),
     db().rtmOrder.findMany({ where: { ...where, orderDate: dateRange(from, to) }, select: { total: true, status: true, outletId: true, srId: true } }),
   ]);
   return { deliveries, collections, returns, orders };

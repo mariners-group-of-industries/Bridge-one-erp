@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarDays, Check, ClipboardList, Eye, ListChecks, PackageCheck, PackageX, Pencil, Plus, RotateCcw, Search, Settings2, Target, Trash2, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Boxes, Building2, CalendarDays, Check, ClipboardList, Eye, ListChecks, ListOrdered, PackageCheck, PackageX, Pencil, Plus, RotateCcw, Search, Settings2, Target, Trash2, UserCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ComboPick } from "@/features/sales/components/ComboPick";
@@ -22,6 +22,10 @@ import { configuration } from "../navigation";
 import { rtmPaths } from "../paths";
 import { rtmApi } from "../services/rtm.api";
 import { RtmPage } from "../components/kit";
+import { StatusSwitch } from "../components/status-switch";
+import { AttendanceConfigView } from "./attendance-config";
+import { ItemSerialView } from "./item-serial";
+import { BranchConfigView } from "./branch-config";
 import { RtmSettingsView } from "./setup";
 import { LayerFields, deepestNode } from "../components/sales-filters";
 import type { TerritoryFilters } from "../services/rtm.api";
@@ -36,21 +40,29 @@ import { ItemPicker, ItemTable, SectionCard, type ChannelItem, type ItemOptions 
  *   Return Reason       — the reasons offered on Sales Return.
  *   Target Setup        — whom RTM Sales Targets are assigned to: Distributor, Employee or Route Wise.
  *   Calendar Setup      — a branch's Working Days and Off Days, month by month.
+ *   SR Attendance       — working hours and check-in rules of the sales force (attendance-config.tsx).
+ *   Item Serial         — the order items are listed in across RTM (item-serial.tsx).
+ *   Branch Config       — layer roles and the branch's RTM switches (branch-config.tsx).
  *   RTM Settings        — numbering, direct delivery, credit limit, holiday, work start time.
  */
 
-export type ConfigurationSection = "order" | "stock-check" | "damage-rate" | "return-reason" | "target-setup" | "calendar-setup" | "settings";
+export type ConfigurationSection = "order" | "stock-check" | "damage-rate" | "return-reason" | "target-setup" | "calendar-setup" | "attendance" | "item-serial" | "branch" | "settings";
 
 const sectionHref = (section: ConfigurationSection) => `${rtmPaths.configuration}?section=${section}`;
 
-const TILES: { section: ConfigurationSection; title: string; text: string; icon: LucideIcon }[] = [
-  { section: "order", title: "Order Configuration", text: "No Order reasons the SR picks, and whether each needs a written reason or a photo.", icon: ClipboardList },
-  { section: "stock-check", title: "Stock Check Configuration", text: "Items the SR counts on the shelf when visiting an outlet.", icon: PackageCheck },
-  { section: "damage-rate", title: "Damage Rate", text: "What a damaged unit of each item is worth when an outlet returns it: a percentage or a fixed amount.", icon: PackageX },
-  { section: "return-reason", title: "Return Reason Setup", text: "The reasons picked on Sales Return when an outlet sends goods back.", icon: RotateCcw },
-  { section: "target-setup", title: "Target Setup", text: "Whom RTM Sales Targets are assigned to: Distributor Wise, Employee Wise or Route Wise.", icon: Target },
-  { section: "calendar-setup", title: "Calendar Setup", text: "A branch's Working Days and Off Days for each month.", icon: CalendarDays },
-  { section: "settings", title: "RTM Settings", text: "Outlet numbering, direct delivery, credit limit, weekly holiday and work start time.", icon: Settings2 },
+const TILES: { key: string; href: string; title: string; text: string; icon: LucideIcon }[] = [
+  { key: "order", href: sectionHref("order"), title: "Order Configuration", text: "No Order reasons the SR picks, and whether each needs a written reason or a photo.", icon: ClipboardList },
+  { key: "stock-check", href: sectionHref("stock-check"), title: "Stock Check Configuration", text: "Items the SR counts on the shelf when visiting an outlet.", icon: PackageCheck },
+  { key: "damage-rate", href: sectionHref("damage-rate"), title: "Damage Rate", text: "What a damaged unit of each item is worth when an outlet returns it: a percentage or a fixed amount.", icon: PackageX },
+  { key: "return-reason", href: sectionHref("return-reason"), title: "Return Reason Setup", text: "The reasons picked on Sales Return when an outlet sends goods back.", icon: RotateCcw },
+  { key: "target-setup", href: sectionHref("target-setup"), title: "Target Setup", text: "Whom RTM Sales Targets are assigned to: Distributor Wise, Employee Wise or Route Wise.", icon: Target },
+  { key: "calendar-setup", href: sectionHref("calendar-setup"), title: "Calendar Setup", text: "A branch's Working Days and Off Days for each month.", icon: CalendarDays },
+  // Its own page (Distributor Stock Adjustment › Opening Stock Bulk Upload), opened from here as on Managerium.
+  { key: "attendance", href: sectionHref("attendance"), title: "SR Attendance Config", text: "Working hours, late / half day / absent rules, check-in place, selfie and manual attendance of the sales force.", icon: UserCheck },
+  { key: "opening-stock", href: rtmPaths.openingStock, title: "Opening Stock", text: "Each distributor's opening stock: add items or upload the Excel sheet; posted to stock once approved.", icon: Boxes },
+  { key: "item-serial", href: sectionHref("item-serial"), title: "Item Serial Maintain", text: "The order items are listed in across RTM: order taking, delivery, stock and item pickers.", icon: ListOrdered },
+  { key: "branch", href: sectionHref("branch"), title: "Branch Config", text: "What each sales layer is for (Territory Config) and the branch's RTM switches: outlet approval, stock check, field day, SR level, damage approval.", icon: Building2 },
+  { key: "settings", href: sectionHref("settings"), title: "RTM Settings", text: "Outlet numbering, direct delivery, credit limit, weekly holiday and work start time.", icon: Settings2 },
 ];
 
 export function RtmConfigurationView({ section }: { section?: ConfigurationSection }) {
@@ -60,14 +72,17 @@ export function RtmConfigurationView({ section }: { section?: ConfigurationSecti
   if (section === "return-reason") return <ReturnReasonView />;
   if (section === "target-setup") return <TargetSetupView />;
   if (section === "calendar-setup") return <CalendarSetupView />;
+  if (section === "attendance") return <AttendanceConfigView />;
+  if (section === "item-serial") return <ItemSerialView />;
+  if (section === "branch") return <BranchConfigView />;
   if (section === "settings") return <RtmSettingsView />;
   return (
     <RtmPage page={configuration}>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {TILES.map(({ section: s, title, text, icon: Icon }) => (
-          <li key={s}>
+        {TILES.map(({ key, href, title, text, icon: Icon }) => (
+          <li key={key}>
             <Link
-              href={sectionHref(s)}
+              href={href}
               className="group flex h-full flex-col gap-3 rounded border border-line bg-surface p-4 shadow-2xs transition-colors hover:border-blue-300 hover:bg-blue-50/40 focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:outline-none active:bg-blue-50"
             >
               <span className="flex size-8 items-center justify-center rounded bg-blue-600/10 text-blue-700" aria-hidden>
@@ -861,25 +876,6 @@ function DamageRateEditor({ data, onUnit, onSaved }: { data: DamageRateList; onU
 }
 
 /** On/off switch for a table row: a 32px-tall hit target around a 20px track. */
-function StatusSwitch({ on, label, disabled, busy, onToggle }: { on: boolean; label: string; disabled?: boolean; busy?: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={`${label} is ${on ? "active" : "inactive"}`}
-      aria-busy={busy || undefined}
-      title={disabled ? (on ? "Active" : "Inactive") : on ? "Active: click to deactivate" : "Inactive: click to activate"}
-      disabled={disabled || busy}
-      onClick={onToggle}
-      className="inline-flex h-8 w-12 items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-blue-500/20 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      <span className={cn("relative inline-flex h-5 w-9 items-center rounded-full border transition-colors", on ? "border-blue-600 bg-blue-600" : "border-line-strong bg-control")}>
-        <span aria-hidden className={cn("inline-block size-3.5 rounded-full bg-white shadow-xs transition-transform", on ? "translate-x-[18px]" : "translate-x-0.5")} />
-      </span>
-    </button>
-  );
-}
 
 // ── Return Reason Setup ──────────────────────────────────────────────────────
 

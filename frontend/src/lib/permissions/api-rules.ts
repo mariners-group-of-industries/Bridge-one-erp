@@ -288,6 +288,7 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/rtm/retail-order/export": { feature: "/rtm/retail-order", action: "view" },
   "/api/rtm/delivery/export": { feature: "/rtm/delivery", action: "view" },
   "/api/rtm/collection/export": { feature: "/rtm/collection", action: "view" },
+  "/api/rtm/employee-tracking/export": { feature: "/rtm/employee-tracking", action: "view" },
   "/api/rtm/sales-return/export": { feature: "/rtm/sales-return", action: "view" },
   "/api/rtm/direct-delivery/export": { feature: "/rtm/direct-delivery", action: "view" },
   "/api/rtm/outlet-setup/export": { feature: "/rtm/outlet-setup", action: "view" },

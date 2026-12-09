@@ -707,28 +707,31 @@ model BusinessUnit {
   targetPlans           SalesTargetPlan[]
   commissions           SalesCommission[]
 
-  rtmChannels         RtmChannel[]
-  rtmOutlets          RtmOutlet[]
-  rtmOrders           RtmOrder[]
-  rtmNoOrders         RtmNoOrder[]
-  rtmNoOrderReasons   RtmNoOrderReason[]
-  rtmStockCheckItems  RtmStockCheckItem[]
-  rtmDamageRates      RtmDamageRate[]
-  rtmReturnReasons    RtmReturnReason[]
-  rtmBranchCalendar   RtmCalendarDay[]
-  rtmDeliveries       RtmDelivery[]
-  rtmCollections      RtmCollection[]
-  rtmReturns          RtmReturn[]
-  rtmStockEntries     RtmStockEntry[]
-  rtmStockTransfers   RtmStockTransfer[]
-  rtmStockAdjustments RtmStockAdjustment[]
-  rtmCalendarDays     RtmSrCalendarDay[]
-  rtmTourPlans        RtmTourPlan[]
-  rtmVisits           RtmVisit[]
-  rtmOffers           RtmOffer[]
-  rtmLayerTransfers   RtmLayerTransfer[]
-  rtmTargets          RtmTarget[]
-  rtmSettings         RtmSetting[]
+  rtmChannels          RtmChannel[]
+  rtmOutlets           RtmOutlet[]
+  rtmOrders            RtmOrder[]
+  rtmNoOrders          RtmNoOrder[]
+  rtmNoOrderReasons    RtmNoOrderReason[]
+  rtmStockCheckItems   RtmStockCheckItem[]
+  rtmDamageRates       RtmDamageRate[]
+  rtmReturnReasons     RtmReturnReason[]
+  rtmBranchCalendar    RtmCalendarDay[]
+  rtmDeliveries        RtmDelivery[]
+  rtmCollections       RtmCollection[]
+  rtmReturns           RtmReturn[]
+  rtmStockEntries      RtmStockEntry[]
+  rtmStockTransfers    RtmStockTransfer[]
+  rtmStockAdjustments  RtmStockAdjustment[]
+  rtmCalendarDays      RtmSrCalendarDay[]
+  rtmTourPlans         RtmTourPlan[]
+  rtmVisits            RtmVisit[]
+  rtmOffers            RtmOffer[]
+  rtmLayerTransfers    RtmLayerTransfer[]
+  rtmTargets           RtmTarget[]
+  rtmSettings          RtmSetting[]
+  rtmAttendanceConfigs RtmAttendanceConfig[]
+  rtmAttendanceManuals RtmAttendanceManual[]
+  rtmItemSerials       RtmItemSerial[]
 
   @@unique([companyId, name])
   @@map("business_units")
@@ -781,6 +784,7 @@ model Office {
   productionEntries            ProductionEntry[]
   productionOrders             ProductionOrder[]
   targetPlans                  SalesTargetPlan[]
+  rtmAttendanceConfigs         RtmAttendanceConfig[]
 
   @@unique([businessUnitId, name])
   @@map("offices")
@@ -1078,6 +1082,7 @@ model Item {
 
   businessUnit            BusinessUnit             @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   category                ItemCategory?            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  rtmItemSerials          RtmItemSerial[]
   division                ItemDivision?            @relation(fields: [divisionId], references: [id], onDelete: SetNull)
   openingStockLines       OpeningStockLine[]
   offerSellingLines       SalesOfferItemLine[]     @relation("OfferSellingItem")
@@ -2128,6 +2133,7 @@ model SalesTerritoryLayer {
   nodes             SalesTerritoryNode[]
   rtmLayerTransfers RtmLayerTransfer[]
   rtmOffers         RtmOffer[]           @relation("RtmOfferLayer")
+  rtmRole           RtmLayerRole?
 
   @@unique([businessUnitId, level])
   @@unique([businessUnitId, code])
@@ -3887,16 +3893,17 @@ model Employee {
   hrPolicyRecords       HrPolicyRecord[]
   workCenterOperators   ProductionWorkCenterOperator[]
 
-  rtmOrders         RtmOrder[]         @relation("RtmOrderSr")
-  rtmNoOrders       RtmNoOrder[]       @relation("RtmNoOrderSr")
-  rtmDeliveries     RtmDelivery[]      @relation("RtmDeliverySr")
-  rtmCollections    RtmCollection[]    @relation("RtmCollectionSr")
-  rtmCalendarDays   RtmSrCalendarDay[]
-  rtmTourPlans      RtmTourPlan[]      @relation("RtmTourPlanSr")
-  rtmVisits         RtmVisit[]
-  rtmLayerTransfers RtmLayerTransfer[] @relation("RtmLayerTransferEmployee")
-  rtmTargets        RtmTarget[]        @relation("RtmTargetSr")
-  coaPermissions    CoaPermission[]
+  rtmOrders            RtmOrder[]            @relation("RtmOrderSr")
+  rtmNoOrders          RtmNoOrder[]          @relation("RtmNoOrderSr")
+  rtmDeliveries        RtmDelivery[]         @relation("RtmDeliverySr")
+  rtmCollections       RtmCollection[]       @relation("RtmCollectionSr")
+  rtmCalendarDays      RtmSrCalendarDay[]
+  rtmTourPlans         RtmTourPlan[]         @relation("RtmTourPlanSr")
+  rtmVisits            RtmVisit[]
+  rtmAttendanceManuals RtmAttendanceManual[]
+  rtmLayerTransfers    RtmLayerTransfer[]    @relation("RtmLayerTransferEmployee")
+  rtmTargets           RtmTarget[]           @relation("RtmTargetSr")
+  coaPermissions       CoaPermission[]
 
   @@index([officeId])
   @@index([employeeCode])
@@ -5299,10 +5306,10 @@ model PosCounter {
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
-  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  warehouse    Warehouse    @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  sales        PosSale[]
-  devices      PosDevice[]
+  businessUnit   BusinessUnit       @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  warehouse      Warehouse          @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  sales          PosSale[]
+  devices        PosDevice[]
   sessions       PosSession[]
   orders         PosOrder[]
   kitchenTickets PosKitchenTicket[]
@@ -6061,6 +6068,10 @@ model RtmReturn {
   status         RtmDocStatus @default(COMPLETED)
   createdBy      String       @db.VarChar(150)
   createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  /// Branch feature "Damage Approval Required": who approved / rejected a pending return.
+  decidedBy      String?      @db.VarChar(150)
+  decidedAt      DateTime?    @db.Timestamptz(3)
+  decisionNote   String?      @db.VarChar(300)
 
   businessUnit BusinessUnit    @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   outlet       RtmOutlet       @relation(fields: [outletId], references: [id], onDelete: Restrict)
@@ -6302,6 +6313,14 @@ model RtmVisit {
   latitude       Decimal?     @db.Decimal(10, 7)
   longitude      Decimal?     @db.Decimal(10, 7)
   remarks        String?      @db.VarChar(300)
+  /// GPS accuracy the phone reported (meters).
+  accuracyM      Int?
+  /// Distance from the SR Attendance Config check-in place (meters; check-in / check-out only).
+  distanceM      Int?
+  /// Checked in outside the allowed radius (allowed because the config only marks it).
+  outOfArea      Boolean      @default(false)
+  /// Selfie taken at check-in / check-out (storage key, JPEG).
+  photoKey       String?      @unique @db.VarChar(300)
   createdBy      String       @db.VarChar(150)
 
   businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
@@ -7054,4 +7073,136 @@ model AssetAttachment {
 
   @@index([entityType, entityId])
   @@map("asset_attachments")
+}
+
+/// Where an SR may check in (SR Attendance Config).
+enum RtmCheckInPlace {
+  ANYWHERE
+  /// Within the radius of the config's own point (an office or distributor point).
+  FIXED_POINT
+  /// Within the radius of any outlet in the SR's area.
+  NEAR_OUTLET
+}
+
+/// What happens to a check-in outside the allowed place.
+enum RtmOutsideAction {
+  BLOCK
+  /// Saved, marked "Out of area".
+  FLAG
+}
+
+/// A day without a check-out is closed (in the report) at …
+enum RtmAutoCheckOut {
+  OFF
+  OUT_TIME
+  LAST_ACTIVITY
+}
+
+/// RTM › Configuration › SR Attendance Config: working hours and check-in rules of the sales force.
+/// One row per business unit (default) or per office and/or designation; the most specific one applies.
+model RtmAttendanceConfig {
+  id                  String           @id @default(uuid()) @db.Uuid
+  businessUnitId      String           @db.Uuid
+  /// Null = every office of the unit.
+  officeId            String?          @db.Uuid
+  /// Employee designation (e.g. "SR"); null = every designation.
+  designation         String?          @db.VarChar(100)
+  /// Clock times are "HH:MM" (Dhaka).
+  inTime              String           @db.VarChar(5)
+  lateGraceMin        Int              @default(0)
+  outTime             String           @db.VarChar(5)
+  earlyLeaveGraceMin  Int              @default(0)
+  halfDayAfter        String?          @db.VarChar(5)
+  absentAfter         String?          @db.VarChar(5)
+  minWorkHours        Decimal?         @db.Decimal(4, 2)
+  checkInPlace        RtmCheckInPlace  @default(ANYWHERE)
+  latitude            Decimal?         @db.Decimal(10, 7)
+  longitude           Decimal?         @db.Decimal(10, 7)
+  radiusM             Int?
+  outsideAction       RtmOutsideAction @default(FLAG)
+  /// Reject a position less accurate than this (meters).
+  maxAccuracyM        Int?
+  selfieOnCheckIn     Boolean          @default(false)
+  selfieOnCheckOut    Boolean          @default(false)
+  firstVisitWithinMin Int?
+  autoCheckOut        RtmAutoCheckOut  @default(OFF)
+  manualAllowed       Boolean          @default(true)
+  manualNeedsApproval Boolean          @default(true)
+  isActive            Boolean          @default(true)
+  createdBy           String           @db.VarChar(150)
+  updatedBy           String?          @db.VarChar(150)
+  createdAt           DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime         @updatedAt @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
+  office       Office?      @relation(fields: [officeId], references: [id], onDelete: Cascade)
+
+  @@index([businessUnitId])
+  @@map("rtm_attendance_configs")
+}
+
+/// RTM › Employee Tracking › Attendance (Day Wise): a manual check-in / check-out
+/// entered for a day the phone did not record (no GPS, phone lost …). Needs
+/// approval when the SR Attendance Config says so; only APPROVED entries count.
+model RtmAttendanceManual {
+  id             String       @id @default(uuid()) @db.Uuid
+  businessUnitId String       @db.Uuid
+  employeeId     String       @db.Uuid
+  date           DateTime     @db.Date
+  /// "HH:MM" (Dhaka); at least one of the two.
+  checkIn        String?      @db.VarChar(5)
+  checkOut       String?      @db.VarChar(5)
+  reason         String       @db.VarChar(300)
+  status         RtmDocStatus @default(PENDING)
+  /// The login (actor id) that entered it, so they cannot approve it themselves.
+  requestedById  String?      @db.VarChar(100)
+  requestedBy    String       @db.VarChar(150)
+  decidedBy      String?      @db.VarChar(150)
+  decidedAt      DateTime?    @db.Timestamptz(3)
+  decisionNote   String?      @db.VarChar(300)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([businessUnitId, date])
+  @@index([status])
+  @@map("rtm_attendance_manuals")
+}
+
+/// RTM › Configuration › Item Serial Maintain: the order items are listed in across
+/// RTM (order taking, stock, pickers). Items without a serial follow, by name.
+model RtmItemSerial {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  itemId         String   @db.Uuid
+  position       Int
+  updatedBy      String   @db.VarChar(150)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
+  item         Item         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([businessUnitId, itemId])
+  @@index([businessUnitId, position])
+  @@map("rtm_item_serials")
+}
+
+/// RTM › Configuration › Branch Config › Territory Config: what each Sales Setup
+/// layer is for. "Is Customer" is SalesTerritoryLayer.isTerritory. Without a row
+/// the roles are worked out from the layers (see branch-config.service.ts).
+model RtmLayerRole {
+  layerId      String   @id @db.Uuid
+  isLast       Boolean  @default(false)
+  isSecondLast Boolean  @default(false)
+  isSrLevel    Boolean  @default(false)
+  isManpower   Boolean  @default(false)
+  updatedBy    String   @db.VarChar(150)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  layer SalesTerritoryLayer @relation(fields: [layerId], references: [id], onDelete: Cascade)
+
+  @@map("rtm_layer_roles")
 }

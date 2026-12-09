@@ -467,7 +467,7 @@ async function rtmAchievement(businessUnitId: string, nodeId: string | null, cus
   const lineSelect = { select: { itemId: true, qty: true, amount: true } };
   const [deliveries, returns, collections] = await Promise.all([
     db().rtmDelivery.findMany({ where: { ...where, deliveryDate: period }, select: { total: true, distributor: { select: { customerGroupId: true } }, lines: lineSelect } }),
-    db().rtmReturn.findMany({ where: { ...where, returnDate: period }, select: { total: true, distributor: { select: { customerGroupId: true } }, lines: lineSelect } }),
+    db().rtmReturn.findMany({ where: { ...where, status: "COMPLETED", returnDate: period }, select: { total: true, distributor: { select: { customerGroupId: true } }, lines: lineSelect } }),
     db().rtmCollection.findMany({ where: { ...where, collectionDate: period }, select: { amount: true, distributor: { select: { customerGroupId: true } } } }),
   ]);
   const shape = (row: { total: Prisma.Decimal; distributor: { customerGroupId: string | null }; lines: { itemId: string; qty: Prisma.Decimal; amount: Prisma.Decimal }[] }): Amounts => ({

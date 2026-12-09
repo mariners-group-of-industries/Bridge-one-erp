@@ -1,10 +1,13 @@
 "use client";
 
-import { Eye, FileSpreadsheet, Search } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Check, ChevronsUpDown, Eye, FileSpreadsheet, Search } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { CONTROL, SelectField } from "@/components/ui/form-field";
 import { Card } from "@/components/ui/section";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/shadcn/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
+import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
@@ -54,7 +57,7 @@ export function areaReady(territory: TerritoryFilters | undefined, v: TerritoryV
  * value keeps Base Point, Route and Market (what the lists filter on) and the
  * deepest pick above the base point.
  */
-export function TerritoryFields({ value, onChange, territory, withSr = true, required = false }: { value: TerritoryValue; onChange: (v: TerritoryValue) => void; territory: TerritoryFilters | undefined; withSr?: boolean; /** Base Point, Route and Market must be picked (the lists need a market). */ required?: boolean }) {
+export function TerritoryFields({ value, onChange, territory, withSr = true, required = false, toBasePoint = false }: { value: TerritoryValue; onChange: (v: TerritoryValue) => void; territory: TerritoryFilters | undefined; withSr?: boolean; /** Base Point, Route and Market must be picked (the lists need a market). */ required?: boolean; /** Stop at Base Point (no Route / Market selects). */ toBasePoint?: boolean }) {
   const layers = territory?.layers ?? [];
   const sets = {
     basePoint: new Set((territory?.basePoints ?? []).map((n) => n.id)),
@@ -71,7 +74,7 @@ export function TerritoryFields({ value, onChange, territory, withSr = true, req
   const path = deepest ? (pathOf.get(deepest) ?? []) : [];
   // The node picked on a layer: on the path of the deepest pick.
   const pickedOn = (layer: (typeof layers)[number]) => layer.nodes.find((n) => path.includes(n.id))?.id ?? "";
-  const shown = layers.filter((l) => kindOf(l) !== "below");
+  const shown = layers.filter((l) => (toBasePoint ? kindOf(l) === "above" || kindOf(l) === "basePoint" : kindOf(l) !== "below"));
 
   const keepSr = (next: TerritoryValue) => {
     const n = nodeOf(next);
@@ -285,3 +288,75 @@ export function LayerFields({ value, srId, onChange, territory, srLabel = "Sales
 /** The most specific node picked in LayerFields. */
 export const deepestNode = (territory: TerritoryFilters | undefined, value: Record<string, string>) =>
   [...(territory?.layers ?? [])].reverse().map((l) => value[l.id]).find(Boolean) ?? "";
+
+export interface PickableOutlet {
+  id: string;
+  code: string;
+  name: string;
+  phone?: string | null;
+}
+
+const PICKER_LIMIT = 100;
+
+/**
+ * An outlet select you can type into: searches name, code and mobile. Shows the
+ * first matches only (an area can hold thousands of outlets); type to narrow.
+ */
+export function OutletPicker({ label = "Outlet", value, onChange, outlets, loading = false, className, allLabel = "All outlets" }: { label?: string; value: string; onChange: (id: string) => void; outlets: readonly PickableOutlet[] | undefined; loading?: boolean; className?: string; allLabel?: string }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const id = useId();
+  const list = outlets ?? [];
+  const picked = list.find((o) => o.id === value);
+  const q = query.trim().toLowerCase();
+  const matches = (q ? list.filter((o) => `${o.name} ${o.code} ${o.phone ?? ""}`.toLowerCase().includes(q)) : list).slice(0, PICKER_LIMIT);
+  const choose = (next: string) => {
+    onChange(next);
+    setOpen(false);
+    setQuery("");
+  };
+  return (
+    <div className={cn("flex flex-col gap-1", className)}>
+      <label htmlFor={id} className="text-xs font-semibold text-ink-muted">
+        {label}
+      </label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button id={id} type="button" disabled={loading} className={cn(CONTROL, "flex h-8 items-center justify-between gap-2 text-left")}>
+            <span className={cn("truncate", !picked && "text-ink-muted")}>{loading ? "Loading outlets…" : picked ? `${picked.name} · ${picked.code}` : allLabel}</span>
+            {loading ? <Spinner className="size-3.5" /> : <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-faint" />}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0">
+          <Command shouldFilter={false}>
+            <CommandInput placeholder="Search name, code or mobile…" value={query} onValueChange={setQuery} />
+            <CommandList>
+              <CommandEmpty>No outlet found.</CommandEmpty>
+              <CommandGroup>
+                {!q && (
+                  <CommandItem value="__all" onSelect={() => choose("")}>
+                    <Check className={cn("size-3.5", !value ? "opacity-100" : "opacity-0")} />
+                    {allLabel}
+                  </CommandItem>
+                )}
+                {matches.map((o) => (
+                  <CommandItem key={o.id} value={o.id} onSelect={() => choose(o.id)}>
+                    <Check className={cn("size-3.5 shrink-0", value === o.id ? "opacity-100" : "opacity-0")} />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-ink">{o.name}</span>
+                      <span className="truncate font-mono text-[11px] text-ink-faint">
+                        {o.code}
+                        {o.phone ? ` · ${o.phone}` : ""}
+                      </span>
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+              {matches.length === PICKER_LIMIT && <p className="px-2 py-1.5 text-[11px] text-ink-faint">Showing the first {PICKER_LIMIT}. Type to narrow.</p>}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
