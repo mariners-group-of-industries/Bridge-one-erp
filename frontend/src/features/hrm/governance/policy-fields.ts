@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LEAVE_TYPES } from "../self-service/leave-movement/schemas/leave-movement.schema";
 import type { PolicyTab } from "./types";
 
 /**
@@ -376,6 +377,29 @@ export const POLICY_TAB_DEFS: Record<PolicyTab, PolicyTabDef> = {
 
 export type PolicyLine = Record<string, string | number | null>;
 export type PolicyValue = string | number | boolean | string[] | PolicyLine[] | null;
+
+const LEAVE_SHORT_CODES: Record<string, string> = { "Casual Leave": "CL", "Sick Leave": "SL", "Earned Leave": "EL", "Maternity Leave": "ML", "Leave Without Pay": "LWP" };
+
+/**
+ * Rules the ERP applies while a tab has no record of its own (every office):
+ * Leave falls back to LEAVE_TYPES, Late Punishment to 3 lates = 1 day of
+ * salary (payroll DEFAULT_LATE_RULE). Shown on the page and importable as records.
+ */
+export const BUILT_IN_POLICIES: Partial<Record<PolicyTab, Record<string, PolicyValue>[]>> = {
+  leave: LEAVE_TYPES.map((t) => ({
+    name: t.name,
+    shortCode: LEAVE_SHORT_CODES[t.name] ?? t.name.slice(0, 3).toUpperCase(),
+    yearlyQuota: t.quota,
+    gender: t.name === "Maternity Leave" ? "Female" : "All",
+    carryForward: false,
+    maxCarryDays: null,
+    encashable: false,
+    halfDayAllowed: false,
+    noticeDays: null,
+    attachmentAfterDays: null,
+  })),
+  "late-punishment": [{ latesAllowed: 3, deductionDays: 1, deductFrom: "Salary", halfDayCounts: false }],
+};
 
 function fieldSchema(f: PolicyField): z.ZodType<PolicyValue> {
   const required = `${f.label} is required.`;

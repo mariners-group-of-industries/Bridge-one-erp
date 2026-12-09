@@ -4,9 +4,8 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { holidayLines, HOLIDAY_CODE } from "../../attendance/services/day-plan.service";
 import { CALENDAR_DEFINITIONS, SPECIAL_CODES } from "../../calendar-assign/constants";
-import { LEAVE_TYPES } from "../../self-service/leave-movement/schemas/leave-movement.schema";
 import { decisionBy, employeeScope, isoDate, officeScope, requireHr, toDate } from "../../shared/hr-access";
-import { POLICY_TAB_DEFS, policyDataSchema, policyRecordInputSchema, type PolicyRecordInput, type PolicyRecordRow, type PolicyValue } from "../policy-fields";
+import { BUILT_IN_POLICIES, POLICY_TAB_DEFS, policyDataSchema, policyRecordInputSchema, type PolicyRecordInput, type PolicyRecordRow, type PolicyValue } from "../policy-fields";
 import type { PolicyFilter, PolicyTab } from "../types";
 
 const LIMIT = 500;
@@ -210,42 +209,31 @@ export async function importCalendarInfo(actor: Actor): Promise<{ created: numbe
   return { created, skipped };
 }
 
-const LEAVE_SHORT_CODES: Record<string, string> = { "Casual Leave": "CL", "Sick Leave": "SL", "Earned Leave": "EL", "Maternity Leave": "ML", "Leave Without Pay": "LWP" };
-
 /**
- * Saves the built-in leave types (what Leave applications use while the Leave
- * tab is empty) as every-office Leave records, so HR can see and edit them.
- * They take effect from 1 January of the earliest leave application's year, so
- * older applications keep their types. Types already set up are skipped.
+ * Saves a tab's built-in rules (BUILT_IN_POLICIES: what the ERP applies while
+ * the tab is empty) as every-office records, so HR can see and edit them.
+ * They take effect from 1 January of the earliest leave application's year
+ * (this year at the latest), so older applications keep their leave types.
+ * Leave types already set up (same name) are skipped; Late Punishment is
+ * skipped when any every-office rule exists.
  */
-export async function importDefaultLeaveTypes(actor: Actor): Promise<{ created: number; skipped: number }> {
+export async function importBuiltInPolicies(actor: Actor, tab: PolicyTab): Promise<{ created: number; skipped: number }> {
   requireHr(actor);
-  const existing = await db().hrPolicyRecord.findMany({ where: { tab: "leave", ...recordScope(actor) }, select: { data: true } });
-  const taken = new Set(existing.map((r) => String((r.data as Record<string, unknown>)?.name ?? "").trim().toLowerCase()));
+  const rules = BUILT_IN_POLICIES[tab];
+  if (!rules) throw badRequest("This tab has no built-in rules.");
+  const existing = await db().hrPolicyRecord.findMany({ where: { tab, officeId: null, employeeId: null }, select: { data: true } });
+  const nameOf = (d: unknown) => String((d as Record<string, unknown> | null)?.name ?? "").trim().toLowerCase();
+  const taken = new Set(existing.map((r) => nameOf(r.data)));
   const earliest = await db().leaveApplication.findFirst({ orderBy: { fromDate: "asc" }, select: { fromDate: true } });
   const year = Math.min(new Date().getFullYear(), earliest ? earliest.fromDate.getUTCFullYear() : Infinity);
   let created = 0;
   let skipped = 0;
-  for (const t of LEAVE_TYPES) {
-    if (taken.has(t.name.toLowerCase())) {
+  for (const data of rules) {
+    if (tab === "leave" ? taken.has(nameOf(data)) : existing.length > 0) {
       skipped += 1;
       continue;
     }
-    await createPolicyRecord(actor, "leave", {
-      officeId: "",
-      employeeId: "",
-      effectiveFrom: `${year}-01-01`,
-      effectiveTo: "",
-      data: {
-        name: t.name,
-        shortCode: LEAVE_SHORT_CODES[t.name] ?? t.name.slice(0, 3).toUpperCase(),
-        yearlyQuota: t.quota,
-        gender: t.name === "Maternity Leave" ? "Female" : "All",
-        carryForward: false,
-        encashable: false,
-        halfDayAllowed: false,
-      },
-    });
+    await createPolicyRecord(actor, tab, { officeId: "", employeeId: "", effectiveFrom: `${year}-01-01`, effectiveTo: "", data });
     created += 1;
   }
   return { created, skipped };
