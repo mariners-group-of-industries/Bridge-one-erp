@@ -21,7 +21,19 @@ const label = (e: EmployeeOption) => `${e.code} — ${e.name}`;
  * Employees apply for themselves (read-only); the master account searches for
  * anyone by code or name.
  */
-export function EmployeeField({ id, options, value, onChange }: { id: string; options: LeaveMovementOptions; value: EmployeeOption | null; onChange: (employee: EmployeeOption | null) => void }) {
+export function EmployeeField({
+  id,
+  options,
+  value,
+  onChange,
+  placeholder = "Search code or name…",
+}: {
+  id: string;
+  options: LeaveMovementOptions;
+  value: EmployeeOption | null;
+  onChange: (employee: EmployeeOption | null) => void;
+  placeholder?: string;
+}) {
   const listId = useId();
   const [text, setText] = useState(value ? label(value) : "");
   const [matches, setMatches] = useState<EmployeeOption[]>([]);
@@ -49,7 +61,7 @@ export function EmployeeField({ id, options, value, onChange }: { id: string; op
         id={id}
         list={listId}
         value={text}
-        placeholder="Search code or name…"
+        placeholder={placeholder}
         autoComplete="off"
         onChange={(event) => void search(event.target.value)}
         onFocus={() => matches.length === 0 && void search(text)}

@@ -16,7 +16,6 @@ import { entityMasterDataPaths } from "../../paths";
 import type { EmployeeActionDefinition, EmployeeActionTarget } from "../actions/employee-actions";
 import {
   EMPLOYEE_EXPORT_PAGE_SIZE,
-  USER_ROLE_LABELS,
   type EmployeeListParams,
   type EmployeeListRow,
 } from "../schemas/employee.schema";
@@ -63,7 +62,7 @@ function rowToCsv(row: EmployeeListRow): string {
     row.terminationDate ?? "",
     row.mobile ?? "",
     row.employeeType ?? "",
-    row.userRole ? USER_ROLE_LABELS[row.userRole] : "",
+    row.userRole ?? "",
     row.isActive ? "Active" : "Inactive",
     row.lastActionBy ?? "",
     row.lastActionAt,

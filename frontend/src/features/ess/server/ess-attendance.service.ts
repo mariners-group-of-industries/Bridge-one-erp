@@ -4,6 +4,7 @@ import { db } from "@/lib/prisma/client";
 import { SELF_REQUEST_DAYS, dayKey, employeeAttendance, myAttendanceRequests } from "@/features/hrm/attendance/services/attendance.service";
 import { daysBetween, minutesOf, type DayPlan } from "@/features/hrm/attendance/services/day-plan.service";
 import type { AttendanceRecord, EmployeeOption } from "@/features/hrm/attendance/types";
+import { DEFAULT_LATE_RULE } from "@/features/hrm/payroll/server/engine";
 import { payrollPeriodOfMonth, payrollPeriodOn } from "@/features/hrm/payroll/server/payroll-inputs";
 import { policiesInForce } from "@/features/hrm/self-service/leave-movement/server/leave-policy";
 import type { EssAttendanceMonth, EssAttendanceSummary, EssCalendarDay, EssCalendarMonth, EssCorrection, EssDay, EssDayDetail, EssDayStatus, EssPayrollRef } from "../types";
@@ -66,7 +67,11 @@ async function deductionRules(officeId: string, date: string): Promise<Rules> {
   const latesAllowed = l ? num(l.latesAllowed) : NaN;
   const deductionDays = l ? num(l.deductionDays) : NaN;
   return {
-    late: l && latesAllowed > 0 && deductionDays > 0 ? { latesAllowed, deductionDays, deductFrom: typeof l.deductFrom === "string" ? l.deductFrom : "Salary" } : null,
+    // No usable Late Punishment rule: the company default payroll uses (3 lates = 1 day of salary).
+    late:
+      l && latesAllowed > 0 && deductionDays > 0
+        ? { latesAllowed, deductionDays, deductFrom: typeof l.deductFrom === "string" ? l.deductFrom : "Salary" }
+        : { latesAllowed: DEFAULT_LATE_RULE.latesAllowed, deductionDays: DEFAULT_LATE_RULE.deductionDays.toNumber(), deductFrom: DEFAULT_LATE_RULE.deductFrom },
     deductAbsent: payroll[0] ? truthy(record(payroll[0].data).deductAbsentDays) : false,
   };
 }

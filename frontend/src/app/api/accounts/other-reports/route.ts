@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
 import { isoDateOrNull } from "@/lib/accounting/ids";
+import type { Actor } from "@/lib/auth/actor";
+import { scopedOfficeIds } from "@/lib/auth/business-unit-scope";
+import { bankUnitWhere } from "@/lib/accounting/unit-scope";
+import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 
 /**
  * Accounts › Other Reports connected to live database records:
@@ -17,8 +21,14 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 const isBankMethod = (m: string) => /bank|cheque|beftn|npsb|rtgs|card|mobile|wallet|online/i.test(m);
 const POSTED_STATUSES = ["POSTED", "APPROVED"];
 
-async function handleGET(request: Request) {
+async function handleGET(request: Request, _context: unknown, actor: Actor) {
   const params = new URL(request.url).searchParams;
+  // Only the business unit picked in the top bar: its documents, its offices' vouchers, its bank accounts.
+  const [unitIds, offices] = await Promise.all([scopedBusinessUnitIds(actor), scopedOfficeIds(actor)]);
+  const bu = { businessUnitId: { in: unitIds } };
+  const inOffices = offices ? { officeId: { in: offices } } : {};
+  const accountsInOffices = offices ? { OR: [{ officeId: null }, { officeId: { in: offices } }] } : {};
+  const banks = bankUnitWhere(actor);
   const type = params.get("type");
   const from = isoDateOrNull(params.get("fromDate"));
   const to = isoDateOrNull(params.get("toDate"));
@@ -27,7 +37,7 @@ async function handleGET(request: Request) {
 
   if (type === "COLLECTION") {
     const rows = await prisma.salesCollection.findMany({
-      where: { status: "SUBMITTED", ...(range ? { collectionDate: range } : {}) },
+      where: { ...bu, status: "SUBMITTED", ...(range ? { collectionDate: range } : {}) },
       select: { number: true, collectionDate: true, customerId: true, officeId: true, method: true, reference: true, amount: true },
       orderBy: [{ collectionDate: "asc" }, { number: "asc" }],
     });
@@ -72,7 +82,7 @@ async function handleGET(request: Request) {
 
   if (type === "SUPPLIER_PAYMENT") {
     const rows = await prisma.supplierPayment.findMany({
-      where: { status: "PAID", ...(range ? { paymentDate: range } : {}) },
+      where: { ...bu, status: "PAID", ...(range ? { paymentDate: range } : {}) },
       select: {
         number: true,
         paymentDate: true,
@@ -124,12 +134,12 @@ async function handleGET(request: Request) {
   if (type === "CASH_EQUIVALENT") {
     const [accounts, bankAccounts, voucherLines] = await Promise.all([
       prisma.account.findMany({
-        where: { accountType: "ASSET", isGroup: false, status: "ACTIVE" },
+        where: { accountType: "ASSET", isGroup: false, status: "ACTIVE", ...accountsInOffices },
         select: { id: true, code: true, name: true, accountSubtype: true, openingBalance: true, officeId: true },
         orderBy: [{ code: "asc" }],
       }),
       prisma.bankAccount.findMany({
-        where: { isActive: true },
+        where: { isActive: true, ...banks },
         select: { id: true, shortName: true, bankName: true, accountNumber: true, glAccountId: true, openingBalance: true, currentBalance: true },
         orderBy: [{ bankName: "asc" }, { accountNumber: "asc" }],
       }),
@@ -137,6 +147,7 @@ async function handleGET(request: Request) {
         where: {
           voucher: {
             status: { in: POSTED_STATUSES },
+            ...inOffices,
             ...(to ? { transactionDate: { lte: to } } : {}),
           },
         },
@@ -184,6 +195,7 @@ async function handleGET(request: Request) {
     const [supplierPayments, collectionAllocations] = await Promise.all([
       prisma.supplierPayment.findMany({
         where: {
+          ...bu,
           status: "PAID",
           OR: [{ billId: { not: null } }, { receiptId: { not: null } }],
           ...(range ? { paymentDate: range } : {}),
@@ -203,6 +215,7 @@ async function handleGET(request: Request) {
       prisma.salesCollectionAllocation.findMany({
         where: {
           collection: {
+            ...bu,
             status: "SUBMITTED",
             ...(range ? { collectionDate: range } : {}),
           },
@@ -266,55 +279,55 @@ async function handleGET(request: Request) {
       expensesPaidInPeriod,
     ] = await Promise.all([
       prisma.account.findMany({
-        where: { isGroup: false, status: "ACTIVE" },
+        where: { isGroup: false, status: "ACTIVE", ...accountsInOffices },
         select: { id: true, code: true, name: true, accountType: true, accountSubtype: true, openingBalance: true },
       }),
       prisma.bankAccount.findMany({
-        where: { isActive: true },
+        where: { isActive: true, ...banks },
         select: { id: true, glAccountId: true, openingBalance: true, currentBalance: true },
       }),
       prisma.journalVoucherLine.findMany({
-        where: { voucher: { status: { in: POSTED_STATUSES }, transactionDate: { lte: openingCutoff } } },
+        where: { voucher: { status: { in: POSTED_STATUSES }, ...inOffices, transactionDate: { lte: openingCutoff } } },
         select: { accountId: true, debit: true, credit: true },
       }),
       prisma.journalVoucherLine.findMany({
-        where: { voucher: { status: { in: POSTED_STATUSES }, transactionDate: { lte: toDate } } },
+        where: { voucher: { status: { in: POSTED_STATUSES }, ...inOffices, transactionDate: { lte: toDate } } },
         select: { accountId: true, debit: true, credit: true },
       }),
       prisma.stockEntry.aggregate({
-        where: { postingDate: { lte: openingCutoff } },
+        where: { ...bu, postingDate: { lte: openingCutoff } },
         _sum: { qty: true },
       }),
       prisma.stockEntry.aggregate({
-        where: { postingDate: { lte: toDate } },
+        where: { ...bu, postingDate: { lte: toDate } },
         _sum: { qty: true },
       }),
       prisma.goodsReceipt.findMany({
-        where: { status: { not: "CANCELLED" }, receiveDate: { gte: fromDate, lte: toDate } },
+        where: { ...bu, status: { not: "CANCELLED" }, receiveDate: { gte: fromDate, lte: toDate } },
         select: { totalAmount: true, payments: { where: { status: "PAID" }, select: { amount: true } } },
       }),
       prisma.purchaseReturn.aggregate({
-        where: { status: { not: "CANCELLED" }, returnDate: { gte: fromDate, lte: toDate } },
+        where: { ...bu, status: { not: "CANCELLED" }, returnDate: { gte: fromDate, lte: toDate } },
         _sum: { totalAmount: true },
       }),
       prisma.salesDelivery.findMany({
-        where: { status: "SUBMITTED", deliveryDate: { gte: fromDate, lte: toDate } },
+        where: { ...bu, status: "SUBMITTED", deliveryDate: { gte: fromDate, lte: toDate } },
         select: { totalAmount: true, paidAmount: true, paymentMethod: true },
       }),
       prisma.salesReturn.aggregate({
-        where: { status: "SUBMITTED", returnDate: { gte: fromDate, lte: toDate } },
+        where: { ...bu, status: "SUBMITTED", returnDate: { gte: fromDate, lte: toDate } },
         _sum: { totalAmount: true },
       }),
       prisma.salesCollection.aggregate({
-        where: { status: "SUBMITTED", collectionDate: { gte: fromDate, lte: toDate } },
+        where: { ...bu, status: "SUBMITTED", collectionDate: { gte: fromDate, lte: toDate } },
         _sum: { amount: true },
       }),
       prisma.supplierPayment.aggregate({
-        where: { status: "PAID", paymentDate: { gte: fromDate, lte: toDate } },
+        where: { ...bu, status: "PAID", paymentDate: { gte: fromDate, lte: toDate } },
         _sum: { amount: true },
       }),
       prisma.expenseRecord.aggregate({
-        where: { status: "PAID", date: { gte: fromDate, lte: toDate } },
+        where: { ...inOffices, status: "PAID", date: { gte: fromDate, lte: toDate } },
         _sum: { amount: true },
       }),
     ]);

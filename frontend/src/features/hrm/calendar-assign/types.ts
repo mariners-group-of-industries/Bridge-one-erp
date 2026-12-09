@@ -45,13 +45,15 @@ export interface PaginationMeta {
 }
 
 export interface FilterState {
-  office: string;
+  /** Office names; empty = every office in the business unit. */
+  offices: string[];
   department: string;
   departmentSection: string;
   designation: string;
   employeeId: string;
   fromDate: string;
   toDate: string;
+  /** View loads every matching employee at once (not 40 at a time), so a column assign covers them all. */
   isAssignAll: boolean;
 }
 

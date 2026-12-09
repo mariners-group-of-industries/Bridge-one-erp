@@ -1,13 +1,8 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
   FileText,
-  CalendarDays,
-  CheckCircle2,
-  AlertTriangle,
-  XCircle,
-  CalendarOff,
   Trash2,
 } from "lucide-react";
 import { AttendanceFilterBar } from "./AttendanceFilterBar";
@@ -72,23 +67,6 @@ export function DailyAttendanceView({
   const [viewingRecord, setViewingRecord] = useState<AttendanceRecord | null>(null);
   const [calendarInfoOpen, setCalendarInfoOpen] = useState(false);
   const [selectedCalendarOffice, setSelectedCalendarOffice] = useState<string>("ALL");
-
-  // Summary counts
-  const stats = useMemo(() => {
-    let present = 0;
-    let late = 0;
-    let absent = 0;
-    let offday = 0;
-    let holiday = 0;
-    records.forEach((r) => {
-      if (r.actualAttendance === "Present") present++;
-      else if (r.actualAttendance === "Late") late++;
-      else if (r.actualAttendance === "Absent") absent++;
-      else if (r.actualAttendance === "Offday") offday++;
-      else if (r.actualAttendance === "Holiday") holiday++;
-    });
-    return { total: records.length, present, late, absent, offday, holiday };
-  }, [records]);
 
   // Handle Fetch on View button click
   const handleView = () => {
@@ -272,39 +250,6 @@ export function DailyAttendanceView({
         calendars={calendars}
         loading={loading}
       />
-
-      {/* Quick Status Stats Summary Pills */}
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <div className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-ink font-semibold shadow-2xs">
-          <span>Total Days:</span>
-          <span className="font-bold">{stats.total}</span>
-        </div>
-        <div className="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300 px-3 py-1 font-semibold">
-          <CheckCircle2 className="size-3" />
-          <span>Present:</span>
-          <span>{stats.present}</span>
-        </div>
-        <div className="flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300 px-3 py-1 font-semibold">
-          <AlertTriangle className="size-3" />
-          <span>Late:</span>
-          <span>{stats.late}</span>
-        </div>
-        <div className="flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 text-red-700 dark:bg-red-950/40 dark:border-red-800 dark:text-red-300 px-3 py-1 font-semibold">
-          <XCircle className="size-3" />
-          <span>Absent:</span>
-          <span>{stats.absent}</span>
-        </div>
-        <div className="flex items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:border-purple-800 dark:text-purple-300 px-3 py-1 font-semibold">
-          <CalendarOff className="size-3" />
-          <span>Offday:</span>
-          <span>{stats.offday}</span>
-        </div>
-        <div className="flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-300 px-3 py-1 font-semibold">
-          <CalendarDays className="size-3" />
-          <span>Holiday:</span>
-          <span>{stats.holiday}</span>
-        </div>
-      </div>
 
       {/* 20-Column Data Table matching screenshot */}
       <AttendanceTable

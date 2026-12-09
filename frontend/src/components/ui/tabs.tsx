@@ -17,6 +17,8 @@ interface TabsProps<T extends string> {
   label: string;
   /** @deprecated Every tab bar now uses the blue accent underline; kept for existing callers. */
   tone?: "default" | "accent";
+  /** "underline" (default) or "folder": wrapping title-case tabs, the selected one filled blue. */
+  variant?: "underline" | "folder";
   /** Content of the selected tab. */
   children: ReactNode;
   className?: string;
@@ -32,6 +34,7 @@ export function Tabs<T extends string>({
   value,
   onChange,
   label,
+  variant = "underline",
   children,
   className,
   panelClassName,
@@ -60,7 +63,12 @@ export function Tabs<T extends string>({
         role="tablist"
         aria-label={label}
         onKeyDown={onKeyDown}
-        className={cn("flex gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-line px-3 [scrollbar-width:none] sm:gap-5 sm:px-5 [&::-webkit-scrollbar]:hidden", className)}
+        className={cn(
+          variant === "folder"
+            ? "flex flex-wrap gap-1 border-b border-line"
+            : "flex gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-line px-3 [scrollbar-width:none] sm:gap-5 sm:px-5 [&::-webkit-scrollbar]:hidden",
+          className,
+        )}
       >
         {tabs.map((tab) => {
           const selected = tab.id === value;
@@ -79,10 +87,15 @@ export function Tabs<T extends string>({
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(tab.id)}
               className={cn(
-                "-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 text-xs pointer-coarse:min-h-11 font-bold tracking-wide whitespace-nowrap uppercase transition-colors focus-visible:outline-2",
-                !selected && "border-transparent text-ink-faint hover:text-ink",
+                variant === "folder" &&
+                  "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-t-md px-4 text-[15px] whitespace-nowrap transition-colors focus-visible:outline-2 pointer-coarse:min-h-11",
+                variant === "folder" && !selected && "text-ink-muted hover:bg-control hover:text-ink",
+                variant === "folder" && selected && "bg-accent-strong font-semibold text-white",
+                variant === "underline" &&
+                  "-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 text-xs pointer-coarse:min-h-11 font-bold tracking-wide whitespace-nowrap uppercase transition-colors focus-visible:outline-2",
+                variant === "underline" && !selected && "border-transparent text-ink-faint hover:text-ink",
                 // Both tones use the blue underline of the Purchase module.
-                selected && "border-accent-strong text-accent-strong dark:border-accent dark:text-accent",
+                variant === "underline" && selected && "border-accent-strong text-accent-strong dark:border-accent dark:text-accent",
               )}
             >
               {tab.label}

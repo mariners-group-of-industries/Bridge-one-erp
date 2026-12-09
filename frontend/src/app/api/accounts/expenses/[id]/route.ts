@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { inPickedUnit } from "@/lib/accounting/unit-scope";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
 import { AppError } from "@/lib/api/errors";
@@ -30,7 +31,7 @@ async function handlePATCH(
     const prisma = db();
 
     const existing = await prisma.expenseRecord.findUnique({ where: { id }, include: { lines: { orderBy: { lineNo: "asc" } } } });
-    if (!existing) {
+    if (!existing || !(await inPickedUnit(actor, existing.officeId))) {
       return NextResponse.json({ success: false, error: "Expense record not found" }, { status: 404 });
     }
 
@@ -179,7 +180,7 @@ async function handlePATCH(
 async function handleGET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
-  _actor: Actor
+  actor: Actor
 ) {
   try {
     const { id } = await params;
@@ -187,7 +188,7 @@ async function handleGET(
       where: { id },
       include: { lines: { orderBy: { lineNo: "asc" } } },
     });
-    if (!expense) {
+    if (!expense || !(await inPickedUnit(actor, expense.officeId))) {
       return NextResponse.json({ success: false, error: "Expense record not found" }, { status: 404 });
     }
     const trail = await approvalTrail("Expense", id);

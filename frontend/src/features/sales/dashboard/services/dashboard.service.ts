@@ -3,7 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { toDbDate as day } from "../../lib/dates";
 import { customerBalances } from "../../lib/receivables";
-import { salesAreaScope, scopedBusinessUnitIds } from "../../lib/scope";
+import { salesAreaScope, scopedBusinessUnitIds, officeFilter } from "../../lib/scope";
 import { money, monthStarts, netOfReturns, topKeys, type Totals } from "../lib/aggregate";
 import type { DashboardQuery, RankedEntry, SalesDashboard } from "../schemas/dashboard.schema";
 
@@ -56,13 +56,13 @@ export async function getSalesDashboard(actor: Actor, query: DashboardQuery): Pr
   const to = day(query.to);
   const monthStart = day(`${query.to.slice(0, 7)}-01`);
   const limited = await salesAreaScope(actor);
-  const scope = { businessUnitId: { in: unitIds }, status: SUBMITTED, ...(query.officeId ? { officeId: query.officeId } : {}), ...(limited ? { AND: [{ customer: limited }] } : {}) };
-  // Dues are per customer: with an office chosen (or a sales area), only those customers.
+  const scope = { businessUnitId: { in: unitIds }, status: SUBMITTED, ...officeFilter(actor, query.officeId), ...(limited ? { AND: [{ customer: limited }] } : {}) };
+  // Dues are per customer: with an office chosen (or a sales area, or limited offices), only those customers.
   const officeCustomerIds =
-    query.officeId || limited
+    query.officeId || limited || actor.officeAccess
       ? (
           await db().customer.findMany({
-            where: { businessUnitId: { in: unitIds }, ...(query.officeId ? { officeId: query.officeId } : {}), ...(limited ? { AND: [limited] } : {}) },
+            where: { businessUnitId: { in: unitIds }, ...officeFilter(actor, query.officeId), ...(limited ? { AND: [limited] } : {}) },
             select: { id: true },
           })
         ).map((c) => c.id)

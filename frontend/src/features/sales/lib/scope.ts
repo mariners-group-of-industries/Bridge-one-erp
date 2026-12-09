@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { notFound } from "@/lib/api/errors";
-import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
+import { assertCompanyAccess, canSeeOffice, type Actor } from "@/lib/auth/actor";
+export { officeFilter } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 
 /**
@@ -31,6 +32,7 @@ export async function requireOffice(actor: Actor, officeId: string) {
   if (!office) throw notFound("Office");
   assertCompanyAccess(actor, office.businessUnit.companyId, "Office");
   if (actor.businessUnitScope && office.businessUnitId !== actor.businessUnitScope) throw notFound("Office");
+  if (!canSeeOffice(actor, office.id)) throw notFound("Office");
   return office;
 }
 

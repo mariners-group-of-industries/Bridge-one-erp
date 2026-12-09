@@ -17,6 +17,7 @@ const list = async (params: Record<string, string>) =>
 
 let officeId: string;
 let otherOfficeId: string;
+let roleId: string;
 
 beforeAll(async () => {
   await startTestDb();
@@ -30,7 +31,8 @@ beforeEach(async () => {
   const unitId = (await createBusinessUnit(adminActor, businessUnitInput)).id;
   officeId = (await createOffice(adminActor, unitId, officeInput)).id;
   otherOfficeId = (await createOffice(adminActor, unitId, { ...officeInput, name: "Second Office" })).id;
-  const login = await testPrisma().user.create({ data: { name: "Rahim", phone: "01700000077", passwordHash: "x" } });
+  roleId = (await testPrisma().role.upsert({ where: { name: "User" }, create: { name: "User" }, update: {} })).id;
+  const login = await testPrisma().user.create({ data: { name: "Rahim", phone: "01700000077", passwordHash: "x", roleId } });
   await testPrisma().employee.createMany({
     data: [
       { officeId, employeeCode: "E-1", name: "Rahim Uddin", department: "Sales", designation: "Officer", employeeType: "Permanent", mobile: "01811111111", joiningDate: new Date("2024-01-10"), userId: login.id },
@@ -62,9 +64,21 @@ describe("employee list filters", () => {
     expect(await list({ joinedTo: "2024-01-10" })).toEqual(["E-1"]);
   });
 
-  it("filters by ERP role, or employees without a login", async () => {
-    expect(await list({ userRole: "STAFF" })).toEqual(["E-1"]);
+  it("filters by the User Role picked on the ERP login, or employees without a login", async () => {
+    expect(await list({ userRole: roleId })).toEqual(["E-1"]);
     expect(await list({ userRole: "NONE" })).toEqual(["E-2", "E-3"]);
+  });
+
+  it("shows the User Role picked on the ERP login, not the built-in Staff role", async () => {
+    const rows = (await listEmployees(adminActor, employeeListQuerySchema.parse({}))).rows;
+    expect(rows.find((r) => r.employeeCode === "E-1")?.userRole).toBe("User");
+    expect(rows.find((r) => r.employeeCode === "E-2")?.userRole).toBeNull();
+  });
+
+  it("shows only the offices in the user's User Permission", async () => {
+    const limited = { ...adminActor, isMaster: false, officeAccess: [officeId] };
+    const codes = (await listEmployees(limited, employeeListQuerySchema.parse({}))).rows.map((r) => r.employeeCode).sort();
+    expect(codes).toEqual(["E-1", "E-2"]);
   });
 
   it("sorts Employee Id and Attendance Id in number order, blanks last, across pages", async () => {

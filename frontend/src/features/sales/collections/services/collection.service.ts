@@ -1,12 +1,12 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AppError, badRequest, conflict, notFound } from "@/lib/api/errors";
-import { assertCompanyAccess, canOn, type Actor } from "@/lib/auth/actor";
+import { assertCompanyAccess, canOn, canSeeOffice, type Actor } from "@/lib/auth/actor";
 import { approvalOutlook, currentApproverIds, featureAliases, hasApprovalPipeline, recordApproval, recordRejection, resetApproval, waitingStages } from "@/lib/approval/engine";
 import { createPendingCollectionVoucher, dropPendingVoucher, postPendingVoucher } from "@/lib/accounting/posting.service";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { assertCustomerInArea, customerInArea, customersInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertCustomerInArea, customerInArea, customersInArea, requireOffice, scopedBusinessUnitIds, officeFilter } from "../../lib/scope";
 import { officeDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import {
@@ -167,7 +167,7 @@ async function ledgers(unitIds: string[], customerIds?: string[]) {
 export async function listDue(actor: Actor, raw: unknown): Promise<DueListRow[]> {
   const query = dueQuerySchema.parse(raw);
   const unitIds = await scopedBusinessUnitIds(actor);
-  const dues = (await invoiceDues(db(), { businessUnitId: { in: unitIds }, ...(query.officeId ? { officeId: query.officeId } : {}), ...(await customerInArea(actor)) }, query.asOf)).filter((row) => row.due > 0);
+  const dues = (await invoiceDues(db(), { businessUnitId: { in: unitIds }, ...officeFilter(actor, query.officeId), ...(await customerInArea(actor)) }, query.asOf)).filter((row) => row.due > 0);
   const byCustomer = new Map<string, DueInvoice[]>();
   for (const row of dues) byCustomer.set(row.customerId, [...(byCustomer.get(row.customerId) ?? []), row]);
   const ids = [...byCustomer.keys()];
@@ -208,7 +208,7 @@ export async function listDueInvoices(actor: Actor, raw: unknown): Promise<DueIn
     {
       businessUnitId: { in: unitIds },
       ...(await customerInArea(actor)),
-      officeId: query.officeId ? query.officeId : { not: null },
+      officeId: officeFilter(actor, query.officeId).officeId ?? { not: null },
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
       ...(range ? { deliveryDate: range } : {}),
@@ -223,7 +223,7 @@ export async function listLedger(actor: Actor, raw: unknown): Promise<LedgerRow[
   const query = dueQuerySchema.parse(raw);
   const unitIds = await scopedBusinessUnitIds(actor);
   const [dues, balances] = await Promise.all([
-    invoiceDues(db(), { businessUnitId: { in: unitIds }, ...(query.officeId ? { officeId: query.officeId } : {}), ...(await customerInArea(actor)) }, query.asOf),
+    invoiceDues(db(), { businessUnitId: { in: unitIds }, ...officeFilter(actor, query.officeId), ...(await customerInArea(actor)) }, query.asOf),
     ledgers(unitIds),
   ]);
   const salesDue = new Map<string, number>();
@@ -284,7 +284,7 @@ export async function listBills(actor: Actor, raw: unknown): Promise<BillRow[]> 
   const query = dueQuerySchema.parse(raw);
   const unitIds = await scopedBusinessUnitIds(actor);
   const records = await db().salesBill.findMany({
-    where: { businessUnitId: { in: unitIds }, status: LIVE, ...(query.officeId ? { officeId: query.officeId } : {}), ...(await customerInArea(actor)) },
+    where: { businessUnitId: { in: unitIds }, status: LIVE, ...officeFilter(actor, query.officeId), ...(await customerInArea(actor)) },
     include: billInclude,
     orderBy: [{ billDate: "desc" }, { number: "desc" }],
     take: COLLECTION_LIST_LIMIT,
@@ -297,6 +297,7 @@ export async function getBill(actor: Actor, id: string, asOf: string): Promise<B
   if (!record) throw notFound("Bill");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Bill");
   await assertCustomerInArea(actor, record.customerId, "Bill");
+  if (!canSeeOffice(actor, record.officeId)) throw notFound("Bill");
   const [{ row, dues }] = await billRows([record], asOf);
   const nameOf = await userNames([record.createdBy, record.cancelledBy]);
   return {
@@ -403,7 +404,7 @@ export async function listCollections(actor: Actor, raw: unknown): Promise<Colle
     kind: query.kind,
     // Advances waiting for approval are listed (marked) with the live ones.
     status: query.cancelled ? "CANCELLED" : query.kind === "ADVANCE" ? { in: [LIVE, PENDING] } : LIVE,
-    ...(query.officeId ? { officeId: query.officeId } : {}),
+    ...officeFilter(actor, query.officeId),
     ...(query.customerId ? { customerId: query.customerId } : {}),
     ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
     ...(range ? { collectionDate: range } : {}),
@@ -445,6 +446,7 @@ async function loadCollection(actor: Actor, id: string): Promise<CollectionRecor
   if (!record) throw notFound("Collection");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Collection");
   await assertCustomerInArea(actor, record.customerId, "Collection");
+  if (!canSeeOffice(actor, record.officeId)) throw notFound("Collection");
   return record;
 }
 

@@ -86,7 +86,7 @@ function CredentialsPanel({
         creds.hasAccount && (
           <span className="flex items-center gap-2 text-xs text-ink-faint">
             <StatusBadge active={creds.isActive ?? false} />
-            {creds.userSystemRole && <span>System role: <span className="font-medium text-ink">{creds.userSystemRole}</span></span>}
+            {creds.roleName && <span>Role: <span className="font-medium text-ink">{creds.roleName}</span></span>}
           </span>
         )
       }

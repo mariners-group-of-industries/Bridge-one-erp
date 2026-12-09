@@ -7,7 +7,7 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { formatCompanyDate, formatCompanyDateTime } from "@/lib/format";
 import { entityMasterDataPaths } from "../../paths";
-import { USER_ROLE_LABELS, type EmployeeListRow } from "../schemas/employee.schema";
+import { type EmployeeListRow } from "../schemas/employee.schema";
 import { Avatar, ReadValue, StatusBadge } from "./kit";
 
 interface EmployeeDetailPanelProps {
@@ -101,7 +101,7 @@ export function EmployeeDetailPanel({ employee, onClose }: EmployeeDetailPanelPr
               </DrawerSection>
               <DrawerSection title="Access">
                 <ReadValue label="Mobile / User" value={employee.mobile} />
-                <ReadValue label="User Role" value={employee.userRole ? USER_ROLE_LABELS[employee.userRole] : null} />
+                <ReadValue label="User Role" value={employee.userRole} />
               </DrawerSection>
               <DrawerSection title="Last Change">
                 <ReadValue label="By" value={employee.lastActionBy} />

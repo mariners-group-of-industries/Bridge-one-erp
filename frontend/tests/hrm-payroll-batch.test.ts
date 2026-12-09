@@ -457,7 +457,10 @@ describe("Salary generation: attendance from the shared calculation", () => {
       data: { tab: "calendar-setup", officeId, data: { name: "Night", shortCode: "N", startTime: "22:00", endTime: "06:00", graceTime: "22:15", lastStartTime: "22:30" } },
     });
     await testPrisma().employeeCalendarDay.updateMany({ where: { employeeId: ids["E-2"], date: { in: [1, 2, 3].map((n) => new Date(`${day(n)}T00:00:00Z`)) } }, data: { code: "N" } });
+    // Punches are immutable in the database (trigger); the test setup lifts it to replace E-2's day punches.
+    await testPrisma().$executeRawUnsafe(`ALTER TABLE "attendance_punches" DISABLE TRIGGER trg_immutable_attendance_punches`);
     await testPrisma().attendancePunch.deleteMany({ where: { employeeId: ids["E-2"], punchTime: { gte: dhaka(day(1), "00:00"), lt: dhaka(day(4), "00:00") } } });
+    await testPrisma().$executeRawUnsafe(`ALTER TABLE "attendance_punches" ENABLE TRIGGER trg_immutable_attendance_punches`);
     await testPrisma().attendancePunch.createMany({
       data: [1, 2, 3].flatMap((n) => [
         { deviceId, deviceUserId: "E-2", employeeId: ids["E-2"], punchTime: dhaka(day(n), "22:05") },

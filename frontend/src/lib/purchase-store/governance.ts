@@ -1,4 +1,5 @@
 import { AppError } from "@/lib/api/errors";
+import { userOfficeAccess } from "@/lib/auth/office-access";
 import { db } from "@/lib/prisma/client";
 import type { Prisma } from "@/lib/prisma/client";
 import {
@@ -151,7 +152,8 @@ async function baseOrgScope(actor: PurchaseActor | undefined, client: DbClient):
   return {
     restricted: true,
     businessUnitIds: user.allBusinessUnits ? null : bus.map((r) => r.businessUnitId),
-    officeIds: user.allOffices ? null : offices.map((r) => r.officeId),
+    // Same office rule as everywhere else: a unit granted without picking offices covers all its offices.
+    officeIds: user.allOffices ? null : ((await userOfficeAccess(actor.id)) ?? null),
     warehouseIds: user.allWarehouses ? null : warehouses.map((r) => r.warehouseId),
   };
 }

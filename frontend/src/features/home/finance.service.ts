@@ -33,6 +33,7 @@ export async function getHomeFinance(actor: Actor, periodKey: HomeFinancePeriod)
   const [dash, trading] = await Promise.all([
     computeAccountsDashboard(db(), {
       allowedOfficeIds: actor.businessUnitScope ? allowed : null,
+      businessUnitId: actor.businessUnitScope ?? null,
       fromDate: iso(from),
       toDate: iso(now),
     }),

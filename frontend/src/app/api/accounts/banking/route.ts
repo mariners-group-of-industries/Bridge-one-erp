@@ -6,16 +6,21 @@ import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import type { Actor } from "@/lib/auth/actor";
 import { denyUnless } from "@/lib/permissions/require";
 import { bankingFeatureOf } from "@/features/accounts/paths";
+import { bankUnitOf, bankUnitWhere } from "@/lib/accounting/unit-scope";
+import { scopedOfficeIds } from "@/lib/auth/business-unit-scope";
 
-async function handleGET() {
+async function handleGET(_request: Request, _context: unknown, actor: Actor) {
   try {
     const prisma = db();
+    // Only the business unit picked in the top bar (and, for facilities, the user's offices).
+    const unit = bankUnitWhere(actor);
+    const offices = await scopedOfficeIds(actor);
     const [bankAccounts, chequeBooks, chequeIssues, receivedCheques, facilities] = await Promise.all([
-      prisma.bankAccount.findMany({ orderBy: { bankName: "asc" } }),
-      prisma.chequeBook.findMany({ orderBy: { createdAt: "desc" } }),
-      prisma.chequeIssue.findMany({ orderBy: { issueDate: "desc" } }),
-      prisma.receivedCheque.findMany({ orderBy: { receivedDate: "desc" } }),
-      prisma.bankFacility.findMany({ orderBy: { createdAt: "desc" } }),
+      prisma.bankAccount.findMany({ where: unit, orderBy: { bankName: "asc" } }),
+      prisma.chequeBook.findMany({ where: unit, orderBy: { createdAt: "desc" } }),
+      prisma.chequeIssue.findMany({ where: unit, orderBy: { issueDate: "desc" } }),
+      prisma.receivedCheque.findMany({ where: unit, orderBy: { receivedDate: "desc" } }),
+      prisma.bankFacility.findMany({ where: offices ? { officeId: { in: offices } } : {}, orderBy: { createdAt: "desc" } }),
     ]);
 
     return NextResponse.json({
@@ -51,6 +56,7 @@ async function handlePOST(request: Request, _context: unknown, actor: Actor) {
       const created = await prisma.chequeBook.create({
         data: {
           bookName: body.bookName,
+          businessUnitId: bankUnitOf(actor),
           bankAccountId: uuidOrNull(body.bankAccountId),
           bankName: body.bankName,
           branchName: body.branchName || null,
@@ -85,6 +91,7 @@ async function handlePOST(request: Request, _context: unknown, actor: Actor) {
           ));
         const issue = await tx.chequeIssue.create({
           data: {
+            businessUnitId: bankUnitOf(actor),
             chequeBookId: uuidOrNull(body.chequeBookId),
             chequeNumber: body.chequeNumber,
             bankAccountId: uuidOrNull(body.bankAccountId),
@@ -123,6 +130,7 @@ async function handlePOST(request: Request, _context: unknown, actor: Actor) {
     if (body.entityType === "receivedCheque") {
       const created = await prisma.receivedCheque.create({
         data: {
+          businessUnitId: bankUnitOf(actor),
           chequeNumber: body.chequeNumber,
           customerName: body.customerName,
           bankName: body.bankName,
@@ -194,6 +202,7 @@ async function handlePOST(request: Request, _context: unknown, actor: Actor) {
 
     const created = await prisma.bankAccount.create({
       data: {
+        businessUnitId: bankUnitOf(actor),
         accountNumber: body.accountNumber,
         bankName: body.bankName,
         branchName: body.branchName,

@@ -75,7 +75,7 @@ describe("Multilayer Approval page: deciding in place", () => {
 
     // Approvers may approve requisitions and open the approvals page; the viewer may only look.
     const master = { ...adminActor, isMaster: true } as Actor;
-    const approvers = await savePermissionGroup(master, { name: "Approvers", code: "APPR", status: "ACTIVE", grants: { "/approvals": ["view"], "/purchase/requisitions": ["view", "approve"] } as never });
+    const approvers = await savePermissionGroup(master, { name: "Approvers", code: "APPR", status: "ACTIVE", grants: { "/approvals": ["view"], "/purchase/requisitions": ["view", "approve"], "/purchase/orders": ["view"] } as never });
     await setGroupUsers(master, approvers.id, { userIds: [people.manager.id, people.finance.id] });
     const viewers = await savePermissionGroup(master, { name: "Viewers", code: "VIEW", status: "ACTIVE", grants: { "/approvals": ["view"], "/purchase/requisitions": ["view"] } as never });
     await setGroupUsers(master, viewers.id, { userIds: [people.viewer.id] });
@@ -223,10 +223,28 @@ describe("Multilayer Approval page: deciding in place", () => {
 
   it("keeps the module's permission checks: a viewer cannot approve", async () => {
     const c = await requisition("Viewer test");
+    // The viewer approves in no pipeline, so the page does not list the category at all.
     signInAs("viewer");
+    await expect(fetchPendingDocuments("purchase-requisition")).rejects.toThrow(/not found/i);
+    const summary = await (await fetch("/api/approvals/summary")).json();
+    expect(summary.data.categories).toEqual([]);
+    // Even when asked directly, the module refuses.
+    signInAs("manager");
     const doc = (await fetchPendingDocuments("purchase-requisition")).documents.find((d) => d.id === c.id)!;
+    signInAs("viewer");
     await expect(decide("purchase-requisition", "approve", { doc, remarks: "" })).rejects.toThrow(/permission/i);
     expect(await statusOf(c.id)).toBe("PENDING");
+  });
+
+  it("shows each approver only the categories they approve in", async () => {
+    // The manager may view purchase orders too, but approves only requisitions.
+    signInAs("manager");
+    const summary = await (await fetch("/api/approvals/summary")).json();
+    expect(summary.data.categories.map((c: { id: string }) => c.id)).toEqual(["purchase-requisition"]);
+    await expect(fetchPendingDocuments("purchase-order")).rejects.toThrow(/not found/i);
+    // The super approver of a pipeline sees its category too.
+    const sup = await getApprovalSummary({ ...adminActor, id: people.super.id, isMaster: false, grants: grantsFromList([]) } as Actor);
+    expect(sup.categories.map((c) => c.id)).toEqual(["purchase-requisition"]);
   });
 
   it("does not list a category the user cannot see, and refuses signed-out callers", async () => {

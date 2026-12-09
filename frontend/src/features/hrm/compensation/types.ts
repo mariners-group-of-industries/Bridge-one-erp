@@ -6,11 +6,17 @@ export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date.");
 
 export const bonusInputSchema = z.object({
-  name: z.string().trim().min(1, "Enter a bonus name.").max(100),
+  /** Empty with a policy: the policy's name. */
+  name: z.string().trim().max(100).default(""),
   officeId: z.union([z.guid(), z.literal("")]).default(""),
   bonusDate: date,
-  percentOfGross: z.coerce.number("Enter a percentage.").gt(0, "Must be more than 0.").max(500),
+  /** Ignored with a policy (its percent is used). */
+  percentOfGross: z.coerce.number("Enter a percentage.").min(0).max(500).default(0),
   minServiceMonths: z.coerce.number().int().min(0).max(600).default(0),
+  basis: z.enum(["Gross", "Basic"]).default("Gross"),
+  proRata: z.boolean().default(false),
+  /** An HR Governance › Bonus policy: its percent, basis, service and pro-rata are used. */
+  policyId: z.union([z.guid(), z.literal("")]).default(""),
 });
 export type BonusInput = z.input<typeof bonusInputSchema>;
 
@@ -21,6 +27,9 @@ export interface BonusRunRow {
   bonusDate: string;
   percentOfGross: number;
   minServiceMonths: number;
+  basis: "Gross" | "Basic";
+  proRata: boolean;
+  policyName: string | null;
   employeeCount: number;
   totalAmount: number;
   status: ApprovalStatus;
@@ -39,6 +48,8 @@ export interface BonusAdviceRow {
   officeName: string;
   serviceMonths: number;
   grossSalary: number;
+  /** The salary the percent was applied to (gross or basic). */
+  baseSalary: number;
   amount: number;
 }
 

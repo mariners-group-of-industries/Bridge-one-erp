@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
 import { isoDateOrNull, isUuid } from "@/lib/accounting/ids";
+import type { Actor } from "@/lib/auth/actor";
+import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 
 /**
  * Supplier and customer ledgers for Accounts › Financial Report (Ledger Type
@@ -334,9 +336,11 @@ function summarizeEntries(all: Entry[], from: Date | null, to: Date | null) {
   return { opening: r2(opening), debit: r2(debit), credit: r2(credit), closing: r2(closing) };
 }
 
-async function handleGET(request: Request) {
+async function handleGET(request: Request, _context: unknown, actor: Actor) {
   const params = new URL(request.url).searchParams;
   const prisma = db();
+  // Parties (and so their ledgers) of the business unit picked in the top bar only.
+  const inUnits = { businessUnitId: { in: await scopedBusinessUnitIds(actor) } };
 
   const list = params.get("list");
   if (list === "SUPPLIER" || list === "CUSTOMER") {
@@ -344,6 +348,7 @@ async function handleGET(request: Request) {
       list === "SUPPLIER"
         ? (
             await prisma.supplier.findMany({
+              where: inUnits,
               select: { id: true, code: true, name: true, phone: true, type: true, group: { select: { name: true } } },
               orderBy: { name: "asc" },
             })
@@ -356,6 +361,7 @@ async function handleGET(request: Request) {
           }))
         : (
             await prisma.customer.findMany({
+              where: inUnits,
               select: { id: true, code: true, name: true, phone: true, customerGroup: { select: { name: true } } },
               orderBy: { name: "asc" },
             })
@@ -382,6 +388,7 @@ async function handleGET(request: Request) {
         ? (
             await prisma.customer.findMany({
               where: {
+                ...inUnits,
                 ...(isUuid(partyIdFilter) ? { id: partyIdFilter! } : {}),
                 ...(groupFilter ? { customerGroup: { name: groupFilter } } : {}),
               },
@@ -398,6 +405,7 @@ async function handleGET(request: Request) {
         : (
             await prisma.supplier.findMany({
               where: {
+                ...inUnits,
                 ...(isUuid(partyIdFilter) ? { id: partyIdFilter! } : {}),
                 ...(groupFilter ? { OR: [{ group: { name: groupFilter } }, { type: groupFilter }] } : {}),
               },
@@ -448,6 +456,11 @@ async function handleGET(request: Request) {
   if ((type !== "SUPPLIER" && type !== "CUSTOMER") || !isUuid(partyId)) {
     return NextResponse.json({ success: false, error: "Select the supplier or customer." }, { status: 400 });
   }
+  const owned =
+    type === "SUPPLIER"
+      ? await prisma.supplier.count({ where: { id: partyId!, ...inUnits } })
+      : await prisma.customer.count({ where: { id: partyId!, ...inUnits } });
+  if (!owned) return NextResponse.json({ success: false, error: "Party not found." }, { status: 404 });
   const officeFilter = params.get("office");
   const from = isoDateOrNull(params.get("fromDate"));
   const to = isoDateOrNull(params.get("toDate"));

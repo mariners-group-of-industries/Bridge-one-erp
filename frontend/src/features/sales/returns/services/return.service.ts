@@ -1,13 +1,13 @@
 import { Prisma } from "@/generated/prisma/client";
 import { syncReturnToDistributor } from "@/features/rtm/server/distributor-receipts";
 import { AppError, badRequest, conflict, notFound } from "@/lib/api/errors";
-import { canOn, assertCompanyAccess, type Actor } from "@/lib/auth/actor";
+import { canOn, assertCompanyAccess, canSeeOffice, type Actor } from "@/lib/auth/actor";
 import { recordApproval, resetApproval } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { assertStockAvailable, lockWarehouse, requireWarehouse } from "../../deliveries/services/stock.service";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds, officeFilter } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
 import { officeDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
@@ -106,7 +106,7 @@ export async function listReturnableDeliveries(actor: Actor, raw: unknown): Prom
       businessUnitId: { in: unitIds },
       ...(await customerInArea(actor)),
       status: "SUBMITTED",
-      officeId: query.officeId ? query.officeId : { not: null },
+      officeId: officeFilter(actor, query.officeId).officeId ?? { not: null },
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(range ? { deliveryDate: range } : {}),
       ...(query.search
@@ -236,7 +236,7 @@ export async function listReturns(actor: Actor, raw: unknown): Promise<ReturnLis
     ...(query.status ? { status: query.status } : {}),
     ...(query.kind ? { kind: query.kind } : {}),
     ...(query.mode ? { mode: query.mode } : {}),
-    ...(query.officeId ? { officeId: query.officeId } : {}),
+    ...officeFilter(actor, query.officeId),
     ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
     ...(range ? { returnDate: range } : {}),
     ...(Object.keys(customer).length ? { customer } : {}),
@@ -419,6 +419,7 @@ async function loadReturn(actor: Actor, id: string): Promise<ReturnRecord> {
   if (!record) throw notFound("Sales return");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Sales return");
   await assertCustomerInArea(actor, record.customerId, "Sales return");
+  if (!canSeeOffice(actor, record.officeId)) throw notFound("Sales return");
   return record;
 }
 

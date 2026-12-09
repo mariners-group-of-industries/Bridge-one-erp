@@ -7,7 +7,7 @@ import {
 } from "@/features/hrm/attendance/services/attendance.service";
 import { apiHandler, ok, parseJson } from "@/lib/api/handler";
 
-export const GET = apiHandler("employees:read", async (request) => {
+export const GET = apiHandler("employees:read", async (request, _context, actor) => {
   try {
     const { searchParams } = new URL(request.url);
     const fromDate = searchParams.get("fromDate") || "2026-09-25";
@@ -33,7 +33,7 @@ export const GET = apiHandler("employees:read", async (request) => {
       calendar: searchParams.get("calendar") || "ALL",
       pageSize,
       page,
-    });
+    }, actor);
 
     return NextResponse.json({
       success: true,

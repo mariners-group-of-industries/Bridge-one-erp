@@ -14,7 +14,7 @@ import type { EmployeeOption } from "../../self-service/leave-movement/schemas/l
 import { EmployeeField, Grid } from "../../self-service/leave-movement/components/shared";
 import type { HrOptions } from "../../shared/hr-access";
 import { OfficeSelect, formatDate } from "../../shared/hr-ui";
-import { POLICY_TAB_DEFS, WEEKDAYS, type PolicyColumn, type PolicyField, type PolicyLine, type PolicyRecordRow, type PolicyTabDef, type PolicyValue } from "../policy-fields";
+import { BUILT_IN_POLICIES, POLICY_TAB_DEFS, WEEKDAYS, type PolicyColumn, type PolicyField, type PolicyLine, type PolicyRecordRow, type PolicyTabDef, type PolicyValue } from "../policy-fields";
 import type { PolicyTab } from "../types";
 
 const BASE = "/api/hrm/governance/records";
@@ -74,6 +74,10 @@ export function PolicyRecordsPanel({ tab, label, filter, options }: { tab: Polic
   const [editing, setEditing] = useState<PolicyRecordRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<PolicyRecordRow | null>(null);
   const [busy, setBusy] = useState(false);
+  // Built-in rules are in use while the tab has no record at all, whatever the filters show.
+  const hasBuiltIn = BUILT_IN_POLICIES[tab] !== undefined;
+  const anyRecord = useResource(hasBuiltIn ? `hrm-policy-records?tab=${tab}` : null, () => apiRequest<PolicyRecordRow[]>(`${BASE}?tab=${tab}`));
+  const builtIn = hasBuiltIn && anyRecord.data?.length === 0 ? BUILT_IN_POLICIES[tab] : undefined;
 
   async function remove() {
     if (!deleting) return;
@@ -83,6 +87,7 @@ export function PolicyRecordsPanel({ tab, label, filter, options }: { tab: Polic
       toast.success(`The ${def.noun} was deleted.`);
       setDeleting(null);
       records.reload();
+      anyRecord.reload();
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -90,12 +95,17 @@ export function PolicyRecordsPanel({ tab, label, filter, options }: { tab: Polic
     }
   }
 
-  async function importCalendars() {
+  async function importRecords(path: "import-calendars" | `import-defaults?tab=${PolicyTab}`) {
     setBusy(true);
     try {
-      const result = await apiRequest<{ created: number; skipped: number }>(`${BASE}/import-calendars`, { method: "POST" });
-      toast.success(`${result.created} calendar(s) imported${result.skipped ? `; ${result.skipped} already set up or for an unknown office` : ""}.`);
+      const result = await apiRequest<{ created: number; skipped: number }>(`${BASE}/${path}`, { method: "POST" });
+      toast.success(
+        path === "import-calendars"
+          ? `${result.created} calendar(s) imported${result.skipped ? `; ${result.skipped} already set up or for an unknown office` : ""}.`
+          : `${result.created} ${def.noun}(s) saved${result.skipped ? `; ${result.skipped} already set up` : ""}.`,
+      );
       records.reload();
+      anyRecord.reload();
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -111,9 +121,15 @@ export function PolicyRecordsPanel({ tab, label, filter, options }: { tab: Polic
       actions={
         <>
           {tab === "calendar-setup" && (
-            <Button onClick={() => void importCalendars()} loading={busy} title="Copy the calendars shown in Calendar Assign › Calendar Info">
+            <Button onClick={() => void importRecords("import-calendars")} loading={busy} title="Copy the calendars shown in Calendar Assign › Calendar Info">
               <Download aria-hidden="true" className="size-3.5" />
               Import from Calendar Info
+            </Button>
+          )}
+          {builtIn && (
+            <Button onClick={() => void importRecords(`import-defaults?tab=${tab}`)} loading={busy} title="Save the built-in rules shown below as records, so they can be edited">
+              <Download aria-hidden="true" className="size-3.5" />
+              Save built-in {def.noun}s to edit
             </Button>
           )}
           <Button variant="primary" onClick={() => setEditing("new")}>
@@ -128,6 +144,28 @@ export function PolicyRecordsPanel({ tab, label, filter, options }: { tab: Polic
           <ErrorState message={records.error.message} onRetry={records.reload} />
         ) : !records.data ? (
           <LoadingState />
+        ) : builtIn ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-ink-muted">
+              No {def.noun} is saved here, so the ERP uses these built-in rules for every office. Use <strong className="font-semibold text-ink">Save built-in {def.noun}s to edit</strong> to change them.
+            </p>
+            <Grid headers={["SL", ...def.columns.map((c) => columnLabel(def, c)), "Source"]}>
+              {builtIn.map((data, i) => {
+                const r: PolicyRecordRow = { id: `built-in-${i}`, officeId: "", officeName: null, employeeId: "", employeeLabel: null, effectiveFrom: "", effectiveTo: "", data, updatedByName: null, updatedAt: "" };
+                return (
+                  <tr key={r.id} className={TABLE.row}>
+                    <td className={`${TABLE.td} text-right text-ink-faint tabular-nums`}>{i + 1}</td>
+                    {def.columns.map((c) => (
+                      <td key={c.key} className={cn(TABLE.td, isTick(def, c) ? "text-center" : isNumeric(def, c) ? "text-right tabular-nums" : "max-w-72 whitespace-normal", c.key.startsWith("@") && "whitespace-nowrap")}>
+                        {cell(def, c, r)}
+                      </td>
+                    ))}
+                    <td className={`${TABLE.td} whitespace-nowrap text-ink-muted`}>Built-in</td>
+                  </tr>
+                );
+              })}
+            </Grid>
+          </div>
         ) : records.data.length === 0 ? (
           <EmptyBlock icon={<Settings2 />} title={Object.keys(filter).length ? "Nothing matches these filters" : `No ${def.noun} yet`}>
             Use {def.createLabel} to add one.
@@ -167,6 +205,7 @@ export function PolicyRecordsPanel({ tab, label, filter, options }: { tab: Polic
         onSaved={() => {
           setEditing(null);
           records.reload();
+          anyRecord.reload();
         }}
       />
       <ConfirmDialog
