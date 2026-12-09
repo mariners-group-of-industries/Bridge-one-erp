@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Eye, Plus, Truck, Undo2, Wallet, X } from "lucide-react";
+import { Check, Eye, Plus, Printer, Truck, Undo2, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -18,7 +18,7 @@ import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 import { collection, delivery, directDelivery, outletLedger, retailOrder, salesReturn } from "../navigation";
 import { money, monthStart, qty, rtmApi, today, type Lookups } from "../services/rtm.api";
 import { DateRange, FilterBar, FormDialog, Kpi, RtmPage, SimpleTable, StatusBadge, options, useAction, useLookups, type FieldDef } from "../components/kit";
-import { EMPTY_TERRITORY, ListCard, RowAction, TerritoryFields, ViewButton, areaReady, searchOutlets, useTerritory, useViewFilters, type TerritoryValue } from "../components/sales-filters";
+import { EMPTY_TERRITORY, ListCard, OutletPicker, RowAction, TerritoryFields, ViewButton, areaReady, searchOutlets, useTerritory, useViewFilters, type TerritoryValue } from "../components/sales-filters";
 import { rtmPaths } from "../paths";
 
 interface DocLine {
@@ -31,7 +31,6 @@ interface DocLine {
   amount: number;
 }
 
-const outletOptions = (l: Lookups | undefined) => options(l?.outlets, (o) => `${o.code} · ${o.name}`, (o) => o.id, "Select outlet");
 const srOptions = (l: Lookups | undefined) => options(l?.srs, (s) => `${s.code} · ${s.name}`, (s) => s.id, "None");
 
 // ── Retail orders ────────────────────────────────────────────────────────────
@@ -1429,47 +1428,154 @@ interface Ledger {
   rows: { date: string; number: string; particulars: string; debit: number; credit: number; balance: number }[];
 }
 
+interface LedgerRow extends OutletRef {
+  outletId: string;
+  ownerName: string | null;
+  address: string | null;
+  opening: number;
+  debit: number;
+  credit: number;
+  closing: number;
+}
+
+const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+type LedgerAmount = "opening" | "debit" | "credit" | "closing";
+
+/**
+ * Outlet Ledger Report (as on Managerium): pick an area on the Sales Setup tree to
+ * list every outlet under it, or pick one outlet directly (searchable), then View.
+ * Per outlet: opening balance, debit (deliveries), credit (collections and
+ * returns) and closing for the period; the eye opens the outlet's ledger.
+ */
 export function OutletLedgerView() {
-  const lookups = useLookups();
-  const [outletId, setOutletId] = useState("");
-  const [from, setFrom] = useState(monthStart());
-  const [to, setTo] = useState(today());
-  const ledger = useResource(outletId ? `rtm-ledger-${outletId}-${from}-${to}` : null, () => rtmApi.get<Ledger>("outlet-ledger", { outletId, from, to }));
+  const toast = useToast();
+  const territory = useTerritory();
+  const can = useFeaturePermissions(rtmPaths.outletLedger);
+  const f = useViewFilters({ ...EMPTY_TERRITORY, outletId: "", from: monthStart(), to: today() });
+  const a = f.applied;
+  const [viewed, setViewed] = useState(false);
+  const list = useResource(viewed ? `rtm-outlet-ledger-${f.key}` : null, () => rtmApi.get<LedgerRow[]>("outlet-ledger/summary", a));
+  const area = { basePointId: f.draft.basePointId, routeId: f.draft.routeId, marketId: f.draft.marketId, aboveId: f.draft.aboveId ?? "" };
+  const outlets = useResource(`rtm-outlet-ledger-outlets-${JSON.stringify(area)}`, () => rtmApi.get<{ id: string; code: string; name: string; phone: string | null }[]>("outlet-ledger/outlets", area));
+  const [query, setQuery] = useState("");
+  const [opened, setOpened] = useState<LedgerRow | null>(null);
+  const rows = searchOutlets(list.data, query);
+  const hasArea = !!(area.basePointId || area.routeId || area.marketId || area.aboveId);
+
+  const setArea = (v: TerritoryValue) => {
+    // The outlet belongs to the area: a new area clears it.
+    const same = v.basePointId === f.draft.basePointId && v.routeId === f.draft.routeId && v.marketId === f.draft.marketId && (v.aboveId ?? "") === (f.draft.aboveId ?? "");
+    f.set({ ...v, outletId: same ? f.draft.outletId : "" });
+  };
+  const view = () => {
+    if (!hasArea && !f.draft.outletId) return toast.error("Pick an area from Sales Setup, or an outlet.");
+    if (f.draft.from > f.draft.to) return toast.error("From Date is after To Date.");
+    setViewed(true);
+    f.view(list.reload);
+  };
+
+  const amount = (key: LedgerAmount, header: string, strong = false): Column<LedgerRow> => ({
+    id: key,
+    header,
+    cell: (r) => <span className={cn(strong && "font-semibold text-ink")}>{money(r[key])}</span>,
+    sortValue: (r) => r[key],
+    className: "text-right tabular-nums whitespace-nowrap",
+  });
+  const columns: Column<LedgerRow>[] = [
+    slColumn(),
+    outletColumn("Outlet Name"),
+    { id: "owner", header: "Owner Name", cell: (r) => r.ownerName || "—", sortValue: (r) => r.ownerName ?? "" },
+    { id: "address", header: "Address", cell: (r) => <span className="line-clamp-2 max-w-72">{r.address || "—"}</span>, sortValue: (r) => r.address ?? "" },
+    amount("opening", "Opening Balance"),
+    amount("debit", "Debit"),
+    amount("credit", "Credit"),
+    amount("closing", "Closing", true),
+    actionColumn((r) => <RowAction label={`Ledger of ${r.outletName}`} icon={<Eye />} onClick={() => setOpened(r)} />),
+  ];
+  const total = (k: LedgerAmount) => money(rows.reduce((t, r) => t + r[k], 0));
+  const picked = outlets.data?.find((o) => o.id === a.outletId);
+
   return (
     <RtmPage page={outletLedger}>
-      <FilterBar>
-        <SelectField label="Outlet" className="w-72" value={outletId} onChange={(e) => setOutletId(e.target.value)} options={outletOptions(lookups.data)} />
-        <DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} />
+      <FilterBar loading={!territory.data}>
+        <TerritoryFields withSr={false} value={f.draft} onChange={setArea} territory={territory.data} />
+        <OutletPicker className="w-72" value={f.draft.outletId} onChange={(outletId) => f.set({ outletId })} outlets={outlets.data} loading={outlets.loading && !outlets.data} allLabel={hasArea ? "All outlets in this area" : "Select outlet"} />
+        <TextField label="From Date" type="date" className="w-40" value={f.draft.from} max={f.draft.to} onChange={(e) => f.set({ from: e.target.value })} />
+        <TextField label="To Date" type="date" className="w-40" value={f.draft.to} min={f.draft.from} onChange={(e) => f.set({ to: e.target.value })} />
+        <ViewButton loading={list.loading} onClick={view} />
+        <Button className="mb-px" disabled={!rows.length} onClick={() => window.print()} title="Print, or save as PDF from the print dialog">
+          <Printer /> Print/PDF
+        </Button>
       </FilterBar>
-      {!outletId ? (
-        <p className="text-sm text-ink-faint">Choose an outlet to see its ledger.</p>
-      ) : ledger.error ? (
-        <ErrorState message={ledger.error.message} onRetry={ledger.reload} />
-      ) : !ledger.data ? (
+
+      {!viewed ? (
+        <EmptyState title="Pick an area or an outlet">Choose a place on the Sales Setup tree to see every outlet under it, or pick one outlet, then View.</EmptyState>
+      ) : list.error ? (
+        <ErrorState message={list.error.message} onRetry={list.reload} />
+      ) : !list.data ? (
         <LoadingState />
       ) : (
-        <>
+        <ListCard
+          title={`Outlet Ledger${picked ? ` · ${picked.name}` : ""} · ${dmy(a.from)} to ${dmy(a.to)}`}
+          rows={rows}
+          query={query}
+          onQuery={setQuery}
+          exportPage="outlet-ledger"
+          canExport={can.export}
+          exportFile={{
+            title: `Outlet Ledger ${a.from} to ${a.to}`,
+            headers: ["SL", "Outlet Code", "Outlet Name", "Owner Name", "Mobile", "Address", "Opening Balance", "Debit", "Credit", "Closing"],
+            row: (r, i) => [i + 1, r.outletCode, r.outletName, r.ownerName, r.outletPhone, r.address, r.opening, r.debit, r.credit, r.closing],
+          }}
+        >
+          <DataTable
+            sheet
+            rows={rows}
+            columns={columns}
+            getRowId={(r) => r.outletId}
+            getRowLabel={(r) => r.outletName}
+            emptyState={<EmptyState title="No outlets">No outlet matches these filters.</EmptyState>}
+            footer={() => ({ address: <span className="block text-right font-semibold">Total</span>, opening: total("opening"), debit: total("debit"), credit: total("credit"), closing: total("closing") })}
+          />
+        </ListCard>
+      )}
+      {opened && <OutletLedgerDialog row={opened} from={a.from} to={a.to} onClose={() => setOpened(null)} />}
+    </RtmPage>
+  );
+}
+
+/** One outlet's deliveries (debit), collections and returns (credit) with a running balance. */
+function OutletLedgerDialog({ row, from, to, onClose }: { row: LedgerRow; from: string; to: string; onClose: () => void }) {
+  const ledger = useResource(`rtm-ledger-${row.outletId}-${from}-${to}`, () => rtmApi.get<Ledger>("outlet-ledger", { outletId: row.outletId, from, to }));
+  const l = ledger.data;
+  return (
+    <Dialog open size="xl" title={`Ledger · ${row.outletName}`} description={`${row.outletCode} · ${dmy(from)} to ${dmy(to)}`} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+      {ledger.error ? (
+        <ErrorState message={ledger.error.message} onRetry={ledger.reload} />
+      ) : !l ? (
+        <LoadingState />
+      ) : (
+        <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Kpi label="Opening balance" value={money(ledger.data.opening)} />
-            <Kpi label="Delivered" value={money(ledger.data.rows.reduce((t, r) => t + r.debit, 0))} />
-            <Kpi label="Collected & returned" value={money(ledger.data.rows.reduce((t, r) => t + r.credit, 0))} />
-            <Kpi label="Closing balance (due)" value={money(ledger.data.closing)} tone={ledger.data.closing > 0 ? "warning" : "success"} />
+            <Kpi label="Opening balance" value={money(l.opening)} />
+            <Kpi label="Debit (delivered)" value={money(l.rows.reduce((t, r) => t + r.debit, 0))} />
+            <Kpi label="Credit (collected & returned)" value={money(l.rows.reduce((t, r) => t + r.credit, 0))} />
+            <Kpi label="Closing balance (due)" value={money(l.closing)} tone={l.closing > 0 ? "warning" : "success"} />
           </div>
           <SimpleTable
-            title={`${ledger.data.outlet.code} · ${ledger.data.outlet.name}`}
-            rows={ledger.data.rows}
+            rows={[{ date: from, number: "", particulars: "Opening balance", debit: 0, credit: 0, balance: l.opening }, ...l.rows]}
             empty="No transactions in this period."
             columns={[
-              { header: "Date", cell: (r) => r.date },
-              { header: "Document", cell: (r) => <span className="font-mono">{r.number}</span> },
+              { header: "Date", cell: (r) => dmy(r.date) },
+              { header: "Document", cell: (r) => (r.number ? <span className="font-mono text-xs">{r.number}</span> : "") },
               { header: "Particulars", cell: (r) => r.particulars },
               { header: "Debit", cell: (r) => (r.debit ? money(r.debit) : ""), align: "right" },
               { header: "Credit", cell: (r) => (r.credit ? money(r.credit) : ""), align: "right" },
               { header: "Balance", cell: (r) => money(r.balance), align: "right" },
             ]}
           />
-        </>
+        </div>
       )}
-    </RtmPage>
+    </Dialog>
   );
 }
