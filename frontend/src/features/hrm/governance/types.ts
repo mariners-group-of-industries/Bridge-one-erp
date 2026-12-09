@@ -1,6 +1,6 @@
 export const POLICY_TABS = [
   { id: "attendance-process", label: "Atten Process" },
-  { id: "holidays", label: "Holidays" },
+  { id: "holidays", label: "Holiday" },
   { id: "calendar-setup", label: "Calendar Setup" },
   { id: "off-day", label: "Off Day" },
   { id: "leave", label: "Leave" },

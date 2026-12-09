@@ -168,7 +168,7 @@ export const POLICY_TAB_DEFS: Record<PolicyTab, PolicyTabDef> = {
     fields: [
       text("name", "Leave Type", { required: true }),
       text("shortCode", "Short Code", { required: true }),
-      num("yearlyQuota", "Yearly Quota (days)", { required: true, integer: true }),
+      num("yearlyQuota", "Yearly Quota (days)", { integer: true, min: 0, hint: "Empty = no limit (no balance kept), as for Leave Without Pay." }),
       pick("gender", "Applicable To", ["All", "Male", "Female"], { required: true }),
       flag("carryForward", "Carry forward unused days"),
       num("maxCarryDays", "Max. Carry Forward (days)", { integer: true }),

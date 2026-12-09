@@ -56,11 +56,26 @@ export function YearSelect({ id, value, onChange }: { id: string; value: string;
 }
 
 /** Filter fields in a row with the View (or Apply) button at the end. */
-export function FilterBar({ onSubmit, children, buttonLabel = "View", busy }: { onSubmit: () => void; children: ReactNode; buttonLabel?: string; busy?: boolean }) {
+export function FilterBar({
+  onSubmit,
+  children,
+  buttonLabel = "View",
+  busy,
+  icon = true,
+  className,
+}: {
+  onSubmit: () => void;
+  children: ReactNode;
+  buttonLabel?: string;
+  busy?: boolean;
+  /** Show the eye icon on the button. */
+  icon?: boolean;
+  className?: string;
+}) {
   return (
     <form
       role="search"
-      className="flex flex-wrap items-end gap-3 rounded border border-line bg-surface px-4 py-3 shadow-xs"
+      className={className ?? "flex flex-wrap items-end gap-3 rounded border border-line bg-surface px-4 py-3 shadow-xs"}
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         onSubmit();
@@ -68,7 +83,7 @@ export function FilterBar({ onSubmit, children, buttonLabel = "View", busy }: { 
     >
       {children}
       <Button type="submit" variant="primary" loading={busy}>
-        <Eye aria-hidden="true" className="size-3.5" />
+        {icon && <Eye aria-hidden="true" className="size-3.5" />}
         {buttonLabel}
       </Button>
     </form>
@@ -76,12 +91,17 @@ export function FilterBar({ onSubmit, children, buttonLabel = "View", busy }: { 
 }
 
 /** A labelled control inside a FilterBar. */
-export function FilterField({ label, width = "w-44", children }: { label: string; width?: string; children: (id: string) => ReactNode }) {
+export function FilterField({ label, width = "w-44", required, children }: { label: string; width?: string; required?: boolean; children: (id: string) => ReactNode }) {
   const id = `hr-filter-${label.toLowerCase().replace(/\W+/g, "-")}`;
   // Phones: fields share the row (and wrap), never narrower than a year or date needs.
   return (
     <div className={`flex flex-col gap-1 ${width} max-sm:min-w-[7.5rem] max-sm:flex-1`}>
       <label htmlFor={id} className="text-xs font-medium text-ink-muted">
+        {required && (
+          <span aria-hidden="true" className="mr-1 text-danger">
+            *
+          </span>
+        )}
         {label}
       </label>
       {children(id)}

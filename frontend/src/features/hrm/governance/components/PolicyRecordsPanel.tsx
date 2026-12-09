@@ -90,11 +90,15 @@ export function PolicyRecordsPanel({ tab, label, filter, options }: { tab: Polic
     }
   }
 
-  async function importCalendars() {
+  async function importRecords(path: "import-calendars" | "import-leave-types") {
     setBusy(true);
     try {
-      const result = await apiRequest<{ created: number; skipped: number }>(`${BASE}/import-calendars`, { method: "POST" });
-      toast.success(`${result.created} calendar(s) imported${result.skipped ? `; ${result.skipped} already set up or for an unknown office` : ""}.`);
+      const result = await apiRequest<{ created: number; skipped: number }>(`${BASE}/${path}`, { method: "POST" });
+      toast.success(
+        path === "import-calendars"
+          ? `${result.created} calendar(s) imported${result.skipped ? `; ${result.skipped} already set up or for an unknown office` : ""}.`
+          : `${result.created} leave type(s) imported${result.skipped ? `; ${result.skipped} already set up` : ""}.`,
+      );
       records.reload();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -111,9 +115,15 @@ export function PolicyRecordsPanel({ tab, label, filter, options }: { tab: Polic
       actions={
         <>
           {tab === "calendar-setup" && (
-            <Button onClick={() => void importCalendars()} loading={busy} title="Copy the calendars shown in Calendar Assign › Calendar Info">
+            <Button onClick={() => void importRecords("import-calendars")} loading={busy} title="Copy the calendars shown in Calendar Assign › Calendar Info">
               <Download aria-hidden="true" className="size-3.5" />
               Import from Calendar Info
+            </Button>
+          )}
+          {tab === "leave" && records.data?.length === 0 && (
+            <Button onClick={() => void importRecords("import-leave-types")} loading={busy} title="Save the leave types in use (Casual, Sick, Earned, Maternity, Leave Without Pay) here so they can be edited">
+              <Download aria-hidden="true" className="size-3.5" />
+              Import current leave types
             </Button>
           )}
           <Button variant="primary" onClick={() => setEditing("new")}>
@@ -130,7 +140,9 @@ export function PolicyRecordsPanel({ tab, label, filter, options }: { tab: Polic
           <LoadingState />
         ) : records.data.length === 0 ? (
           <EmptyBlock icon={<Settings2 />} title={Object.keys(filter).length ? "Nothing matches these filters" : `No ${def.noun} yet`}>
-            Use {def.createLabel} to add one.
+            {tab === "leave"
+              ? "Leave applications use the built-in types (Casual 10, Sick 14, Earned 18, Maternity 112 days, Leave Without Pay). Use Import current leave types to edit them here."
+              : `Use ${def.createLabel} to add one.`}
           </EmptyBlock>
         ) : (
           <Grid headers={["SL", ...def.columns.map((c) => columnLabel(def, c)), "Action"]} loading={records.loading}>

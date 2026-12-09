@@ -40,64 +40,75 @@ function DataRows({ columns, rows, numbered = true }: { columns: GridColumn[]; r
 
 const EMPTY_FILTER = { officeId: "", fromDate: "", toDate: "" };
 
+/** First and last day of the current month, as yyyy-mm-dd. */
+function currentMonth() {
+  const now = new Date();
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return { fromDate: iso(new Date(now.getFullYear(), now.getMonth(), 1)), toDate: iso(new Date(now.getFullYear(), now.getMonth() + 1, 0)) };
+}
+
 export function PolicySettingsView() {
   const options = useHrOptions();
   const [tab, setTab] = useState<PolicyTab>("attendance-process");
-  const [filter, setFilter] = useState(EMPTY_FILTER);
+  const [filter, setFilter] = useState(() => ({ ...EMPTY_FILTER, ...currentMonth() }));
   const [employee, setEmployee] = useState<EmployeeOption | null>(null);
-  const [applied, setApplied] = useState<Record<string, string>>({});
+  const [applied, setApplied] = useState<Record<string, string>>(() => currentMonth());
   const query = new URLSearchParams({ tab, ...applied }).toString();
   const grid = useResource(`hrm-policies?${query}`, () => apiRequest<PolicyGrid>(`/api/hrm/governance/policies?${query}`));
   const set = (key: keyof typeof EMPTY_FILTER) => (value: string) => setFilter((f) => ({ ...f, [key]: value }));
 
   return (
     <PageContainer full>
-      <PageHead title="Settings / Policies" subtitle="HR settings and policies, narrowed by office, dates and employee." breadcrumbs={resolveBreadcrumbs(hrmPaths.policySettings).slice(1)} />
-      <section className="rounded border border-line bg-surface shadow-xs">
-        <Tabs tabs={POLICY_TABS} value={tab} onChange={setTab} label="HR settings and policies">
-          <div className="flex flex-col gap-3 p-4">
-            <FilterBar buttonLabel="Apply" busy={grid.loading} onSubmit={() => setApplied(Object.fromEntries(Object.entries({ ...filter, employeeId: employee?.id ?? "" }).filter(([, v]) => v)))}>
-              <FilterField label="Office" width="w-64">
-                {(id) => <OfficeSelect id={id} options={options.data} value={filter.officeId} onChange={set("officeId")} />}
-              </FilterField>
-              <FilterField label="From" width="w-40">
-                {(id) => <Input id={id} type="date" value={filter.fromDate} onChange={(e) => set("fromDate")(e.target.value)} />}
-              </FilterField>
-              <FilterField label="To" width="w-40">
-                {(id) => <Input id={id} type="date" value={filter.toDate} min={filter.fromDate || undefined} onChange={(e) => set("toDate")(e.target.value)} />}
-              </FilterField>
-              <FilterField label="Employee" width="w-72">
-                {(id) => <EmployeeField id={id} options={{ canManage: true, self: null }} value={employee} onChange={setEmployee} />}
-              </FilterField>
-            </FilterBar>
+      <h1 className="sr-only">Settings / Policies</h1>
+      <Tabs tabs={POLICY_TABS} value={tab} onChange={setTab} label="HR settings and policies" variant="folder">
+        <div className="mt-2.5 flex flex-col gap-3">
+          <FilterBar
+            buttonLabel="Apply"
+            icon={false}
+            busy={grid.loading}
+            className="flex flex-wrap items-end gap-3 rounded-md border border-line bg-surface px-5 pt-5 pb-7 shadow-xs sm:px-9"
+            onSubmit={() => setApplied(Object.fromEntries(Object.entries({ ...filter, employeeId: employee?.id ?? "" }).filter(([, v]) => v)))}
+          >
+            <FilterField label="Office" width="w-60" required>
+              {(id) => <OfficeSelect id={id} options={options.data} value={filter.officeId} onChange={set("officeId")} allLabel="Office" />}
+            </FilterField>
+            <FilterField label="From Date" width="w-60" required>
+              {(id) => <Input id={id} type="date" required value={filter.fromDate} onChange={(e) => set("fromDate")(e.target.value)} />}
+            </FilterField>
+            <FilterField label="To Date" width="w-60" required>
+              {(id) => <Input id={id} type="date" required value={filter.toDate} min={filter.fromDate || undefined} onChange={(e) => set("toDate")(e.target.value)} />}
+            </FilterField>
+            <FilterField label="Employee" width="w-60" required>
+              {(id) => <EmployeeField id={id} options={{ canManage: true, self: null }} value={employee} onChange={setEmployee} placeholder="All" />}
+            </FilterField>
+          </FilterBar>
 
-            <PolicyRecordsPanel key={tab} tab={tab} label={POLICY_TABS.find((t) => t.id === tab)!.label} filter={applied} options={options.data} />
+          <PolicyRecordsPanel key={tab} tab={tab} label={POLICY_TABS.find((t) => t.id === tab)!.label} filter={applied} options={options.data} />
 
-            {tab === "employee-assign" && <EmployeeChecklist filter={applied} />}
+          {tab === "employee-assign" && <EmployeeChecklist filter={applied} />}
 
-            {/* Tabs backed by employee records also show what is stored there. */}
-            {grid.error ? (
-              <ErrorState message={grid.error.message} onRetry={grid.reload} />
-            ) : !grid.data ? (
-              <LoadingState />
-            ) : (
-              grid.data.configured && (
-                <Panel title="From employee records" description={grid.data.note} flush>
-                  <div className="p-4">
-                    {grid.data.rows.length === 0 ? (
-                      <EmptyBlock icon={<Settings2 />} title="Nothing matches these filters" />
-                    ) : (
-                      <Grid headers={["SL", ...grid.data.columns.map((c) => c.label)]} loading={grid.loading}>
-                        <DataRows columns={grid.data.columns} rows={grid.data.rows} />
-                      </Grid>
-                    )}
-                  </div>
-                </Panel>
-              )
-            )}
-          </div>
-        </Tabs>
-      </section>
+          {/* Tabs backed by employee records also show what is stored there. */}
+          {grid.error ? (
+            <ErrorState message={grid.error.message} onRetry={grid.reload} />
+          ) : !grid.data ? (
+            <LoadingState />
+          ) : (
+            grid.data.configured && (
+              <Panel title="From employee records" description={grid.data.note} flush>
+                <div className="p-4">
+                  {grid.data.rows.length === 0 ? (
+                    <EmptyBlock icon={<Settings2 />} title="Nothing matches these filters" />
+                  ) : (
+                    <Grid headers={["SL", ...grid.data.columns.map((c) => c.label)]} loading={grid.loading}>
+                      <DataRows columns={grid.data.columns} rows={grid.data.rows} />
+                    </Grid>
+                  )}
+                </div>
+              </Panel>
+            )
+          )}
+        </div>
+      </Tabs>
     </PageContainer>
   );
 }
