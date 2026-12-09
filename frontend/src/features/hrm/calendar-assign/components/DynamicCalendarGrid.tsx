@@ -15,7 +15,8 @@ interface DateInfo {
   dateStr: string; // YYYY-MM-DD
   dayNum: number;
   dayName: string; // Mon, Tue, etc.
-  isWeekend: boolean; // Friday in BD
+  /** An off day for every employee in view (HR Governance › Off Day). */
+  isWeekend: boolean;
 }
 
 interface DynamicCalendarGridProps {
@@ -26,6 +27,8 @@ interface DynamicCalendarGridProps {
   onColumnBulkAssign: (dateStr: string, calendar: CalendarDefinition) => void;
   /** Row-wise assign: one shift on every date of one employee (optionally skipping weekends). */
   onRowBulkAssign: (employeeId: string, shiftCode: string, skipWeekends: boolean) => void;
+  /** Whether a date is a weekly off day for this employee (HR Governance › Off Day). */
+  isOffDay: (employeeId: string, dateStr: string) => boolean;
   selectedEmployeeIds: Set<string>;
   onToggleSelectAll: () => void;
   onToggleSelectEmployee: (id: string) => void;
@@ -44,6 +47,7 @@ export function DynamicCalendarGrid({
   onCellChange,
   onColumnBulkAssign,
   onRowBulkAssign,
+  isOffDay,
   selectedEmployeeIds,
   onToggleSelectAll,
   onToggleSelectEmployee,
@@ -385,7 +389,7 @@ export function DynamicCalendarGrid({
                         <td
                           key={date.dateStr}
                           className={`relative p-0 text-center border-r border-grid-line select-none ${
-                            date.isWeekend
+                            isOffDay(emp.id, date.dateStr)
                               ? "bg-red-50/40 dark:bg-red-950/20"
                               : ""
                           }`}
@@ -589,7 +593,7 @@ export function DynamicCalendarGrid({
               onChange={(e) => setRowSkipWeekends(e.target.checked)}
               className="size-3 accent-primary"
             />
-            Skip Fridays &amp; holidays
+            Skip off days &amp; holidays
           </label>
           <div className="max-h-56 space-y-0.5 overflow-y-auto">
             {forOffice(rowMenuEmployee.officeName).map((c) => (

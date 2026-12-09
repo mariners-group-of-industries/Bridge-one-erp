@@ -10,10 +10,11 @@ import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { apiRequest, errorMessage } from "@/lib/api/client";
 import { resolveBreadcrumbs } from "@/lib/navigation/registry";
-import { EmptyBlock, Field, FormGrid, Input, Notice, Select, TABLE } from "@/features/configuration/entity-master-data/employee/components/kit";
+import { Checkbox, EmptyBlock, Field, FormGrid, Input, Notice, Select, TABLE } from "@/features/configuration/entity-master-data/employee/components/kit";
 import { ApplicationStatusBadge, Grid } from "../../self-service/leave-movement/components/shared";
 import { hrmPaths } from "../../paths";
 import { FilterBar, FilterField, OfficeSelect, formatDate, formatMoney, useHrOptions } from "../../shared/hr-ui";
+import type { PolicyRecordRow } from "../../governance/policy-fields";
 import { APPROVAL_STATUSES, type BonusAdviceRow, type BonusRunRow } from "../types";
 
 const td = TABLE.td;
@@ -30,7 +31,7 @@ export function BonusView() {
     <PageContainer full>
       <PageHead
         title="Bonus"
-        subtitle="Bonuses are a percentage of each eligible employee's gross salary, and are paid once approved."
+        subtitle="Bonuses are a percentage of each eligible employee's gross or basic salary (HR Governance › Bonus policy), and are paid once approved."
         breadcrumbs={resolveBreadcrumbs(hrmPaths.bonus).slice(1)}
         actions={
           <Button variant="primary" onClick={() => setCreating(true)}>
@@ -80,12 +81,13 @@ function BonusLinesDialog({ run, onClose }: { run: BonusRunRow | null; onClose: 
           <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs sm:grid-cols-4">
             <div><dt className="text-ink-muted">Office</dt><dd className="font-medium text-ink">{run.officeName}</dd></div>
             <div><dt className="text-ink-muted">Bonus Date</dt><dd className="font-medium text-ink tabular-nums">{formatDate(run.bonusDate)}</dd></div>
-            <div><dt className="text-ink-muted">% of Gross</dt><dd className="font-medium text-ink tabular-nums">{run.percentOfGross}%</dd></div>
+            <div><dt className="text-ink-muted">Percent</dt><dd className="font-medium text-ink tabular-nums">{run.percentOfGross}% of {run.basis}{run.proRata ? " · pro-rata" : ""}</dd></div>
             <div><dt className="text-ink-muted">Status</dt><dd><ApplicationStatusBadge status={run.status} /></dd></div>
             <div><dt className="text-ink-muted">Employees</dt><dd className="font-medium text-ink tabular-nums">{run.employeeCount}</dd></div>
             <div><dt className="text-ink-muted">Total Amount</dt><dd className="font-semibold text-ink tabular-nums">{formatMoney(run.totalAmount)}</dd></div>
             <div><dt className="text-ink-muted">Min. Service</dt><dd className="font-medium text-ink tabular-nums">{run.minServiceMonths} months</dd></div>
             <div><dt className="text-ink-muted">Created By</dt><dd className="font-medium text-ink">{run.createdByName ?? "—"}</dd></div>
+            {run.policyName && <div className="col-span-2"><dt className="text-ink-muted">Bonus Policy</dt><dd className="font-medium text-ink">{run.policyName}</dd></div>}
           </dl>
           {lines.error ? (
             <ErrorState message={lines.error.message} onRetry={lines.reload} />
@@ -93,7 +95,7 @@ function BonusLinesDialog({ run, onClose }: { run: BonusRunRow | null; onClose: 
             <LoadingState label="Loading employees…" />
           ) : (
             <div className="max-h-[55vh] overflow-auto">
-              <Grid headers={["SL", "Employee Code", "Employee Name", "Office", "Service (months)", "Gross Salary", "Bonus Amount"]} loading={lines.loading}>
+              <Grid headers={["SL", "Employee Code", "Employee Name", "Office", "Service (months)", "Gross Salary", ...(run.basis === "Basic" ? ["Basic Salary"] : []), "Bonus Amount"]} loading={lines.loading}>
                 {lines.data.map((r, i) => (
                   <tr key={r.id} className={TABLE.row}>
                     <td className={`${num} text-ink-faint`}>{i + 1}</td>
@@ -102,6 +104,7 @@ function BonusLinesDialog({ run, onClose }: { run: BonusRunRow | null; onClose: 
                     <td className={td}>{r.officeName}</td>
                     <td className={num}>{r.serviceMonths}</td>
                     <td className={num}>{formatMoney(r.grossSalary)}</td>
+                    {run.basis === "Basic" && <td className={num}>{formatMoney(r.baseSalary)}</td>}
                     <td className={`${num} font-semibold`}>{formatMoney(r.amount)}</td>
                   </tr>
                 ))}
@@ -136,14 +139,17 @@ function RunsTable({ rows, loading, onChanged }: { rows: BonusRunRow[]; loading:
 
   return (
     <>
-      <Grid headers={["SL", "Bonus", "Office", "Bonus Date", "% of Gross", "Min. Service (months)", "Employees", "Total Amount", "Status", "Created By", "Action"]} loading={loading}>
+      <Grid headers={["SL", "Bonus", "Office", "Bonus Date", "Percent", "Min. Service (months)", "Employees", "Total Amount", "Status", "Created By", "Action"]} loading={loading}>
         {rows.map((r, i) => (
           <tr key={r.id} className={TABLE.row}>
             <td className={`${num} text-ink-faint`}>{i + 1}</td>
             <td className={`${td} whitespace-nowrap font-medium`}>{r.name}</td>
             <td className={td}>{r.officeName}</td>
             <td className={`${td} tabular-nums`}>{formatDate(r.bonusDate)}</td>
-            <td className={num}>{r.percentOfGross}%</td>
+            <td className={`${num} whitespace-nowrap`}>
+              {r.percentOfGross}% of {r.basis}
+              {r.proRata && <span className="block text-[11px] text-ink-faint">pro-rata</span>}
+            </td>
             <td className={num}>{r.minServiceMonths}</td>
             <td className={num}>{r.employeeCount}</td>
             <td className={`${num} font-semibold`}>{formatMoney(r.totalAmount)}</td>
@@ -192,19 +198,44 @@ function RunsTable({ rows, loading, onChanged }: { rows: BonusRunRow[]; loading:
   );
 }
 
-const EMPTY = { name: "", officeId: "", bonusDate: "", percentOfGross: "", minServiceMonths: "0" };
+const EMPTY = { policyId: "", name: "", officeId: "", bonusDate: "", percentOfGross: "", minServiceMonths: "0", basis: "Gross", proRata: false };
+type BonusForm = typeof EMPTY;
+
+const policyText = (p: PolicyRecordRow, key: string) => {
+  const value = p.data[key];
+  return value == null ? "" : String(value);
+};
 
 function CreateBonusDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
   const toast = useToast();
   const options = useHrOptions();
-  const [form, setForm] = useState(EMPTY);
+  const policies = useResource(open ? "hrm-bonus-policies" : null, () => apiRequest<PolicyRecordRow[]>("/api/hrm/governance/records?tab=bonus"));
+  const [form, setForm] = useState<BonusForm>(EMPTY);
   const [failure, setFailure] = useState("");
   const [saving, setSaving] = useState(false);
-  const set = (key: keyof typeof EMPTY) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const set = <K extends keyof BonusForm>(key: K) => (value: BonusForm[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const fromPolicy = form.policyId !== "";
+  // Policies of the picked office (or every office), in force by the bonus date.
+  const usable = (policies.data ?? []).filter((p) => (!p.officeId || !form.officeId || p.officeId === form.officeId) && (!form.bonusDate || !p.effectiveFrom || p.effectiveFrom <= form.bonusDate));
+
+  function pickPolicy(id: string) {
+    const p = policies.data?.find((x) => x.id === id);
+    if (!p) return setForm((f) => ({ ...f, policyId: "" }));
+    setForm((f) => ({
+      ...f,
+      policyId: p.id,
+      name: f.name || policyText(p, "name"),
+      officeId: p.officeId || f.officeId,
+      percentOfGross: policyText(p, "percent"),
+      minServiceMonths: policyText(p, "minServiceMonths") || "0",
+      basis: policyText(p, "basis") === "Basic" ? "Basic" : "Gross",
+      proRata: p.data.proRata === true,
+    }));
+  }
 
   async function save() {
     if (!form.name.trim() || !form.bonusDate || !(Number(form.percentOfGross) > 0)) {
-      setFailure("Enter the bonus name, bonus date and a percentage above 0.");
+      setFailure("Enter the bonus name, bonus date and a percentage above 0 (or pick a bonus policy).");
       return;
     }
     setSaving(true);
@@ -240,20 +271,41 @@ function CreateBonusDialog({ open, onClose, onCreated }: { open: boolean; onClos
       <div className="flex flex-col gap-3">
         {failure && <Notice tone="error">{failure}</Notice>}
         <FormGrid cols={2}>
+          <Field
+            label="Bonus Policy"
+            span={2}
+            hint={policies.data && policies.data.length === 0 ? "No bonus policy yet: add one in HR Governance › Settings › Bonus, or enter the figures below." : "Its percent, basis, service and pro-rata are used."}
+          >
+            {(id) => (
+              <Select
+                id={id}
+                value={form.policyId}
+                onChange={(e) => pickPolicy(e.target.value)}
+                placeholder={policies.loading && !policies.data ? "Loading policies…" : "None: enter the figures below"}
+                options={usable.map((p) => ({ value: p.id, label: `${policyText(p, "name")} · ${policyText(p, "percent")}% of ${policyText(p, "basis") || "Gross"}${p.officeName ? ` · ${p.officeName}` : ""}` }))}
+              />
+            )}
+          </Field>
           <Field label="Bonus Name" required span={2}>
             {(id) => <Input id={id} value={form.name} maxLength={100} placeholder="e.g. Eid-ul-Fitr Bonus 2026" onChange={(e) => set("name")(e.target.value)} />}
           </Field>
           <Field label="Office" hint="Leave empty for all offices.">
-            {(id) => <OfficeSelect id={id} options={options.data} value={form.officeId} onChange={set("officeId")} />}
+            {(id) => <OfficeSelect id={id} options={options.data} value={form.officeId} onChange={(v) => setForm((f) => ({ ...f, officeId: v, policyId: "" }))} />}
           </Field>
           <Field label="Bonus Date" required>
             {(id) => <Input id={id} type="date" value={form.bonusDate} onChange={(e) => set("bonusDate")(e.target.value)} />}
           </Field>
-          <Field label="% of Gross Salary" required>
-            {(id) => <Input id={id} type="number" min="0" step="0.01" value={form.percentOfGross} onChange={(e) => set("percentOfGross")(e.target.value)} className="text-right" />}
+          <Field label="Percent" required>
+            {(id) => <Input id={id} type="number" min="0" step="0.01" value={form.percentOfGross} disabled={fromPolicy} onChange={(e) => set("percentOfGross")(e.target.value)} className="text-right" />}
+          </Field>
+          <Field label="Basis">
+            {(id) => <Select id={id} value={form.basis} disabled={fromPolicy} placeholder={false} onChange={(e) => set("basis")(e.target.value)} options={[{ value: "Gross", label: "Gross salary" }, { value: "Basic", label: "Basic salary" }]} />}
           </Field>
           <Field label="Min. Service (months)" hint="Months served by the bonus date.">
-            {(id) => <Input id={id} type="number" min="0" step="1" value={form.minServiceMonths} onChange={(e) => set("minServiceMonths")(e.target.value)} className="text-right" />}
+            {(id) => <Input id={id} type="number" min="0" step="1" value={form.minServiceMonths} disabled={fromPolicy} onChange={(e) => set("minServiceMonths")(e.target.value)} className="text-right" />}
+          </Field>
+          <Field label="Pro-rata" hint="Under 12 months of service gets months ÷ 12 of the bonus.">
+            <Checkbox label="Pro-rata for shorter service" checked={form.proRata} disabled={fromPolicy} onChange={(e) => set("proRata")(e.target.checked)} className="min-h-8" />
           </Field>
         </FormGrid>
       </div>

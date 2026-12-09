@@ -142,6 +142,15 @@ export function DynamicCalendarView({
 
   // Grid Data State: the days saved in the database for the loaded employees and range.
   const [gridData, setGridData] = useState<RosterGridData>({});
+  // Weekly off days per employee, from HR Governance › Off Day (Friday where an office has no rule).
+  const [offDays, setOffDays] = useState<Record<string, string[]>>({});
+  const isOffDay = (employeeId: string, dateStr: string) =>
+    offDays[employeeId] ? offDays[employeeId].includes(dateStr) : new Date(`${dateStr}T00:00:00Z`).getUTCDay() === 5;
+  // A date column is an off day when it is one for every employee in view.
+  const columns = useMemo(
+    () => dates.map((d) => ({ ...d, isWeekend: filteredEmployees.length ? filteredEmployees.every((e) => (offDays[e.id] ? offDays[e.id].includes(d.dateStr) : d.isWeekend)) : d.isWeekend })),
+    [dates, filteredEmployees, offDays],
+  );
 
   // Handle Fetch / Filter on View button click from DB
   const handleView = async () => {
@@ -164,6 +173,7 @@ export function DynamicCalendarView({
       if (data.success && Array.isArray(data.employees)) {
         setEmployees(data.employees);
         setGridData(data.assignments ?? {});
+        setOffDays(data.offDays ?? {});
         setUnsavedChanges(0);
         setHasMore(Boolean(data.pagination?.hasMore));
         setTotalCount(data.pagination?.total || data.employees.length);
@@ -211,6 +221,7 @@ export function DynamicCalendarView({
       if (data.success && Array.isArray(data.employees)) {
         // Saved days of the newly loaded employees; rows already on screen keep their edits.
         setGridData((prev) => ({ ...(data.assignments ?? {}), ...prev }));
+        setOffDays((prev) => ({ ...prev, ...(data.offDays ?? {}) }));
         setEmployees((prev) => {
           const existingIds = new Set(prev.map((e) => e.id));
           const newOnes = data.employees.filter((e: any) => !existingIds.has(e.id));
@@ -266,7 +277,7 @@ export function DynamicCalendarView({
       targetEmployees.forEach((emp) => {
         next[emp.id] = { ...(next[emp.id] || {}) };
         dates.forEach((d) => {
-          if (mode === "working_days" && d.isWeekend) {
+          if (mode === "working_days" && isOffDay(emp.id, d.dateStr)) {
             return;
           }
           next[emp.id][d.dateStr] = shiftCode;
@@ -312,7 +323,7 @@ export function DynamicCalendarView({
   // Row Bulk Assign (one employee, every date in the range)
   const handleRowBulkAssign = (employeeId: string, shiftCode: string, skipWeekends: boolean) => {
     const emp = filteredEmployees.find((e) => e.id === employeeId);
-    const targetDates = dates.filter((d) => !(skipWeekends && d.isWeekend));
+    const targetDates = dates.filter((d) => !(skipWeekends && isOffDay(employeeId, d.dateStr)));
     if (!emp || targetDates.length === 0) return;
     setGridData((prev) => {
       const row = { ...(prev[employeeId] || {}) };
@@ -333,23 +344,20 @@ export function DynamicCalendarView({
     );
   };
 
-  // Set Weekly Offs (e.g. Fridays)
-  const handleSetWeeklyOffs = (dayOfWeek: number) => {
+  // Set Weekly Offs: each employee's office off days (HR Governance › Off Day; Friday without a rule). Holidays stay.
+  const handleSetWeeklyOffs = () => {
     setGridData((prev) => {
       const next = { ...prev };
       filteredEmployees.forEach((emp) => {
         next[emp.id] = { ...(next[emp.id] || {}) };
         dates.forEach((d) => {
-          const dateObj = new Date(d.dateStr);
-          if (dateObj.getDay() === dayOfWeek) {
-            next[emp.id][d.dateStr] = "OFF";
-          }
+          if (isOffDay(emp.id, d.dateStr) && next[emp.id][d.dateStr] !== "HOL") next[emp.id][d.dateStr] = "OFF";
         });
       });
       return next;
     });
     setUnsavedChanges((c) => c + 1);
-    toast.success("Fridays updated to Weekly Off (OFF).");
+    toast.success("Weekly off days (HR Governance › Off Day) set to Weekly Off (OFF).");
   };
 
   // Reset defaults
@@ -363,7 +371,7 @@ export function DynamicCalendarView({
         dates.forEach((d) => {
           // Holidays stay holidays.
           if (before[d.dateStr] === "HOL") next[emp.id][d.dateStr] = "HOL";
-          else if (d.isWeekend) next[emp.id][d.dateStr] = "OFF";
+          else if (isOffDay(emp.id, d.dateStr)) next[emp.id][d.dateStr] = "OFF";
           else if (defaultShift) next[emp.id][d.dateStr] = defaultShift;
         });
       });
@@ -619,7 +627,8 @@ export function DynamicCalendarView({
           <DynamicCalendarGrid
             readOnly={!canAssign}
             employees={filteredEmployees}
-            dates={dates}
+            dates={columns}
+            isOffDay={isOffDay}
             gridData={gridData}
             onCellChange={handleCellChange}
             onColumnBulkAssign={handleColumnBulkAssign}

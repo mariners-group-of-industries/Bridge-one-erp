@@ -4902,8 +4902,15 @@ model BonusRun {
   officeId         String?   @db.Uuid
   /// Employees must have joined at least minServiceMonths before this date.
   bonusDate        DateTime  @db.Date
+  /// Percent of the basis below (Gross or Basic salary).
   percentOfGross   Decimal   @db.Decimal(6, 2)
   minServiceMonths Int       @default(0)
+  /// "Gross" or "Basic": the salary the percent applies to.
+  basis            String    @default("Gross") @db.VarChar(10)
+  /// Less than 12 months of service gets months / 12 of the bonus.
+  proRata          Boolean   @default(false)
+  /// The HR Governance › Bonus policy it was generated from, if any.
+  policyName       String?   @db.VarChar(100)
   employeeCount    Int
   totalAmount      Decimal   @db.Decimal(14, 2)
   status           String    @default("Pending") @db.VarChar(20)
@@ -4929,6 +4936,8 @@ model BonusLine {
   officeName    String  @db.VarChar(150)
   serviceMonths Int
   grossSalary   Decimal @db.Decimal(14, 2)
+  /// The salary the percent was applied to (gross or basic).
+  baseSalary    Decimal? @db.Decimal(14, 2)
   amount        Decimal @db.Decimal(14, 2)
 
   bonusRun BonusRun @relation(fields: [bonusRunId], references: [id], onDelete: Cascade)

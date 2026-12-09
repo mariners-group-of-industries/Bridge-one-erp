@@ -9,7 +9,7 @@ import { saveCompany } from "@/features/configuration/business-config/company-pr
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import { createDevice, uploadPunches } from "@/features/configuration/gateways/attendance-device/server/attendance-device.service";
 import { getDailyAttendance } from "@/features/hrm/attendance/services/attendance.service";
-import { calendarDefinitions, getCalendarAssignData, loadCalendarDays, saveCalendarDays } from "@/features/hrm/calendar-assign/services/calendar-assign.service";
+import { calendarDefinitions, getCalendarAssignData, loadCalendarDays, loadOffDays, saveCalendarDays } from "@/features/hrm/calendar-assign/services/calendar-assign.service";
 import { createPolicyRecord, deletePolicyRecord, updatePolicyRecord } from "@/features/hrm/governance/server/policy-records.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
@@ -131,6 +131,15 @@ describe("calendar assign → attendance", () => {
     expect(await loadCalendarDays([rahimId], "2026-12-15", "2026-12-17")).toEqual({ [rahimId]: { "2026-12-15": "G", "2026-12-17": "HOL" } });
     await deletePolicyRecord(adminActor, group.id);
     expect(await loadCalendarDays([rahimId], "2026-12-15", "2026-12-17")).toEqual({ [rahimId]: { "2026-12-15": "G" } });
+  });
+
+  it("gives Calendar Assign each office's weekly off days from HR Governance, Friday without a rule", async () => {
+    // 2026-12-04 is a Friday, 2026-12-05 a Saturday.
+    expect(await loadOffDays([rahimId], "2026-12-03", "2026-12-06")).toEqual({ [rahimId]: ["2026-12-04"] });
+    await createPolicyRecord(adminActor, "off-day", { officeId, effectiveFrom: "2026-12-05", data: { days: ["Saturday", "Sunday"] } });
+    // The rule applies from its effective date: Friday before it, Saturday and Sunday after.
+    expect(await loadOffDays([rahimId], "2026-12-03", "2026-12-06")).toEqual({ [rahimId]: ["2026-12-04", "2026-12-05", "2026-12-06"] });
+    expect(await loadOffDays([rahimId], "2026-12-10", "2026-12-14")).toEqual({ [rahimId]: ["2026-12-12", "2026-12-13"] });
   });
 
   it("rotates a rotational roster every N days", async () => {

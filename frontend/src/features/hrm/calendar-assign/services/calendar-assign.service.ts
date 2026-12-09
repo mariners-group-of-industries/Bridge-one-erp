@@ -2,7 +2,7 @@ import { notifyEmployees } from "@/lib/notifications/notify";
 import { badRequest } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
-import { calendarForCode, daysBetween, holidayTitles, HOLIDAY_CODE, OFF_CODE, workCalendars } from "../../attendance/services/day-plan.service";
+import { calendarForCode, daysBetween, holidayTitles, HOLIDAY_CODE, offDayDates, OFF_CODE, workCalendars } from "../../attendance/services/day-plan.service";
 import { employeeScope, officeScope } from "../../shared/hr-access";
 import type {
   CalendarDefinition,
@@ -284,6 +284,13 @@ export async function loadCalendarDays(employeeIds: string[], from: string, to: 
     }
   }
   return grid;
+}
+
+/** The weekly off days (HR Governance › Off Day; Friday without a rule) of these employees: employeeId → dates. */
+export async function loadOffDays(employeeIds: string[], from: string, to: string): Promise<Record<string, string[]>> {
+  if (!employeeIds.length || !ISO_DAY.test(from) || !ISO_DAY.test(to) || from > to) return {};
+  const employees = await db().employee.findMany({ where: { id: { in: employeeIds } }, select: { id: true, officeId: true } });
+  return offDayDates(employees, from, to);
 }
 
 export interface SaveCalendarDaysInput {

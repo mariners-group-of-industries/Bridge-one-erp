@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getCalendarAssignData, loadCalendarDays, saveCalendarDays } from "@/features/hrm/calendar-assign/services/calendar-assign.service";
+import { getCalendarAssignData, loadCalendarDays, loadOffDays, saveCalendarDays } from "@/features/hrm/calendar-assign/services/calendar-assign.service";
 import { apiHandler, ok, parseJson } from "@/lib/api/handler";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,13 +21,17 @@ export const GET = apiHandler("employees:read", async (request, _context, actor)
     const toDate = searchParams.get("toDate") ?? "";
 
     const data = await getCalendarAssignData({ office, department, departmentSection, designation, employeeId, search, page, limit }, actor);
-    const assignments = ISO_DAY.test(fromDate) && ISO_DAY.test(toDate) ? await loadCalendarDays(data.employees.map((e) => e.id), fromDate, toDate) : {};
+    const ids = data.employees.map((e) => e.id);
+    const inRange = ISO_DAY.test(fromDate) && ISO_DAY.test(toDate);
+    const [assignments, offDays] = inRange ? await Promise.all([loadCalendarDays(ids, fromDate, toDate), loadOffDays(ids, fromDate, toDate)]) : [{}, {}];
 
     return NextResponse.json({
       success: true,
       options: data.options,
       employees: data.employees,
       assignments,
+      /** Weekly off days per employee (HR Governance › Off Day; Friday without a rule). */
+      offDays,
       pagination: data.pagination,
       totalCount: data.pagination.total,
     });

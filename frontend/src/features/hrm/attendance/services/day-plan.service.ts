@@ -109,6 +109,34 @@ export async function holidayTitles(officeIds: string[], from: string, to: strin
 }
 
 /**
+ * The weekly off days (HR Governance › Off Day) of each employee in the range:
+ * the latest rule of their office in force on the day, else an every-office
+ * rule; Friday when neither exists. employeeId → dates (YYYY-MM-DD).
+ */
+export async function offDayDates(employees: { id: string; officeId: string }[], from: string, to: string): Promise<Record<string, string[]>> {
+  const out: Record<string, string[]> = {};
+  if (employees.length === 0 || from > to) return out;
+  const officeIds = [...new Set(employees.map((e) => e.officeId))];
+  const rows = await db().hrPolicyRecord.findMany({
+    where: { tab: "off-day", OR: [{ officeId: null }, { officeId: { in: officeIds } }], effectiveFrom: { lte: new Date(`${to}T00:00:00Z`) } },
+    select: { officeId: true, effectiveFrom: true, data: true },
+  });
+  const rules = rows
+    .filter((p) => p.effectiveFrom)
+    .map((p) => ({ officeId: p.officeId, from: iso(p.effectiveFrom!), days: (Array.isArray(record(p.data).days) ? record(p.data).days : []) as string[] }))
+    .sort((a, b) => b.from.localeCompare(a.from));
+  const days = daysBetween(from, to);
+  for (const e of employees) {
+    out[e.id] = days.filter((date) => {
+      const weekday = WEEKDAY_NAMES[new Date(`${date}T00:00:00Z`).getUTCDay()];
+      const rule = rules.find((r) => r.officeId === e.officeId && r.from <= date) ?? rules.find((r) => r.officeId === null && r.from <= date);
+      return rule ? rule.days.includes(weekday) : weekday === "Friday";
+    });
+  }
+  return out;
+}
+
+/**
  * The plan of every listed employee for every day of the range, keyed
  * "<employeeId>:<YYYY-MM-DD>". Days without a plan are left out.
  */

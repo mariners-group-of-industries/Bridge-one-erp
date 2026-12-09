@@ -13,7 +13,8 @@ interface BulkAssignToolbarProps {
   onApplyToAll: (calendar: CalendarDefinition, mode: "all" | "working_days" | "selected_only") => void;
   /** The offices of the employees in view; only calendars they may use are offered. */
   officeNames: string[];
-  onSetWeeklyOffs: (dayOfWeek: number) => void; // 5 = Friday
+  /** Sets each employee's office off days (HR Governance › Off Day) to OFF. */
+  onSetWeeklyOffs: () => void;
   onResetAll: () => void;
   selectedCount: number;
   totalFilteredCount: number;
@@ -85,7 +86,7 @@ export function BulkAssignToolbar({
             onChange={(e) => setApplyMode(e.target.value as "working_days" | "all")}
             className="h-8 text-xs rounded border border-line bg-surface px-2 text-ink focus:border-primary focus:outline-none"
           >
-            <option value="working_days">Working Days (Skip Fridays)</option>
+            <option value="working_days">Working Days (skip off days)</option>
             <option value="all">All Days in Month</option>
           </select>
         </div>
@@ -108,12 +109,12 @@ export function BulkAssignToolbar({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => onSetWeeklyOffs(5)} // 5 = Friday
+          onClick={onSetWeeklyOffs}
           className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded text-xs font-medium border border-line bg-control text-ink hover:bg-hover transition-colors"
-          title="Mark all Fridays as OFF day"
+          title="Mark each office's weekly off days (HR Governance › Off Day; Friday without a rule) as OFF"
         >
           <CalendarOff className="size-3.5 text-danger" />
-          Set Fridays as OFF
+          Set Weekly Offs
         </button>
 
         <button
