@@ -64,7 +64,7 @@ export function CalendarFilterSection({
       {/* Filter Body */}
       {!collapsed && (
         <div className="space-y-3 bg-surface p-4">
-          {/* Row 1: Office, Department, Department Section, Designation, Employee, From Date */}
+          {/* Row 1: Office, Department, Designation, Employee, From Date, To Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {/* Office */}
             <div className="space-y-1">
@@ -93,23 +93,6 @@ export function CalendarFilterSection({
               >
                 <option value="">Select Department</option>
                 {options.departments.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Department Section */}
-            <div className="space-y-1">
-              <label className="text-[12px] font-semibold text-ink">Department Section</label>
-              <select
-                value={filter.departmentSection}
-                onChange={(e) => onChange({ departmentSection: e.target.value, employeeId: "" })}
-                className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-              >
-                <option value="">Select Department Section</option>
-                {options.departmentSections.map((opt) => (
                   <option key={opt} value={opt}>
                     {opt}
                   </option>
@@ -166,10 +149,6 @@ export function CalendarFilterSection({
                 />
               </div>
             </div>
-          </div>
-
-          {/* Row 2: To Date, isAssignAll checkbox, View button, Calendar Info button */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end pt-1">
             {/* * To Date */}
             <div className="space-y-1">
               <label className="text-[12px] font-semibold text-ink flex items-center gap-1">
@@ -185,7 +164,10 @@ export function CalendarFilterSection({
                 />
               </div>
             </div>
+          </div>
 
+          {/* Row 2: isAssignAll checkbox, View button, Calendar Info button */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end pt-1">
             {/* isAssignAll Checkbox */}
             <div className="flex items-center h-8 gap-2">
               <input

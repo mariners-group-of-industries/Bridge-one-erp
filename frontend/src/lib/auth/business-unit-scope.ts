@@ -97,15 +97,16 @@ export async function resolveBusinessUnitScope(
 }
 
 /**
- * Office IDs belonging to the actor's active Business Unit switcher scope.
- * Returns `null` when no single Business Unit is selected ("All Business Units"),
+ * Office IDs belonging to the actor's active Business Unit switcher scope, narrowed
+ * to the offices in the user's User Permission.
+ * Returns `null` when no single Business Unit is selected and offices are not limited,
  * or the exact array of office IDs in that Business Unit (possibly `[]` for a new BU
  * with no offices yet, so zero records from other BUs leak through).
  */
-export async function scopedOfficeIds(actor: { businessUnitScope?: string }): Promise<string[] | null> {
-  if (!actor.businessUnitScope) return null;
+export async function scopedOfficeIds(actor: { businessUnitScope?: string; officeAccess?: readonly string[] }): Promise<string[] | null> {
+  if (!actor.businessUnitScope) return actor.officeAccess ? [...actor.officeAccess] : null;
   const offices = await db().office.findMany({
-    where: { businessUnitId: actor.businessUnitScope },
+    where: { businessUnitId: actor.businessUnitScope, ...(actor.officeAccess ? { id: { in: [...actor.officeAccess] } } : {}) },
     select: { id: true },
   });
   return offices.map((o) => o.id);

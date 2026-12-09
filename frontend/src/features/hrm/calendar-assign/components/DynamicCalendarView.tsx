@@ -317,6 +317,8 @@ export function DynamicCalendarView({
     setGridData((prev) => {
       const row = { ...(prev[employeeId] || {}) };
       targetDates.forEach((d) => {
+        // Skipping also keeps holidays (HR Governance › Holidays show as HOL).
+        if (skipWeekends && row[d.dateStr] === "HOL") return;
         // "" clears the day.
         if (shiftCode) row[d.dateStr] = shiftCode;
         else delete row[d.dateStr];
@@ -356,9 +358,12 @@ export function DynamicCalendarView({
       const next = { ...prev };
       filteredEmployees.forEach((emp) => {
         const defaultShift = getDefaultShiftForOffice(emp.officeName);
+        const before = next[emp.id] || {};
         next[emp.id] = {};
         dates.forEach((d) => {
-          if (d.isWeekend) next[emp.id][d.dateStr] = "OFF";
+          // Holidays stay holidays.
+          if (before[d.dateStr] === "HOL") next[emp.id][d.dateStr] = "HOL";
+          else if (d.isWeekend) next[emp.id][d.dateStr] = "OFF";
           else if (defaultShift) next[emp.id][d.dateStr] = defaultShift;
         });
       });
@@ -507,7 +512,7 @@ export function DynamicCalendarView({
                 Dynamic Calendar Schedule Assignment
               </h2>
               <p className="text-xs text-ink-muted leading-relaxed max-w-lg mx-auto">
-                Filter by <strong>Office</strong>, <strong>Department</strong>, <strong>Section</strong>, or <strong>Employee</strong> in the filter bar above, then click <span className="font-semibold text-primary">View</span> to load and configure shift rosters.
+                Filter by <strong>Office</strong>, <strong>Department</strong>, <strong>Designation</strong>, or <strong>Employee</strong> in the filter bar above, then click <span className="font-semibold text-primary">View</span> to load and configure shift rosters.
               </p>
             </div>
 

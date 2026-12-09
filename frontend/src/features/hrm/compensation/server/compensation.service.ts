@@ -50,12 +50,14 @@ export async function listBonusRuns(actor: Actor, status?: string): Promise<Bonu
   }));
 }
 
-export async function listBonusAdvice(actor: Actor, status?: string): Promise<BonusAdviceRow[]> {
+/** The employee lines of one bonus (its advice), for View on Bonus Generate. */
+export async function getBonusLines(actor: Actor, id: string): Promise<BonusAdviceRow[]> {
   requireHr(actor);
+  const run = await db().bonusRun.findFirst({ where: { id, ...bonusScope(actor) }, select: { id: true } });
+  if (!run) throw notFound("Bonus");
   const lines = await db().bonusLine.findMany({
-    where: { bonusRun: { ...bonusScope(actor), ...statusWhere(status) } },
-    orderBy: [{ bonusRun: { bonusDate: "desc" } }, { employeeCode: "asc" }],
-    take: 2000,
+    where: { bonusRunId: id },
+    orderBy: { employeeCode: "asc" },
     include: { bonusRun: { select: { name: true, bonusDate: true, status: true } } },
   });
   return lines.map((l) => ({
@@ -126,11 +128,11 @@ export async function decideBonus(actor: Actor, id: string, status: "Approved" |
   });
 }
 
+/** Deletes a bonus in any status, with its employee lines (not tied to payroll payouts). */
 export async function deleteBonus(actor: Actor, id: string) {
   requireHr(actor);
-  const run = await db().bonusRun.findFirst({ where: { id, ...bonusScope(actor) }, select: { status: true } });
+  const run = await db().bonusRun.findFirst({ where: { id, ...bonusScope(actor) }, select: { id: true } });
   if (!run) throw notFound("Bonus");
-  if (run.status !== "Pending") throw badRequest("Only pending bonuses can be deleted.");
   await db().bonusRun.delete({ where: { id } });
 }
 

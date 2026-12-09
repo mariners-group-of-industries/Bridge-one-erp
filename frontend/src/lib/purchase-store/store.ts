@@ -509,7 +509,8 @@ class PurchaseDataStore {
         orderBy: { code: "asc" },
       }),
       prisma.bankAccount.findMany({
-        where: { isActive: true },
+        // Only the business unit picked in the top bar.
+        where: { isActive: true, ...(actor?.businessUnitScope ? { businessUnitId: actor.businessUnitScope } : {}) },
         orderBy: { bankName: "asc" },
       }),
       prisma.termsCondition.findMany({

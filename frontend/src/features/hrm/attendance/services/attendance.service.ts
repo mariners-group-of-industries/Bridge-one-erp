@@ -16,9 +16,10 @@ export const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, ye
 const clock = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: true });
 const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" });
 
-export async function getAttendanceEmployees(): Promise<EmployeeOption[]> {
+/** Active employees; with an actor, only those in the top bar's business unit and the user's offices. */
+export async function getAttendanceEmployees(actor?: Actor): Promise<EmployeeOption[]> {
   const employees = await db().employee.findMany({
-    where: { isActive: true },
+    where: { isActive: true, ...(actor ? employeeScope(actor) : {}) },
     select: {
       id: true,
       employeeCode: true,
@@ -270,7 +271,7 @@ export async function attendanceOfEmployees(employees: EmployeeOption[], fromDat
   return merged;
 }
 
-export async function getDailyAttendance(filters: AttendanceFilterState): Promise<{
+export async function getDailyAttendance(filters: AttendanceFilterState, actor?: Actor): Promise<{
   records: AttendanceRecord[];
   totalRecords: number;
   employees: EmployeeOption[];
@@ -279,12 +280,15 @@ export async function getDailyAttendance(filters: AttendanceFilterState): Promis
 }> {
   // Checked before any query starts, so a rejected request leaves none running.
   validRange(filters);
-  const allEmployees = await getAttendanceEmployees();
-  const { rows: fromDevices, plans } = await punchRecords(filters, allEmployees);
+  const allEmployees = await getAttendanceEmployees(actor);
+  // A scoped user (business unit picked, or limited offices) reads only their employees' punches and adjustments.
+  const scoped = actor && Object.keys(employeeScope(actor)).length > 0;
+  const onlyIds = scoped ? allEmployees.map((e) => e.id) : undefined;
+  const { rows: fromDevices, plans } = await punchRecords(filters, allEmployees, onlyIds);
 
   // Device and calendar rows, with manual adjustments applied (approved) or flagged (pending HR approval).
   const merged = new Map(fromDevices.map((r) => [r.id, r]));
-  await applyAdjustments(merged, filters);
+  await applyAdjustments(merged, filters, onlyIds);
   // Rows added for an adjustment alone still show the day's calendar.
   for (const row of merged.values()) if (row.calendarName === "Not assigned") row.calendarName = calendarLabel(plans.get(row.id));
   let filtered = Array.from(merged.values());

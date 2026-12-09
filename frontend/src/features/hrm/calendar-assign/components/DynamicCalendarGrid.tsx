@@ -2,7 +2,6 @@
 
 import { useState, useRef, useEffect } from "react";
 import {
-  CalendarRange,
   ChevronDown,
   Eraser,
   Info,
@@ -54,7 +53,7 @@ export function DynamicCalendarGrid({
   totalCount,
   readOnly = false,
 }: DynamicCalendarGridProps) {
-  const { calendars, byCode, forOffice } = useCalendars();
+  const { calendars, forOffice, forCode } = useCalendars();
   // Column assign offers only the calendars the offices in view may use.
   const officesInView = new Set(employees.map((e) => e.officeName));
   const columnCalendars = calendars.filter((c) => c.office === "All" || officesInView.has(c.office));
@@ -65,8 +64,23 @@ export function DynamicCalendarGrid({
     dateStr: string;
   } | null>(null);
 
-  // Column header popover state
-  const [activeColMenu, setActiveColMenu] = useState<string | null>(null);
+  // Column (date) bulk-assign menu: anchored to the date's arrow and drawn above the
+  // table (position: fixed), like the row menu, so the scroll area can never clip it.
+  const [colMenu, setColMenu] = useState<{ dateStr: string; top: number; left: number } | null>(null);
+  const activeColMenu = colMenu?.dateStr ?? null;
+
+  const openColMenu = (dateStr: string, button: HTMLElement) => {
+    setActiveCell(null);
+    setRowMenu(null);
+    if (colMenu?.dateStr === dateStr) return setColMenu(null);
+    const rect = button.getBoundingClientRect();
+    const width = 224;
+    setColMenu({
+      dateStr,
+      left: Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8)),
+      top: rect.bottom + 4,
+    });
+  };
 
   // Row (employee) bulk-assign menu: anchored to the row's Assign button and drawn
   // above the table (position: fixed), so the scroll area can never clip it.
@@ -76,7 +90,7 @@ export function DynamicCalendarGrid({
 
   const openRowMenu = (employeeId: string, button: HTMLElement) => {
     setActiveCell(null);
-    setActiveColMenu(null);
+    setColMenu(null);
     if (rowMenu?.employeeId === employeeId) return setRowMenu(null);
     const rect = button.getBoundingClientRect();
     const width = 240;
@@ -90,15 +104,18 @@ export function DynamicCalendarGrid({
 
   // A fixed menu would drift from its row when the page scrolls or resizes: close it instead.
   useEffect(() => {
-    if (!rowMenu) return;
-    const close = () => setRowMenu(null);
+    if (!rowMenu && !colMenu) return;
+    const close = () => {
+      setRowMenu(null);
+      setColMenu(null);
+    };
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
     return () => {
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
     };
-  }, [rowMenu]);
+  }, [rowMenu, colMenu]);
 
   const popoverRef = useRef<HTMLDivElement>(null);
 
@@ -106,10 +123,10 @@ export function DynamicCalendarGrid({
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       // The Assign buttons toggle their own menu.
-      if ((e.target as Element | null)?.closest?.("[data-row-assign]")) return;
+      if ((e.target as Element | null)?.closest?.("[data-row-assign], [data-col-assign]")) return;
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
         setActiveCell(null);
-        setActiveColMenu(null);
+        setColMenu(null);
         setRowMenu(null);
       }
     }
@@ -154,6 +171,7 @@ export function DynamicCalendarGrid({
       <div
         onScroll={(e) => {
           if (rowMenu) setRowMenu(null);
+          if (colMenu) setColMenu(null);
           if (!hasMore || isLoadingMore || !onLoadMore) return;
           const el = e.currentTarget;
           if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) {
@@ -209,7 +227,7 @@ export function DynamicCalendarGrid({
               {dates.map((date) => (
                 <th
                   key={date.dateStr}
-                  className={`relative px-1.5 py-2 text-center min-w-[42px] border-r border-grid-line select-none ${
+                  className={`px-1.5 py-2 text-center min-w-[42px] border-r border-grid-line select-none ${
                     date.isWeekend
                       ? "bg-red-50/90 text-red-700 dark:bg-red-950/40 dark:text-red-300 font-bold"
                       : "bg-grid-head text-grid-head-ink font-semibold"
@@ -222,54 +240,24 @@ export function DynamicCalendarGrid({
                     <span className="text-xs font-extrabold">{date.dayNum}</span>
                   </div>
 
-                  {/* Quick bulk button on column header */}
+                  {/* Column-wise assign: one shift for this date to every employee */}
                   {!readOnly && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActiveColMenu(activeColMenu === date.dateStr ? null : date.dateStr)
-                    }
-                    className="absolute top-1 right-0.5 opacity-40 hover:opacity-100 hover:text-primary transition-opacity"
-                    title={`Bulk assign for ${date.dateStr}`}
-                  >
-                    <ChevronDown className="size-2.5" />
-                  </button>
-                  )}
-
-                  {/* Column Header Dropdown Menu */}
-                  {activeColMenu === date.dateStr && (
-                    <div
-                      ref={popoverRef}
-                      className="absolute left-1/2 top-full -translate-x-1/2 mt-1 z-50 w-44 rounded-md border border-line bg-surface p-1.5 shadow-xl text-left"
+                    <button
+                      type="button"
+                      onClick={(e) => openColMenu(date.dateStr, e.currentTarget)}
+                      data-col-assign
+                      aria-haspopup="menu"
+                      aria-expanded={activeColMenu === date.dateStr}
+                      aria-label={`Assign one shift to every employee on ${date.dateStr}`}
+                      title={`Assign one shift to every employee on ${date.dateStr}`}
+                      className={`mx-auto mt-1 flex size-6 items-center justify-center rounded border transition-colors ${
+                        activeColMenu === date.dateStr
+                          ? "border-primary bg-primary text-white"
+                          : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
+                      }`}
                     >
-                      <div className="px-2 py-1 text-[11px] font-bold text-ink-muted border-b border-line mb-1">
-                        Assign {date.dateStr} to all:
-                      </div>
-                      <div className="max-h-48 overflow-y-auto space-y-0.5">
-                        {columnCalendars.map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => {
-                              onColumnBulkAssign(date.dateStr, c);
-                              setActiveColMenu(null);
-                            }}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1 text-xs text-ink hover:bg-hover"
-                            title={c.office === "All" ? c.calendarName : `${c.calendarName} (${c.office} only)`}
-                          >
-                            <span
-                              className={`h-4 min-w-4 shrink-0 px-0.5 rounded text-[10px] font-bold flex items-center justify-center border ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}
-                            >
-                              {c.shortCode}
-                            </span>
-                            <span className="min-w-0 truncate">
-                              {c.calendarName}
-                              {c.office !== "All" && <span className="text-ink-faint"> · {c.office}</span>}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                      <ChevronDown className="size-3.5" aria-hidden="true" />
+                    </button>
                   )}
                 </th>
               ))}
@@ -339,15 +327,13 @@ export function DynamicCalendarGrid({
                         aria-expanded={rowMenu?.employeeId === emp.id}
                         aria-label={`Assign one shift to all dates for ${emp.name}`}
                         title={`Assign one shift to all dates for ${emp.name}`}
-                        className={`inline-flex h-6 items-center gap-0.5 rounded border px-1.5 text-[12px] font-semibold transition-colors ${
+                        className={`inline-flex size-6 items-center justify-center rounded border transition-colors ${
                           rowMenu?.employeeId === emp.id
                             ? "border-primary bg-primary text-white"
                             : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
                         }`}
                       >
-                        <CalendarRange className="size-3" aria-hidden="true" />
-                        Assign
-                        <ChevronDown className="size-3" aria-hidden="true" />
+                        <ChevronDown className="size-3.5" aria-hidden="true" />
                       </button>
                       )}
                     </td>
@@ -390,7 +376,7 @@ export function DynamicCalendarGrid({
                     {/* Date Shift Cells */}
                     {dates.map((date) => {
                       const code = empGrid[date.dateStr] || "";
-                      const cal = code ? byCode.get(code) : undefined;
+                      const cal = code ? forCode(code, emp.officeName) : undefined;
                       const isCellActive =
                         activeCell?.employeeId === emp.id &&
                         activeCell?.dateStr === date.dateStr;
@@ -542,6 +528,45 @@ export function DynamicCalendarGrid({
         </table>
       </div>
 
+      {/* Column-wise assign menu */}
+      {colMenu && (
+        <div
+          ref={popoverRef}
+          role="menu"
+          aria-label={`Assign shift for ${colMenu.dateStr}`}
+          style={{ position: "fixed", top: colMenu.top, left: colMenu.left }}
+          className="z-[60] w-56 rounded-lg border border-line bg-surface p-2 text-left shadow-2xl"
+        >
+          <div className="mb-1.5 border-b border-line pb-1.5">
+            <div className="text-[12px] font-bold text-ink">{colMenu.dateStr}</div>
+            <div className="text-[11px] text-ink-muted">Assign one shift to every employee on this date</div>
+          </div>
+          <div className="max-h-56 space-y-0.5 overflow-y-auto">
+            {columnCalendars.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onColumnBulkAssign(colMenu.dateStr, c);
+                  setColMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-xs text-ink hover:bg-hover"
+                title={c.office === "All" ? c.calendarName : `${c.calendarName} (${c.office} only)`}
+              >
+                <span className={`flex h-5 min-w-[26px] shrink-0 items-center justify-center rounded border px-1 text-[11px] font-bold ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}>
+                  {c.shortCode}
+                </span>
+                <span className="min-w-0 truncate">
+                  {c.calendarName}
+                  {c.office !== "All" && <span className="text-ink-faint"> · {c.office}</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Row-wise assign menu */}
       {rowMenu && rowMenuEmployee && (
         <div
@@ -564,7 +589,7 @@ export function DynamicCalendarGrid({
               onChange={(e) => setRowSkipWeekends(e.target.checked)}
               className="size-3 accent-primary"
             />
-            Skip Fridays
+            Skip Fridays &amp; holidays
           </label>
           <div className="max-h-56 space-y-0.5 overflow-y-auto">
             {forOffice(rowMenuEmployee.officeName).map((c) => (

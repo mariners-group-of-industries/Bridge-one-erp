@@ -1,12 +1,11 @@
 "use client";
 
-import { Check, Gift, Plus, Trash2, X } from "lucide-react";
+import { Check, Eye, Gift, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { ErrorState, LoadingState } from "@/components/ui/section";
-import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { apiRequest, errorMessage } from "@/lib/api/client";
@@ -17,27 +16,15 @@ import { hrmPaths } from "../../paths";
 import { FilterBar, FilterField, OfficeSelect, formatDate, formatMoney, useHrOptions } from "../../shared/hr-ui";
 import { APPROVAL_STATUSES, type BonusAdviceRow, type BonusRunRow } from "../types";
 
-const TABS = [
-  { id: "advice", label: "Bonus Advice" },
-  { id: "generate", label: "Bonus Generate" },
-] as const;
-type TabId = (typeof TABS)[number]["id"];
 const td = TABLE.td;
 const num = `${TABLE.td} text-right tabular-nums`;
 
 export function BonusView() {
-  const [tab, setTab] = useState<TabId>("advice");
   const [status, setStatus] = useState("");
   const [applied, setApplied] = useState("");
   const [creating, setCreating] = useState(false);
   const query = applied ? `?status=${applied}` : "";
   const runs = useResource(`hrm-bonus-runs${query}`, () => apiRequest<BonusRunRow[]>(`/api/hrm/bonus${query}`));
-  const advice = useResource(tab === "advice" ? `hrm-bonus-advice${query}` : null, () => apiRequest<BonusAdviceRow[]>(`/api/hrm/bonus/advice${query}`));
-  const current = tab === "advice" ? advice : runs;
-  const reload = () => {
-    runs.reload();
-    advice.reload();
-  };
 
   return (
     <PageContainer full>
@@ -53,60 +40,77 @@ export function BonusView() {
         }
       />
       <section className="rounded border border-line bg-surface shadow-xs">
-        <Tabs tabs={TABS} value={tab} onChange={setTab} label="Bonus">
-          <div className="flex flex-col gap-3 p-4">
-            <FilterBar onSubmit={() => setApplied(status)} busy={current.loading}>
-              <FilterField label="Status">{(id) => <Select id={id} value={status} onChange={(e) => setStatus(e.target.value)} placeholder="All statuses" options={APPROVAL_STATUSES} />}</FilterField>
-            </FilterBar>
-            {current.error ? (
-              <ErrorState message={current.error.message} onRetry={current.reload} />
-            ) : !current.data ? (
-              <LoadingState label="Loading bonuses…" />
-            ) : current.data.length === 0 ? (
-              <EmptyBlock icon={<Gift />} title="No bonuses yet">
-                Use Create to generate a bonus.
-              </EmptyBlock>
-            ) : tab === "advice" ? (
-              <AdviceTable rows={advice.data ?? []} loading={advice.loading} />
-            ) : (
-              <RunsTable rows={runs.data ?? []} loading={runs.loading} onChanged={reload} />
-            )}
-          </div>
-        </Tabs>
+        <div className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Bonus Generate</div>
+        <div className="flex flex-col gap-3 p-4">
+          <FilterBar onSubmit={() => setApplied(status)} busy={runs.loading}>
+            <FilterField label="Status">{(id) => <Select id={id} value={status} onChange={(e) => setStatus(e.target.value)} placeholder="All statuses" options={APPROVAL_STATUSES} />}</FilterField>
+          </FilterBar>
+          {runs.error ? (
+            <ErrorState message={runs.error.message} onRetry={runs.reload} />
+          ) : !runs.data ? (
+            <LoadingState label="Loading bonuses…" />
+          ) : runs.data.length === 0 ? (
+            <EmptyBlock icon={<Gift />} title="No bonuses yet">
+              Use Create to generate a bonus.
+            </EmptyBlock>
+          ) : (
+            <RunsTable rows={runs.data} loading={runs.loading} onChanged={runs.reload} />
+          )}
+        </div>
       </section>
       <CreateBonusDialog
         open={creating}
         onClose={() => setCreating(false)}
         onCreated={() => {
           setCreating(false);
-          setTab("generate");
-          reload();
+          runs.reload();
         }}
       />
     </PageContainer>
   );
 }
 
-function AdviceTable({ rows, loading }: { rows: BonusAdviceRow[]; loading: boolean }) {
+/** One bonus's employees: the bonus advice. */
+function BonusLinesDialog({ run, onClose }: { run: BonusRunRow | null; onClose: () => void }) {
+  const lines = useResource(run ? `hrm-bonus-lines-${run.id}` : null, () => apiRequest<BonusAdviceRow[]>(`/api/hrm/bonus/${run!.id}`));
   return (
-    <Grid headers={["SL", "Bonus", "Bonus Date", "Employee Code", "Employee Name", "Office", "Service (months)", "Gross Salary", "Bonus Amount", "Status"]} loading={loading}>
-      {rows.map((r, i) => (
-        <tr key={r.id} className={TABLE.row}>
-          <td className={`${num} text-ink-faint`}>{i + 1}</td>
-          <td className={`${td} whitespace-nowrap`}>{r.bonusName}</td>
-          <td className={`${td} tabular-nums`}>{formatDate(r.bonusDate)}</td>
-          <td className={`${td} tabular-nums`}>{r.employeeCode}</td>
-          <td className={`${td} whitespace-nowrap`}>{r.employeeName}</td>
-          <td className={td}>{r.officeName}</td>
-          <td className={num}>{r.serviceMonths}</td>
-          <td className={num}>{formatMoney(r.grossSalary)}</td>
-          <td className={`${num} font-semibold`}>{formatMoney(r.amount)}</td>
-          <td className={td}>
-            <ApplicationStatusBadge status={r.status} />
-          </td>
-        </tr>
-      ))}
-    </Grid>
+    <Dialog open={run !== null} title={run ? run.name : "Bonus"} size="xl" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+      {run && (
+        <div className="flex flex-col gap-3">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs sm:grid-cols-4">
+            <div><dt className="text-ink-muted">Office</dt><dd className="font-medium text-ink">{run.officeName}</dd></div>
+            <div><dt className="text-ink-muted">Bonus Date</dt><dd className="font-medium text-ink tabular-nums">{formatDate(run.bonusDate)}</dd></div>
+            <div><dt className="text-ink-muted">% of Gross</dt><dd className="font-medium text-ink tabular-nums">{run.percentOfGross}%</dd></div>
+            <div><dt className="text-ink-muted">Status</dt><dd><ApplicationStatusBadge status={run.status} /></dd></div>
+            <div><dt className="text-ink-muted">Employees</dt><dd className="font-medium text-ink tabular-nums">{run.employeeCount}</dd></div>
+            <div><dt className="text-ink-muted">Total Amount</dt><dd className="font-semibold text-ink tabular-nums">{formatMoney(run.totalAmount)}</dd></div>
+            <div><dt className="text-ink-muted">Min. Service</dt><dd className="font-medium text-ink tabular-nums">{run.minServiceMonths} months</dd></div>
+            <div><dt className="text-ink-muted">Created By</dt><dd className="font-medium text-ink">{run.createdByName ?? "—"}</dd></div>
+          </dl>
+          {lines.error ? (
+            <ErrorState message={lines.error.message} onRetry={lines.reload} />
+          ) : !lines.data ? (
+            <LoadingState label="Loading employees…" />
+          ) : (
+            <div className="max-h-[55vh] overflow-auto">
+              <Grid headers={["SL", "Employee Code", "Employee Name", "Office", "Service (months)", "Gross Salary", "Bonus Amount"]} loading={lines.loading}>
+                {lines.data.map((r, i) => (
+                  <tr key={r.id} className={TABLE.row}>
+                    <td className={`${num} text-ink-faint`}>{i + 1}</td>
+                    <td className={`${td} tabular-nums`}>{r.employeeCode}</td>
+                    <td className={`${td} whitespace-nowrap`}>{r.employeeName}</td>
+                    <td className={td}>{r.officeName}</td>
+                    <td className={num}>{r.serviceMonths}</td>
+                    <td className={num}>{formatMoney(r.grossSalary)}</td>
+                    <td className={`${num} font-semibold`}>{formatMoney(r.amount)}</td>
+                  </tr>
+                ))}
+              </Grid>
+            </div>
+          )}
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -114,6 +118,7 @@ function RunsTable({ rows, loading, onChanged }: { rows: BonusRunRow[]; loading:
   const toast = useToast();
   const [confirm, setConfirm] = useState<{ row: BonusRunRow; action: "reject" | "delete" } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<BonusRunRow | null>(null);
 
   async function act(row: BonusRunRow, action: "approve" | "reject" | "delete") {
     setBusy(true);
@@ -136,37 +141,24 @@ function RunsTable({ rows, loading, onChanged }: { rows: BonusRunRow[]; loading:
           <tr key={r.id} className={TABLE.row}>
             <td className={`${num} text-ink-faint`}>{i + 1}</td>
             <td className={`${td} px-1 py-1`}>
-              {r.status === "Pending" ? (
-                <div className="flex items-center justify-center gap-0.5">
-                  <Button variant="ghost" size="icon" className="hover:text-success" title="Approve" aria-label={`Approve ${r.name}`} disabled={busy} onClick={() => void act(r, "approve")}>
-                    <Check />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="hover:text-danger"
-                    title="Reject"
-                    aria-label={`Reject ${r.name}`}
-                    disabled={busy}
-                    onClick={() => setConfirm({ row: r, action: "reject" })}
-                  >
-                    <X />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="hover:text-danger"
-                    title="Delete"
-                    aria-label={`Delete ${r.name}`}
-                    disabled={busy}
-                    onClick={() => setConfirm({ row: r, action: "delete" })}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              ) : (
-                <span className="block text-center text-ink-faint">—</span>
-              )}
+              <div className="flex items-center justify-center gap-0.5">
+                <Button variant="ghost" size="icon" className="hover:text-primary" title="View" aria-label={`View ${r.name}`} onClick={() => setViewing(r)}>
+                  <Eye />
+                </Button>
+                {r.status === "Pending" && (
+                  <>
+                    <Button variant="ghost" size="icon" className="hover:text-success" title="Approve" aria-label={`Approve ${r.name}`} disabled={busy} onClick={() => void act(r, "approve")}>
+                      <Check />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="hover:text-danger" title="Reject" aria-label={`Reject ${r.name}`} disabled={busy} onClick={() => setConfirm({ row: r, action: "reject" })}>
+                      <X />
+                    </Button>
+                  </>
+                )}
+                <Button variant="ghost" size="icon" className="hover:text-danger" title="Delete" aria-label={`Delete ${r.name}`} disabled={busy} onClick={() => setConfirm({ row: r, action: "delete" })}>
+                  <Trash2 />
+                </Button>
+              </div>
             </td>
             <td className={`${td} whitespace-nowrap font-medium`}>{r.name}</td>
             <td className={td}>{r.officeName}</td>
@@ -185,12 +177,17 @@ function RunsTable({ rows, loading, onChanged }: { rows: BonusRunRow[]; loading:
       <ConfirmDialog
         open={confirm !== null}
         title={confirm?.action === "reject" ? "Reject bonus" : "Delete bonus"}
-        message={confirm && `${confirm.action === "reject" ? "Reject" : "Delete"} “${confirm.row.name}” (${formatMoney(confirm.row.totalAmount)} for ${confirm.row.employeeCount} employees)?`}
+        message={
+          confirm &&
+          `${confirm.action === "reject" ? "Reject" : "Delete"} “${confirm.row.name}” (${formatMoney(confirm.row.totalAmount)} for ${confirm.row.employeeCount} employees)?` +
+            (confirm.action === "delete" && confirm.row.status === "Approved" ? " It is already approved; it will also leave the bonus reports." : "")
+        }
         confirmLabel={confirm?.action === "reject" ? "Reject" : "Delete"}
         busy={busy}
         onConfirm={() => confirm && void act(confirm.row, confirm.action)}
         onClose={() => setConfirm(null)}
       />
+      <BonusLinesDialog run={viewing} onClose={() => setViewing(null)} />
     </>
   );
 }

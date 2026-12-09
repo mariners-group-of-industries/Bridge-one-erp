@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { businessUnitCookie } from "@/lib/auth/business-unit-scope";
 import { employeeScope, officeScope } from "@/features/hrm/shared/hr-access";
-import type { Actor } from "@/lib/auth/actor";
+import { canSeeOffice, officeFilter, type Actor } from "@/lib/auth/actor";
 
 const BU = "492c38ed-09e7-4b99-b62e-9401287f5f38";
 const req = (cookie?: string) => new Request("http://localhost/api/x", { headers: cookie ? { cookie } : {} });
@@ -25,6 +25,22 @@ describe("business unit switcher scope", () => {
     expect(officeScope(actor({ businessUnitScope: BU }))).toEqual({ businessUnitId: BU });
     expect(employeeScope(actor({ businessUnitScope: BU }))).toEqual({ office: { businessUnitId: BU } });
     expect(officeScope(actor({ companyScope: ["c1"], businessUnitScope: BU }))).toEqual({ businessUnit: { companyId: { in: ["c1"] } }, businessUnitId: BU });
+  });
+
+  it("limits HR office and employee scope to the offices in the user's User Permission", () => {
+    expect(officeScope(actor({ officeAccess: ["o1", "o2"] }))).toEqual({ id: { in: ["o1", "o2"] } });
+    expect(employeeScope(actor({ officeAccess: ["o1"] }))).toEqual({ office: { id: { in: ["o1"] } } });
+    expect(officeScope(actor({ businessUnitScope: BU, officeAccess: ["o1"] }))).toEqual({ businessUnitId: BU, id: { in: ["o1"] } });
+  });
+
+  it("filters lists by the asked office only when the user may see it", () => {
+    expect(officeFilter(actor())).toEqual({});
+    expect(officeFilter(actor(), "o9")).toEqual({ officeId: "o9" });
+    expect(officeFilter(actor({ officeAccess: ["o1"] }))).toEqual({ officeId: { in: ["o1"] } });
+    expect(officeFilter(actor({ officeAccess: ["o1"] }), "o1")).toEqual({ officeId: "o1" });
+    expect(officeFilter(actor({ officeAccess: ["o1"] }), "o9")).toEqual({ officeId: { in: [] } });
+    expect(canSeeOffice(actor({ officeAccess: ["o1"] }), "o9")).toBe(false);
+    expect(canSeeOffice(actor(), "o9")).toBe(true);
   });
 });
 

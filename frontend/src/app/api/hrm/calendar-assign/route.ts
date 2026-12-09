@@ -6,7 +6,7 @@ import { apiHandler, ok, parseJson } from "@/lib/api/handler";
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Employees for the grid, the filter options, and the days saved for them in the range (fromDate / toDate). */
-export const GET = apiHandler("employees:read", async (request) => {
+export const GET = apiHandler("employees:read", async (request, _context, actor) => {
   try {
     const { searchParams } = new URL(request.url);
     const office = searchParams.get("office")?.trim() || undefined;
@@ -20,7 +20,7 @@ export const GET = apiHandler("employees:read", async (request) => {
     const fromDate = searchParams.get("fromDate") ?? "";
     const toDate = searchParams.get("toDate") ?? "";
 
-    const data = await getCalendarAssignData({ office, department, departmentSection, designation, employeeId, search, page, limit });
+    const data = await getCalendarAssignData({ office, department, departmentSection, designation, employeeId, search, page, limit }, actor);
     const assignments = ISO_DAY.test(fromDate) && ISO_DAY.test(toDate) ? await loadCalendarDays(data.employees.map((e) => e.id), fromDate, toDate) : {};
 
     return NextResponse.json({

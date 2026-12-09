@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { inPickedUnit } from "@/lib/accounting/unit-scope";
 import { AppError } from "@/lib/api/errors";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
@@ -31,7 +32,7 @@ async function handlePATCH(
       where: { id },
       include: { lines: true },
     });
-    if (!voucher) {
+    if (!voucher || !(await inPickedUnit(actor, voucher.officeId))) {
       return NextResponse.json({ success: false, error: "Journal voucher not found" }, { status: 404 });
     }
 
@@ -149,13 +150,14 @@ async function handlePATCH(
 
 async function handleDELETE(
   _request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
+  actor: Actor
 ) {
   try {
     const { id } = await params;
     const prisma = db();
     const voucher = await prisma.journalVoucher.findUnique({ where: { id } });
-    if (!voucher) {
+    if (!voucher || !(await inPickedUnit(actor, voucher.officeId))) {
       return NextResponse.json({ success: false, error: "Voucher not found" }, { status: 404 });
     }
     if (voucher.status === "POSTED") {

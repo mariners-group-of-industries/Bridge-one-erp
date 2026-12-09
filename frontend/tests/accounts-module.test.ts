@@ -216,6 +216,17 @@ describe("Accounts Module PostgreSQL workflow & Dashboard Analytics", () => {
     expect(Number(cashAfterRev.currentBalance)).toBe(0);
   });
 
+  it("does not fill another business unit's bank balance from the bank account list", async () => {
+    const { officeA } = await seedOrgAndHierarchy();
+    // A bank account with money but no bank ledger balance anywhere.
+    await prisma.bankAccount.create({
+      data: { accountNumber: "OTHER-UNIT-1", bankName: "Prime Bank", branchName: "Gulshan", accountHolder: "Other Unit", currentBalance: 588113, openingBalance: 588113 },
+    });
+    // A unit picked in the top bar (its offices only): no bank ledger of its own means no bank money.
+    const unit = await computeAccountsDashboard(prisma, { allowedOfficeIds: [officeA.id], fromDate: "2026-11-01", toDate: "2026-11-12", year: 2026 });
+    expect(unit.cashAndEquivalent.cashAtBank).toBe(0);
+  });
+
   it("creates CoaPermission linked to real Employee & Account and enforces uniqueness", async () => {
     const { officeA } = await seedOrgAndHierarchy();
     const emp = await prisma.employee.create({

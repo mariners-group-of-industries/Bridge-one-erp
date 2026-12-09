@@ -22,8 +22,8 @@ export interface FilterOption {
   label: string;
 }
 
-/** ERP-login filter: one of the login roles, or employees without a login. */
-export const EMPLOYEE_USER_ROLE_FILTERS = ["ADMINISTRATOR", "MANAGER", "STAFF", "NONE"] as const;
+/** ERP-login filter: "NONE" = employees without a login; otherwise a User Role id (ERP Login › User Role). */
+export const EMPLOYEE_NO_LOGIN = "NONE";
 
 const emptyToUndefined = (value: unknown) => (typeof value === "string" && value.trim() === "" ? undefined : value);
 
@@ -46,7 +46,7 @@ export const employeeListQuerySchema = z.object({
   /** "yes" = has an ERP login, "no" = has none. */
   login: z.preprocess(emptyToUndefined, z.enum(["yes", "no"]).optional()),
   /** ERP login role; "NONE" = no ERP login. */
-  userRole: z.preprocess(emptyToUndefined, z.enum(EMPLOYEE_USER_ROLE_FILTERS).optional()),
+  userRole: z.preprocess(emptyToUndefined, z.union([z.literal(EMPLOYEE_NO_LOGIN), z.string().regex(UUID_PATTERN, { message: "Invalid user role." })]).optional()),
   joinedFrom: z.preprocess(emptyToUndefined, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: "Invalid date." }).optional()),
   joinedTo: z.preprocess(emptyToUndefined, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: "Invalid date." }).optional()),
   sort: z.preprocess(emptyToUndefined, z.enum(EMPLOYEE_SORT_FIELDS).default("employeeCode")),
@@ -72,7 +72,8 @@ export interface EmployeeListRow {
   terminationDate: string | null;
   mobile: string | null;
   employeeType: string | null;
-  userRole: EmployeeUserRole | null;
+  /** The User Role picked on the ERP Login (else the login's system role); null = no login. */
+  userRole: string | null;
   lastActionBy: string | null;
   lastActionAt: string;
   isActive: boolean;
@@ -93,6 +94,8 @@ export interface EmployeeList {
 
 export interface EmployeeFilterOptions {
   employeeTypes: string[];
+  /** User Roles (ERP Login › User Role) for the User Type filter. */
+  roles: FilterOption[];
   offices: FilterOption[];
   departments: string[];
   designations: string[];

@@ -12,7 +12,9 @@ import type { ApprovalCategory, ApprovalStageLoad, ApprovalSummary, PendingDocum
  * Multilayer Approval summary. Each source is one document type that goes
  * through approval: its statuses are bucketed into pending / approved /
  * rejected, and its pipeline (Approval Setup feature) is looked up by name.
- * A category is shown only when the user may view the page it is approved on.
+ * A category is shown only to the people who approve it: a stage approver or
+ * the super approver of its pipeline. A category with no pipeline set up is
+ * shown to holders of Approve on its page. Masters see every category.
  */
 
 interface StatusRow {
@@ -736,8 +738,41 @@ function tallyStages(current: Iterable<{ stageNo: number; name: string }>): Appr
   return [...byStage.values()].sort((a, b) => a.stageNo - b.stageNo);
 }
 
+/**
+ * Which categories the user approves in. Null means every category (master, or
+ * an actor without permission grants such as a system caller).
+ */
+async function approvableSourceIds(actor: Actor): Promise<Set<string> | null> {
+  if (actor.isMaster || !actor.grants) return null;
+  const grants = actor.grants;
+  const employeeIds = (await db().employee.findMany({ where: { userId: actor.id }, select: { id: true } })).map((e) => e.id);
+  const isMe = { OR: [{ userId: actor.id }, ...(employeeIds.length ? [{ employeeId: { in: employeeIds } }] : [])] };
+  const [configured, mine] = await Promise.all([
+    db().approvalPipeline.findMany({ select: { feature: true } }),
+    db().approvalPipeline.findMany({
+      where: {
+        OR: [
+          { superApproverUserId: actor.id },
+          ...(employeeIds.length ? [{ superApproverEmployeeId: { in: employeeIds } }] : []),
+          { stages: { some: { approvers: { some: isMe } } } },
+        ],
+      },
+      select: { feature: true },
+    }),
+  ]);
+  const expand = (rows: { feature: string }[]) => new Set(rows.flatMap((r) => [r.feature, ...featureAliases(r.feature)]));
+  const hasPipeline = expand(configured);
+  const approves = expand(mine);
+  return new Set(
+    SOURCES.filter((s) =>
+      s.pipelineFeature && hasPipeline.has(s.pipelineFeature) ? approves.has(s.pipelineFeature) : grantsAllow(grants, s.href, "approve"),
+    ).map((s) => s.id),
+  );
+}
+
 export async function getApprovalSummary(actor: Actor): Promise<ApprovalSummary> {
-  const visible = SOURCES.filter((s) => actor.isMaster || !actor.grants || grantsAllow(actor.grants, s.href, "view"));
+  const approvable = await approvableSourceIds(actor);
+  const visible = SOURCES.filter((s) => !approvable || approvable.has(s.id));
   const units = await scopedBusinessUnitIds(actor);
 
   const [pipelines, results] = await Promise.all([
@@ -826,7 +861,9 @@ export async function getApprovalSummary(actor: Actor): Promise<ApprovalSummary>
 /** Pending documents of one category, oldest first, for approving from the Multilayer Approval page. */
 export async function getPendingDocuments(actor: Actor, categoryId: string): Promise<PendingList> {
   const source = SOURCES.find((s) => s.id === categoryId);
-  if (!source || !(actor.isMaster || !actor.grants || grantsAllow(actor.grants, source.href, "view"))) throw notFound("Approval category");
+  if (!source) throw notFound("Approval category");
+  const approvable = await approvableSourceIds(actor);
+  if (approvable && !approvable.has(source.id)) throw notFound("Approval category");
   const units = await scopedBusinessUnitIds(actor);
   const docs = await source.oldest(units, LIST_LIMIT + 1, actor);
   return {

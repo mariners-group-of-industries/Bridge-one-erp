@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { customerBalances } from "@/features/sales/lib/receivables";
 import type { BusinessOverview, Named, SalesMonth, StockPoint } from "./overview.types";
+import { accountsInOffices, balancesFromVouchers } from "@/lib/accounting/unit-scope";
 
 /**
  * Home dashboard figures, computed only from what is stored: stock movements,
@@ -37,7 +38,11 @@ function rank(rows: Named[], top = 8): Named[] {
 /** The Home business overview is for the master account only; everyone else lands on My Dashboard. */
 export async function getBusinessOverview(actor: Actor): Promise<BusinessOverview> {
   if (!actor.isMaster) throw new AppError(403, "FORBIDDEN", "The business overview is available to the master account only.");
-  const unitScope: Prisma.BusinessUnitWhereInput = actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } };
+  // Only the business unit picked in the top bar; every unit under All Business Units.
+  const unitScope: Prisma.BusinessUnitWhereInput = {
+    ...(actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } }),
+    ...(actor.businessUnitScope ? { id: actor.businessUnitScope } : {}),
+  };
   const units = await db().businessUnit.findMany({ where: unitScope, select: { id: true } });
   const businessUnitId = { in: units.map((u) => u.id) };
 
@@ -109,12 +114,16 @@ export async function getBusinessOverview(actor: Actor): Promise<BusinessOvervie
   const listName = new Map(priceLists.map((p) => [p.id, p.name]));
   const priceListRows = priceRates.map((r) => ({ name: listName.get(r.priceListId) ?? "Price list", value: round(num(r._avg.rate)) })).sort((a, b) => b.value - a.value);
 
-  // ── Finance (Accounts readers only; accounts and budgets are company-wide) ──
+  // ── Finance (Accounts readers only) ──
   let finance: BusinessOverview["finance"] = null;
   if (actor.isMaster || actor.permissions.has("accounts:read")) {
+    // One business unit picked: its offices' budgets, and balances from its own offices' vouchers.
+    const offices = actor.businessUnitScope
+      ? (await db().office.findMany({ where: { businessUnitId: actor.businessUnitScope }, select: { id: true } })).map((o) => o.id)
+      : null;
     const [balances, budgets] = await Promise.all([
-      db().account.groupBy({ by: ["accountType"], where: { isGroup: false }, _sum: { currentBalance: true } }),
-      db().budget.aggregate({ _sum: { allocatedAmount: true, utilizedAmount: true, committedAmount: true, remainingAmount: true }, _count: { _all: true } }),
+      offices ? unitBalancesByType(offices) : db().account.groupBy({ by: ["accountType"], where: { isGroup: false }, _sum: { currentBalance: true } }),
+      db().budget.aggregate({ where: offices ? { officeId: { in: offices } } : {}, _sum: { allocatedAmount: true, utilizedAmount: true, committedAmount: true, remainingAmount: true }, _count: { _all: true } }),
     ]);
     const order = ["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"];
     finance = {
@@ -158,6 +167,20 @@ export async function getBusinessOverview(actor: Actor): Promise<BusinessOvervie
     trading: await tradingMonths(businessUnitId),
     sales: await salesInsights(businessUnitId.in),
   };
+}
+
+/** Account balances per account type from these offices' posted vouchers only (same shape as the groupBy). */
+async function unitBalancesByType(officeIds: string[]): Promise<{ accountType: string; _sum: { currentBalance: number } }[]> {
+  const [accounts, vouchers] = await Promise.all([
+    db().account.findMany({ where: { isGroup: false, ...accountsInOffices(officeIds) }, select: { id: true, accountType: true, currentBalance: true } }),
+    db().journalVoucher.findMany({
+      where: { officeId: { in: officeIds }, status: { in: ["POSTED", "APPROVED"] } },
+      select: { status: true, lines: { select: { accountId: true, debit: true, credit: true } } },
+    }),
+  ]);
+  const byType = new Map<string, number>();
+  for (const a of balancesFromVouchers(accounts, vouchers)) byType.set(a.accountType, (byType.get(a.accountType) ?? 0) + Number(a.currentBalance));
+  return [...byType].map(([accountType, currentBalance]) => ({ accountType, _sum: { currentBalance } }));
 }
 
 /** Sales by office this month, the best-selling items over 12 months and today's receivables. */

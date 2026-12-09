@@ -3582,6 +3582,8 @@ model ChequeBook {
   id                String   @id @default(uuid()) @db.Uuid
   bookName          String   @db.VarChar(150)
   bankAccountId     String?  @db.Uuid
+  /// Business unit that owns this record (top bar switcher); null = only under All Business Units.
+  businessUnitId       String?  @db.Uuid
   bankName          String   @db.VarChar(150)
   branchName        String?  @db.VarChar(150)
   accountNumber     String   @db.VarChar(50)
@@ -3596,6 +3598,7 @@ model ChequeBook {
 
   cheques ChequeIssue[]
 
+  @@index([businessUnitId])
   @@map("cheque_books")
 }
 
@@ -3604,6 +3607,8 @@ model ChequeIssue {
   chequeBookId       String?  @db.Uuid
   chequeNumber       String   @db.VarChar(50)
   bankAccountId      String?  @db.Uuid
+  /// Business unit that owns this record (top bar switcher); null = only under All Business Units.
+  businessUnitId       String?  @db.Uuid
   bankName           String   @db.VarChar(150)
   transactionNumber  String   @unique @db.VarChar(50)
   payeeName          String   @db.VarChar(150)
@@ -3619,6 +3624,7 @@ model ChequeIssue {
 
   chequeBook ChequeBook? @relation(fields: [chequeBookId], references: [id], onDelete: SetNull)
 
+  @@index([businessUnitId])
   @@map("cheque_issues")
 }
 
@@ -3634,9 +3640,12 @@ model ReceivedCheque {
   depositStatus String    @default("NOT_DEPOSITED") @db.VarChar(30)
   depositDate   DateTime? @db.Date
   remarks       String?   @db.VarChar(500)
+  /// Business unit that owns this record (top bar switcher); null = only under All Business Units.
+  businessUnitId       String?  @db.Uuid
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
+  @@index([businessUnitId])
   @@map("received_cheques")
 }
 
@@ -3706,6 +3715,8 @@ model BankAccount {
   currency             String   @default("BDT") @db.VarChar(10)
   glAccountId          String?  @db.Uuid
   glAccountName        String?  @db.VarChar(150)
+  /// Business unit that owns this record (top bar switcher); null = only under All Business Units.
+  businessUnitId       String?  @db.Uuid
   openingBalance       Decimal  @default(0) @db.Decimal(14, 2)
   currentBalance       Decimal  @default(0) @db.Decimal(14, 2)
   reconciliationStatus String   @default("RECONCILED") @db.VarChar(50)
@@ -3719,6 +3730,7 @@ model BankAccount {
   salesWallets     SalesWallet[]
   supplierPayments SupplierPayment[]
 
+  @@index([businessUnitId])
   @@map("bank_accounts")
 }
 

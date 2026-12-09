@@ -43,5 +43,9 @@ export function useCalendars() {
   /** The calendars an office may use: its own, every-office ones, Weekly Off and Holiday. */
   const forOffice = (officeName: string) => calendars.filter((c) => c.office === "All" || c.office === officeName);
 
-  return { calendars, byCode, forOffice, error, loading: !calendars.length && !error };
+  /** The calendar a code means for an employee of this office: the office's own first, then an every-office one (as the server saves it). */
+  const forCode = (code: string, officeName: string) =>
+    calendars.find((c) => c.shortCode === code && c.office === officeName) ?? calendars.find((c) => c.shortCode === code && c.office === "All");
+
+  return { calendars, byCode, forOffice, forCode, error, loading: !calendars.length && !error };
 }

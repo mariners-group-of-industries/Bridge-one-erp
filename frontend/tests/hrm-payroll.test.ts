@@ -7,7 +7,7 @@ vi.mock("@/lib/prisma/client", async () => {
 import { createBusinessUnit } from "@/features/configuration/business-config/company-profile/server/business-unit.service";
 import { saveCompany } from "@/features/configuration/business-config/company-profile/server/company.service";
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
-import { createBonus, createIncrement, decideBonus, decideIncrement, listBonusAdvice, listIncrements } from "@/features/hrm/compensation/server/compensation.service";
+import { createBonus, createIncrement, decideBonus, decideIncrement, deleteBonus, getBonusLines, listBonusRuns, listIncrements } from "@/features/hrm/compensation/server/compensation.service";
 import { decidePending, pendingApprovals, policyGrid } from "@/features/hrm/governance/server/governance.service";
 import { listPayroll, processPayroll, salarySheet, unprocessPayroll } from "@/features/hrm/payroll/server/payroll.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
@@ -87,10 +87,13 @@ describe("Bonus and increment", () => {
     const { id, employeeCount } = await createBonus(employee, { name: "Eid Bonus", bonusDate: "2026-10-01", percentOfGross: 50, minServiceMonths: 6 });
     // E-2 has only 0 months, E-3 no salary, E-4 has the salary on hold.
     expect(employeeCount).toBe(1);
-    expect(await listBonusAdvice(adminActor, "Pending")).toEqual([expect.objectContaining({ employeeCode: "E-1", amount: 15000, serviceMonths: 81 })]);
+    expect(await getBonusLines(adminActor, id)).toEqual([expect.objectContaining({ employeeCode: "E-1", amount: 15000, serviceMonths: 81, status: "Pending" })]);
     await decideBonus(adminActor, id, "Approved");
-    expect(await listBonusAdvice(adminActor, "Pending")).toEqual([]);
-    expect((await listBonusAdvice(adminActor, "Approved")).length).toBe(1);
+    expect(await listBonusRuns(adminActor, "Pending")).toEqual([]);
+    expect((await getBonusLines(adminActor, id))[0].status).toBe("Approved");
+    // An approved bonus can still be deleted, with its lines.
+    await deleteBonus(adminActor, id);
+    expect(await listBonusRuns(adminActor)).toEqual([]);
   });
 
   it("raises the salary when an increment is approved, and goes through Pending Approval", async () => {

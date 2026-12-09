@@ -9,8 +9,8 @@ import { saveCompany } from "@/features/configuration/business-config/company-pr
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import { createDevice, uploadPunches } from "@/features/configuration/gateways/attendance-device/server/attendance-device.service";
 import { getDailyAttendance } from "@/features/hrm/attendance/services/attendance.service";
-import { calendarDefinitions, loadCalendarDays, saveCalendarDays } from "@/features/hrm/calendar-assign/services/calendar-assign.service";
-import { createPolicyRecord } from "@/features/hrm/governance/server/policy-records.service";
+import { calendarDefinitions, getCalendarAssignData, loadCalendarDays, saveCalendarDays } from "@/features/hrm/calendar-assign/services/calendar-assign.service";
+import { createPolicyRecord, deletePolicyRecord, updatePolicyRecord } from "@/features/hrm/governance/server/policy-records.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
 
@@ -117,6 +117,22 @@ describe("calendar assign → attendance", () => {
     expect(await rows("2026-10-26", "2026-10-26", rahimId)).toEqual(["E-1 2026-10-26 Absent | General-G (G) | - - | No punch"]);
   });
 
+  it("puts Governance holidays into Calendar Assign, and takes them out again", async () => {
+    await saveCalendarDays(adminActor, { from: "2026-12-15", to: "2026-12-17", assignments: { [rahimId]: { "2026-12-15": "G", "2026-12-16": "G", "2026-12-17": "G" } } });
+    const group = await createPolicyRecord(adminActor, "holidays", { officeId, data: { name: "Dec", year: 2026, holidays: [{ date: "2026-12-16", title: "Victory Day", holidayType: "Public" }] } });
+    // The holiday replaces the assigned shift for everyone in the office, and shows on days with nothing saved.
+    expect(await loadCalendarDays([rahimId, karimId], "2026-12-15", "2026-12-17")).toEqual({
+      [rahimId]: { "2026-12-15": "G", "2026-12-16": "HOL", "2026-12-17": "G" },
+      [karimId]: { "2026-12-16": "HOL" },
+    });
+    expect(await rows("2026-12-16", "2026-12-16", rahimId)).toEqual(["E-1 2026-12-16 Holiday | Holiday | - - | Victory Day"]);
+    // Moving the holiday clears the old day and marks the new one.
+    await updatePolicyRecord(adminActor, group.id, { officeId, data: { name: "Dec", year: 2026, holidays: [{ date: "2026-12-17", title: "Victory Day", holidayType: "Public" }] } });
+    expect(await loadCalendarDays([rahimId], "2026-12-15", "2026-12-17")).toEqual({ [rahimId]: { "2026-12-15": "G", "2026-12-17": "HOL" } });
+    await deletePolicyRecord(adminActor, group.id);
+    expect(await loadCalendarDays([rahimId], "2026-12-15", "2026-12-17")).toEqual({ [rahimId]: { "2026-12-15": "G" } });
+  });
+
   it("rotates a rotational roster every N days", async () => {
     await createPolicyRecord(adminActor, "roster", { officeId, employeeId: rahimId, effectiveFrom: "2026-10-01", effectiveTo: "2026-10-06", data: { calendar: "Morning", pattern: "Rotational", nextCalendar: "General-G", rotateEveryDays: 2 } });
     const labels = (await getDailyAttendance({ ...filters("2026-10-01", "2026-10-07"), employeeId: rahimId })).records.map((r) => `${r.date} ${r.calendarName}`).sort();
@@ -141,5 +157,25 @@ describe("calendar assign → attendance", () => {
       "HOL Holiday --- grace -",
     ]);
     expect(list[0].office).toBe(officeInput.name);
+  });
+
+  it("keeps to the picked business unit: its employees and its calendars only", async () => {
+    // A second unit (like MOHS Group) with its own office, employee and "G" calendar.
+    const otherUnit = (await createBusinessUnit(adminActor, { ...businessUnitInput, name: "MOHS Group", email: "mohs@mariners.example" })).id;
+    const otherOffice = (await createOffice(adminActor, otherUnit, { ...officeInput, name: "MOHS-HO", email: "mohs-ho@mariners.example" })).id;
+    await testPrisma().employee.create({ data: { officeId: otherOffice, employeeCode: "M-1", attendanceId: "901", name: "Mizan", joiningDate: new Date("2024-01-01") } });
+    await createPolicyRecord(adminActor, "calendar-setup", { officeId: otherOffice, data: { name: "MOHS ECO", shortCode: "G", startTime: "09:00", endTime: "18:00", minWorkHours: 8, graceTime: "09:20", lastStartTime: "12:00" } });
+    await createPolicyRecord(adminActor, "calendar-setup", { officeId, data: { name: "Field Forces- G", shortCode: "FF-G", startTime: "07:45", endTime: "18:00", minWorkHours: 10, graceTime: "08:05", lastStartTime: "11:00" } });
+
+    const mohs = { ...adminActor, businessUnitScope: otherUnit };
+    const data = await getCalendarAssignData({}, mohs);
+    expect(data.employees.map((e) => e.employeeCode)).toEqual(["M-1"]);
+    expect(data.options.offices).toEqual(["MOHS-HO"]);
+    expect(data.options.employeeOptions.map((e) => e.employeeCode)).toEqual(["M-1"]);
+    const calendars = await calendarDefinitions(mohs);
+    expect(calendars.map((c) => `${c.shortCode} ${c.calendarName} ${c.office}`)).toEqual(["G MOHS ECO MOHS-HO", "OFF Weekly Off All", "HOL Holiday All"]);
+
+    // Under All Business Units everything is listed.
+    expect((await getCalendarAssignData({}, adminActor)).employees).toHaveLength(3);
   });
 });

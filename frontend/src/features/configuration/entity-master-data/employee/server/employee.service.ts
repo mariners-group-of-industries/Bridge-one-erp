@@ -1,7 +1,9 @@
 import { assertAttendanceIdFree, nextAttendanceId, queueEmployeeOnDevices } from "@/features/configuration/gateways/attendance-device/server/device-users.service";
 import type { Prisma } from "@/generated/prisma/client";
-import { actorUserId, type Actor } from "@/lib/auth/actor";
+import { actorUserId, canSeeOffice, type Actor } from "@/lib/auth/actor";
+import { notFound } from "@/lib/api/errors";
 import { db } from "@/lib/prisma/client";
+import { employeeScope } from "@/features/hrm/shared/hr-access";
 import type {
   CreateEmployeeInput,
   CreateEmployeeResult,
@@ -11,14 +13,11 @@ import type {
   EmployeeListQuery,
   EmployeeListRow,
 } from "../schemas/employee.schema";
+import { EMPLOYEE_NO_LOGIN, USER_ROLE_LABELS } from "../schemas/employee.schema";
 
+/** Companies, the top bar's business unit, and the offices in the user's User Permission. */
 function scopeWhere(actor: Actor): Prisma.EmployeeWhereInput {
-  if (actor.businessUnitScope) {
-    return { office: { businessUnitId: actor.businessUnitScope } };
-  }
-  return actor.companyScope === "ALL"
-    ? {}
-    : { office: { businessUnit: { companyId: { in: [...actor.companyScope] } } } };
+  return employeeScope(actor);
 }
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
@@ -53,7 +52,7 @@ const rowSelect = {
   isActive: true,
   updatedAt: true,
   office: { select: { name: true, businessUnit: { select: { dateFormat: true } } } },
-  user: { select: { phone: true, role: true } },
+  user: { select: { phone: true, role: true, dynamicRole: { select: { name: true } } } },
   updatedBy: { select: { name: true } },
 } satisfies Prisma.EmployeeSelect;
 
@@ -72,7 +71,8 @@ function toRow(record: RowRecord): EmployeeListRow {
     terminationDate: record.terminationDate ? dateOnly(record.terminationDate) : null,
     mobile: record.user?.phone ?? null,
     employeeType: record.employeeType,
-    userRole: record.user?.role ?? null,
+    // The role picked in ERP Login › User Role; the built-in system role only when none was picked.
+    userRole: record.user ? (record.user.dynamicRole?.name ?? USER_ROLE_LABELS[record.user.role]) : null,
     lastActionBy: record.updatedBy?.name ?? null,
     lastActionAt: record.updatedAt.toISOString(),
     isActive: record.isActive,
@@ -86,7 +86,7 @@ function sortOrder(sort: EmployeeListQuery["sort"], order: EmployeeListQuery["or
     case "office":
       return { office: { name: order } };
     case "userRole":
-      return { user: { role: order } };
+      return { user: { dynamicRole: { name: order } } };
     case "attendanceId":
     case "designation":
     case "department":
@@ -139,7 +139,7 @@ export async function listEmployees(actor: Actor, query: EmployeeListQuery): Pro
       query.department ? { department: query.department } : {},
       query.designation ? { designation: query.designation } : {},
       query.login ? { user: query.login === "yes" ? { isNot: null } : { is: null } } : {},
-      query.userRole ? { user: query.userRole === "NONE" ? { is: null } : { is: { role: query.userRole } } } : {},
+      query.userRole ? { user: query.userRole === EMPLOYEE_NO_LOGIN ? { is: null } : { is: { roleId: query.userRole } } } : {},
       query.joinedFrom ? { joiningDate: { gte: new Date(`${query.joinedFrom}T00:00:00.000Z`) } } : {},
       query.joinedTo ? { joiningDate: { lte: new Date(`${query.joinedTo}T00:00:00.000Z`) } } : {},
     ],
@@ -170,7 +170,7 @@ export async function listEmployees(actor: Actor, query: EmployeeListQuery): Pro
 
 export async function employeeFilterOptions(actor: Actor): Promise<EmployeeFilterOptions> {
   const scope = scopeWhere(actor);
-  const [types, departments, designations, offices] = await Promise.all([
+  const [types, departments, designations, offices, roles] = await Promise.all([
     db().employee.findMany({ where: { AND: [scope, { employeeType: { not: null } }] }, distinct: ["employeeType"], select: { employeeType: true }, orderBy: { employeeType: "asc" } }),
     db().employee.findMany({ where: { AND: [scope, { department: { not: null } }] }, distinct: ["department"], select: { department: true }, orderBy: { department: "asc" } }),
     db().employee.findMany({ where: { AND: [scope, { designation: { not: null } }] }, distinct: ["designation"], select: { designation: true }, orderBy: { designation: "asc" } }),
@@ -180,6 +180,7 @@ export async function employeeFilterOptions(actor: Actor): Promise<EmployeeFilte
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    db().role.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   const values = (rows: Record<string, string | null>[], key: string) => rows.flatMap((row) => (row[key] ? [row[key]!] : []));
   return {
@@ -187,6 +188,7 @@ export async function employeeFilterOptions(actor: Actor): Promise<EmployeeFilte
     departments: values(departments, "department"),
     designations: values(designations, "designation"),
     offices: offices.map((o) => ({ value: o.id, label: o.name })),
+    roles: roles.map((r) => ({ value: r.id, label: r.name })),
   };
 }
 
@@ -205,7 +207,10 @@ export async function employeeFormOptions(actor: Actor): Promise<EmployeeFormOpt
   const [offices, designations, hrPositions, departments, departmentSections, employeeTypes, serviceCategories, employeePolicies, supervisors, lineManagers, activeEmployees, productionSections] =
     await Promise.all([
       db().office.findMany({
-        where: actor.companyScope === "ALL" ? {} : { businessUnit: { companyId: { in: [...actor.companyScope] } } },
+        where: {
+          ...(actor.companyScope === "ALL" ? {} : { businessUnit: { companyId: { in: [...actor.companyScope] } } }),
+          ...(actor.officeAccess ? { id: { in: [...actor.officeAccess] } } : {}),
+        },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       }),
@@ -251,6 +256,7 @@ export async function employeeFormOptions(actor: Actor): Promise<EmployeeFormOpt
  */
 export async function createEmployee(actor: Actor, input: CreateEmployeeInput): Promise<CreateEmployeeResult> {
   const toDate = (s?: string) => (s ? new Date(s) : undefined);
+  if (!canSeeOffice(actor, input.officeId)) throw notFound("Office");
   return db().$transaction(async (tx) => {
   const typed = input.attendanceId?.trim();
   if (typed) await assertAttendanceIdFree(tx, typed);

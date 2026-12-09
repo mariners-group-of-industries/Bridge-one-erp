@@ -1,11 +1,11 @@
 import { Prisma } from "@/generated/prisma/client";
 import { badRequest, conflict, notFound } from "@/lib/api/errors";
-import { canOn, assertCompanyAccess, type Actor } from "@/lib/auth/actor";
+import { canOn, assertCompanyAccess, canSeeOffice, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { customerLedger } from "../../lib/receivables";
-import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds, officeFilter } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
 import { companyDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
@@ -102,7 +102,7 @@ export async function listApprovedOrders(actor: Actor, raw: unknown): Promise<Ap
       businessUnitId: { in: unitIds },
       status: "APPROVED",
       ...(await customerInArea(actor)),
-      ...(query.officeId ? { officeId: query.officeId } : {}),
+      ...officeFilter(actor, query.officeId),
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
       ...(dateRange(query.from, query.to) ? { orderDate: dateRange(query.from, query.to) } : {}),
@@ -178,11 +178,12 @@ export async function listApprovedOrders(actor: Actor, raw: unknown): Promise<Ap
 async function loadOrderForAccess(actor: Actor, orderId: string) {
   const order = await db().salesOrder.findUnique({
     where: { id: orderId },
-    select: { businessUnitId: true, customerId: true, businessUnit: { select: { companyId: true } } },
+    select: { businessUnitId: true, customerId: true, officeId: true, businessUnit: { select: { companyId: true } } },
   });
   if (!order) throw notFound("Sales order");
   assertCompanyAccess(actor, order.businessUnit.companyId, "Sales order");
   await assertCustomerInArea(actor, order.customerId, "Sales order");
+  if (!canSeeOffice(actor, order.officeId)) throw notFound("Sales order");
   return order;
 }
 
@@ -343,7 +344,7 @@ export async function listDeliveries(actor: Actor, raw: unknown): Promise<Delive
   const where: Prisma.SalesDeliveryWhereInput = {
     businessUnitId: { in: unitIds },
     ...(await customerInArea(actor)),
-    officeId: query.officeId ? query.officeId : { not: null },
+    officeId: officeFilter(actor, query.officeId).officeId ?? { not: null },
     status: query.deleted ? "CANCELLED" : "SUBMITTED",
     ...(query.deliveryType ? { deliveryType: query.deliveryType } : {}),
     ...(query.confirmation ? { confirmation: query.confirmation } : {}),
@@ -634,6 +635,7 @@ async function loadDelivery(actor: Actor, id: string): Promise<DeliveryRecord> {
   if (!record || !record.officeId) throw notFound("Delivery");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Delivery");
   await assertCustomerInArea(actor, record.customerId, "Delivery");
+  if (!canSeeOffice(actor, record.officeId)) throw notFound("Delivery");
   return record;
 }
 
