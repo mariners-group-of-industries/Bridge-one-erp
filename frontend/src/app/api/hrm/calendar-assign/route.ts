@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getCalendarAssignData, loadCalendarDays, loadOffDays, saveCalendarDays } from "@/features/hrm/calendar-assign/services/calendar-assign.service";
+import { getCalendarAssignData, loadCalendarDays, loadLastActions, loadOffDays, saveCalendarDays } from "@/features/hrm/calendar-assign/services/calendar-assign.service";
 import { apiHandler, ok, parseJson } from "@/lib/api/handler";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -9,7 +9,8 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const GET = apiHandler("employees:read", async (request, _context, actor) => {
   try {
     const { searchParams } = new URL(request.url);
-    const office = searchParams.get("office")?.trim() || undefined;
+    // ?office may repeat: several offices.
+    const offices = searchParams.getAll("office").map((o) => o.trim()).filter(Boolean);
     const department = searchParams.get("department")?.trim() || undefined;
     const departmentSection = searchParams.get("departmentSection")?.trim() || undefined;
     const designation = searchParams.get("designation")?.trim() || undefined;
@@ -20,10 +21,14 @@ export const GET = apiHandler("employees:read", async (request, _context, actor)
     const fromDate = searchParams.get("fromDate") ?? "";
     const toDate = searchParams.get("toDate") ?? "";
 
-    const data = await getCalendarAssignData({ office, department, departmentSection, designation, employeeId, search, page, limit }, actor);
+    const data = await getCalendarAssignData({ offices, department, departmentSection, designation, employeeId, search, page, limit }, actor);
     const ids = data.employees.map((e) => e.id);
     const inRange = ISO_DAY.test(fromDate) && ISO_DAY.test(toDate);
-    const [assignments, offDays] = inRange ? await Promise.all([loadCalendarDays(ids, fromDate, toDate), loadOffDays(ids, fromDate, toDate)]) : [{}, {}];
+    const [assignments, offDays, lastActions] = await Promise.all([
+      inRange ? loadCalendarDays(ids, fromDate, toDate) : {},
+      inRange ? loadOffDays(ids, fromDate, toDate) : {},
+      loadLastActions(ids),
+    ]);
 
     return NextResponse.json({
       success: true,
@@ -32,6 +37,8 @@ export const GET = apiHandler("employees:read", async (request, _context, actor)
       assignments,
       /** Weekly off days per employee (HR Governance › Off Day; Friday without a rule). */
       offDays,
+      /** Who last changed each employee's calendar, and when. */
+      lastActions,
       pagination: data.pagination,
       totalCount: data.pagination.total,
     });

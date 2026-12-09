@@ -21,7 +21,8 @@ export interface CalendarAssignMeta {
 }
 
 export interface CalendarAssignParams {
-  office?: string;
+  /** Office names; empty = every office in scope. */
+  offices?: string[];
   department?: string;
   departmentSection?: string;
   designation?: string;
@@ -103,7 +104,7 @@ export async function getCalendarAssignData(params?: CalendarAssignParams, actor
 
   // 2. Build where filter for real employees
   const where: any = { ...inScope, isActive: true };
-  if (params?.office) where.office = { name: params.office };
+  if (params?.offices?.length) where.office = { name: { in: params.offices } };
   if (params?.department) where.department = params.department;
   if (params?.departmentSection) where.departmentSection = params.departmentSection;
   if (params?.designation) where.designation = params.designation;
@@ -284,6 +285,18 @@ export async function loadCalendarDays(employeeIds: string[], from: string, to: 
     }
   }
   return grid;
+}
+
+/** Who last changed each employee's Calendar Assign days, and when: employeeId → { by, at }. */
+export async function loadLastActions(employeeIds: string[]): Promise<Record<string, { by: string | null; at: string }>> {
+  if (!employeeIds.length) return {};
+  const rows = await db().employeeCalendarDay.findMany({
+    where: { employeeId: { in: employeeIds } },
+    distinct: ["employeeId"],
+    orderBy: [{ employeeId: "asc" }, { updatedAt: "desc" }],
+    select: { employeeId: true, updatedByName: true, updatedAt: true },
+  });
+  return Object.fromEntries(rows.map((r) => [r.employeeId, { by: r.updatedByName, at: r.updatedAt.toISOString() }]));
 }
 
 /** The weekly off days (HR Governance › Off Day; Friday without a rule) of these employees: employeeId → dates. */

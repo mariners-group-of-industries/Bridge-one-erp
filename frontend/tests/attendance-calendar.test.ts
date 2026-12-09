@@ -9,7 +9,7 @@ import { saveCompany } from "@/features/configuration/business-config/company-pr
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import { createDevice, uploadPunches } from "@/features/configuration/gateways/attendance-device/server/attendance-device.service";
 import { getDailyAttendance } from "@/features/hrm/attendance/services/attendance.service";
-import { calendarDefinitions, getCalendarAssignData, loadCalendarDays, loadOffDays, saveCalendarDays } from "@/features/hrm/calendar-assign/services/calendar-assign.service";
+import { calendarDefinitions, getCalendarAssignData, loadCalendarDays, loadLastActions, loadOffDays, saveCalendarDays } from "@/features/hrm/calendar-assign/services/calendar-assign.service";
 import { createPolicyRecord, deletePolicyRecord, updatePolicyRecord } from "@/features/hrm/governance/server/policy-records.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
@@ -186,5 +186,14 @@ describe("calendar assign → attendance", () => {
 
     // Under All Business Units everything is listed.
     expect((await getCalendarAssignData({}, adminActor)).employees).toHaveLength(3);
+    // Several offices can be picked at once.
+    expect((await getCalendarAssignData({ offices: [officeInput.name, "MOHS-HO"] }, adminActor)).employees).toHaveLength(3);
+    expect((await getCalendarAssignData({ offices: ["MOHS-HO"] }, adminActor)).employees.map((e) => e.employeeCode)).toEqual(["M-1"]);
+  });
+
+  it("shows who last changed each employee's calendar, and when", async () => {
+    expect(await loadLastActions([rahimId])).toEqual({});
+    await saveCalendarDays({ ...adminActor, name: "Sabbir Sharon" }, { from: "2026-12-01", to: "2026-12-01", assignments: { [rahimId]: { "2026-12-01": "G" } } });
+    expect(await loadLastActions([rahimId, karimId])).toEqual({ [rahimId]: { by: "Sabbir Sharon", at: expect.any(String) } });
   });
 });

@@ -1,15 +1,9 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import {
-  ChevronDown,
-  Eraser,
-  Info,
-  RefreshCw,
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowRight, ChevronDown, Eraser, RefreshCw } from "lucide-react";
 import type { CalendarDefinition, EmployeeRosterItem, RosterGridData } from "../types";
 import { useCalendars } from "../use-calendars";
-import { CalendarQuickDetails } from "./CalendarQuickDetails";
 
 interface DateInfo {
   dateStr: string; // YYYY-MM-DD
@@ -19,19 +13,18 @@ interface DateInfo {
   isWeekend: boolean;
 }
 
+/** Who last changed an employee's calendar, and when (ISO). */
+export type LastActions = Record<string, { by: string | null; at: string }>;
+
 interface DynamicCalendarGridProps {
   employees: EmployeeRosterItem[];
   dates: DateInfo[];
   gridData: RosterGridData;
+  lastActions: LastActions;
   onCellChange: (employeeId: string, dateStr: string, newShiftCode: string) => void;
   onColumnBulkAssign: (dateStr: string, calendar: CalendarDefinition) => void;
-  /** Row-wise assign: one shift on every date of one employee (optionally skipping weekends). */
+  /** Row-wise assign: one shift on every date of one employee (optionally skipping off days). */
   onRowBulkAssign: (employeeId: string, shiftCode: string, skipWeekends: boolean) => void;
-  /** Whether a date is a weekly off day for this employee (HR Governance › Off Day). */
-  isOffDay: (employeeId: string, dateStr: string) => boolean;
-  selectedEmployeeIds: Set<string>;
-  onToggleSelectAll: () => void;
-  onToggleSelectEmployee: (id: string) => void;
   onLoadMore?: () => void;
   isLoadingMore?: boolean;
   hasMore?: boolean;
@@ -40,17 +33,27 @@ interface DynamicCalendarGridProps {
   readOnly?: boolean;
 }
 
+/** "17-10-2026 09:52 AM", Dhaka time. */
+const actionTime = (iso: string) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true })
+      .formatToParts(new Date(iso))
+      .map((p) => [p.type, p.value]),
+  );
+  return `${parts.day}-${parts.month}-${parts.year} ${parts.hour}:${parts.minute} ${String(parts.dayPeriod ?? "").toUpperCase()}`;
+};
+
+const TH = "bg-grid-head px-3 py-2 text-center text-[13px] font-semibold text-grid-head-ink border-r border-grid-line whitespace-nowrap";
+const TD = "bg-surface px-3 py-2 text-center text-[13px] text-ink border-r border-grid-line whitespace-nowrap";
+
 export function DynamicCalendarGrid({
   employees,
   dates,
   gridData,
+  lastActions,
   onCellChange,
   onColumnBulkAssign,
   onRowBulkAssign,
-  isOffDay,
-  selectedEmployeeIds,
-  onToggleSelectAll,
-  onToggleSelectEmployee,
   onLoadMore,
   isLoadingMore = false,
   hasMore = false,
@@ -61,39 +64,24 @@ export function DynamicCalendarGrid({
   // Column assign offers only the calendars the offices in view may use.
   const officesInView = new Set(employees.map((e) => e.officeName));
   const columnCalendars = calendars.filter((c) => c.office === "All" || officesInView.has(c.office));
-  // Active cell popover state
-  const [activeCell, setActiveCell] = useState<{
-    employeeId: string;
 
-    dateStr: string;
-  } | null>(null);
-
-  // Column (date) bulk-assign menu: anchored to the date's arrow and drawn above the
-  // table (position: fixed), like the row menu, so the scroll area can never clip it.
+  // Column (date) and row (employee) assign menus: anchored to their arrow and drawn
+  // above the table (position: fixed), so the scroll area can never clip them.
   const [colMenu, setColMenu] = useState<{ dateStr: string; top: number; left: number } | null>(null);
-  const activeColMenu = colMenu?.dateStr ?? null;
+  const [rowMenu, setRowMenu] = useState<{ employeeId: string; top: number; left: number } | null>(null);
+  const [rowSkipWeekends, setRowSkipWeekends] = useState(true);
+  const rowMenuEmployee = rowMenu ? employees.find((e) => e.id === rowMenu.employeeId) : undefined;
+  const popoverRef = useRef<HTMLDivElement>(null);
 
   const openColMenu = (dateStr: string, button: HTMLElement) => {
-    setActiveCell(null);
     setRowMenu(null);
     if (colMenu?.dateStr === dateStr) return setColMenu(null);
     const rect = button.getBoundingClientRect();
     const width = 224;
-    setColMenu({
-      dateStr,
-      left: Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8)),
-      top: rect.bottom + 4,
-    });
+    setColMenu({ dateStr, left: Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8)), top: rect.bottom + 4 });
   };
 
-  // Row (employee) bulk-assign menu: anchored to the row's Assign button and drawn
-  // above the table (position: fixed), so the scroll area can never clip it.
-  const [rowMenu, setRowMenu] = useState<{ employeeId: string; top: number; left: number } | null>(null);
-  const [rowSkipWeekends, setRowSkipWeekends] = useState(true);
-  const rowMenuEmployee = rowMenu ? employees.find((e) => e.id === rowMenu.employeeId) : undefined;
-
   const openRowMenu = (employeeId: string, button: HTMLElement) => {
-    setActiveCell(null);
     setColMenu(null);
     if (rowMenu?.employeeId === employeeId) return setRowMenu(null);
     const rect = button.getBoundingClientRect();
@@ -106,7 +94,7 @@ export function DynamicCalendarGrid({
     });
   };
 
-  // A fixed menu would drift from its row when the page scrolls or resizes: close it instead.
+  // A fixed menu would drift from its arrow when the page scrolls or resizes: close it instead.
   useEffect(() => {
     if (!rowMenu && !colMenu) return;
     const close = () => {
@@ -121,15 +109,11 @@ export function DynamicCalendarGrid({
     };
   }, [rowMenu, colMenu]);
 
-  const popoverRef = useRef<HTMLDivElement>(null);
-
-  // Close popover on outside click
+  // Close the menus on an outside click (the arrows toggle their own menu).
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      // The Assign buttons toggle their own menu.
       if ((e.target as Element | null)?.closest?.("[data-row-assign], [data-col-assign]")) return;
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setActiveCell(null);
         setColMenu(null);
         setRowMenu(null);
       }
@@ -138,391 +122,141 @@ export function DynamicCalendarGrid({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const allSelected =
-    employees.length > 0 && employees.every((e) => selectedEmployeeIds.has(e.id));
-  const someSelected =
-    employees.some((e) => selectedEmployeeIds.has(e.id)) && !allSelected;
+  const arrowButton = (active: boolean) =>
+    `inline-flex size-7 items-center justify-center rounded transition-colors ${active ? "bg-primary text-white" : "text-ink hover:bg-hover hover:text-primary"}`;
 
   return (
     <div className="space-y-3">
-      {/* Shift Legend Chips */}
-      <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface p-2.5 text-xs">
-        <span className="font-semibold text-ink flex items-center gap-1.5 pr-2 border-r border-line">
-          <Info className="size-3.5 text-primary" /> Shift Legend:
-        </span>
-        {calendars.map((c) => (
-          <div
-            key={c.id}
-            className="flex items-center gap-1.5 rounded-full border border-line bg-canvas px-2.5 py-0.5"
-            title={`${c.calendarName} (${c.startTime} - ${c.endTime}) - Office: ${c.office}`}
-          >
-            <span
-              className={`inline-flex items-center justify-center size-5 rounded text-[11px] font-bold border ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}
-            >
-              {c.shortCode}
-            </span>
-            <span className="text-[12px] font-medium text-ink">{c.calendarName}</span>
-            {c.startTime !== "-" && (
-              <span className="text-[11px] text-ink-faint">
-                ({c.startTime.replace(" AM", "a").replace(" PM", "p")} - {c.endTime.replace(" AM", "a").replace(" PM", "p")})
-              </span>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {/* Matrix Table with sticky headers and sticky left columns */}
       <div
         onScroll={(e) => {
-          if (rowMenu) setRowMenu(null);
-          if (colMenu) setColMenu(null);
           if (!hasMore || isLoadingMore || !onLoadMore) return;
           const el = e.currentTarget;
-          if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) {
-            onLoadMore();
-          }
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) onLoadMore();
         }}
-        className="relative overflow-x-auto rounded-md border border-grid-line bg-surface shadow-xs max-h-[600px] overflow-y-auto"
+        className="relative max-h-[620px] overflow-auto rounded-md border border-grid-line bg-surface"
       >
-        <table className="w-full text-left border-collapse text-xs">
-
-          <thead className="sticky top-0 z-30 bg-grid-head text-grid-head-ink border-b-2 border-grid-head-rule shadow-xs">
+        <table className="w-full border-collapse text-left">
+          <thead className="sticky top-0 z-30">
             <tr>
-              {/* Checkbox column */}
-              <th className="sticky left-0 z-40 bg-grid-head px-2.5 py-2.5 w-10 text-center border-r border-grid-line">
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  ref={(el) => {
-                    if (el) el.indeterminate = someSelected;
-                  }}
-                  onChange={onToggleSelectAll}
-                  className="size-3.5 rounded border-grid-line text-primary focus:ring-primary accent-primary cursor-pointer"
-                  title="Select All Employees"
-                />
-              </th>
-
-              {/* Row-wise assign */}
-              <th className="sticky left-10 z-40 bg-grid-head px-1.5 py-2.5 w-[76px] min-w-[76px] text-center font-bold border-r border-grid-line" title="Assign one shift to every date of an employee">
-                Row
-              </th>
-
-              {/* SL # */}
-              <th className="sticky left-[116px] z-40 bg-grid-head px-2 py-2.5 w-12 text-center font-bold border-r border-grid-line">
-                SL
-              </th>
-
-              {/* Employee ID */}
-              <th className="sticky left-[164px] z-40 bg-grid-head px-3 py-2.5 min-w-[110px] font-bold border-r border-grid-line">
-                Emp. Code
-              </th>
-
-              {/* Employee Name */}
-              <th className="sticky left-[274px] z-40 bg-grid-head px-3 py-2.5 min-w-[190px] font-bold border-r border-grid-line">
-                Employee Name
-              </th>
-
-              {/* Designation & Office */}
-              <th className="sticky left-[464px] z-40 bg-grid-head px-3 py-2.5 min-w-[200px] font-bold border-r-2 border-primary/40 shadow-[4px_0_6px_-2px_rgba(0,0,0,0.06)]">
-                Office & Designation
-              </th>
-
-              {/* Dynamic Date Columns */}
+              <th rowSpan={2} className={`${TH} sticky left-0 z-40 w-[64px] min-w-[64px]`}>SL</th>
+              <th rowSpan={2} className={`${TH} sticky left-[64px] z-40 w-[140px] min-w-[140px]`}>Employee ID</th>
+              <th rowSpan={2} className={`${TH} sticky left-[204px] z-40 w-[160px] min-w-[160px]`}>Employee</th>
+              <th rowSpan={2} className={`${TH} min-w-[160px]`}>Designation</th>
+              <th rowSpan={2} className={`${TH} min-w-[160px]`}>Last Action By</th>
+              <th rowSpan={2} className={`${TH} min-w-[170px]`}>Last Action Time</th>
+              <th rowSpan={2} className={`${TH} w-[60px] min-w-[60px]`} aria-label="Assign a row" />
               {dates.map((date) => (
-                <th
-                  key={date.dateStr}
-                  className={`px-1.5 py-2 text-center min-w-[42px] border-r border-grid-line select-none ${
-                    date.isWeekend
-                      ? "bg-red-50/90 text-red-700 dark:bg-red-950/40 dark:text-red-300 font-bold"
-                      : "bg-grid-head text-grid-head-ink font-semibold"
-                  }`}
-                >
-                  <div className="flex flex-col items-center justify-center leading-tight">
-                    <span className="text-[11px] uppercase font-bold tracking-tight">
-                      {date.dayName}
-                    </span>
-                    <span className="text-xs font-extrabold">{date.dayNum}</span>
-                  </div>
-
-                  {/* Column-wise assign: one shift for this date to every employee */}
+                <th key={date.dateStr} className={`${TH} min-w-[115px] leading-tight`}>
+                  {date.dayNum}-{Number(date.dateStr.slice(5, 7))}
+                  <br />
+                  {date.dayName}
+                </th>
+              ))}
+            </tr>
+            <tr>
+              {dates.map((date) => (
+                <th key={date.dateStr} className="border-r border-b border-grid-line bg-surface px-1 py-1.5 text-center">
                   {!readOnly && (
                     <button
                       type="button"
                       onClick={(e) => openColMenu(date.dateStr, e.currentTarget)}
                       data-col-assign
                       aria-haspopup="menu"
-                      aria-expanded={activeColMenu === date.dateStr}
+                      aria-expanded={colMenu?.dateStr === date.dateStr}
                       aria-label={`Assign one shift to every employee on ${date.dateStr}`}
                       title={`Assign one shift to every employee on ${date.dateStr}`}
-                      className={`mx-auto mt-1 flex size-6 items-center justify-center rounded border transition-colors ${
-                        activeColMenu === date.dateStr
-                          ? "border-primary bg-primary text-white"
-                          : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
-                      }`}
+                      className={arrowButton(colMenu?.dateStr === date.dateStr)}
                     >
-                      <ChevronDown className="size-3.5" aria-hidden="true" />
+                      <ArrowDown className="size-4" aria-hidden="true" />
                     </button>
                   )}
                 </th>
               ))}
-
-              {/* Summary Columns */}
-              <th className="px-2.5 py-2.5 text-center min-w-[50px] font-bold bg-grid-head border-r border-grid-line">
-                Work
-              </th>
-              <th className="px-2.5 py-2.5 text-center min-w-[50px] font-bold bg-grid-head">
-                Off
-              </th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-grid-line">
+          <tbody>
             {employees.length === 0 ? (
               <tr>
-                <td
-                  colSpan={dates.length + 8}
-                  className="py-12 text-center text-ink-muted text-sm font-medium"
-                >
+                <td colSpan={dates.length + 7} className="py-12 text-center text-sm font-medium text-ink-muted">
                   No employees found matching the filter criteria.
                 </td>
               </tr>
             ) : (
               employees.map((emp, index) => {
                 const empGrid = gridData[emp.id] || {};
-                const isSelected = selectedEmployeeIds.has(emp.id);
-
-                // Calculate summary for this employee
-                let workCount = 0;
-                let offCount = 0;
-                dates.forEach((d) => {
-                  const code = empGrid[d.dateStr];
-                  if (code === "OFF" || code === "HOL") {
-                    offCount++;
-                  } else if (code) {
-                    workCount++;
-                  }
-                });
-
+                const last = lastActions[emp.id];
+                const options = forOffice(emp.officeName);
                 return (
-                  <tr
-                    key={emp.id}
-                    className={`transition-colors hover:bg-grid-hover ${
-                      isSelected ? "bg-accent-soft/40" : ""
-                    }`}
-                  >
-                    {/* Checkbox */}
-                    <td className="sticky left-0 z-20 bg-surface px-2.5 py-2 text-center border-r border-grid-line">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => onToggleSelectEmployee(emp.id)}
-                        className="size-3.5 rounded border-grid-line text-primary focus:ring-primary accent-primary cursor-pointer"
-                      />
+                  <tr key={emp.id} className="border-b border-grid-line hover:[&>td]:bg-grid-hover">
+                    <td className={`${TD} sticky left-0 z-20`}>{index + 1}</td>
+                    <td className={`${TD} sticky left-[64px] z-20`}>{emp.employeeCode}</td>
+                    <td className={`${TD} sticky left-[204px] z-20 max-w-[160px] truncate`} title={`${emp.name} · ${emp.officeName}`}>
+                      {emp.name}
                     </td>
-
-                    {/* Row-wise assign */}
-                    <td className="sticky left-10 z-20 bg-surface px-1.5 py-2 text-center border-r border-grid-line">
+                    <td className={`${TD} max-w-[160px] truncate`} title={emp.designation}>{emp.designation || "—"}</td>
+                    <td className={`${TD} max-w-[160px] truncate`} title={last?.by ?? undefined}>{last?.by ?? "—"}</td>
+                    <td className={`${TD} max-w-[170px] truncate`}>{last ? actionTime(last.at) : "—"}</td>
+                    <td className={`${TD} px-1`}>
                       {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={(e) => openRowMenu(emp.id, e.currentTarget)}
-                        data-row-assign
-                        aria-haspopup="menu"
-                        aria-expanded={rowMenu?.employeeId === emp.id}
-                        aria-label={`Assign one shift to all dates for ${emp.name}`}
-                        title={`Assign one shift to all dates for ${emp.name}`}
-                        className={`inline-flex size-6 items-center justify-center rounded border transition-colors ${
-                          rowMenu?.employeeId === emp.id
-                            ? "border-primary bg-primary text-white"
-                            : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
-                        }`}
-                      >
-                        <ChevronDown className="size-3.5" aria-hidden="true" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={(e) => openRowMenu(emp.id, e.currentTarget)}
+                          data-row-assign
+                          aria-haspopup="menu"
+                          aria-expanded={rowMenu?.employeeId === emp.id}
+                          aria-label={`Assign one shift to all dates for ${emp.name}`}
+                          title={`Assign one shift to all dates for ${emp.name}`}
+                          className={arrowButton(rowMenu?.employeeId === emp.id)}
+                        >
+                          <ArrowRight className="size-4" aria-hidden="true" />
+                        </button>
                       )}
                     </td>
-
-                    {/* SL # */}
-                    <td className="sticky left-[116px] z-20 bg-surface px-2 py-2 text-center text-ink-muted font-mono text-[12px] border-r border-grid-line">
-                      {index + 1}
-                    </td>
-
-                    {/* Employee Code & Attendance ID */}
-                    <td className="sticky left-[164px] z-20 bg-surface px-3 py-2 border-r border-grid-line whitespace-nowrap">
-                      <div className="font-semibold text-ink font-mono text-[12px]">
-                        {emp.employeeCode}
-                      </div>
-                      <div className="text-[11px] text-ink-faint font-mono">
-                        {emp.attendanceId}
-                      </div>
-                    </td>
-
-                    {/* Employee Name */}
-                    <td className="sticky left-[274px] z-20 bg-surface px-3 py-2 border-r border-grid-line whitespace-nowrap">
-                      <div className="font-semibold text-ink truncate max-w-[170px]" title={emp.name}>
-                        {emp.name}
-                      </div>
-                      <div className="text-[11px] text-ink-faint truncate max-w-[170px]">
-                        {emp.department}
-                      </div>
-                    </td>
-
-                    {/* Office & Designation */}
-                    <td className="sticky left-[464px] z-20 bg-surface px-3 py-2 border-r-2 border-primary/40 shadow-[4px_0_6px_-2px_rgba(0,0,0,0.06)] whitespace-nowrap">
-                      <div className="font-medium text-ink truncate max-w-[180px]">
-                        {emp.designation}
-                      </div>
-                      <div className="text-[11px] text-ink-muted truncate max-w-[180px]">
-                        {emp.officeName}
-                      </div>
-                    </td>
-
-                    {/* Date Shift Cells */}
                     {dates.map((date) => {
                       const code = empGrid[date.dateStr] || "";
                       const cal = code ? forCode(code, emp.officeName) : undefined;
-                      const isCellActive =
-                        activeCell?.employeeId === emp.id &&
-                        activeCell?.dateStr === date.dateStr;
-
                       return (
-                        <td
-                          key={date.dateStr}
-                          className={`relative p-0 text-center border-r border-grid-line select-none ${
-                            isOffDay(emp.id, date.dateStr)
-                              ? "bg-red-50/40 dark:bg-red-950/20"
-                              : ""
-                          }`}
-                        >
-                          <button
-                            type="button"
+                        <td key={date.dateStr} className="border-r border-grid-line bg-surface px-2 py-1.5">
+                          <select
+                            value={code}
                             disabled={readOnly}
-                            onClick={() => {
-                              if (readOnly) return;
-                              setRowMenu(null);
-                              setActiveCell(
-                                isCellActive
-                                  ? null
-                                  : { employeeId: emp.id, dateStr: date.dateStr },
-                              );
-                            }}
-                            className="w-full h-9 flex items-center justify-center font-bold text-xs transition-all hover:bg-hover/80 hover:z-10 focus:z-10 focus:outline-none"
-                            title={
-                              code
-                                ? `${emp.name} on ${date.dateStr}: ${
-                                    cal ? `${cal.calendarName} (${cal.startTime} - ${cal.endTime})` : code
-                                  }`
-                                : `${emp.name} on ${date.dateStr}: Unassigned`
-                            }
+                            onChange={(e) => onCellChange(emp.id, date.dateStr, e.target.value)}
+                            aria-label={`${emp.name} on ${date.dateStr}`}
+                            title={cal ? `${cal.calendarName}${cal.startTime !== "-" ? ` (${cal.startTime} - ${cal.endTime})` : ""}` : code || "Not assigned"}
+                            className="h-8 w-[96px] cursor-pointer truncate rounded border border-line-strong bg-surface pl-2 pr-6 text-[13px] text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-default disabled:opacity-100"
                           >
-                            {code ? (
-                              <span
-                                className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1 rounded text-[12px] font-extrabold border shadow-2xs ${
-                                  cal
-                                    ? `${cal.badgeBg} ${cal.badgeText} ${cal.badgeBorder}`
-                                    : "bg-control text-ink border-line"
-                                }`}
-                              >
-                                {code}
-                              </span>
-                            ) : (
-                              <span className="text-ink-faint text-xs font-normal hover:text-ink">
-                                —
-                              </span>
-                            )}
-                          </button>
-
-                          {/* Cell Quick Shift Picker Popover */}
-                          {isCellActive && (
-                            <div
-                              ref={popoverRef}
-                              className="absolute left-1/2 top-full -translate-x-1/2 mt-1 z-50 w-52 rounded-lg border border-line bg-surface p-2 shadow-2xl text-left"
-                            >
-                              <div className="flex items-center justify-between border-b border-line pb-1.5 mb-1.5">
-                                <span className="text-[11px] font-bold text-ink">
-                                  {date.dateStr}
-                                </span>
-                                <span className="text-[10px] text-ink-muted">
-                                  Pick Shift:
-                                </span>
-                              </div>
-
-                              <div className="grid grid-cols-3 gap-1 mb-2">
-                                {forOffice(emp.officeName).map((c) => (
-                                  <button
-                                    key={c.id}
-                                    type="button"
-                                    onClick={() => {
-                                      onCellChange(emp.id, date.dateStr, c.shortCode);
-                                      setActiveCell(null);
-                                    }}
-                                    className={`flex flex-col items-center justify-center py-1 rounded border text-center transition-all ${
-                                      code === c.shortCode
-                                        ? "ring-2 ring-primary ring-offset-1 font-bold"
-                                        : "hover:bg-hover"
-                                    } ${c.badgeBg} ${c.badgeText} ${c.badgeBorder}`}
-                                    title={c.calendarName}
-                                  >
-                                    <span className="text-xs font-extrabold">{c.shortCode}</span>
-                                    <span className="text-[8px] truncate max-w-[48px]">
-                                      {c.calendarName}
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-
-                              {cal && (
-                                <div className="rounded border border-line/60 bg-canvas p-1.5">
-                                  <CalendarQuickDetails calendar={cal} compact />
-                                </div>
-                              )}
-                            </div>
-                          )}
+                            <option value="" />
+                            {options.map((c) => (
+                              <option key={c.id} value={c.shortCode}>
+                                {c.calendarName}
+                              </option>
+                            ))}
+                            {code && !cal && <option value={code}>{code}</option>}
+                          </select>
                         </td>
                       );
                     })}
-
-                    {/* Summary Work Days */}
-                    <td className="px-2 py-2 text-center font-bold text-primary border-r border-grid-line bg-surface font-mono text-[12px]">
-                      {workCount}
-                    </td>
-
-                    {/* Summary Off Days */}
-                    <td className="px-2 py-2 text-center font-bold text-danger bg-surface font-mono text-[12px]">
-                      {offCount}
-                    </td>
                   </tr>
                 );
               })
             )}
 
-            {/* Scroll Pagination Status Row */}
             {isLoadingMore && (
               <tr>
-                <td
-                  colSpan={dates.length + 8}
-                  className="py-3 text-center bg-canvas border-t border-grid-line text-xs font-semibold text-primary"
-                >
-                  <div className="inline-flex items-center gap-2">
-                    <RefreshCw className="size-3.5 animate-spin text-primary" />
-                    <span>Loading more employees...</span>
-                  </div>
+                <td colSpan={dates.length + 7} className="border-t border-grid-line bg-canvas py-3 text-center text-xs font-semibold text-primary">
+                  <span className="inline-flex items-center gap-2">
+                    <RefreshCw className="size-3.5 animate-spin" />
+                    Loading more employees...
+                  </span>
                 </td>
               </tr>
             )}
-
             {!isLoadingMore && hasMore && (
               <tr>
-                <td
-                  colSpan={dates.length + 8}
-                  className="py-2.5 text-center bg-canvas/60 border-t border-grid-line"
-                >
-                  <button
-                    type="button"
-                    onClick={onLoadMore}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-primary transition-colors cursor-pointer py-1 px-3 rounded hover:bg-hover"
-                  >
-                    <span>Scroll or click to load more employees</span>
+                <td colSpan={dates.length + 7} className="border-t border-grid-line bg-canvas/60 py-2.5 text-center">
+                  <button type="button" onClick={onLoadMore} className="inline-flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium text-ink-muted hover:bg-hover hover:text-primary">
+                    Scroll or click to load more employees
                     <ChevronDown className="size-3.5" />
                   </button>
                 </td>
@@ -630,47 +364,11 @@ export function DynamicCalendarGrid({
         </div>
       )}
 
-      {/* Scroll Pagination Footer Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md border border-line bg-canvas text-xs text-ink-muted">
-        <div className="flex items-center gap-2">
-          <span>
-            Loaded <strong>{employees.length}</strong>
-            {totalCount !== undefined ? ` of ${totalCount}` : ""} employees
-          </span>
-          {hasMore && (
-            <span className="text-[12px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">
-              Scroll down table to load more
-            </span>
-          )}
-          {!hasMore && employees.length > 0 && (
-            <span className="text-[12px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full font-medium">
-              All {employees.length} employees loaded
-            </span>
-          )}
-        </div>
-
-        {hasMore && (
-          <button
-            type="button"
-            disabled={isLoadingMore}
-            onClick={onLoadMore}
-            className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline cursor-pointer disabled:opacity-50"
-          >
-            {isLoadingMore ? (
-              <>
-                <RefreshCw className="size-3 animate-spin" />
-                <span>Loading next chunk...</span>
-              </>
-            ) : (
-              <>
-                <span>Load Next Chunk</span>
-                <ChevronDown className="size-3" />
-              </>
-            )}
-          </button>
-        )}
-      </div>
+      {totalCount !== undefined && (
+        <p className="px-1 text-xs text-ink-muted">
+          Showing {employees.length} of {totalCount} employees{hasMore ? ". Scroll the table to load more." : "."}
+        </p>
+      )}
     </div>
   );
 }
-
