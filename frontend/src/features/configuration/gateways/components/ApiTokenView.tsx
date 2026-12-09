@@ -17,7 +17,7 @@ import { generateTokenSchema, TOKEN_ACCESS, TOKEN_EXPIRY, type ApiTokenRow, type
 import { apiTokenApi } from "../services/api-token.api";
 
 const BREADCRUMBS = entityMasterDataBreadcrumbs(gatewaysPaths.apiConfiguration);
-const HEADERS = ["SL", "Action", "Name", "Token", "Access", "Status", "Created By", "Created", "Expires", "Last Used"];
+const HEADERS = ["SL", "Name", "Token", "Access", "Status", "Created By", "Created", "Expires", "Last Used", "Action"];
 const dateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }) : "—");
 
 const STATUS_STYLE = {
@@ -86,6 +86,16 @@ export function ApiTokenView() {
                 {tokens.data.map((row, index) => (
                   <tr key={row.id}>
                     <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
+                    <td className="px-2.5 py-2 font-medium whitespace-nowrap">{row.name}</td>
+                    <td className="px-2.5 py-2 font-mono text-xs whitespace-nowrap text-ink-muted">{row.tokenPrefix}…</td>
+                    <td className="px-2.5 py-2 whitespace-nowrap">{TOKEN_ACCESS.find((a) => a.value === row.access)?.label}</td>
+                    <td className="px-2.5 py-2">
+                      <span className={cn("inline-flex rounded border px-1.5 text-xs font-medium", STATUS_STYLE[row.status])}>{row.status.charAt(0) + row.status.slice(1).toLowerCase()}</span>
+                    </td>
+                    <td className="px-2.5 py-2 whitespace-nowrap">{row.createdByName ?? "—"}</td>
+                    <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{dateTime(row.createdAt)}</td>
+                    <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{row.expiresAt ? dateTime(row.expiresAt) : "Never"}</td>
+                    <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{row.lastUsedAt ? dateTime(row.lastUsedAt) : "Never used"}</td>
                     <td className="w-24 px-1.5 py-1">
                       <div className="flex items-center justify-center gap-1">
                         <Button
@@ -104,16 +114,6 @@ export function ApiTokenView() {
                         </Button>
                       </div>
                     </td>
-                    <td className="px-2.5 py-2 font-medium whitespace-nowrap">{row.name}</td>
-                    <td className="px-2.5 py-2 font-mono text-xs whitespace-nowrap text-ink-muted">{row.tokenPrefix}…</td>
-                    <td className="px-2.5 py-2 whitespace-nowrap">{TOKEN_ACCESS.find((a) => a.value === row.access)?.label}</td>
-                    <td className="px-2.5 py-2">
-                      <span className={cn("inline-flex rounded border px-1.5 text-xs font-medium", STATUS_STYLE[row.status])}>{row.status.charAt(0) + row.status.slice(1).toLowerCase()}</span>
-                    </td>
-                    <td className="px-2.5 py-2 whitespace-nowrap">{row.createdByName ?? "—"}</td>
-                    <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{dateTime(row.createdAt)}</td>
-                    <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{row.expiresAt ? dateTime(row.expiresAt) : "Never"}</td>
-                    <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{row.lastUsedAt ? dateTime(row.lastUsedAt) : "Never used"}</td>
                   </tr>
                 ))}
               </tbody>

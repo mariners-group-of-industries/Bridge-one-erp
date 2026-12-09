@@ -92,12 +92,12 @@ export default function ProfilePage() {
 
   return (
     <>
-      <PageHead title="My Profile" subtitle="View and update your account information." />
       <PageContainer full>
+        <PageHead title="My Profile" subtitle="View and update your account information." />
         <div className="mt-4 grid gap-6 lg:grid-cols-3">
 
           {/* Avatar card */}
-          <div className="flex flex-col items-center gap-4 rounded-xl border border-line bg-surface p-6 shadow-xs">
+          <div className="flex flex-col items-center gap-4 rounded-xl border border-line bg-surface p-4 shadow-xs sm:p-6">
             <span className="flex size-20 items-center justify-center rounded-full bg-accent-strong text-2xl font-bold text-white">
               {profile.initials}
             </span>
@@ -119,7 +119,7 @@ export default function ProfilePage() {
           <div className="flex flex-col gap-6 lg:col-span-2">
 
             {/* Personal info */}
-            <div className="rounded-xl border border-line bg-surface p-6 shadow-xs">
+            <div className="rounded-xl border border-line bg-surface p-4 shadow-xs sm:p-6">
               <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-ink">
                 <User className="size-4 text-accent" /> Personal Information
               </h2>
@@ -142,7 +142,7 @@ export default function ProfilePage() {
             </div>
 
             {/* Change password */}
-            <div className="rounded-xl border border-line bg-surface p-6 shadow-xs">
+            <div className="rounded-xl border border-line bg-surface p-4 shadow-xs sm:p-6">
               <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-ink">
                 <Lock className="size-4 text-accent" /> Change Password
               </h2>

@@ -157,7 +157,7 @@ function OfferTable({ kind, search, status }: { kind: OfferKind; search: string;
         <table className="data-grid w-full min-w-max">
           <thead>
             <tr>
-              {["SL", "Action", "From Date", "To Date", column.header, "Offer Name", "Status"].map((header) => (
+              {["SL", "From Date", "To Date", column.header, "Offer Name", "Status", "Action"].map((header) => (
                 <th key={header} scope="col" className="px-2.5 py-2 text-left">
                   {header}
                 </th>
@@ -168,6 +168,18 @@ function OfferTable({ kind, search, status }: { kind: OfferKind; search: string;
             {shown.rows.map((row, index) => (
               <tr key={row.id}>
                 <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{first + index}</td>
+                <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{date(row.fromDate)}</td>
+                <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{date(row.toDate)}</td>
+                <td className="px-2.5 py-2 whitespace-nowrap">{column.cell(row)}</td>
+                <td className="px-2.5 py-2 whitespace-nowrap">
+                  <Link href={salesConfigPaths.offerEdit(row.id)} className="font-medium text-accent-strong hover:underline dark:text-accent">
+                    {row.name}
+                  </Link>
+                  <span className="ml-2 text-xs text-ink-faint">({row.lineCount} row{row.lineCount === 1 ? "" : "s"})</span>
+                </td>
+                <td className="px-2.5 py-2">
+                  <StatusBadge active={row.isActive} />
+                </td>
                 <td className="w-24 px-1.5 py-1">
                   <div className="flex items-center justify-center gap-1">
                     <button
@@ -197,18 +209,6 @@ function OfferTable({ kind, search, status }: { kind: OfferKind; search: string;
                       <Pencil aria-hidden="true" />
                     </Link>
                   </div>
-                </td>
-                <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{date(row.fromDate)}</td>
-                <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{date(row.toDate)}</td>
-                <td className="px-2.5 py-2 whitespace-nowrap">{column.cell(row)}</td>
-                <td className="px-2.5 py-2 whitespace-nowrap">
-                  <Link href={salesConfigPaths.offerEdit(row.id)} className="font-medium text-accent-strong hover:underline dark:text-accent">
-                    {row.name}
-                  </Link>
-                  <span className="ml-2 text-xs text-ink-faint">({row.lineCount} row{row.lineCount === 1 ? "" : "s"})</span>
-                </td>
-                <td className="px-2.5 py-2">
-                  <StatusBadge active={row.isActive} />
                 </td>
               </tr>
             ))}

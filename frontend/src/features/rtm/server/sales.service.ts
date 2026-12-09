@@ -157,7 +157,7 @@ export async function createOrder(actor: Actor, raw: unknown) {
     const order = await tx.rtmOrder.create({
       data: {
         businessUnitId: outlet.businessUnitId,
-        number: await documentNumber(tx, outlet.businessUnitId, "ORDER", input.orderDate),
+        number: await documentNumber(tx, outlet.businessUnitId, outlet.distributorId, "ORDER", input.orderDate),
         orderDate: toDbDate(input.orderDate),
         outletId: outlet.id,
         distributorId: outlet.distributorId,
@@ -304,7 +304,7 @@ async function deliverInTx(
     const discount = num(order.subtotal) > 0 ? r2((num(order.discount) * subtotal) / num(order.subtotal)) : 0;
     const total = r2(subtotal - discount);
     await assertCredit(tx, order.outletId, order.businessUnitId, total);
-    const number = await documentNumber(tx, order.businessUnitId, "DELIVERY", input.deliveryDate);
+    const number = await documentNumber(tx, order.businessUnitId, order.distributorId, "DELIVERY", input.deliveryDate);
     const delivery = await tx.rtmDelivery.create({
       data: {
         businessUnitId: order.businessUnitId,
@@ -364,7 +364,7 @@ export async function directDelivery(actor: Actor, raw: unknown) {
     const lines = priced.lines.map((l, i) => ({ lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate: l.rate, amount: l.amount }));
     const { subtotal, total } = priced;
     await assertCredit(tx, outlet.id, outlet.businessUnitId, total);
-    const number = await documentNumber(tx, outlet.businessUnitId, "DIRECT_DELIVERY", input.deliveryDate);
+    const number = await documentNumber(tx, outlet.businessUnitId, outlet.distributorId, "DIRECT_DELIVERY", input.deliveryDate);
     const delivery = await tx.rtmDelivery.create({
       data: {
         businessUnitId: outlet.businessUnitId,
@@ -452,7 +452,7 @@ export async function createCollection(actor: Actor, raw: unknown) {
       select: { id: true, number: true },
       data: {
         businessUnitId: outlet.businessUnitId,
-        number: await documentNumber(tx, outlet.businessUnitId, "COLLECTION", input.collectionDate),
+        number: await documentNumber(tx, outlet.businessUnitId, outlet.distributorId, "COLLECTION", input.collectionDate),
         collectionDate: toDbDate(input.collectionDate),
         outletId: outlet.id,
         distributorId: outlet.distributorId,

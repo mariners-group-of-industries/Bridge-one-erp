@@ -60,6 +60,25 @@ function OrderList({ today }: { today: string }) {
 
   const columns: Column<OrderRow>[] = [
     { id: "sl", header: "SL", cell: (_row, index) => index + 1, className: "w-10 tabular-nums" },
+    { id: "date", header: "Order Date", cell: (row) => <span className="whitespace-nowrap">{day(row.orderDate)}</span>, sortValue: (row) => row.orderDate },
+    {
+      id: "number",
+      header: "Order Number",
+      cell: (row) => (
+        <Link href={paths.order(row.id)} className="font-medium whitespace-nowrap text-ink hover:underline">
+          {row.number}
+        </Link>
+      ),
+      sortValue: (row) => row.number,
+    },
+    { id: "office", header: "Office", cell: (row) => row.officeName, sortValue: (row) => row.officeName ?? "", hideBelow: "md" },
+    { id: "item", header: "Produced Item", cell: (row) => `${row.itemName} - ${row.uom}`, sortValue: (row) => row.itemName },
+    { id: "bom", header: "BOM Name", cell: (row) => row.bomName, sortValue: (row) => row.bomName, hideBelow: "md" },
+    { id: "orderQty", header: "Order QTY", cell: (row) => qty2(row.orderQty), sortValue: (row) => row.orderQty, className: "text-right tabular-nums" },
+    { id: "produced", header: "Produced QTY", cell: (row) => qty2(row.producedQty), sortValue: (row) => row.producedQty, className: "text-right tabular-nums", hideBelow: "md" },
+    { id: "remaining", header: "Remaining QTY", cell: (row) => qty2(row.remainingQty), sortValue: (row) => row.remainingQty, className: "text-right tabular-nums" },
+    { id: "value", header: "Produced Value", cell: (row) => money(row.producedValue), sortValue: (row) => row.producedValue, className: "text-right tabular-nums", hideBelow: "lg" },
+    { id: "status", header: "Status", cell: (row) => <OrderStatusBadge status={row.status} />, sortValue: (row) => row.status },
     {
       id: "action",
       header: "Action",
@@ -87,25 +106,6 @@ function OrderList({ today }: { today: string }) {
         </span>
       ),
     },
-    { id: "date", header: "Order Date", cell: (row) => <span className="whitespace-nowrap">{day(row.orderDate)}</span>, sortValue: (row) => row.orderDate },
-    {
-      id: "number",
-      header: "Order Number",
-      cell: (row) => (
-        <Link href={paths.order(row.id)} className="font-medium whitespace-nowrap text-ink hover:underline">
-          {row.number}
-        </Link>
-      ),
-      sortValue: (row) => row.number,
-    },
-    { id: "office", header: "Office", cell: (row) => row.officeName, sortValue: (row) => row.officeName ?? "", hideBelow: "md" },
-    { id: "item", header: "Produced Item", cell: (row) => `${row.itemName} - ${row.uom}`, sortValue: (row) => row.itemName },
-    { id: "bom", header: "BOM Name", cell: (row) => row.bomName, sortValue: (row) => row.bomName, hideBelow: "md" },
-    { id: "orderQty", header: "Order QTY", cell: (row) => qty2(row.orderQty), sortValue: (row) => row.orderQty, className: "text-right tabular-nums" },
-    { id: "produced", header: "Produced QTY", cell: (row) => qty2(row.producedQty), sortValue: (row) => row.producedQty, className: "text-right tabular-nums", hideBelow: "md" },
-    { id: "remaining", header: "Remaining QTY", cell: (row) => qty2(row.remainingQty), sortValue: (row) => row.remainingQty, className: "text-right tabular-nums" },
-    { id: "value", header: "Produced Value", cell: (row) => money(row.producedValue), sortValue: (row) => row.producedValue, className: "text-right tabular-nums", hideBelow: "lg" },
-    { id: "status", header: "Status", cell: (row) => <OrderStatusBadge status={row.status} />, sortValue: (row) => row.status },
   ];
 
   const rows = list.data;

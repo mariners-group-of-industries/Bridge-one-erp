@@ -449,7 +449,6 @@ export default function CenterSetupPage() {
               <thead>
                 <tr className="bg-canvas border-b border-line text-[12px] font-semibold text-ink-muted">
                   <th className="w-12 px-2.5 py-2.5 text-center border-r border-line">SL</th>
-                  <th className="w-20 px-3 py-2.5 text-center border-r border-line">Action</th>
                   <th className="px-3.5 py-2.5 border-r border-line">Create Date</th>
                   <th className="px-3.5 py-2.5 border-r border-line">Office Name</th>
                   <th className="px-3.5 py-2.5 border-r border-line">Type</th>
@@ -457,6 +456,7 @@ export default function CenterSetupPage() {
                   <th className="px-3.5 py-2.5 border-r border-line">Center Name</th>
                   <th className="px-3.5 py-2.5 border-r border-line">Description</th>
                   <th className="px-3.5 py-2.5">Created By</th>
+                  <th className="w-20 px-3 py-2.5 text-center border-r border-line">Action</th>
                 </tr>
               </thead>
 
@@ -481,6 +481,26 @@ export default function CenterSetupPage() {
                         <td className="px-2.5 py-2.5 text-center border-r border-line/80 text-ink-muted font-medium">
                           {sl}
                         </td>
+                        <td className="px-3.5 py-2.5 border-r border-line/80 text-ink-muted whitespace-nowrap">
+                          {(c.createdAt || c.effectiveDate || "").slice(0, 10) || "—"}
+                        </td>
+                        <td className="px-3.5 py-2.5 border-r border-line/80 font-medium text-ink">
+                          {c.officeName}
+                        </td>
+                        <td className="px-3.5 py-2.5 border-r border-line/80 text-ink-muted">
+                          {c.type}
+                        </td>
+                        <td className="px-3.5 py-2.5 border-r border-line/80 font-mono font-semibold text-blue-600 dark:text-blue-400">
+                          {c.code}
+                        </td>
+                        <td className="px-3.5 py-2.5 border-r border-line/80 font-medium text-ink">
+                          {c.name}
+                        </td>
+                        <td className="px-3.5 py-2.5 border-r border-line/80 text-ink-faint text-[12px]">
+                          {c.description || "—"}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-ink-faint text-[12px]">—</td>
+                        {/* Not recorded for cost centers yet. */}
                         <td className="px-3 py-2.5 border-r border-line/80">
                           <div className="row-actions flex items-center justify-center gap-1.5 text-ink-faint">
                             <button disabled={!perms.edit}
@@ -501,26 +521,6 @@ export default function CenterSetupPage() {
                             </button>
                           </div>
                         </td>
-                        <td className="px-3.5 py-2.5 border-r border-line/80 text-ink-muted whitespace-nowrap">
-                          {(c.createdAt || c.effectiveDate || "").slice(0, 10) || "—"}
-                        </td>
-                        <td className="px-3.5 py-2.5 border-r border-line/80 font-medium text-ink">
-                          {c.officeName}
-                        </td>
-                        <td className="px-3.5 py-2.5 border-r border-line/80 text-ink-muted">
-                          {c.type}
-                        </td>
-                        <td className="px-3.5 py-2.5 border-r border-line/80 font-mono font-semibold text-blue-600 dark:text-blue-400">
-                          {c.code}
-                        </td>
-                        <td className="px-3.5 py-2.5 border-r border-line/80 font-medium text-ink">
-                          {c.name}
-                        </td>
-                        <td className="px-3.5 py-2.5 border-r border-line/80 text-ink-faint text-[12px]">
-                          {c.description || "—"}
-                        </td>
-                        {/* Not recorded for cost centers yet. */}
-                        <td className="px-3.5 py-2.5 text-ink-faint text-[12px]">—</td>
                       </tr>
                     );
                   })

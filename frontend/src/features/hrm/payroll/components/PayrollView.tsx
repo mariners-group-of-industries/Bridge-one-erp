@@ -16,7 +16,7 @@ import { FilterField, MONTHS, OfficeSelect, YearSelect, currentPeriod, formatDat
 import { PAYROLL_STATUSES, type PayrollBatchList, type PayrollBatchRow } from "../batch-types";
 import { PayrollStatusBadge, bdt } from "./payroll-ui";
 
-const HEADERS = ["SL", "Action", "Payroll Ref.", "Office", "Month", "Year", "Payroll Date", "Employees", "Gross Salary", "Deductions", "Net Payable", "Status", "Approval Stage"];
+const HEADERS = ["SL", "Payroll Ref.", "Office", "Month", "Year", "Payroll Date", "Employees", "Gross Salary", "Deductions", "Net Payable", "Status", "Approval Stage", "Action"];
 
 function approvalStage(row: PayrollBatchRow) {
   if (row.status === "Under Processing") return row.approval.current ? `Stage ${row.approval.current.stageNo} of ${row.approval.stages}: ${row.approval.current.name}` : "Waiting for approval";
@@ -120,11 +120,6 @@ export function PayrollView() {
                 {data.rows.map((row, index) => (
                   <tr key={row.id} className={TABLE.row}>
                     <td className={`${TABLE.td} text-right text-ink-faint tabular-nums`}>{index + 1}</td>
-                    <td className={`${TABLE.td} px-1 py-1 text-center`}>
-                      <Link href={hrmPaths.payrollBatch(row.id)} className={buttonClasses("ghost", "icon", "hover:text-accent-strong")} title="Open payroll" aria-label={`Open payroll ${row.reference}`}>
-                        <Eye />
-                      </Link>
-                    </td>
                     <td className={`${TABLE.td} whitespace-nowrap`}>
                       <Link href={hrmPaths.payrollBatch(row.id)} className="font-mono text-xs font-semibold text-accent-strong hover:underline dark:text-accent">
                         {row.reference}
@@ -144,6 +139,11 @@ export function PayrollView() {
                       <PayrollStatusBadge status={row.status} />
                     </td>
                     <td className={`${TABLE.td} whitespace-nowrap text-ink-muted`}>{approvalStage(row)}</td>
+                    <td className={`${TABLE.td} px-1 py-1 text-center`}>
+                      <Link href={hrmPaths.payrollBatch(row.id)} className={buttonClasses("ghost", "icon", "hover:text-accent-strong")} title="Open payroll" aria-label={`Open payroll ${row.reference}`}>
+                        <Eye />
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </Grid>

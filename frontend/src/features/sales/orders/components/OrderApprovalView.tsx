@@ -1,10 +1,9 @@
 "use client";
 
-import { ArrowLeft, Check, CheckCheck, CircleAlert, Eye, MessageSquareText, RefreshCw, Search, X } from "lucide-react";
-import Link from "next/link";
+import { Check, CheckCheck, CircleAlert, Eye, MessageSquareText, RefreshCw, Search, X } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
-import { Button, buttonClasses } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { CONTROL, Checkbox, SelectField, TextAreaField, TextField } from "@/components/ui/form-field";
 import { Card, ErrorState, LoadingState } from "@/components/ui/section";
@@ -60,14 +59,7 @@ export function OrderApprovalView() {
 function Head({ actions }: { actions?: React.ReactNode }) {
   return (
     <PageHead
-      title={
-        <span className="flex items-center gap-2">
-          <Link href="/approvals" aria-label="Back to Multilayer Approval" className={buttonClasses("ghost", "icon")}>
-            <ArrowLeft />
-          </Link>
-          Sales Order
-        </span>
-      }
+      title="Sales Order"
       actions={actions}
     />
   );

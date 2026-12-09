@@ -12,10 +12,11 @@ import {
   MessageSquare,
   Minus,
   Plus,
+  QrCode,
   Search,
   Users,
   WifiOff,
-
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { api, ApiError, BusinessUnitPicker, Centered, isModuleClosed, focusRing, IconButton, LoginScreen, PrimaryButton, Screen, TopBar, tk } from "../_mobile/ui";
@@ -26,6 +27,10 @@ import type { WaiterBoard, WaiterCounter, WaiterMenuItem } from "@/features/pos/
 const POLL_MS = 5_000;
 const COUNTER_KEY = "bridgeone.waiter.counter";
 const FLOOR_KEY = "bridgeone.waiter.floor";
+/** Quick answers for declining a guest's QR order; the guest's phone shows the reason. */
+const DECLINE_REASONS = ["This item is finished", "Kitchen is closing", "Please order with the waiter"];
+
+type Tab = "tables" | "ready" | "guests";
 
 function minutesSince(iso: string | null, now: number) {
   if (!iso) return "";
@@ -80,7 +85,7 @@ export default function WaiterApp() {
   const [board, setBoard] = useState<WaiterBoard | null>(null);
   const [menu, setMenu] = useState<WaiterMenuItem[]>([]);
   const [offline, setOffline] = useState(false);
-  const [tab, setTab] = useState<"tables" | "ready">("tables");
+  const [tab, setTab] = useState<Tab>("tables");
   const [view, setView] = useState<View>({ kind: "floor" });
   const [cart, setCart] = useState<Cart>({});
   const [guests, setGuests] = useState(2);
@@ -90,6 +95,7 @@ export default function WaiterApp() {
   // "Seated 25 min" clock; set with each board load (nothing time-based renders before the board).
   const [now, setNow] = useState(0);
   const knownReady = useRef<Set<string> | null>(null);
+  const knownGuests = useRef<Set<string> | null>(null);
   const [freshReady, setFreshReady] = useState<Set<string>>(new Set());
 
   const say = useCallback((msg: string, kind: "ok" | "error" = "ok") => setToast({ msg, kind }), []);
@@ -171,6 +177,12 @@ export default function WaiterApp() {
         }
       }
       knownReady.current = ready;
+      const guests = new Set(next.guestOrders.map((o) => o.id));
+      if (knownGuests.current && [...guests].some((id) => !knownGuests.current!.has(id))) {
+        playChime("ready");
+        navigator.vibrate?.([120, 60, 120, 60, 120]);
+      }
+      knownGuests.current = guests;
       setNow(Date.now());
       setBoard(next);
       setOffline(false);
@@ -182,6 +194,7 @@ export default function WaiterApp() {
   useEffect(() => {
     if (phase !== "app" || !counterId) return;
     knownReady.current = null;
+    knownGuests.current = null;
     void loadBoard();
     api<WaiterMenuItem[]>(`/api/pos/waiter/menu?counterId=${encodeURIComponent(counterId)}`)
       .then(setMenu)
@@ -284,6 +297,32 @@ export default function WaiterApp() {
       if (!handleAuthError(err)) say(err instanceof Error ? err.message : "Could not update the token.", "error");
     } finally {
       setBusy("");
+    }
+  }
+
+  async function acceptGuest(o: PosOrderDto) {
+    setBusy(`guest:${o.id}`);
+    try {
+      const res = await api<{ order: PosOrderDto; merged: boolean }>(`/api/pos/qr-menu/orders/${o.id}/accept`, { method: "POST" });
+      say(res.merged ? `Added to ${res.order.number} · ${o.tableRef} · sent to the kitchen` : `${o.tableRef} · sent to the kitchen`);
+    } catch (err) {
+      if (!handleAuthError(err)) say(err instanceof Error ? err.message : "Could not accept the order.", "error");
+    } finally {
+      setBusy("");
+      void loadBoard();
+    }
+  }
+
+  async function declineGuest(o: PosOrderDto, reason: string) {
+    setBusy(`guest:${o.id}`);
+    try {
+      await api(`/api/pos/qr-menu/orders/${o.id}/decline`, { method: "POST", body: { reason } });
+      say(`Declined · ${o.tableRef}`);
+    } catch (err) {
+      if (!handleAuthError(err)) say(err instanceof Error ? err.message : "Could not decline the order.", "error");
+    } finally {
+      setBusy("");
+      void loadBoard();
     }
   }
 
@@ -419,6 +458,8 @@ export default function WaiterApp() {
           onTab={setTab}
           onOpen={openTable}
           onServed={(t) => void markServed(t)}
+          onAcceptGuest={(o) => void acceptGuest(o)}
+          onDeclineGuest={(o, reason) => void declineGuest(o, reason)}
           onSwitch={() => setPhase("counters")}
           onSignOut={() => void signOut()}
         />
@@ -459,15 +500,17 @@ function FloorScreen(props: {
   userName: string;
   board: WaiterBoard | null;
   offline: boolean;
-  tab: "tables" | "ready";
+  tab: Tab;
   readyTickets: PosTicketDto[];
   freshReady: Set<string>;
   now: number;
   busy: string;
   canSwitch: boolean;
-  onTab: (t: "tables" | "ready") => void;
+  onTab: (t: Tab) => void;
   onOpen: (t: PosTableStatus) => void;
   onServed: (t: PosTicketDto) => void;
+  onAcceptGuest: (o: PosOrderDto) => void;
+  onDeclineGuest: (o: PosOrderDto, reason: string) => void;
   onSwitch: () => void;
   onSignOut: () => void;
 }) {
@@ -476,6 +519,8 @@ function FloorScreen(props: {
   const [floor, setFloor] = useState<string>(() => (typeof window === "undefined" ? "" : window.localStorage.getItem(FLOOR_KEY) ?? ""));
   const activeFloor = floors.includes(floor) ? floor : "";
   const tables = (board?.floor ?? []).filter((t) => !activeFloor || (t.floorName || "Floor") === activeFloor);
+  const guestOrders = board?.guestOrders ?? [];
+  const [declineFor, setDeclineFor] = useState("");
 
   function pickFloor(f: string) {
     setFloor(f);
@@ -608,14 +653,84 @@ function FloorScreen(props: {
             ))}
           </section>
         )}
+
+        {board && tab === "guests" && (
+          <section aria-label="Guest orders from the table QR code" className="flex flex-col gap-2.5">
+            {guestOrders.length === 0 && <p className="py-10 text-center text-sm text-ink-muted">No guest order is waiting. Orders sent from a table&apos;s QR code show up here; you will hear a chime.</p>}
+            {guestOrders.map((o) => {
+              const busy = props.busy === `guest:${o.id}`;
+              return (
+                <article key={o.id} className="rounded-2xl border border-amber-300 bg-surface p-4 shadow-2xs dark:border-amber-800">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-lg font-bold tracking-tight text-ink">{o.tableRef}</p>
+                      <p className="text-xs font-medium text-ink-muted">
+                        {minutesSince(o.createdAt, props.now)} ago{o.customerName ? ` · ${o.customerName}` : ""}
+                      </p>
+                    </div>
+                    <p className="text-base font-bold tabular-nums text-ink">{tk(o.total)}</p>
+                  </div>
+                  <ul className="mt-3 space-y-1 border-t border-line pt-3 text-sm text-ink">
+                    {o.lines.map((l) => (
+                      <li key={l.id}>
+                        <span className="font-semibold tabular-nums">{l.qty}×</span> {l.itemName}
+                        {l.note && <span className="block pl-6 text-xs text-amber-700 dark:text-amber-300">{l.note}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                  {o.note && <p className="mt-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{o.note}</p>}
+                  {declineFor === o.id ? (
+                    <div className="mt-3 flex flex-col gap-2">
+                      <p className="text-xs font-semibold text-ink-muted">Why? The guest sees this.</p>
+                      {DECLINE_REASONS.map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          disabled={!!props.busy}
+                          onClick={() => {
+                            setDeclineFor("");
+                            props.onDeclineGuest(o, r);
+                          }}
+                          className={cn("min-h-11 rounded-xl border border-line px-4 text-left text-sm font-medium text-ink hover:bg-rose-500/10 disabled:opacity-60", focusRing)}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                      <button type="button" onClick={() => setDeclineFor("")} className={cn("min-h-11 rounded-xl px-4 text-sm font-semibold text-ink-muted hover:bg-control", focusRing)}>
+                        Keep the order
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-3 flex gap-2">
+                      <PrimaryButton busy={busy} disabled={!!props.busy} onClick={() => props.onAcceptGuest(o)} className="min-h-11 flex-1">
+                        {!busy && <Check className="size-4" aria-hidden="true" />}
+                        Accept
+                      </PrimaryButton>
+                      <button
+                        type="button"
+                        disabled={!!props.busy}
+                        onClick={() => setDeclineFor(o.id)}
+                        className={cn("inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line px-4 text-sm font-semibold text-ink hover:bg-rose-500/10 disabled:opacity-60", focusRing)}
+                      >
+                        <X className="size-4" aria-hidden="true" />
+                        Decline
+                      </button>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </section>
+        )}
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="Waiter">
-        <div className="mx-auto grid max-w-xl grid-cols-2">
+        <div className="mx-auto grid max-w-xl grid-cols-3">
           {(
             [
-              { id: "tables", label: "Tables", icon: LayoutGrid, count: 0 },
-              { id: "ready", label: "Ready to serve", icon: BellRing, count: readyTickets.length },
+              { id: "tables", label: "Tables", icon: LayoutGrid, count: 0, tone: "" },
+              { id: "ready", label: "Ready to serve", icon: BellRing, count: readyTickets.length, tone: "bg-emerald-600" },
+              { id: "guests", label: "Guest orders", icon: QrCode, count: guestOrders.length, tone: "bg-amber-600" },
             ] as const
           ).map((t) => (
             <button
@@ -628,7 +743,7 @@ function FloorScreen(props: {
               <span className="relative">
                 <t.icon className="size-5" aria-hidden="true" />
                 {t.count > 0 && (
-                  <span className="absolute -top-2 -right-3 min-w-5 rounded-full bg-emerald-600 px-1.5 text-center text-[11px] leading-5 font-bold text-white tabular-nums">{t.count}</span>
+                  <span className={cn("absolute -top-2 -right-3 min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-bold text-white tabular-nums", t.tone)}>{t.count}</span>
                 )}
               </span>
               {t.label}

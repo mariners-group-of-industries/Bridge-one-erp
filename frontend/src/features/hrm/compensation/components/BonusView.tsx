@@ -136,10 +136,21 @@ function RunsTable({ rows, loading, onChanged }: { rows: BonusRunRow[]; loading:
 
   return (
     <>
-      <Grid headers={["SL", "Action", "Bonus", "Office", "Bonus Date", "% of Gross", "Min. Service (months)", "Employees", "Total Amount", "Status", "Created By"]} loading={loading}>
+      <Grid headers={["SL", "Bonus", "Office", "Bonus Date", "% of Gross", "Min. Service (months)", "Employees", "Total Amount", "Status", "Created By", "Action"]} loading={loading}>
         {rows.map((r, i) => (
           <tr key={r.id} className={TABLE.row}>
             <td className={`${num} text-ink-faint`}>{i + 1}</td>
+            <td className={`${td} whitespace-nowrap font-medium`}>{r.name}</td>
+            <td className={td}>{r.officeName}</td>
+            <td className={`${td} tabular-nums`}>{formatDate(r.bonusDate)}</td>
+            <td className={num}>{r.percentOfGross}%</td>
+            <td className={num}>{r.minServiceMonths}</td>
+            <td className={num}>{r.employeeCount}</td>
+            <td className={`${num} font-semibold`}>{formatMoney(r.totalAmount)}</td>
+            <td className={td} title={r.decidedByName ? `${r.status} by ${r.decidedByName}` : undefined}>
+              <ApplicationStatusBadge status={r.status} />
+            </td>
+            <td className={td}>{r.createdByName ?? "—"}</td>
             <td className={`${td} px-1 py-1`}>
               <div className="flex items-center justify-center gap-0.5">
                 <Button variant="ghost" size="icon" className="hover:text-primary" title="View" aria-label={`View ${r.name}`} onClick={() => setViewing(r)}>
@@ -160,17 +171,6 @@ function RunsTable({ rows, loading, onChanged }: { rows: BonusRunRow[]; loading:
                 </Button>
               </div>
             </td>
-            <td className={`${td} whitespace-nowrap font-medium`}>{r.name}</td>
-            <td className={td}>{r.officeName}</td>
-            <td className={`${td} tabular-nums`}>{formatDate(r.bonusDate)}</td>
-            <td className={num}>{r.percentOfGross}%</td>
-            <td className={num}>{r.minServiceMonths}</td>
-            <td className={num}>{r.employeeCount}</td>
-            <td className={`${num} font-semibold`}>{formatMoney(r.totalAmount)}</td>
-            <td className={td} title={r.decidedByName ? `${r.status} by ${r.decidedByName}` : undefined}>
-              <ApplicationStatusBadge status={r.status} />
-            </td>
-            <td className={td}>{r.createdByName ?? "—"}</td>
           </tr>
         ))}
       </Grid>

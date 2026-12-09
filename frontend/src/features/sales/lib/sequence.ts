@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { issueMonthlySequenceNumber, resolveOfficeSerialCode } from "@/lib/doc-serial";
 
 type Tx = Prisma.TransactionClient;
 
@@ -26,21 +27,29 @@ export function formatNumber(prefix: string, year: number, value: number): strin
 export const HEAD_OFFICE_CODE = "1101";
 
 /**
- * Next document number: prefix + company initials + 2-digit year + 7-digit serial per
- * business unit and year, e.g. "SQ-" → "SQ-MG260000001". Runs in the caller's transaction.
+ * Next transaction number `<PREFIX>-<OFFICE_CODE><YY><MM><00001>`, e.g. "SD-" at office
+ * 1104 in Dec 2026 → "SD-1104261200001". One counter per document type, office and month
+ * (back to 00001 on the 1st). The office code is the office's own code; an office
+ * without one (or no office) falls back as in `resolveOfficeSerialCode` (1100 = company
+ * level). Runs in the caller's transaction.
  */
-export async function companyDocumentNumber(tx: Tx, businessUnitId: string, docType: string, prefix: string, date: string): Promise<string> {
-  const year = Number(date.slice(0, 4));
-  const unit = await tx.businessUnit.findUniqueOrThrow({ where: { id: businessUnitId }, select: { company: { select: { name: true } } } });
-  const initials =
-    unit.company.name
-      .split(/\s+/)
-      .map((word) => word.replace(/[^A-Za-z]/g, "").charAt(0))
-      .join("")
-      .slice(0, 3)
-      .toUpperCase() || "BO";
-  const serial = await nextNumber(tx, businessUnitId, docType, year);
-  return `${prefix}${initials}${String(year).slice(-2)}${String(serial).padStart(7, "0")}`;
+export async function officeDocumentNumber(
+  tx: Tx,
+  params: { businessUnitId: string; officeId: string | null | undefined; docType: string; prefix: string; date: string },
+): Promise<string> {
+  const office = params.officeId ? await tx.office.findUnique({ where: { id: params.officeId }, select: { code: true, name: true } }) : null;
+  return issueMonthlySequenceNumber(tx, {
+    businessUnitId: params.businessUnitId,
+    docType: params.docType,
+    prefix: params.prefix,
+    officeName: resolveOfficeSerialCode(office?.code?.trim() || office?.name),
+    date: params.date,
+  });
+}
+
+/** The office a warehouse belongs to (POS counters number their documents by it). */
+export async function warehouseOfficeId(tx: Tx, warehouseId: string): Promise<string | null> {
+  return (await tx.warehouse.findUnique({ where: { id: warehouseId }, select: { officeId: true } }))?.officeId ?? null;
 }
 
 /**

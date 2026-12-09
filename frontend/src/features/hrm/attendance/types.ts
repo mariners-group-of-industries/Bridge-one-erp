@@ -23,6 +23,10 @@ export interface AttendanceRecord {
   calendarName: string;
   inTime: string | null;
   outTime: string | null;
+  /** True when inTime came directly from a biometric punch machine (immutable). */
+  inTimeLocked?: boolean;
+  /** True when outTime came directly from a biometric punch machine (immutable). */
+  outTimeLocked?: boolean;
   inTimeLocation: string | null;
   outTimeLocation: string | null;
   actualAttendance: AttendanceStatus;

@@ -156,8 +156,8 @@ describe("sales delivery", () => {
 
     const delivery = await createDelivery(adminActor, forOrder([{ orderLineId: noodlesLine, qty: 240 }, { orderLineId: muriLine, qty: 100 }]));
     expect(delivery).toMatchObject({
-      number: "SD-MG260000001",
-      challanNo: "CH-MG260000001",
+      number: "SD-1100261000001",
+      challanNo: "CH-1100261000001",
       deliveryType: "SALES_ORDER",
       confirmation: "PENDING",
       orderNumber: "SO-1101261000001",
@@ -228,7 +228,7 @@ describe("sales delivery", () => {
     // 240 × 14.6 = 3504; discount 100 × 3504 / 16348 = 21.43; + 200 delivery charge.
     expect(delivery).toMatchObject({ itemsTotal: 3504, discountAmount: 21.43, totalAmount: 3682.57, paidAmount: 1000 });
     const collections = await prisma.salesCollection.findMany({ where: { deliveryId: delivery.id } });
-    expect(collections).toMatchObject([{ number: "CR-MG260000001", status: "SUBMITTED", method: "CASH" }]);
+    expect(collections).toMatchObject([{ number: "CR-1100261000001", status: "SUBMITTED", method: "CASH" }]);
     expect((await getCustomerCredit(adminActor, customerId, TODAY)).outstanding).toBe(2682.57);
 
     await expect(
@@ -330,7 +330,7 @@ describe("sales delivery", () => {
       receivedLines: [{ itemId: muriId, qty: 10, rate: 46.7 }],
       lines: [{ itemId: noodlesId, qty: 40, unitPrice: 14.6, discountPercent: 0, vatPercent: 15, aitPercent: 0 }],
     });
-    expect(exchange.exchangeReturn).toMatchObject({ number: "SRE-MG260000001", reason: "Damaged packets", totalAmount: 467 });
+    expect(exchange.exchangeReturn).toMatchObject({ number: "SRE-1100261000001", reason: "Damaged packets", totalAmount: 467 });
     expect((await prisma.salesReturn.findUniqueOrThrow({ where: { id: exchange.exchangeReturn!.id } })).mode).toBe("EXCHANGE");
     expect([await stock(noodlesId), await stock(muriId)]).toEqual([50, 10]);
 
@@ -547,8 +547,8 @@ describe("sales delivery", () => {
       });
     const created = [];
     for (const qty of [24, 48, 72]) created.push(await direct(qty));
-    expect(created.map((row) => row.number)).toEqual(["SD-MG260000001", "SD-MG260000002", "SD-MG260000003"]);
-    expect(created[0].challanNo).toBe("CH-MG260000001");
+    expect(created.map((row) => row.number)).toEqual(["SD-1100261000001", "SD-1100261000002", "SD-1100261000003"]);
+    expect(created[0].challanNo).toBe("CH-1100261000001");
 
     const page = await listDeliveries(adminActor, { page: 2, pageSize: 25 });
     expect(page).toMatchObject({ totalCount: 3, rows: [] });
@@ -575,7 +575,7 @@ describe("sales delivery", () => {
     await expect(updateDeliveryReferences(adminActor, detail.id, { version: confirmed.updatedAt, vatChallanNo: "x" })).rejects.toMatchObject({ status: 409 });
 
     const pdf = await deliveryChallanPdf(adminActor, detail.id);
-    expect(pdf.number).toBe("CH-MG260000003");
+    expect(pdf.number).toBe("CH-1100261000003");
     // Every printed document: invoice and challan with / without the letterhead, Mushak 6.3.
     const documents = {
       challan: pdf,

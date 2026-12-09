@@ -650,7 +650,6 @@ export default function PurchaseReceivePage() {
                 <thead>
                   <tr>
                     <th className="w-7 text-center whitespace-nowrap">SL</th>
-                    <th className="w-[75px] min-w-[70px] text-center whitespace-nowrap">Actions</th>
                     <th className="whitespace-nowrap">PO Date</th>
                     <th className="whitespace-nowrap">Received Date</th>
                     <th className="whitespace-nowrap">Requisition No</th>
@@ -665,6 +664,7 @@ export default function PurchaseReceivePage() {
                     <th>Prepared By</th>
                     <th className="text-center whitespace-nowrap">ETA</th>
                     <th className="text-center whitespace-nowrap">Status</th>
+                    <th className="w-[75px] min-w-[70px] text-center whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -681,30 +681,6 @@ export default function PurchaseReceivePage() {
                       return (
                         <tr key={po.id}>
                           <td className="text-center font-mono text-[12px] text-ink-faint">{pendingPOsPage.offset + idx + 1}</td>
-                          <td className="text-center whitespace-nowrap">
-                            <div className="flex items-center justify-center gap-0.5">
-                              <button
-                                type="button"
-                                disabled={!perms.orders.edit}
-                                onClick={() => setClosePO(po)}
-                                className={`${iconBtn} hover:bg-rose-100 dark:hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300`}
-                                title={!perms.orders.edit ? "Requires Purchase Order Edit permission in Configuration" : "Close"}
-                                aria-label={`Close ${po.poNumber}`}
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!perms.receive.create}
-                                onClick={() => openReceive(po)}
-                                className={`${iconBtn} hover:bg-emerald-100 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300`}
-                                title={!perms.receive.create ? "Requires Create permission in Configuration" : "Receive goods"}
-                                aria-label={`Receive goods for ${po.poNumber}`}
-                              >
-                                <PackageCheck className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
                           <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(po.orderDate)}</td>
                           <td className={`whitespace-nowrap font-mono text-[12px] text-center ${overdue ? "text-rose-600 dark:text-rose-400 font-semibold" : ""}`}>{tableDate(po.expectedDeliveryDate)}</td>
                           <td className="font-mono text-[12px] text-ink-faint text-center">{po.requisitionNumber || "—"}</td>
@@ -729,6 +705,30 @@ export default function PurchaseReceivePage() {
                           <td className="text-ink-muted text-[12px] text-center whitespace-nowrap">{formatEta(po.expectedDeliveryDate)}</td>
                           <td className={`text-center text-[12px] font-semibold whitespace-nowrap ${po.status === "PARTIALLY_RECEIVED" ? "text-purple-700 dark:text-purple-300" : "text-sky-700 dark:text-sky-300"}`}>
                             {po.status === "PARTIALLY_RECEIVED" ? "Partially Received" : "Approved"}
+                          </td>
+                          <td className="text-center whitespace-nowrap">
+                            <div className="flex items-center justify-center gap-0.5">
+                              <button
+                                type="button"
+                                disabled={!perms.orders.edit}
+                                onClick={() => setClosePO(po)}
+                                className={`${iconBtn} hover:bg-rose-100 dark:hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300`}
+                                title={!perms.orders.edit ? "Requires Purchase Order Edit permission in Configuration" : "Close"}
+                                aria-label={`Close ${po.poNumber}`}
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!perms.receive.create}
+                                onClick={() => openReceive(po)}
+                                className={`${iconBtn} hover:bg-emerald-100 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300`}
+                                title={!perms.receive.create ? "Requires Create permission in Configuration" : "Receive goods"}
+                                aria-label={`Receive goods for ${po.poNumber}`}
+                              >
+                                <PackageCheck className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -824,7 +824,6 @@ export default function PurchaseReceivePage() {
                 <thead>
                   <tr>
                     <th className="w-7 text-center whitespace-nowrap">SL</th>
-                    <th className="w-[100px] min-w-[95px] text-center whitespace-nowrap">Actions</th>
                     <th className="whitespace-nowrap">Receive Date</th>
                     <th>Office</th>
                     <th className="whitespace-nowrap">PO No</th>
@@ -840,6 +839,7 @@ export default function PurchaseReceivePage() {
                     <th className="text-right whitespace-nowrap">Total (BDT)</th>
                     <th className="text-right whitespace-nowrap">Pending (BDT)</th>
                     <th>Prepared By</th>
+                    <th className="w-[100px] min-w-[95px] text-center whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -856,6 +856,26 @@ export default function PurchaseReceivePage() {
                       return (
                         <tr key={g.id}>
                           <td className="text-center font-mono text-[12px] text-ink-faint">{filteredGRNsPage.offset + idx + 1}</td>
+                          <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(g.receiptDate)}</td>
+                          <td className="leading-tight">{g.officeName}</td>
+                          <td className="font-mono text-[12px] whitespace-nowrap">{g.poNumber === "DIRECT-PO" ? "Direct" : g.poNumber}</td>
+                          <td className="whitespace-nowrap">
+                            <button type="button" onClick={() => setViewGRN(g)} className="inline-flex items-center gap-1.5 font-mono text-sky-700 dark:text-sky-300 font-semibold hover:underline">
+                              <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              <span>{g.grnNumber}</span>
+                            </button>
+                          </td>
+                          <td className="font-mono text-[12px] whitespace-nowrap text-ink-muted">{g.challanNumber || "—"}</td>
+                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.shipmentDocumentNumber || "—"}</td>
+                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.vatChallanNumber || "—"}</td>
+                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.supplierInvoiceNumber || "—"}</td>
+                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.gatePassNumber || "—"}</td>
+                          <td className="leading-tight">{g.warehouseName}</td>
+                          <td className="font-medium text-ink leading-tight">{g.supplierName}</td>
+                          <td className="text-right font-mono text-[12px] whitespace-nowrap">{qtyFmt(totalQty)}</td>
+                          <td className="text-right font-mono font-semibold text-ink whitespace-nowrap">{formatCurrency(g.totalReceivedAmount)}</td>
+                          <td className="text-right font-mono font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">{formatCurrency(pendingAmt)}</td>
+                          <td className="text-ink-muted text-[12px] leading-tight">{g.preparedBy}</td>
                           <td className="text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-0.5">
                               <button type="button" onClick={() => setViewGRN(g)} className={iconBtn} title="View" aria-label={`View ${g.grnNumber}`}>
@@ -889,26 +909,6 @@ export default function PurchaseReceivePage() {
                               </button>
                             </div>
                           </td>
-                          <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(g.receiptDate)}</td>
-                          <td className="leading-tight">{g.officeName}</td>
-                          <td className="font-mono text-[12px] whitespace-nowrap">{g.poNumber === "DIRECT-PO" ? "Direct" : g.poNumber}</td>
-                          <td className="whitespace-nowrap">
-                            <button type="button" onClick={() => setViewGRN(g)} className="inline-flex items-center gap-1.5 font-mono text-sky-700 dark:text-sky-300 font-semibold hover:underline">
-                              <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                              <span>{g.grnNumber}</span>
-                            </button>
-                          </td>
-                          <td className="font-mono text-[12px] whitespace-nowrap text-ink-muted">{g.challanNumber || "—"}</td>
-                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.shipmentDocumentNumber || "—"}</td>
-                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.vatChallanNumber || "—"}</td>
-                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.supplierInvoiceNumber || "—"}</td>
-                          <td className="font-mono text-[12px] text-ink-faint text-center">{g.gatePassNumber || "—"}</td>
-                          <td className="leading-tight">{g.warehouseName}</td>
-                          <td className="font-medium text-ink leading-tight">{g.supplierName}</td>
-                          <td className="text-right font-mono text-[12px] whitespace-nowrap">{qtyFmt(totalQty)}</td>
-                          <td className="text-right font-mono font-semibold text-ink whitespace-nowrap">{formatCurrency(g.totalReceivedAmount)}</td>
-                          <td className="text-right font-mono font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">{formatCurrency(pendingAmt)}</td>
-                          <td className="text-ink-muted text-[12px] leading-tight">{g.preparedBy}</td>
                         </tr>
                       );
                     })

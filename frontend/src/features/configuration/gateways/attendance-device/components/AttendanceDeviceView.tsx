@@ -18,7 +18,7 @@ import { deviceInputSchema, type DeviceInput, type DeviceRow } from "../schemas/
 import { attendanceDeviceApi } from "../services/attendance-device.api";
 
 const BREADCRUMBS = entityMasterDataBreadcrumbs(gatewaysPaths.attendanceDevices);
-const HEADERS = ["SL", "Action", "Device", "IP Address : Port", "Office", "Status", "Last Sync", "Punches", "Unmatched"];
+const HEADERS = ["SL", "Device", "IP Address : Port", "Office", "Status", "Last Sync", "Punches", "Unmatched", "Action"];
 const dateTime = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }) : "Never";
 /** The agent syncs every few minutes; older than this means it has stopped. */
@@ -85,16 +85,6 @@ export function AttendanceDeviceView() {
                   return (
                     <tr key={row.id}>
                       <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
-                      <td className="w-24 px-1.5 py-1">
-                        <div className="flex items-center justify-center gap-1">
-                          <Button variant="ghost" size="icon" className="hover:text-accent-strong" aria-label={`Edit ${row.name}`} title="Edit" onClick={() => setEditing(row)}>
-                            <Pencil />
-                          </Button>
-                          <Button variant="ghost" size="icon" className="hover:text-danger" aria-label={`Delete ${row.name}`} title="Delete" onClick={() => setDeleting(row)}>
-                            <Trash2 />
-                          </Button>
-                        </div>
-                      </td>
                       <td className="px-2.5 py-2 whitespace-nowrap">
                         <span className="font-medium text-ink">{row.name}</span>
                         {row.serialNumber && <span className="block text-xs text-ink-faint">SN {row.serialNumber}</span>}
@@ -114,6 +104,16 @@ export function AttendanceDeviceView() {
                       <td className="px-2.5 py-2 text-right tabular-nums">{row.punchCount.toLocaleString()}</td>
                       <td className="px-2.5 py-2 text-right tabular-nums" title="Punches whose device user number matches no employee's Attendance ID">
                         <span className={row.unmatchedCount ? "font-semibold text-warning" : "text-ink-faint"}>{row.unmatchedCount.toLocaleString()}</span>
+                      </td>
+                      <td className="w-24 px-1.5 py-1">
+                        <div className="flex items-center justify-center gap-1">
+                          <Button variant="ghost" size="icon" className="hover:text-accent-strong" aria-label={`Edit ${row.name}`} title="Edit" onClick={() => setEditing(row)}>
+                            <Pencil />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="hover:text-danger" aria-label={`Delete ${row.name}`} title="Delete" onClick={() => setDeleting(row)}>
+                            <Trash2 />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );

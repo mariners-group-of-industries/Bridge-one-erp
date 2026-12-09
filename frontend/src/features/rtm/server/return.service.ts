@@ -119,7 +119,7 @@ export async function createReturn(actor: Actor, raw: unknown) {
       if (l.qty > o.open + 1e-9) throw badRequest(`${o.itemName}: only ${o.open} ${o.uom} of ${delivery.number} can come back (${o.returned} returned already).`);
       return { lineNo: i + 1, itemId: l.itemId, qty: r3(l.qty), rate: o.rate, amount: r2(l.qty * o.rate) };
     });
-    const number = await documentNumber(tx, outlet.businessUnitId, "RETURN", input.returnDate);
+    const number = await documentNumber(tx, outlet.businessUnitId, outlet.distributorId, "RETURN", input.returnDate);
     const ret = await tx.rtmReturn.create({
       data: {
         businessUnitId: outlet.businessUnitId,

@@ -138,7 +138,7 @@ describe("production entries", () => {
   });
 
   it("posts an entry: consumes materials, adds output to stock and moves the order on", async () => {
-    expect((await listQueue(operator, {})).map((row) => [row.number, row.remainingQty])).toEqual([["PRO-MG260000001", 200]]);
+    expect((await listQueue(operator, {})).map((row) => [row.number, row.remainingQty])).toEqual([["PRO-1100261000001", 200]]);
     const form = await entryForm(operator, ids.order);
     expect(form.materials.map((line) => [line.code, line.perUnit, line.rate, line.stock])).toEqual([
       ["RM-00529", 1, 20, 500],
@@ -149,7 +149,7 @@ describe("production entries", () => {
     const entry = await createEntry(operator, input());
     // standard for 120: potato 120, oil 12 → 2,400 + 1,800 = 4,200; actual 125 × 20 + 12 × 150 = 4,300
     expect(entry).toMatchObject({
-      number: "PE-MG260000001",
+      number: "PE-1100261000001",
       status: "POSTED",
       totalQty: 120,
       rejectQty: 20,
@@ -186,7 +186,7 @@ describe("production entries", () => {
     expect(details).toMatchObject({ orderDate: "2026-10-21", bomName: "SFGSNCHIPS", equipment: null, operatorNames: [], unitCost: 43 });
     expect(details.materials.map((line) => line.code)).toEqual(["RM-00529", "RM-00100"]);
     expect(details.materials[0]).toHaveProperty("categoryName");
-    expect(await listEntries(operator, { search: "PRO-MG260000001" })).toHaveLength(1);
+    expect(await listEntries(operator, { search: "PRO-1100261000001" })).toHaveLength(1);
     expect(await listEntries(scopedActor([OTHER_COMPANY]), {})).toHaveLength(0);
     const dashboard = await getProductionDashboard(operator, { from: "2026-10-01", to: "2026-10-31" });
     expect(dashboard).toMatchObject({ volume: 120, hours: 6, entries: 1 });
@@ -196,7 +196,7 @@ describe("production entries", () => {
   it("closes the order when fully produced and records the excess", async () => {
     await createEntry(operator, input());
     const last = await createEntry(operator, input({ totalQty: 130, rejectQty: 0, materials: [{ itemId: ids.potato, actualQty: 130 }, { itemId: ids.oil, actualQty: 13 }] }));
-    expect(last).toMatchObject({ number: "PE-MG260000002", netQty: 130, excessQty: 30 });
+    expect(last).toMatchObject({ number: "PE-1100261000002", netQty: 130, excessQty: 30 });
     expect(await getOrder(operator, ids.order)).toMatchObject({ status: "CLOSED", producedQty: 230, remainingQty: 0 });
     expect(await listQueue(operator, {})).toHaveLength(0);
     await expect(createEntry(operator, input())).rejects.toThrow("not open");
@@ -277,7 +277,7 @@ describe("production entries", () => {
     await expect(createProcess(operator, { name: "Frying" })).rejects.toThrow("already exists");
 
     const form = await entryWastageForm(operator, entry.id);
-    expect(form).toMatchObject({ entry: { number: entry.number, orderNumber: "PRO-MG260000001" }, lines: [], canEdit: true });
+    expect(form).toMatchObject({ entry: { number: entry.number, orderNumber: "PRO-1100261000001" }, lines: [], canEdit: true });
     expect(form.processes.map((process) => process.name)).toEqual(["Frying", "Packing"]);
     expect(form.items.map((item) => item.id)).toEqual(expect.arrayContaining([ids.potato, ids.oil, ids.chips]));
 

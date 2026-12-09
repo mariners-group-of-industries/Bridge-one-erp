@@ -158,7 +158,8 @@ export interface PosOrderDto {
   counterName: string;
   sessionId: string | null;
   orderType: PosOrderType;
-  status: "HELD" | "OPEN" | "BILLING" | "BILLED" | "CANCELLED";
+  /** PENDING: a guest QR order waiting for staff. MERGED: accepted into the table's running order. REJECTED: declined by staff. */
+  status: "HELD" | "OPEN" | "BILLING" | "BILLED" | "CANCELLED" | "PENDING" | "MERGED" | "REJECTED";
   tables: { id: string; name: string }[];
   tableRef: string | null;
   guestCount: number | null;

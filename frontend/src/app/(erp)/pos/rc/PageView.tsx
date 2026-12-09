@@ -1749,7 +1749,7 @@ function RecipeAndCostingContent() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">Category</label>
                   <select
@@ -1809,7 +1809,7 @@ function RecipeAndCostingContent() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">Usable Yield %</label>
                   <input

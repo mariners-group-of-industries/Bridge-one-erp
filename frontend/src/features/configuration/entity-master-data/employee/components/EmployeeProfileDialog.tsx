@@ -313,7 +313,7 @@ function Empty({ children }: { children: ReactNode }) {
 function SummaryTable({ head, rows }: { head: string[]; rows: { key: string; cells: (string | null)[] }[] }) {
   return (
     // Fixed layout with wrapping cells: fits the dialog width, never scrolls sideways.
-    <div className="overflow-hidden rounded border border-line">
+    <div className="overflow-x-auto rounded border border-line">
       <table className={cn(TABLE.table, "table-fixed")}>
         <thead className={TABLE.head}>
           <tr>

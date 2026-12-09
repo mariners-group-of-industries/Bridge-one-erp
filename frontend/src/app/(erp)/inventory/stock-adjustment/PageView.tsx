@@ -365,7 +365,6 @@ export default function StockUpdatePage() {
           <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
             <tr>
               <th className="px-2.5 py-2 border-b border-line w-12 text-center">SL</th>
-              <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
               <th className="px-2.5 py-2 border-b border-line w-36">Code</th>
               <th className="px-2.5 py-2 border-b border-line">Remarks</th>
               <th className="px-2.5 py-2 border-b border-line">Office Name</th>
@@ -375,6 +374,7 @@ export default function StockUpdatePage() {
               <th className="px-2.5 py-2 border-b border-line">Action By</th>
               <th className="px-2.5 py-2 border-b border-line w-24 text-center">Status</th>
               <th className="px-2.5 py-2 border-b border-line w-32">Review Comment</th>
+              <th className="px-2.5 py-2 border-b border-line w-16 text-center">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -392,6 +392,43 @@ export default function StockUpdatePage() {
                 <tr key={row.id} className="hover:bg-canvas/80 transition-colors">
                   <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                     {row.sl}
+                  </td>
+                  <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
+                    {row.code}
+                  </td>
+                  <td className="px-2.5 py-2 border-b border-line text-ink">
+                    {row.remarks}
+                  </td>
+                  <td className="px-2.5 py-2 border-b border-line text-ink-muted">
+                    {row.officeName}
+                  </td>
+                  <td className="px-2.5 py-2 border-b border-line text-ink-muted">
+                    {row.warehouse}
+                  </td>
+                  <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
+                    {row.createdDate}
+                  </td>
+                  <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
+                    {row.entryDate}
+                  </td>
+                  <td className="px-2.5 py-2 border-b border-line text-ink-muted">
+                    {row.actionBy}
+                  </td>
+                  <td className="px-2.5 py-2 border-b border-line text-center">
+                    <span
+                      className={
+                        row.status === "Approved"
+                          ? "text-emerald-600 dark:text-emerald-400 font-semibold text-[12px]"
+                          : row.status === "Rejected"
+                            ? "text-red-600 dark:text-red-400 font-semibold text-[12px]"
+                            : "text-amber-600 dark:text-amber-400 font-semibold text-[12px]"
+                      }
+                    >
+                      {row.status}
+                    </span>
+                  </td>
+                  <td className="px-2.5 py-2 border-b border-line text-ink-muted">
+                    {row.reviewComment}
                   </td>
                   <td className="px-2.5 py-2 border-b border-line text-center">
                     <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
@@ -435,43 +472,6 @@ export default function StockUpdatePage() {
                         <Printer className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                  </td>
-                  <td className="px-2.5 py-2 border-b border-line font-mono font-medium text-ink whitespace-nowrap">
-                    {row.code}
-                  </td>
-                  <td className="px-2.5 py-2 border-b border-line text-ink">
-                    {row.remarks}
-                  </td>
-                  <td className="px-2.5 py-2 border-b border-line text-ink-muted">
-                    {row.officeName}
-                  </td>
-                  <td className="px-2.5 py-2 border-b border-line text-ink-muted">
-                    {row.warehouse}
-                  </td>
-                  <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
-                    {row.createdDate}
-                  </td>
-                  <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
-                    {row.entryDate}
-                  </td>
-                  <td className="px-2.5 py-2 border-b border-line text-ink-muted">
-                    {row.actionBy}
-                  </td>
-                  <td className="px-2.5 py-2 border-b border-line text-center">
-                    <span
-                      className={
-                        row.status === "Approved"
-                          ? "text-emerald-600 dark:text-emerald-400 font-semibold text-[12px]"
-                          : row.status === "Rejected"
-                            ? "text-red-600 dark:text-red-400 font-semibold text-[12px]"
-                            : "text-amber-600 dark:text-amber-400 font-semibold text-[12px]"
-                      }
-                    >
-                      {row.status}
-                    </span>
-                  </td>
-                  <td className="px-2.5 py-2 border-b border-line text-ink-muted">
-                    {row.reviewComment}
                   </td>
                 </tr>
               ))

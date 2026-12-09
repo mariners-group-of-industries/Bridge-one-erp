@@ -28,8 +28,11 @@ const STATUS_TONE: Record<PosOrderDto["status"], string> = {
   HELD: "bg-slate-500/10 text-slate-700 dark:text-slate-300",
   BILLED: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   CANCELLED: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  PENDING: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  MERGED: "bg-slate-500/10 text-slate-700 dark:text-slate-300",
+  REJECTED: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
 };
-const STATUS_LABEL: Record<PosOrderDto["status"], string> = { OPEN: "Running", BILLING: "Billing", HELD: "Held", BILLED: "Billed", CANCELLED: "Cancelled" };
+const STATUS_LABEL: Record<PosOrderDto["status"], string> = { OPEN: "Running", BILLING: "Billing", HELD: "Held", BILLED: "Billed", CANCELLED: "Cancelled", PENDING: "Guest · waiting", MERGED: "Guest · added", REJECTED: "Guest · declined" };
 const KITCHEN_LABEL = { QUEUED: "Queued", PREPARING: "Preparing", READY: "Ready", SERVED: "Served", CANCELLED: "Cancelled" } as const;
 
 export default function RunningOrdersPage() {

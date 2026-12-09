@@ -9,7 +9,7 @@ import { assertStockAvailable, lockWarehouse, requireWarehouse } from "../../del
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds, officeFilter } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
-import { companyDocumentNumber } from "../../lib/sequence";
+import { officeDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import { round2 } from "../../quotations/lib/totals";
 import { discountShare, returnLineAmounts } from "../lib/return-totals";
@@ -39,10 +39,10 @@ const RETURN_PREFIXES: Record<"FULL" | "PARTIAL" | "WITHOUT_REFERENCE" | "EXCHAN
   EXCHANGE: "SRE-",
 };
 
-/** Next return number, e.g. "RWF-MG260000001" (prefix + company initials + year + serial). */
-export function returnNumber(tx: Tx, businessUnitId: string, kind: "SALES" | "MARKET", mode: keyof typeof RETURN_PREFIXES, date: string) {
+/** Next return number, e.g. "RWF-1104261200001" (prefix + office code + YY + MM + serial). */
+export function returnNumber(tx: Tx, businessUnitId: string, officeId: string | null | undefined, kind: "SALES" | "MARKET", mode: keyof typeof RETURN_PREFIXES, date: string) {
   const prefix = kind === "MARKET" ? "MRT-" : RETURN_PREFIXES[mode];
-  return companyDocumentNumber(tx, businessUnitId, `SALES_RETURN_${prefix.slice(0, -1)}`, prefix, date);
+  return officeDocumentNumber(tx, { businessUnitId, officeId, docType: `SALES_RETURN_${prefix.slice(0, -1)}`, prefix, date });
 }
 
 type Tx = Prisma.TransactionClient;
@@ -695,7 +695,7 @@ export async function createReturn(actor: Actor, raw: unknown): Promise<ReturnDe
       data: {
         ...p.header,
         businessUnitId: p.businessUnitId,
-        number: await returnNumber(tx, p.businessUnitId, p.header.kind ?? "SALES", input.mode, input.returnDate),
+        number: await returnNumber(tx, p.businessUnitId, p.header.officeId, p.header.kind ?? "SALES", input.mode, input.returnDate),
         status: "DRAFT",
         createdBy: actor.id,
         updatedBy: actor.id,

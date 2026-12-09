@@ -9,12 +9,14 @@ import { createBusinessUnit } from "@/features/configuration/business-config/com
 import { saveCompany } from "@/features/configuration/business-config/company-profile/server/company.service";
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import type { ItemInput, OpeningStockInput } from "@/features/configuration/entity-master-data/item/schemas/item.schema";
+import { taxSetupLabel } from "@/features/configuration/entity-master-data/item/schemas/tax-setup.schema";
 import { importItems, itemImportTemplate } from "@/features/configuration/entity-master-data/item/server/item-excel";
 import {
   createCategory,
   createDivision,
   createItem,
   createOpeningStock,
+  createTaxSetup,
   createUom,
   deleteCategory,
   getFilterOptions,
@@ -182,6 +184,20 @@ describe("categories, divisions and units", () => {
     const names = (await getFormOptions(adminActor)).uoms.map((u) => u.name);
     expect(names).toEqual(["Bag", "Kg"]);
   });
+
+  it("keeps VAT, SD and AIT on the item and lists tax setups with the rates items use", async () => {
+    const created = await createItem(adminActor, base({ vatPercent: "5", sdPercent: "10", aitPercent: "2" }));
+    expect(await getItem(adminActor, created.id)).toMatchObject({ vatPercent: "5", sdPercent: "10", aitPercent: "2" });
+
+    const added = await createTaxSetup(adminActor, { businessUnitId: unitId, vatPercent: "15", sdPercent: "", aitPercent: "" });
+    expect(added).toMatchObject({ vatPercent: "15", sdPercent: "0", aitPercent: "0" });
+    // The same rates again add nothing.
+    await createTaxSetup(adminActor, { businessUnitId: unitId, vatPercent: "15.00", sdPercent: "0", aitPercent: "0" });
+    await expect(createTaxSetup(adminActor, { businessUnitId: unitId, vatPercent: "", sdPercent: "5", aitPercent: "" })).rejects.toThrow(/VAT % is required/);
+
+    const labels = (await getFormOptions(adminActor)).taxSetups.map(taxSetupLabel);
+    expect(labels).toEqual(["VAT-[5%] SD-[10%] AIT-[2%]", "VAT-[15%] SD-[0%] AIT-[0%]"]);
+  });
 });
 
 describe("opening stock", () => {
@@ -202,7 +218,7 @@ describe("opening stock", () => {
       itemType: "INVENTORY",
       lines: [{ itemId: feed.id, quantity: "30", rate: "120" }],
     });
-    expect(second).toMatchObject({ number: "OS-2026-00002", lineCount: 1, totalAmount: "3600.00" });
+    expect(second).toMatchObject({ number: "OS-1100260200001", lineCount: 1, totalAmount: "3600.00" });
 
     const [row] = (await listItems(adminActor, { page: 1, pageSize: 10 })).rows;
     expect(row).toMatchObject({ currentStock: "40", lastCost: "120", avgCost: "115" });
@@ -222,7 +238,7 @@ describe("opening stock", () => {
     await expectAppError(createOpeningStock(adminActor, receipt({ lines: [{ itemId: truck.id, quantity: "1", rate: "5" }] })), 400);
     await expectAppError(createOpeningStock(adminActor, receipt({ lines: [{ itemId: feed.id, quantity: "1.5", rate: "5" }] })), 400);
     const ok = await createOpeningStock(adminActor, receipt({ itemType: "ASSET", lines: [{ itemId: truck.id, quantity: "1", rate: "500000" }] }));
-    expect(ok.number).toBe("OS-2026-00001");
+    expect(ok.number).toBe("OS-1100260100001");
 
     const otherOffice = await createOffice(adminActor, unitId, { ...officeInput, name: "Branch" });
     await expectAppError(createOpeningStock(adminActor, receipt({ officeId: otherOffice.id, lines: [{ itemId: feed.id, quantity: "1", rate: "5" }] })), 400);

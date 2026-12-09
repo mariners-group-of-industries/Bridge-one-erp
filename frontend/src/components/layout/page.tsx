@@ -24,18 +24,24 @@ export function PageHead({ title, indicator, subtitle, actions, breadcrumbs, cla
   return (
     // Opaque sticky strip under the top bar: the header card (and its save buttons) stays in view,
     // and page content scrolls out of sight below it instead of showing through around it.
-    <div data-page-head className={cn("sticky top-14 z-20 -mx-4 mb-1 bg-canvas px-4 py-3 sm:-mx-6 sm:px-6", className)}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded border border-line bg-surface p-3 shadow-xs">
-        <BackButton />
+    // Phones: the header scrolls away with the page (wrapped actions would cover half the screen if it stuck).
+    <div data-page-head className={cn("z-20 -mx-4 mb-1 bg-canvas px-4 py-2.5 sm:sticky sm:top-14 sm:-mx-6 sm:px-6 sm:py-3", className)}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded border border-line bg-surface p-3 shadow-xs">
+        {/* Hidden by CSS when the title brings its own back control (globals.css: .page-head-back). */}
+        <BackButton className="page-head-back" />
         <div className="flex min-w-0 flex-1 flex-col">
           {breadcrumbs && breadcrumbs.length > 0 && <PageBreadcrumbs crumbs={breadcrumbs} />}
-          <div className="flex min-w-0 items-center gap-2.5">
-            <h1 className="truncate text-xl font-bold tracking-tight text-ink">{title}</h1>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h1 className="line-clamp-2 text-lg font-bold tracking-tight break-words text-ink sm:truncate sm:text-xl">{title}</h1>
             {indicator}
           </div>
-          {subtitle && <p className="mt-0.5 truncate text-[13px] text-ink-muted">{subtitle}</p>}
+          {subtitle && <p className="mt-0.5 line-clamp-2 text-[13px] text-ink-muted sm:truncate">{subtitle}</p>}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && (
+          <div data-page-actions className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:border-t max-sm:border-line max-sm:pt-2.5">
+            {actions}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -44,7 +50,7 @@ export function PageHead({ title, indicator, subtitle, actions, breadcrumbs, cla
 function PageBreadcrumbs({ crumbs }: { crumbs: readonly Breadcrumb[] }) {
   return (
     <nav aria-label="Breadcrumb" className="mb-0.5">
-      <ol className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-faint">
+      <ol className="flex items-center gap-1.5 overflow-x-auto text-[12px] whitespace-nowrap text-ink-faint [scrollbar-width:none] sm:flex-wrap">
         {crumbs.map((crumb, index) => {
           const last = index === crumbs.length - 1;
           return (

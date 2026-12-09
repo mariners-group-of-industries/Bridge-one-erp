@@ -8,6 +8,7 @@
 export const POSTING_KEYS = {
   RECEIVABLE: "Accounts receivable (customers)",
   SALES_REVENUE: "Sales revenue",
+  POS_SALES_REVENUE: "POS sales revenue",
   VAT_PAYABLE: "VAT payable",
   PAYABLE: "Accounts payable (suppliers)",
   INVENTORY: "Inventory",
@@ -86,12 +87,13 @@ export function reverse(lines: RuleLine[]): RuleLine[] {
 }
 
 /** Sale with goods: receivable (or cash) against revenue and VAT; cost of the goods out of inventory. */
-export function saleLines(input: { total: number; vat: number; cost: number; debitKey?: PostingKey }): RuleLine[] {
+export function saleLines(input: { total: number; vat: number; cost: number; debitKey?: PostingKey; revenueKey?: PostingKey }): RuleLine[] {
   const debitKey = input.debitKey ?? "RECEIVABLE";
+  const revenueKey = input.revenueKey ?? "SALES_REVENUE";
   return clean([
     dr(debitKey, input.total),
     cr("VAT_PAYABLE", input.vat),
-    cr("SALES_REVENUE", input.total - input.vat),
+    cr(revenueKey, input.total - input.vat),
     dr("COGS", input.cost),
     cr("INVENTORY", input.cost),
   ]);

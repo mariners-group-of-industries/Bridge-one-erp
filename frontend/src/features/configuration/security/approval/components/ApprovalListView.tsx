@@ -19,7 +19,7 @@ import { APPROVAL_ORDERS, AUTHORIZATION_TYPES, labelOf, USER_TYPES, type Pipelin
 import { approvalApi } from "../services/approval.api";
 
 const BREADCRUMBS = entityMasterDataBreadcrumbs(securityPaths.approvalSetup);
-const HEADERS = ["SL", "Action", "Pipeline Name", "Super Approver", "Feature Name", "Stages"];
+const HEADERS = ["SL", "Pipeline Name", "Super Approver", "Feature Name", "Stages", "Action"];
 
 export function ApprovalListView() {
   const toast = useToast();
@@ -104,6 +104,10 @@ export function ApprovalListView() {
                   {shown.rows.map((row, index) => (
                     <tr key={row.id}>
                       <td className="w-12 px-2.5 py-2 text-right text-ink-faint tabular-nums">{index + 1}</td>
+                      <td className="px-2.5 py-2 font-medium whitespace-nowrap">{row.name}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap">{row.superApproverName ?? <span className="text-ink-faint">—</span>}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap">{row.feature}</td>
+                      <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{row.stageCount === 1 ? "1 stage" : `${row.stageCount} stages`}</td>
                       <td className="w-32 px-1.5 py-1">
                         <div className="flex items-center justify-center gap-1">
                           <Button variant="ghost" size="icon" className="hover:text-accent-strong" aria-label={`View ${row.name}`} title="View" onClick={() => setViewing(row)}>
@@ -122,10 +126,6 @@ export function ApprovalListView() {
                           </Button>
                         </div>
                       </td>
-                      <td className="px-2.5 py-2 font-medium whitespace-nowrap">{row.name}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">{row.superApproverName ?? <span className="text-ink-faint">—</span>}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">{row.feature}</td>
-                      <td className="px-2.5 py-2 whitespace-nowrap tabular-nums">{row.stageCount === 1 ? "1 stage" : `${row.stageCount} stages`}</td>
                     </tr>
                   ))}
                 </tbody>

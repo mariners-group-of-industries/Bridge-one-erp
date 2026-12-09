@@ -1,7 +1,7 @@
 "use client";
 
-import { Menu, X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ModuleLetterhead } from "@/components/ui/print-letterhead";
@@ -21,7 +21,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <SessionProvider>
       <ToastProvider>
-        <ShellInner>{children}</ShellInner>
+        {/* ShellInner reads usePathname() for the mobile drawer; Next.js 16 Cache Components requires a Suspense boundary on dynamic routes. */}
+        <Suspense fallback={<PageLoader label="Loading BridgeOne…" />}>
+          <ShellInner>{children}</ShellInner>
+        </Suspense>
       </ToastProvider>
     </SessionProvider>
   );
@@ -31,8 +34,31 @@ function ShellInner({ children }: { children: ReactNode }) {
   const { user, loading } = useSession();
   const router = useRouter();
   const [sidebarHidden, setSidebarHidden] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const pathname = usePathname();
+  // The drawer belongs to the page it was opened on, so any navigation (also browser back/forward) closes it.
+  const [drawerPath, setDrawerPath] = useState<string | null>(null);
+  const drawerOpen = drawerPath !== null && drawerPath === pathname;
+  const setDrawerOpen = (open: boolean | ((current: boolean) => boolean)) =>
+    setDrawerPath((current) => {
+      const next = typeof open === "function" ? open(current !== null && current === pathname) : open;
+      return next ? pathname : null;
+    });
+
+  // While the drawer is open the page behind it does not scroll, and Escape closes it.
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerPath(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [drawerOpen]);
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -68,16 +94,14 @@ function ShellInner({ children }: { children: ReactNode }) {
       <div className="sticky top-0 z-30 print:hidden">
         <Navbar
           sidebarHidden={sidebarHidden}
-          onToggleSidebar={() => setSidebarHidden((v) => !v)}
+          drawerOpen={drawerOpen}
+          // Wide screens hide/show the docked sidebar; phones and tablets open the drawer.
+          onToggleSidebar={() => {
+            if (window.matchMedia("(min-width: 1024px)").matches) setSidebarHidden((v) => !v);
+            else setDrawerOpen((v) => !v);
+          }}
           onOpenSearch={() => setSearchOpen(true)}
         />
-      </div>
-
-      {/* Mobile drawer toggle */}
-      <div className="fixed bottom-4 left-4 z-40 lg:hidden print:hidden">
-        <Button variant="ghost" size="icon" aria-label="Open menu" onClick={() => setDrawerOpen(true)}>
-          <Menu />
-        </Button>
       </div>
 
       <div className="flex">
@@ -93,18 +117,26 @@ function ShellInner({ children }: { children: ReactNode }) {
         </aside>
 
         {drawerOpen && (
-          <div className="fixed inset-0 z-40 lg:hidden">
-            <button type="button" aria-label="Close menu" className="absolute inset-0 bg-black/30" onClick={() => setDrawerOpen(false)} />
-            <div className="absolute inset-y-0 left-0 w-72 overflow-y-auto bg-canvas shadow-dropdown">
-              <div className="flex h-14 items-center justify-between border-b border-accent-line px-3">
-                <span className="text-base font-semibold text-ink">BridgeOne</span>
-                <Button variant="ghost" size="icon" aria-label="Close menu" onClick={() => setDrawerOpen(false)}>
+          <div className="fixed inset-0 z-40 lg:hidden print:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+            <button
+              type="button"
+              aria-label="Close menu"
+              tabIndex={-1}
+              className="drawer-backdrop absolute inset-0 bg-slate-900/40"
+              onClick={() => setDrawerOpen(false)}
+            />
+            <div data-mobile-drawer className="drawer-panel absolute inset-y-0 left-0 flex w-[min(20rem,86vw)] flex-col bg-surface shadow-dropdown">
+              <div className="flex h-14 shrink-0 items-center justify-between border-b border-line pr-1.5 pl-4">
+                <span className="text-base font-semibold tracking-tight text-ink">BridgeOne</span>
+                <Button variant="ghost" size="icon" aria-label="Close menu" className="size-11" onClick={() => setDrawerOpen(false)}>
                   <X />
                 </Button>
               </div>
-              <Suspense fallback={<SidebarNav pathname={null} />}>
-                <Sidebar onNavigate={() => setDrawerOpen(false)} />
-              </Suspense>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+                <Suspense fallback={<SidebarNav pathname={null} />}>
+                  <Sidebar onNavigate={() => setDrawerOpen(false)} />
+                </Suspense>
+              </div>
             </div>
           </div>
         )}
@@ -113,8 +145,11 @@ function ShellInner({ children }: { children: ReactNode }) {
           {/* Pages the user may not view show Access Denied (usePathname needs Suspense). */}
           <Suspense fallback={null}>
             {/* Back sits in the page: inside the page header where there is one, else above the content. */}
-            <div className="px-4 pt-3 empty:hidden group-has-[[data-page-head]]/main:hidden sm:px-6 print:hidden">
-              <BackButton />
+            {/* Phones: a slim "← Back" text link (44px tap area via ::after) instead of a boxed button on its own tall row. */}
+            <div className="px-3 pt-1.5 empty:hidden group-has-[[data-page-head]]/main:hidden sm:px-6 sm:pt-3 print:hidden">
+              <BackButton
+                compactOnPhone
+              />
             </div>
             {/* Company letterhead on printed Accounts / Inventory / Purchase pages (paper only). */}
             <ModuleLetterhead />

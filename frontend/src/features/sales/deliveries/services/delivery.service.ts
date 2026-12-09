@@ -7,7 +7,7 @@ import { fromDbDate, toDbDate } from "../../lib/dates";
 import { customerLedger } from "../../lib/receivables";
 import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds, officeFilter } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
-import { companyDocumentNumber } from "../../lib/sequence";
+import { officeDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import { orderLineAmounts, orderTotals } from "../../orders/lib/order-totals";
 import { round2 } from "../../quotations/lib/totals";
@@ -1028,7 +1028,7 @@ async function applyEffects(tx: Tx, actor: Actor, deliveryId: string, number: st
     await tx.salesCollection.create({
       data: {
         businessUnitId: p.businessUnitId,
-        number: await companyDocumentNumber(tx, p.businessUnitId, "SALES_COLLECTION", "CR-", fromDbDate(postingDate)),
+        number: await officeDocumentNumber(tx, { businessUnitId: p.businessUnitId, officeId: p.header.officeId, docType: "SALES_COLLECTION", prefix: "CR-", date: fromDbDate(postingDate) }),
         customerId: p.header.customerId,
         salesPersonId: p.header.salesPersonId ?? null,
         collectionDate: postingDate,
@@ -1097,15 +1097,15 @@ export async function createDelivery(actor: Actor, raw: unknown): Promise<Delive
 
   try {
     const id = await db().$transaction(async (tx) => {
-      // e.g. "SD-MG261000153" / "CH-MG261000153": prefix + company initials + 2-digit year + 7-digit serial.
-      const number = await companyDocumentNumber(tx, p.businessUnitId, "SALES_DELIVERY", "SD-", input.deliveryDate);
-      const challanNo = p.header.challanNo ?? (await companyDocumentNumber(tx, p.businessUnitId, "DELIVERY_CHALLAN", "CH-", input.deliveryDate));
+      // e.g. "SD-1104261200001" / "CH-1104261200001": prefix + office code + YY + MM + 5-digit serial.
+      const number = await officeDocumentNumber(tx, { businessUnitId: p.businessUnitId, officeId: p.header.officeId, docType: "SALES_DELIVERY", prefix: "SD-", date: input.deliveryDate });
+      const challanNo = p.header.challanNo ?? (await officeDocumentNumber(tx, { businessUnitId: p.businessUnitId, officeId: p.header.officeId, docType: "DELIVERY_CHALLAN", prefix: "CH-", date: input.deliveryDate }));
       let returnId: string | null = null;
       if (input.deliveryType === "EXCHANGE") {
         const salesReturn = await tx.salesReturn.create({
           data: {
             businessUnitId: p.businessUnitId,
-            number: await returnNumber(tx, p.businessUnitId, "SALES", "EXCHANGE", input.deliveryDate),
+            number: await returnNumber(tx, p.businessUnitId, p.header.officeId, "SALES", "EXCHANGE", input.deliveryDate),
             mode: "EXCHANGE",
             customerId: p.header.customerId,
             salesPersonId: p.header.salesPersonId ?? null,

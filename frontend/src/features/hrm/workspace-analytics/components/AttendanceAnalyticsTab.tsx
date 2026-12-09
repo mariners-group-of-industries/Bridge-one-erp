@@ -129,6 +129,7 @@ export function AttendanceAnalyticsTab({ filters }: { filters: AnalyticsFilters 
 
         {/* Summary table */}
         <Card title="Attendance Summary">
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line">
@@ -164,6 +165,7 @@ export function AttendanceAnalyticsTab({ filters }: { filters: AnalyticsFilters 
               </tr>
             </tbody>
           </table>
+          </div>
         </Card>
       </div>
 

@@ -90,6 +90,8 @@ export interface CustomerLedgerEntry {
   voucherId: string | null;
   /** Voucher number, else the document number. */
   transactionNo: string;
+  /** Page of the sales document behind the entry (a sale opens its Sales Order), else null. */
+  link: string | null;
   contraAccounts: string;
   narration: string;
   debit: number;
@@ -100,11 +102,15 @@ export interface CustomerLedgerEntry {
 
 export interface CustomerLedger {
   customer: { code: string; name: string };
+  /** Balance before From Date (as the Customer Sales report's Opening Balance). */
+  opening: number;
   entries: CustomerLedgerEntry[];
   totalDebit: number;
   totalCredit: number;
   /** Debit - credit during the period. */
   balance: number;
+  /** opening + balance (as the report's Closing Balance). */
+  closing: number;
 }
 
 export interface JournalDetailLine {

@@ -4,7 +4,7 @@ import { Paperclip, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { ALLOWED_SUPPLIER_ATTACHMENT_TYPES, MAX_SUPPLIER_ATTACHMENT_BYTES } from "@/features/configuration/entity-master-data/supplier/schemas/supplier.schema";
+import { ALLOWED_SUPPLIER_ATTACHMENT_TYPES } from "@/features/configuration/entity-master-data/supplier/schemas/supplier.schema";
 import { Dialog } from "@/components/ui/dialog";
 import { CONTROL, SelectField, TextField } from "@/components/ui/form-field";
 import { LoadingState } from "@/components/ui/section";
@@ -20,8 +20,17 @@ import type { CustomerOption, SalesLookups } from "../../masters/schemas/masters
 import { fetchCustomers, fetchSalesLookups } from "../../masters/services/masters.api";
 import { fetchOrders } from "../../orders/services/order.api";
 import { paths } from "../../paths";
-import { VOUCHER_TYPES, VOUCHER_TYPE_LABELS, advanceVoucherSchema, type GlAccountOption, type VoucherType } from "../schemas/collection.schema";
-import { addCollectionAttachment, createAdvanceVoucher, fetchGlAccounts } from "../services/collection.api";
+import {
+  MAX_COLLECTION_ATTACHMENT_BYTES,
+  VOUCHER_TYPES,
+  VOUCHER_TYPE_LABELS,
+  advanceVoucherSchema,
+  updateAdvanceSchema,
+  type CollectionDetail,
+  type GlAccountOption,
+  type VoucherType,
+} from "../schemas/collection.schema";
+import { addCollectionAttachment, collectionAttachmentUrl, createAdvanceVoucher, fetchCollection, fetchGlAccounts, updateAdvance } from "../services/collection.api";
 import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 interface Row {
@@ -38,16 +47,35 @@ const toNumber = (value: string) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
 };
-const accountLabel = (account: GlAccountOption) => `${account.code} - ${account.name}`;
+/** Advances are taken at HO-Sales and Marketing (office 1104) unless another office is picked. */
+const ADVANCE_DEFAULT_OFFICE_CODE = "1104";
+const accountLabel =(account: GlAccountOption) => `${account.code} - ${account.name}`;
 
-/** "Advance" on Sales Collection: the Advance Collection voucher in a dialog. */
-export function AdvanceCollectionDialog({ today, onClose }: { today: string; onClose: () => void }) {
+/**
+ * "Advance" on Sales Collection: the Advance Collection voucher in a dialog. With
+ * `editId`, edits that advance (one row) while nobody has approved it yet.
+ */
+export function AdvanceCollectionDialog({ today, editId, onClose, onSaved }: { today: string; editId?: string; onClose: () => void; onSaved?: () => void }) {
   const lookups = useResource("sales-lookups", fetchSalesLookups);
   const accounts = useResource("gl-accounts", fetchGlAccounts);
+  const editing = useResource(editId ? `collection-edit:${editId}` : null, () => fetchCollection(editId!));
+  const ready = lookups.data && accounts.data && (!editId || editing.data);
   return (
-    <Dialog open title="Advance Collection" size="xl" className="max-w-7xl" onClose={onClose}>
-      {lookups.data && accounts.data ? (
-        <AdvanceCollectionForm today={today} lookups={lookups.data} accounts={accounts.data} onCancel={onClose} onSaved={onClose} />
+    <Dialog open title={editing.data ? `Edit Advance ${editing.data.number}` : "Advance Collection"} size="xl" className="max-w-7xl" onClose={onClose}>
+      {ready ? (
+        <AdvanceCollectionForm
+          today={today}
+          lookups={lookups.data!}
+          accounts={accounts.data!}
+          editing={editing.data ?? undefined}
+          onCancel={onClose}
+          onSaved={() => {
+            onSaved?.();
+            onClose();
+          }}
+        />
+      ) : editing.error ? (
+        <p className="text-sm text-danger">{errorMessage(editing.error)}</p>
       ) : (
         <LoadingState />
       )}
@@ -59,30 +87,62 @@ export function AdvanceCollectionForm({
   today,
   lookups,
   accounts,
+  editing,
   onCancel,
   onSaved,
 }: {
   today: string;
   lookups: SalesLookups;
   accounts: GlAccountOption[];
+  /** The advance being edited (one row; its office stays). */
+  editing?: CollectionDetail;
   onCancel: () => void;
   onSaved: () => void;
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [header, setHeader] = useState({
-    officeId: lookups.offices[0]?.id ?? "",
-    collectionDate: today,
-    voucherType: "CASH_RECEIVE" as VoucherType,
-    project: "",
-    narration: "",
-    controlAmount: "",
-    cashAccountId: "",
-    cashRemarks: "",
-    adjustAccountId: "",
-  });
-  const [employee, setEmployee] = useState<{ id: string; name: string } | null>(null);
-  const [rows, setRows] = useState<Row[]>([blankRow()]);
+  const [header, setHeader] = useState(() =>
+    editing
+      ? {
+          officeId: editing.officeId ?? "",
+          collectionDate: editing.collectionDate,
+          voucherType: (editing.voucherType ?? "BANK_RECEIVE") as VoucherType,
+          project: editing.project ?? "",
+          narration: editing.narration ?? "",
+          controlAmount: "",
+          cashAccountId: editing.cashAccountId ?? "",
+          cashRemarks: editing.cashRemarks ?? "",
+          adjustAccountId: editing.adjustAccountId ?? "",
+        }
+      : {
+          officeId: (lookups.offices.find((office) => office.code === ADVANCE_DEFAULT_OFFICE_CODE) ?? lookups.offices[0])?.id ?? "",
+          collectionDate: today,
+          voucherType: "BANK_RECEIVE" as VoucherType,
+          project: "",
+          narration: "",
+          controlAmount: "",
+          cashAccountId: "",
+          cashRemarks: "",
+          adjustAccountId: "",
+        },
+  );
+  const [employee, setEmployee] = useState<{ id: string; name: string } | null>(
+    editing?.employeeId ? { id: editing.employeeId, name: editing.employeeName ?? "" } : null,
+  );
+  const [rows, setRows] = useState<Row[]>(() =>
+    editing
+      ? [
+          {
+            key: editing.id,
+            customerId: editing.customerId,
+            salesOrderId: editing.salesOrderId ?? "",
+            adjustmentAmount: editing.adjustmentAmount ? String(editing.adjustmentAmount) : "",
+            amount: String(editing.amount),
+            remarks: editing.remarks ?? "",
+          },
+        ]
+      : [blankRow()],
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const set = (key: keyof typeof header, value: string) => setHeader((current) => ({ ...current, [key]: value }));
@@ -95,8 +155,8 @@ export function AdvanceCollectionForm({
         toast.error(`${file.name}: only PDF, PNG, JPEG or WebP files are allowed.`);
         return false;
       }
-      if (file.size > MAX_SUPPLIER_ATTACHMENT_BYTES) {
-        toast.error(`${file.name}: files must be 5 MB or smaller.`);
+      if (file.size > MAX_COLLECTION_ATTACHMENT_BYTES) {
+        toast.error(`${file.name}: files must be 2 MB or smaller.`);
         return false;
       }
       return true;
@@ -112,8 +172,63 @@ export function AdvanceCollectionForm({
 
   const update = (key: string, patch: Partial<Row>) => setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
 
+  async function uploadFiles(saved: { id: string; number: string }[]) {
+    const failed: string[] = [];
+    for (const collection of saved) {
+      for (const file of files) {
+        try {
+          await addCollectionAttachment(collection.id, file);
+        } catch (error) {
+          failed.push(`${collection.number} · ${file.name}: ${errorMessage(error)}`);
+        }
+      }
+    }
+    return failed;
+  }
+
+  async function saveEdit(target: CollectionDetail) {
+    const row = rows[0];
+    const input = {
+      version: target.updatedAt,
+      collectionDate: header.collectionDate,
+      employeeId: employee?.id ?? "",
+      voucherType: header.voucherType,
+      project: header.project,
+      narration: header.narration,
+      cashAccountId: header.cashAccountId,
+      cashRemarks: header.cashRemarks,
+      adjustAccountId: header.adjustAccountId || null,
+      customerId: row.customerId,
+      salesOrderId: row.salesOrderId || null,
+      adjustmentAmount: row.adjustmentAmount.trim() ? requiredNumber(row.adjustmentAmount) : 0,
+      amount: requiredNumber(row.amount),
+      remarks: row.remarks,
+    };
+    const parsed = updateAdvanceSchema.safeParse(input);
+    if (!parsed.success) {
+      // Row fields are shown under the row, as on a new voucher.
+      const next = Object.fromEntries(Object.entries(issuesToErrors(parsed.error)).map(([key, message]) => [["customerId", "amount", "adjustmentAmount", "remarks"].includes(key) ? `rows.0.${key}` : key, message]));
+      setErrors(next);
+      toast.error(Object.values(next)[0] ?? "Please correct the highlighted fields.");
+      return;
+    }
+    setErrors({});
+    setBusy(true);
+    try {
+      const saved = await updateAdvance(target.id, input);
+      const failed = await uploadFiles([saved]);
+      if (failed.length) toast.error(`Advance updated, but some attachments failed. ${failed.join(" ")}`);
+      else toast.success(`Advance ${saved.number} updated. It goes through approval again from the first stage.`);
+      onSaved();
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setBusy(false);
+    }
+  }
+
   async function save() {
     if (busy) return;
+    if (editing) return saveEdit(editing);
     const filled = rows.filter((row) => row.customerId || row.amount);
     const input = {
       officeId: header.officeId,
@@ -146,17 +261,10 @@ export function AdvanceCollectionForm({
     try {
       const saved = await createAdvanceVoucher(input);
       // The voucher saves one collection per row: each keeps a copy of the files.
-      const failed: string[] = [];
-      for (const collection of saved) {
-        for (const file of files) {
-          try {
-            await addCollectionAttachment(collection.id, file);
-          } catch (error) {
-            failed.push(`${collection.number} · ${file.name}: ${errorMessage(error)}`);
-          }
-        }
-      }
+      const failed = await uploadFiles(saved);
       if (failed.length) toast.error(`Advance saved, but some attachments failed. ${failed.join(" ")}`);
+      else if (saved.some((row) => row.status === "DRAFT"))
+        toast.success(`Advance saved: ${saved.map((row) => row.number).join(", ")}. Sent for approval; the customer's ledger is credited after the last approval.`);
       else toast.success(`Advance saved: ${saved.map((row) => row.number).join(", ")}.`);
       onSaved();
       router.replace(paths.collectionTab("advance"));
@@ -184,6 +292,8 @@ export function AdvanceCollectionForm({
         <SelectField
           label="Office"
           required
+          disabled={!!editing}
+          hint={editing ? "The office stays: it is part of the receipt number." : undefined}
           value={header.officeId}
           error={errors.officeId}
           options={[{ value: "", label: "Office" }, ...lookups.offices.map((office) => ({ value: office.id, label: office.name }))]}
@@ -200,7 +310,7 @@ export function AdvanceCollectionForm({
         />
         <TextField label="Project" placeholder="Project" value={header.project} error={errors.project} onChange={(event) => set("project", event.target.value)} />
         <TextField label="Narration" placeholder="Narration" value={header.narration} error={errors.narration} onChange={(event) => set("narration", event.target.value)} />
-        <TextField
+        {!editing && <TextField
           label="Control Amount"
           type="number"
           min={0}
@@ -210,11 +320,11 @@ export function AdvanceCollectionForm({
           value={header.controlAmount}
           error={errors.controlAmount}
           onChange={(event) => set("controlAmount", event.target.value)}
-        />
+        />}
         <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-5">
           <span className="text-xs text-ink-muted">Attachment</span>
           <div className="flex flex-wrap items-center gap-2">
-            <label title="Attach files (PDF, PNG, JPEG or WebP, up to 5 MB each)" className={cn(buttonClasses("ghost", "icon"), "cursor-pointer text-accent-strong")}>
+            <label title="Attach files (PDF, PNG, JPEG or WebP, up to 2 MB each)" className={cn(buttonClasses("ghost", "icon"), "cursor-pointer text-accent-strong")}>
               <Paperclip aria-hidden="true" />
               <span className="sr-only">Attach files</span>
               <input
@@ -228,7 +338,12 @@ export function AdvanceCollectionForm({
                 }}
               />
             </label>
-            {files.length === 0 && <span className="text-xs text-ink-faint">PDF or image, up to 5 MB each. Uploaded when you save.</span>}
+            {editing?.attachments.map((file) => (
+              <a key={file.id} href={collectionAttachmentUrl(editing.id, file.id)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 rounded border border-line px-2 py-1 text-xs text-ink underline-offset-2 hover:underline">
+                {file.originalName}
+              </a>
+            ))}
+            {files.length === 0 && <span className="text-xs text-ink-faint">PDF or image, up to 2 MB each. Uploaded when you save.</span>}
             {files.map((file, index) => (
               <span key={`${file.name}-${index}`} className="flex items-center gap-1 rounded border border-dashed border-line px-2 py-1 text-xs">
                 {file.name}
@@ -281,9 +396,10 @@ export function AdvanceCollectionForm({
                   index={index}
                   receivable={receivable}
                   customers={customers.data ?? []}
+                  noCustomers={!!customers.data && customers.data.length === 0}
                   errors={errors}
                   onChange={(patch) => update(row.key, patch)}
-                  onAdd={() => setRows((current) => [...current, blankRow()])}
+                  onAdd={editing ? undefined : () => setRows((current) => [...current, blankRow()])}
                   onRemove={rows.length > 1 ? () => setRows((current) => current.filter((candidate) => candidate.key !== row.key)) : undefined}
                 />
               ))}
@@ -319,6 +435,7 @@ function AdvanceRow({
   index,
   receivable,
   customers,
+  noCustomers,
   errors,
   onChange,
   onAdd,
@@ -328,9 +445,10 @@ function AdvanceRow({
   index: number;
   receivable: GlAccountOption | undefined;
   customers: CustomerOption[];
+  noCustomers: boolean;
   errors: Record<string, string>;
   onChange: (patch: Partial<Row>) => void;
-  onAdd: () => void;
+  onAdd?: () => void;
   onRemove?: () => void;
 }) {
   const orders = useResource(row.customerId ? `advance-orders:${row.customerId}` : null, () => fetchOrders({ customerId: row.customerId }));
@@ -350,6 +468,7 @@ function AdvanceRow({
           selectedId={row.customerId}
           onPick={(id) => onChange({ customerId: id ?? "", salesOrderId: "" })}
         />
+        {noCustomers && <p className="mt-0.5 text-xs text-ink-muted">No customers in your sales area. A customer needs a Base or Territory in your area.</p>}
         {rowError && <p className="mt-0.5 text-xs text-danger">{rowError}</p>}
       </td>
       <td className="w-44 px-2 py-1.5">
@@ -397,9 +516,11 @@ function AdvanceRow({
       </td>
       <td className="px-2 py-1.5">
         <span className="flex gap-0.5">
-          <Button variant="ghost" size="icon" aria-label="Add row" title="Add row" onClick={onAdd}>
-            <Plus />
-          </Button>
+          {onAdd && (
+            <Button variant="ghost" size="icon" aria-label="Add row" title="Add row" onClick={onAdd}>
+              <Plus />
+            </Button>
+          )}
           {onRemove && (
             <Button variant="ghost" size="icon" aria-label={`Remove row ${index + 1}`} onClick={onRemove}>
               <Trash2 />

@@ -12,6 +12,7 @@ import {
 } from "../schemas/pos-waiter.schema";
 import { createOrder, floorStatus, getOrder, listOrders, listTickets, setTicketStatus, updateOrder } from "./pos-orders.service";
 import { counterCatalog, listCounters, requireCounter } from "./pos.service";
+import { listGuestOrders } from "./pos-qr.service";
 
 /**
  * Waiter App: dine-in orders taken at the table. Built on the counter's order flow, with
@@ -31,12 +32,13 @@ export async function waiterMenu(actor: Actor, counterId: string): Promise<Waite
 
 export async function waiterBoard(actor: Actor, counterId: string): Promise<WaiterBoard> {
   await requireCounter(actor, counterId);
-  const [floor, orders, tickets] = await Promise.all([
+  const [floor, orders, tickets, guestOrders] = await Promise.all([
     floorStatus(actor, counterId),
     listOrders(actor, { counterId, statuses: ["OPEN", "HELD", "BILLING"] }),
     listTickets(actor, { counterId, statuses: ["QUEUED", "PREPARING", "READY"], sinceHours: 12 }),
+    listGuestOrders(actor, counterId),
   ]);
-  return { floor, orders: orders.filter((o) => o.orderType === "DINE_IN"), tickets, serverTime: new Date().toISOString() };
+  return { floor, orders: orders.filter((o) => o.orderType === "DINE_IN"), tickets, guestOrders, serverTime: new Date().toISOString() };
 }
 
 /** Seats guests at a free table and sends their first round to the kitchen. */

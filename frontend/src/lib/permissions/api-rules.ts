@@ -100,6 +100,7 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/configuration/entity-master-data/items/categories": { feature: PAGE.item, read: { anyViewIn: MASTER_DATA_READERS } },
   "/api/configuration/entity-master-data/items/divisions": { feature: PAGE.item, read: { anyViewIn: MASTER_DATA_READERS } },
   "/api/configuration/entity-master-data/items/uoms": { feature: PAGE.item, read: { anyViewIn: MASTER_DATA_READERS } },
+  "/api/configuration/entity-master-data/items/tax-setups": { feature: PAGE.item, action: "create" },
   "/api/configuration/entity-master-data/items/form-options": { feature: PAGE.item, read: { anyViewIn: MASTER_DATA_READERS } },
   "/api/configuration/entity-master-data/items/filter-options": { feature: PAGE.item },
   // Ids only (no names/prices): every module marks batch items with the batch icon.
@@ -209,6 +210,8 @@ export const API_RULES: Record<string, ApiRule> = {
   "/api/pos/terminal/kitchen": { feature: "/pos/kitchen", alsoFeatures: ["/pos/terminal"] },
   // Orders: taken at the terminal, also listed / cancelled on Running Orders.
   "/api/pos/terminal/orders": { feature: "/pos/terminal", alsoFeatures: ["/pos/orders"] },
+  // Guest QR orders: accepted / declined from the QR Menu page, Running Orders, the Waiter App or a till.
+  "/api/pos/qr-menu/orders": { feature: "/pos/qr-menu", alsoFeatures: ["/pos/orders", "/pos/waiter", "/pos/terminal"] },
 
   // ── Accounts (every accounts page loads the shared store; all-data filters by page itself) ──
   "/api/accounts/all-data": { read: { anyViewIn: ["account"] } },

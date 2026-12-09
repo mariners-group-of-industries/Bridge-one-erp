@@ -1,8 +1,9 @@
-import { formatNumber, nextNumber } from "@/features/sales/lib/sequence";
+import { nextNumber, officeDocumentNumber } from "@/features/sales/lib/sequence";
 import { Prisma } from "@/generated/prisma/client";
 import { badRequest, conflict, inUse, notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
+import { createTaxSetupSchema, type CreateTaxSetupInput, type TaxSetupOption } from "../schemas/tax-setup.schema";
 import {
   createCategorySchema,
   createNamedOptionSchema,
@@ -110,6 +111,8 @@ function columns(data: ItemData) {
     tradingPrice: orNull(data.tradingPrice),
     purchasePrice: orNull(data.purchasePrice),
     vatPercent: data.vatPercent || "0",
+    sdPercent: data.sdPercent || "0",
+    aitPercent: data.aitPercent || "0",
     autoBarcode: data.autoBarcode,
     canBeSold: data.canBeSold,
     canBePurchased: data.canBePurchased,
@@ -150,7 +153,8 @@ function toDto(record: ItemRecord): ItemDto {
     minorCategoryId: chain[3]?.id ?? "",
     altUom: str(record.altUom),
     altUnit: str(record.altUomFactor),
-    netWeight: str(record.netWeight),
+    // A weight of 0 (from imports) means none was given: show it empty so the item can be saved.
+    netWeight: record.netWeight && !record.netWeight.isZero() ? record.netWeight.toString() : "",
     netWeightUnit: str(record.netWeightUnit),
     restrictedAge: (record.restrictedAge ?? "") as ItemDto["restrictedAge"],
     tracking: record.tracking === "BATCH" ? "BATCH" : "NONE",
@@ -163,6 +167,8 @@ function toDto(record: ItemRecord): ItemDto {
     tradingPrice: str(record.tradingPrice),
     purchasePrice: str(record.purchasePrice),
     vatPercent: record.vatPercent.toString(),
+    sdPercent: record.sdPercent.toString(),
+    aitPercent: record.aitPercent.toString(),
   };
 }
 
@@ -388,7 +394,7 @@ export async function setItemActive(actor: Actor, id: string, isActive: boolean)
 
 export async function getFormOptions(actor: Actor): Promise<ItemFormOptions> {
   const unit = { businessUnit: unitScope(actor) };
-  const [businessUnits, divisions, categories, uoms, usedUoms, offices, warehouses] = await Promise.all([
+  const [businessUnits, divisions, categories, uoms, usedUoms, offices, warehouses, taxSetups] = await Promise.all([
     db().businessUnit.findMany({ where: unitScope(actor), orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db().itemDivision.findMany({ where: unit, orderBy: { name: "asc" }, select: { id: true, name: true, businessUnitId: true } }),
     db().itemCategory.findMany({
@@ -400,6 +406,7 @@ export async function getFormOptions(actor: Actor): Promise<ItemFormOptions> {
     db().item.findMany({ where: unit, distinct: ["businessUnitId", "uom"], select: { uom: true, businessUnitId: true } }),
     db().office.findMany({ where: unit, orderBy: { name: "asc" }, select: { id: true, name: true, businessUnitId: true } }),
     db().warehouse.findMany({ where: { office: unit }, orderBy: { name: "asc" }, select: { id: true, name: true, officeId: true } }),
+    itemTaxSetups(actor),
   ]);
   // Units added here plus the units existing items already use.
   const seen = new Set<string>();
@@ -418,7 +425,40 @@ export async function getFormOptions(actor: Actor): Promise<ItemFormOptions> {
     uoms: allUoms,
     offices,
     warehouses,
+    taxSetups,
   };
+}
+
+const taxKey = (row: { businessUnitId: string; vatPercent: Prisma.Decimal; sdPercent: Prisma.Decimal; aitPercent: Prisma.Decimal }) =>
+  `${row.businessUnitId}|${row.vatPercent.toString()}|${row.sdPercent.toString()}|${row.aitPercent.toString()}`;
+
+/** Sales Tax Setup choices: setups added in the Tax Setup dialog plus the rates existing items already carry. */
+async function itemTaxSetups(actor: Actor): Promise<TaxSetupOption[]> {
+  const unit = { businessUnit: unitScope(actor) };
+  const select = { businessUnitId: true, vatPercent: true, sdPercent: true, aitPercent: true } as const;
+  const [saved, used] = await Promise.all([
+    db().itemTaxSetup.findMany({ where: unit, select }),
+    db().item.findMany({ where: unit, distinct: ["businessUnitId", "vatPercent", "sdPercent", "aitPercent"], select }),
+  ]);
+  const seen = new Set<string>();
+  return [...saved, ...used]
+    .filter((row) => !seen.has(taxKey(row)) && seen.add(taxKey(row)))
+    .sort((a, b) => a.vatPercent.comparedTo(b.vatPercent) || a.sdPercent.comparedTo(b.sdPercent) || a.aitPercent.comparedTo(b.aitPercent))
+    .map((row) => ({ businessUnitId: row.businessUnitId, vatPercent: row.vatPercent.toString(), sdPercent: row.sdPercent.toString(), aitPercent: row.aitPercent.toString() }));
+}
+
+/** Tax Setup dialog: adds a VAT / SD / AIT setup (an existing one is returned as it is). */
+export async function createTaxSetup(actor: Actor, input: CreateTaxSetupInput): Promise<TaxSetupOption> {
+  const data = createTaxSetupSchema.parse(input);
+  await loadUnit(actor, data.businessUnitId);
+  const rates = { vatPercent: data.vatPercent, sdPercent: data.sdPercent || "0", aitPercent: data.aitPercent || "0" };
+  const row = await db().itemTaxSetup.upsert({
+    where: { businessUnitId_vatPercent_sdPercent_aitPercent: { businessUnitId: data.businessUnitId, ...rates } },
+    create: { businessUnitId: data.businessUnitId, ...rates, createdBy: actor.id },
+    update: {},
+    select: { businessUnitId: true, vatPercent: true, sdPercent: true, aitPercent: true },
+  });
+  return { businessUnitId: row.businessUnitId, vatPercent: row.vatPercent.toString(), sdPercent: row.sdPercent.toString(), aitPercent: row.aitPercent.toString() };
 }
 
 export async function createCategory(actor: Actor, input: CreateCategoryInput): Promise<CategoryOption> {
@@ -566,10 +606,9 @@ export async function createOpeningStock(actor: Actor, input: OpeningStockInput)
     const rate = new Prisma.Decimal(line.rate);
     return { sortOrder: index, itemId: line.itemId, quantity, rate, amount: quantity.mul(rate).toDecimalPlaces(2) };
   });
-  const year = Number(data.receiptDate.slice(0, 4));
 
   const receipt = await db().$transaction(async (tx) => {
-    const number = formatNumber("OS", year, await nextNumber(tx, office.businessUnitId, "OPENING_STOCK", year));
+    const number = await officeDocumentNumber(tx, { businessUnitId: office.businessUnitId, officeId: office.id, docType: "OPENING_STOCK", prefix: "OS-", date: data.receiptDate });
     const created = await tx.openingStockReceipt.create({
       data: {
         businessUnitId: office.businessUnitId,

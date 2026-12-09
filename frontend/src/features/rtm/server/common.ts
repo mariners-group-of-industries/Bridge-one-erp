@@ -5,7 +5,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { fromDbDate, toDbDate } from "@/features/sales/lib/dates";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
-import { companyDocumentNumber } from "@/features/sales/lib/sequence";
+import { officeDocumentNumber } from "@/features/sales/lib/sequence";
 
 export type Tx = Prisma.TransactionClient;
 export type Client = Tx | ReturnType<typeof db>;
@@ -122,8 +122,10 @@ const PREFIX = {
   LAYER_TRANSFER: "SLT-",
 } as const;
 
-export function documentNumber(tx: Tx, businessUnitId: string, kind: keyof typeof PREFIX, date: string) {
-  return companyDocumentNumber(tx, businessUnitId, `RTM_${kind}`, PREFIX[kind], date);
+/** Next RTM number, e.g. "RO-1104261200001": the office code is the distributor's office (1100 when none). */
+export async function documentNumber(tx: Tx, businessUnitId: string, distributorId: string | null, kind: keyof typeof PREFIX, date: string) {
+  const officeId = distributorId ? ((await tx.customer.findUnique({ where: { id: distributorId }, select: { officeId: true } }))?.officeId ?? null) : null;
+  return officeDocumentNumber(tx, { businessUnitId, officeId, docType: `RTM_${kind}`, prefix: PREFIX[kind], date });
 }
 
 // ── Distributor stock ────────────────────────────────────────────────────────

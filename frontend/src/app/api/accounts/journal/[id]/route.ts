@@ -6,7 +6,8 @@ import { apiHandler } from "@/lib/api/handler";
 import { applyVoucherLinesToAccounts, createVoucherInTx } from "@/lib/accounting/accounts-service";
 import type { Actor } from "@/lib/auth/actor";
 import { denyUnless } from "@/lib/permissions/require";
-import { approvalNote, recordApproval } from "@/lib/approval/engine";
+import { approvalNote, recordApproval, recordRejection } from "@/lib/approval/engine";
+import { decideAdvance } from "@/features/sales/collections/services/collection.service";
 
 async function handlePATCH(
   request: Request,
@@ -17,8 +18,8 @@ async function handlePATCH(
     const { id } = await params;
     const body = await request.json();
     const action = String(body?.action || "").toUpperCase();
-    // Posting a voucher is its approval.
-    if (action === "POST") {
+    // Posting a voucher is its approval; rejecting is the approver's call too.
+    if (action === "POST" || action === "REJECT") {
       const denied = denyUnless(actor, "/accounts/journal", "approve");
       if (denied) return denied;
     }
@@ -34,6 +35,30 @@ async function handlePATCH(
     });
     if (!voucher || !(await inPickedUnit(actor, voucher.officeId))) {
       return NextResponse.json({ success: false, error: "Journal voucher not found" }, { status: 404 });
+    }
+
+    // An advance collection's voucher waits for the advance's own approval
+    // (Sales Collection pipeline: Account Officer → Manager → CEO).
+    const advanceId = voucher.sourceType === "SALES_COLLECTION" && voucher.status === "PENDING" ? voucher.sourceId : null;
+    if (advanceId && (action === "POST" || action === "REJECT")) {
+      const reason = String(body?.reason ?? body?.comment ?? "").trim() || null;
+      await decideAdvance(actor, advanceId, action === "POST" ? "approve" : "reject", reason);
+      const after = await prisma.journalVoucher.findUnique({ where: { id }, include: { lines: true } });
+      return NextResponse.json({ success: true, data: after ?? { ...voucher, status: "REJECTED" } });
+    }
+
+    if (action === "REJECT") {
+      if (voucher.status !== "PENDING" && voucher.status !== "PENDING_APPROVAL") {
+        return NextResponse.json({ success: false, error: "Only vouchers waiting for approval can be rejected." }, { status: 400 });
+      }
+      const reason = String(body?.reason ?? body?.comment ?? "").trim();
+      if (!reason) return NextResponse.json({ success: false, error: "Enter why it is rejected." }, { status: 400 });
+      const rejected = await prisma.$transaction(async (tx) => {
+        const office = voucher.officeId ? await tx.office.findUnique({ where: { id: voucher.officeId }, select: { businessUnitId: true } }) : null;
+        await recordRejection(tx, actor, { feature: "Journal Voucher", documentId: id, businessUnitId: office?.businessUnitId ?? null, amount: Number(voucher.totalDebit), comment: reason });
+        return tx.journalVoucher.update({ where: { id }, data: { status: "REJECTED" }, include: { lines: true } });
+      });
+      return NextResponse.json({ success: true, data: rejected });
     }
 
     if (action === "POST") {
@@ -159,6 +184,9 @@ async function handleDELETE(
     const voucher = await prisma.journalVoucher.findUnique({ where: { id } });
     if (!voucher || !(await inPickedUnit(actor, voucher.officeId))) {
       return NextResponse.json({ success: false, error: "Voucher not found" }, { status: 404 });
+    }
+    if (voucher.sourceType) {
+      return NextResponse.json({ success: false, error: "This voucher was made by its document. Approve or reject it instead of deleting it." }, { status: 400 });
     }
     if (voucher.status === "POSTED") {
       return NextResponse.json(

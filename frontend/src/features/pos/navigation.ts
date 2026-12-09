@@ -86,6 +86,13 @@ export const posOwner: NavLink = {
   keywords: ["owner", "owner app", "live sales", "today", "cash", "void alert", "discount alert", "mobile dashboard"],
 };
 
+export const posQrMenu: NavLink = {
+  label: "QR Menu",
+  href: paths.qrMenu,
+  description: "A QR code on every table: guests see the menu on their phone and send orders; staff accept them into the kitchen.",
+  keywords: ["qr", "qr menu", "qr code", "table qr", "guest order", "self order", "scan to order", "digital menu"],
+};
+
 export const posWorkspace: Workspace = {
   id: "pos",
   label: "POS",
@@ -97,7 +104,7 @@ export const posWorkspace: Workspace = {
   cards: [
     {
       label: "",
-      links: [posDashboard, posTerminal, posOrders, posKitchen, posWaiter, posOwner, posSessions, posSetup, posRc, posReports, posPurchaseReport, posDeleteHistory],
+      links: [posDashboard, posTerminal, posOrders, posKitchen, posWaiter, posQrMenu, posOwner, posSessions, posSetup, posRc, posReports, posPurchaseReport, posDeleteHistory],
     },
   ],
 };

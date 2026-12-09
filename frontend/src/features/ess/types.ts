@@ -31,6 +31,10 @@ export interface EssDay {
   scheduledOut: string | null;
   actualIn: string | null;
   actualOut: string | null;
+  /** True when actualIn came directly from a biometric punch machine (immutable). */
+  inTimeLocked?: boolean;
+  /** True when actualOut came directly from a biometric punch machine (immutable). */
+  outTimeLocked?: boolean;
   lateMinutes: number | null;
   earlyLeaveMinutes: number | null;
   workedMinutes: number | null;

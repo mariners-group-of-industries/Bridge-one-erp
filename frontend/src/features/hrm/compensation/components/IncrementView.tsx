@@ -89,12 +89,24 @@ export function IncrementView() {
             </EmptyBlock>
           ) : (
             <Grid
-              headers={["SL", "Action", "Employee Code", "Employee Name", "Office", "Designation", "Effective Date", "Increment", "Present Gross", "New Gross", "Remarks", "Status"]}
+              headers={["SL", "Employee Code", "Employee Name", "Office", "Designation", "Effective Date", "Increment", "Present Gross", "New Gross", "Remarks", "Status", "Action"]}
               loading={list.loading}
             >
               {list.data.map((r, i) => (
                 <tr key={r.id} className={TABLE.row}>
                   <td className={`${num} text-ink-faint`}>{i + 1}</td>
+                  <td className={`${td} tabular-nums`}>{r.employeeCode}</td>
+                  <td className={`${td} whitespace-nowrap`}>{r.employeeName}</td>
+                  <td className={td}>{r.officeName}</td>
+                  <td className={td}>{r.designation ?? "—"}</td>
+                  <td className={`${td} tabular-nums`}>{formatDate(r.effectiveDate)}</td>
+                  <td className={num}>{r.incrementType === "Percent" ? `${r.value}%` : formatMoney(r.value)}</td>
+                  <td className={num}>{formatMoney(r.previousGross)}</td>
+                  <td className={`${num} font-semibold`}>{formatMoney(r.newGross)}</td>
+                  <td className={`${td} max-w-60 whitespace-normal`}>{r.remarks || <span className="text-ink-faint">—</span>}</td>
+                  <td className={td} title={r.decidedByName ? `${r.status} by ${r.decidedByName}` : undefined}>
+                    <ApplicationStatusBadge status={r.status} />
+                  </td>
                   <td className={`${td} px-1 py-1`}>
                     {r.status === "Pending" ? (
                       <div className="flex items-center justify-center gap-0.5">
@@ -132,18 +144,6 @@ export function IncrementView() {
                     ) : (
                       <span className="block text-center text-ink-faint">—</span>
                     )}
-                  </td>
-                  <td className={`${td} tabular-nums`}>{r.employeeCode}</td>
-                  <td className={`${td} whitespace-nowrap`}>{r.employeeName}</td>
-                  <td className={td}>{r.officeName}</td>
-                  <td className={td}>{r.designation ?? "—"}</td>
-                  <td className={`${td} tabular-nums`}>{formatDate(r.effectiveDate)}</td>
-                  <td className={num}>{r.incrementType === "Percent" ? `${r.value}%` : formatMoney(r.value)}</td>
-                  <td className={num}>{formatMoney(r.previousGross)}</td>
-                  <td className={`${num} font-semibold`}>{formatMoney(r.newGross)}</td>
-                  <td className={`${td} max-w-60 whitespace-normal`}>{r.remarks || <span className="text-ink-faint">—</span>}</td>
-                  <td className={td} title={r.decidedByName ? `${r.status} by ${r.decidedByName}` : undefined}>
-                    <ApplicationStatusBadge status={r.status} />
                   </td>
                 </tr>
               ))}

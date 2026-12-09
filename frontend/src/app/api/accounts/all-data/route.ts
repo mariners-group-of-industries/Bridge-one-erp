@@ -4,7 +4,7 @@ import { apiHandler } from "@/lib/api/handler";
 import { can, type Actor } from "@/lib/auth/actor";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { isPlaceInOrgScope, resolvePurchaseOrgScope } from "@/lib/purchase-store/governance";
-import { accountsInOffices, balancesFromVouchers, bankUnitWhere } from "@/lib/accounting/unit-scope";
+import { accountsInOffices, bankUnitWhere } from "@/lib/accounting/unit-scope";
 
 /** The accounts overview and reports read everything; other pages only their own data. */
 const REPORTS = ["/accounts", "/accounts/financial-reports", "/accounts/other-reports"];
@@ -88,7 +88,34 @@ async function handleGET(_request: Request, _context: unknown, actor: Actor) {
 
     // When a single Business Unit is selected, recompute COA balances strictly from that BU's posted vouchers
     // so balances from other Business Units never leak into this BU.
-    const accounts = buScoped ? balancesFromVouchers(rawAccounts, vouchers) : rawAccounts;
+    let accounts = rawAccounts;
+    if (buScoped) {
+      const balByAccount = new Map<string, number>();
+      const typeById = new Map(rawAccounts.map((a) => [a.id, a.accountType]));
+      for (const v of vouchers) {
+        if (v.status !== "POSTED" && v.status !== "APPROVED") continue;
+        for (const l of v.lines) {
+          if (!l.accountId) continue;
+          const t = typeById.get(l.accountId);
+          const debit = Number(l.debit ?? 0);
+          const credit = Number(l.credit ?? 0);
+          const creditNormal = t === "LIABILITY" || t === "EQUITY" || t === "REVENUE" || t === "INCOME";
+          const delta = creditNormal ? credit - debit : debit - credit;
+          balByAccount.set(l.accountId, (balByAccount.get(l.accountId) ?? 0) + delta);
+        }
+      }
+      const allowedOfficeSet = new Set(allowedOfficeIds);
+      accounts = rawAccounts.map((a) => {
+        const includeOpening = !a.officeId || allowedOfficeSet.has(a.officeId);
+        const opening = includeOpening ? Number(a.openingBalance ?? 0) : 0;
+        const total = opening + (balByAccount.get(a.id) ?? 0);
+        return {
+          ...a,
+          openingBalance: Number(opening.toFixed(2)) as unknown as typeof a.openingBalance,
+          currentBalance: Number(total.toFixed(2)) as unknown as typeof a.currentBalance,
+        };
+      });
+    }
 
     return NextResponse.json({
       success: true,

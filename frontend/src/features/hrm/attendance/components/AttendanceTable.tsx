@@ -83,93 +83,93 @@ export function AttendanceTable({
               </th>
 
               {/* Action */}
-              <th className="px-3 py-2.5 text-center font-bold border-r border-grid-line">
-                Action
-              </th>
-
-              {/* Employee Code */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Employee Co...
               </th>
 
-              {/* Employee Name */}
+              {/* Employee Code */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line min-w-[140px]">
                 Employee
               </th>
 
-              {/* Designation */}
+              {/* Employee Name */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Designation
               </th>
 
-              {/* Department */}
+              {/* Designation */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Department
               </th>
 
-              {/* Department Section */}
+              {/* Department */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Department ...
               </th>
 
-              {/* Date */}
+              {/* Department Section */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Date
               </th>
 
-              {/* Day */}
+              {/* Date */}
               <th className="px-2.5 py-2.5 text-center font-bold border-r border-grid-line">
                 Day
               </th>
 
-              {/* Calendar */}
+              {/* Day */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Calendar
               </th>
 
-              {/* In-Time */}
+              {/* Calendar */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 In-Time
               </th>
 
-              {/* Out-Time */}
+              {/* In-Time */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Out-Time
               </th>
 
-              {/* In-Time Location */}
+              {/* Out-Time */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 In-Time Loca...
               </th>
 
-              {/* Out-Time Location */}
+              {/* In-Time Location */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Out-Time Loc...
               </th>
 
-              {/* Actual Attendance */}
+              {/* Out-Time Location */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Actual Attend...
               </th>
 
-              {/* Request Attendance */}
+              {/* Actual Attendance */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Request Atte...
               </th>
 
-              {/* Remarks */}
+              {/* Request Attendance */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Remarks
               </th>
 
-              {/* Last Action By */}
+              {/* Remarks */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Last Action By
               </th>
 
-              {/* Last Action Time */}
+              {/* Last Action By */}
               <th className="px-3 py-2.5 font-bold">
                 Last Action T...
+              </th>
+
+              {/* Last Action Time */}
+              <th className="px-3 py-2.5 text-center font-bold border-r border-grid-line">
+                Action
               </th>
             </tr>
           </thead>
@@ -211,6 +211,99 @@ export function AttendanceTable({
                     </td>
 
                     {/* Action */}
+                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
+                      {r.employeeCode}
+                    </td>
+
+                    {/* Employee Code */}
+                    <td className="px-3 py-2 font-medium text-ink border-r border-grid-line">
+                      {r.employeeName}
+                    </td>
+
+                    {/* Employee Name */}
+                    <td className="px-3 py-2 text-ink-muted border-r border-grid-line">
+                      {r.designation}
+                    </td>
+
+                    {/* Designation */}
+                    <td className="px-3 py-2 text-ink-muted border-r border-grid-line">
+                      {r.department}
+                    </td>
+
+                    {/* Department */}
+                    <td className="px-3 py-2 text-ink-faint border-r border-grid-line">
+                      {r.departmentSection}
+                    </td>
+
+                    {/* Department Section */}
+                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
+                      {isoToDmy(r.date)}
+                    </td>
+
+                    {/* Date */}
+                    <td className="px-2.5 py-2 text-center text-ink-muted font-medium border-r border-grid-line">
+                      {r.day}
+                    </td>
+
+                    {/* Day */}
+                    <td className="px-3 py-2 border-r border-grid-line">
+                      <button
+                        type="button"
+                        onClick={() => onOpenCalendarInfo?.(r.calendarName)}
+                        className="text-primary hover:underline font-medium cursor-pointer"
+                      >
+                        {r.calendarName}
+                      </button>
+                    </td>
+
+                    {/* Calendar Link */}
+                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
+                      {r.inTime || ""}
+                    </td>
+
+                    {/* In-Time */}
+                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
+                      {r.outTime || ""}
+                    </td>
+
+                    {/* Out-Time */}
+                    <td className="px-3 py-2 text-ink-faint border-r border-grid-line">
+                      {r.inTimeLocation || ""}
+                    </td>
+
+                    {/* In-Time Location */}
+                    <td className="px-3 py-2 text-ink-faint border-r border-grid-line">
+                      {r.outTimeLocation || ""}
+                    </td>
+
+                    {/* Out-Time Location */}
+                    <td className="px-3 py-2 border-r border-grid-line">
+                      <span className={getStatusColor(r.actualAttendance)}>
+                        {r.actualAttendance}
+                      </span>
+                    </td>
+
+                    {/* Actual Attendance Status */}
+                    <td className="px-3 py-2 border-r border-grid-line text-[#16a34a] font-medium">
+                      {r.requestAttendance || ""}
+                    </td>
+
+                    {/* Request Attendance */}
+                    <td className="px-3 py-2 text-ink-muted border-r border-grid-line">
+                      {r.remarks || ""}
+                    </td>
+
+                    {/* Remarks */}
+                    <td className="px-3 py-2 text-ink-faint border-r border-grid-line">
+                      {r.lastActionBy || ""}
+                    </td>
+
+                    {/* Last Action By */}
+                    <td className="px-3 py-2 text-ink-faint font-mono text-[11px]">
+                      {r.lastActionTime || ""}
+                    </td>
+
+                    {/* Last Action Time */}
                     <td className="px-2.5 py-2 text-center border-r border-grid-line">
                       <div className="flex items-center justify-center gap-1.5">
                         {onEdit && (
@@ -233,99 +326,6 @@ export function AttendanceTable({
                           <Eye className="size-3.5" />
                         </button>
                       </div>
-                    </td>
-
-                    {/* Employee Code */}
-                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
-                      {r.employeeCode}
-                    </td>
-
-                    {/* Employee Name */}
-                    <td className="px-3 py-2 font-medium text-ink border-r border-grid-line">
-                      {r.employeeName}
-                    </td>
-
-                    {/* Designation */}
-                    <td className="px-3 py-2 text-ink-muted border-r border-grid-line">
-                      {r.designation}
-                    </td>
-
-                    {/* Department */}
-                    <td className="px-3 py-2 text-ink-muted border-r border-grid-line">
-                      {r.department}
-                    </td>
-
-                    {/* Department Section */}
-                    <td className="px-3 py-2 text-ink-faint border-r border-grid-line">
-                      {r.departmentSection}
-                    </td>
-
-                    {/* Date */}
-                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
-                      {isoToDmy(r.date)}
-                    </td>
-
-                    {/* Day */}
-                    <td className="px-2.5 py-2 text-center text-ink-muted font-medium border-r border-grid-line">
-                      {r.day}
-                    </td>
-
-                    {/* Calendar Link */}
-                    <td className="px-3 py-2 border-r border-grid-line">
-                      <button
-                        type="button"
-                        onClick={() => onOpenCalendarInfo?.(r.calendarName)}
-                        className="text-primary hover:underline font-medium cursor-pointer"
-                      >
-                        {r.calendarName}
-                      </button>
-                    </td>
-
-                    {/* In-Time */}
-                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
-                      {r.inTime || ""}
-                    </td>
-
-                    {/* Out-Time */}
-                    <td className="px-3 py-2 font-mono text-[12px] text-ink border-r border-grid-line">
-                      {r.outTime || ""}
-                    </td>
-
-                    {/* In-Time Location */}
-                    <td className="px-3 py-2 text-ink-faint border-r border-grid-line">
-                      {r.inTimeLocation || ""}
-                    </td>
-
-                    {/* Out-Time Location */}
-                    <td className="px-3 py-2 text-ink-faint border-r border-grid-line">
-                      {r.outTimeLocation || ""}
-                    </td>
-
-                    {/* Actual Attendance Status */}
-                    <td className="px-3 py-2 border-r border-grid-line">
-                      <span className={getStatusColor(r.actualAttendance)}>
-                        {r.actualAttendance}
-                      </span>
-                    </td>
-
-                    {/* Request Attendance */}
-                    <td className="px-3 py-2 border-r border-grid-line text-[#16a34a] font-medium">
-                      {r.requestAttendance || ""}
-                    </td>
-
-                    {/* Remarks */}
-                    <td className="px-3 py-2 text-ink-muted border-r border-grid-line">
-                      {r.remarks || ""}
-                    </td>
-
-                    {/* Last Action By */}
-                    <td className="px-3 py-2 text-ink-faint border-r border-grid-line">
-                      {r.lastActionBy || ""}
-                    </td>
-
-                    {/* Last Action Time */}
-                    <td className="px-3 py-2 text-ink-faint font-mono text-[11px]">
-                      {r.lastActionTime || ""}
                     </td>
                   </tr>
                 );

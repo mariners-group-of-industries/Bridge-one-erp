@@ -481,7 +481,7 @@ export async function computeAccountsDashboard(
 
   const [offices, accounts, bankAccounts, vouchersToDate, yearVouchers] = await Promise.all([
     prisma.office.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    prisma.account.findMany({ where: { status: "ACTIVE" }, orderBy: { code: "asc" } }),
+    prisma.account.findMany({ where: { status: { equals: "ACTIVE", mode: "insensitive" } }, orderBy: { code: "asc" } }),
     prisma.bankAccount.findMany({ where: { isActive: true, ...(params.businessUnitId ? { businessUnitId: params.businessUnitId } : {}) } }),
     prisma.journalVoucher.findMany({
       where: {

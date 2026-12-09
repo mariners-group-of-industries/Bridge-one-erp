@@ -10,6 +10,7 @@ import {
   Keyboard,
   Loader2,
   LogOut,
+  Menu,
   Mic,
   Moon,
   PanelLeft,
@@ -36,10 +37,12 @@ import { formatDateTime } from "@/lib/format";
 interface NavbarProps {
   onToggleSidebar: () => void;
   sidebarHidden: boolean;
+  /** Phones/tablets: the navigation drawer is open. */
+  drawerOpen?: boolean;
   onOpenSearch: () => void;
 }
 
-export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarProps) {
+export function Navbar({ onToggleSidebar, sidebarHidden, drawerOpen = false, onOpenSearch }: NavbarProps) {
   const { user, logout } = useSession();
   const router = useRouter();
   const [notifOpen, setNotifOpen] = useState(false);
@@ -60,12 +63,15 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-line bg-surface px-2 shadow-xs sm:px-3">
-      {/* Sidebar toggle */}
+      {/* Sidebar toggle: the docked sidebar on wide screens, the navigation drawer on phones and tablets. */}
       <NavIconBtn
-        aria-label={sidebarHidden ? "Show sidebar" : "Hide sidebar"}
+        aria-label={sidebarHidden ? "Show navigation" : "Toggle navigation"}
+        aria-expanded={drawerOpen || undefined}
         onClick={onToggleSidebar}
+        className="max-lg:text-ink"
       >
-        <PanelLeft className="size-4" />
+        <Menu className="size-5 lg:hidden" />
+        <PanelLeft className="hidden size-4 lg:block" />
       </NavIconBtn>
 
       {/* Logo */}
@@ -87,11 +93,11 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
           type="button"
           onClick={onOpenSearch}
           aria-label="Search"
-          className="flex size-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-accent-line bg-accent-soft text-sm text-ink-faint hover:bg-control focus-visible:outline-2 sm:mr-1 sm:h-8 sm:w-56 sm:justify-start sm:px-3"
+          className="flex size-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-accent-line bg-accent-soft text-sm text-ink-faint hover:bg-control focus-visible:outline-2 sm:mr-1 sm:size-8 lg:w-56 lg:justify-start lg:px-3"
         >
           <Search className="size-3.5 shrink-0 text-accent" />
-          <span className="hidden flex-1 text-left sm:inline">Search…</span>
-          <span className="hidden sm:inline-flex"><Kbd>Ctrl K</Kbd></span>
+          <span className="hidden flex-1 text-left lg:inline">Search…</span>
+          <span className="hidden lg:inline-flex"><Kbd>Ctrl K</Kbd></span>
         </button>
 
         {/* Notification */}
@@ -252,7 +258,7 @@ export function Navbar({ onToggleSidebar, sidebarHidden, onOpenSearch }: NavbarP
             <span className="flex size-7 items-center justify-center rounded-full bg-accent-strong text-xs font-semibold text-white">
               {user?.initials ?? "?"}
             </span>
-            <span className="hidden max-w-24 truncate text-sm text-ink sm:inline">{user?.name ?? "Guest"}</span>
+            <span className="hidden max-w-24 truncate text-sm text-ink lg:inline">{user?.name ?? "Guest"}</span>
             <ChevronDown className="hidden size-3 text-ink-faint sm:block" aria-hidden />
           </button>
 
@@ -361,7 +367,7 @@ function BusinessUnitSwitcher() {
         ) : (
           <BusinessUnitLogo name={selected?.name ?? (units.length === 1 ? units[0].name : null)} className="h-4.5 w-6" />
         )}
-        <span className="hidden max-w-36 truncate text-sm text-ink sm:inline">{label}</span>
+        <span className="hidden max-w-36 truncate text-sm text-ink lg:inline">{label}</span>
         <ChevronDown className="hidden size-3 text-ink-faint sm:block" aria-hidden />
       </button>
       {open && (
@@ -372,7 +378,7 @@ function BusinessUnitSwitcher() {
               <button
                 type="button"
                 onClick={() => choose(null)}
-                className={cn("flex min-h-9 w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-ink hover:bg-control", !selected && "bg-control font-medium")}
+                className={cn("flex min-h-9 w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-ink hover:bg-control max-sm:min-h-11", !selected && "bg-control font-medium")}
               >
                 <span className="flex w-7 shrink-0 items-center justify-center">
                   <Building2 className="size-4 text-ink-faint" />
@@ -385,7 +391,7 @@ function BusinessUnitSwitcher() {
                 key={unit.id}
                 type="button"
                 onClick={() => choose(unit.id)}
-                className={cn("flex min-h-9 w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-ink hover:bg-control", unit.id === selected?.id && "bg-control font-medium")}
+                className={cn("flex min-h-9 w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-ink hover:bg-control max-sm:min-h-11", unit.id === selected?.id && "bg-control font-medium")}
               >
                 <BusinessUnitLogo name={unit.name} className="h-5 w-7" />
                 <span className="truncate">{unit.name}</span>
@@ -428,7 +434,7 @@ function Popover({ children, onClose, className }: { children: ReactNode; onClos
     <div
       ref={ref}
       // On phones the menu spans the screen under the bar, so a menu of a middle button cannot hang off the edge.
-      className={cn("absolute top-full z-50 mt-1 rounded-lg border border-line bg-surface shadow-dropdown max-sm:fixed max-sm:inset-x-2 max-sm:top-14 max-sm:w-auto", className)}
+      className={cn("absolute top-full z-50 mt-1 rounded-lg border border-line bg-surface shadow-dropdown max-sm:fixed max-sm:inset-x-2 max-sm:top-15 max-sm:max-h-[calc(100dvh-4.5rem)] max-sm:w-auto max-sm:overflow-y-auto max-sm:animate-[popIn_140ms_ease-out]", className)}
     >
       {children}
     </div>
@@ -451,7 +457,7 @@ function ProfileMenuItem({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-control [&_svg]:size-4 [&_svg]:text-ink-faint",
+        "flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-control focus-visible:outline-2 max-sm:min-h-11 [&_svg]:size-4 [&_svg]:text-ink-faint",
         danger ? "text-danger" : "text-ink",
       )}
     >

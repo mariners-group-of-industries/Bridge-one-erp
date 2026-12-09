@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChefHat, CheckCheck, Copy, ExternalLink, Flame, Loader2, Maximize2, Minimize2, MonitorSmartphone, RefreshCw, UtensilsCrossed, Volume2, VolumeX } from "lucide-react";
+import { ChefHat, CheckCheck, Copy, ExternalLink, Flame, Loader2, Maximize2, Minimize2, MonitorSmartphone, Printer, RefreshCw, UtensilsCrossed, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { posApi } from "@/features/pos/services/pos.api";
 import { posOrdersApi } from "@/features/pos/services/pos-orders.api";
 import { playChime, unlockAudio } from "@/features/pos/lib/chime";
+import { printPosKot } from "@/features/pos/lib/pos-print";
 import { ORDER_TYPE_LABELS, type PosTicketDto, type PosTicketStatus } from "@/features/pos/schemas/pos-orders.schema";
 import type { DisplayLink } from "@/features/pos/schemas/pos-display.schema";
 import type { PosCounter } from "@/features/pos/schemas/pos.schema";
@@ -302,7 +303,7 @@ export default function KitchenDisplayPage() {
                             className={cn(
                               "shrink-0 rounded-full px-2 py-0.5 font-semibold tabular-nums",
                               tv ? "text-sm" : "text-[11px]",
-                              mins >= 25 ? "bg-rose-500/10 text-rose-700 dark:text-rose-300" : mins >= 15 ? "bg-amber-500/10 text-amber-700 dark:text-amber-300" : "bg-control text-ink-muted",
+                              mins >= 20 ? "bg-rose-500/10 text-rose-700 dark:text-rose-300" : mins >= 10 ? "bg-amber-500/10 text-amber-700 dark:text-amber-300" : "bg-control text-ink-muted",
                             )}
                             title="Minutes since the ticket was sent"
                           >
@@ -321,18 +322,44 @@ export default function KitchenDisplayPage() {
                           <span className="truncate text-[11px] text-ink-faint">
                             {t.orderNumber} · {t.counterName}
                           </span>
-                          <button
-                            type="button"
-                            disabled={busy === t.id}
-                            onClick={() => void advance(t, col.next)}
-                            className={cn(
-                              "inline-flex shrink-0 items-center gap-1.5 rounded-md bg-blue-600 font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-60",
-                              tv ? "h-11 px-5 text-sm" : "h-8 px-3 text-xs",
-                            )}
-                          >
-                            {busy === t.id && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-                            {col.action}
-                          </button>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              title="Print 80mm KOT slip"
+                              aria-label={`Print KOT ${t.number}`}
+                              onClick={() =>
+                                printPosKot({
+                                  number: t.number,
+                                  orderNumber: t.orderNumber,
+                                  orderType: ORDER_TYPE_LABELS[t.orderType],
+                                  tableRef: t.tableRef,
+                                  customerName: t.customerName,
+                                  counterName: t.counterName,
+                                  createdBy: t.createdBy,
+                                  createdAt: t.createdAt,
+                                  lines: t.lines,
+                                })
+                              }
+                              className={cn(
+                                "inline-flex items-center justify-center rounded-md border border-line bg-surface text-ink-muted hover:text-ink",
+                                tv ? "h-11 px-3" : "h-8 px-2",
+                              )}
+                            >
+                              <Printer className={tv ? "size-4" : "size-3.5"} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy === t.id}
+                              onClick={() => void advance(t, col.next)}
+                              className={cn(
+                                "inline-flex shrink-0 items-center gap-1.5 rounded-md bg-blue-600 font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-60",
+                                tv ? "h-11 px-5 text-sm" : "h-8 px-3 text-xs",
+                              )}
+                            >
+                              {busy === t.id && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+                              {col.action}
+                            </button>
+                          </div>
                         </div>
                       </article>
                     );

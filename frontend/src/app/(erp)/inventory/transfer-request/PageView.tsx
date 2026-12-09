@@ -485,7 +485,6 @@ export default function TransferRequestPage() {
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
                   <th className="px-2.5 py-2 border-b border-line w-10 text-center">SL</th>
-                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Req. Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-24">Expt. Date</th>
                   <th className="px-2.5 py-2 border-b border-line w-32">Req. Code</th>
@@ -499,6 +498,7 @@ export default function TransferRequestPage() {
                   <th className="px-2.5 py-2 border-b border-line w-24 text-center">Status</th>
                   <th className="px-2.5 py-2 border-b border-line">Action By</th>
                   <th className="px-2.5 py-2 border-b border-line">Request To</th>
+                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -518,39 +518,6 @@ export default function TransferRequestPage() {
                       <tr key={row.sl || idx} className="hover:bg-canvas/80 transition-colors">
                         <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                           {serialNo}
-                        </td>
-                        <td className="px-2.5 py-2 border-b border-line text-center">
-                          <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
-                            {(row.status === "Pending" || row.status === "Review") &&
-                              (isMultilayerTransferReq ? (
-                                <MultilayerApprovalLink />
-                              ) : (
-                                <>
-                                  <button title={!perms.approve ? needsPermission("approve") : undefined}
-                                    type="button"
-                                    disabled={(busyId === row.id) || !perms.approve}
-                                    onClick={() => review(row, "approve")}
-                                    className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-50"
-                                  >
-                                    Approve
-                                  </button>
-                                  <button title={!perms.approve ? needsPermission("approve") : undefined}
-                                    type="button"
-                                    disabled={(busyId === row.id) || !perms.approve}
-                                    onClick={() => review(row, "reject")}
-                                    className="px-1.5 py-0.5 rounded border border-red-300 dark:border-red-500/30 text-red-600 dark:text-red-400 text-[11px] font-semibold disabled:opacity-50"
-                                  >
-                                    Reject
-                                  </button>
-                                </>
-                              ))}
-                            <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="View">
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                            <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
-                              <Printer className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
                         </td>
                         <td className="px-2.5 py-2 border-b border-line whitespace-nowrap text-ink-muted">
                           {row.reqDate}
@@ -590,6 +557,39 @@ export default function TransferRequestPage() {
                         </td>
                         <td className="px-2.5 py-2 border-b border-line text-ink-muted">
                           {row.requestTo}
+                        </td>
+                        <td className="px-2.5 py-2 border-b border-line text-center">
+                          <div className="row-actions flex items-center justify-center gap-1.5 text-ink-muted">
+                            {(row.status === "Pending" || row.status === "Review") &&
+                              (isMultilayerTransferReq ? (
+                                <MultilayerApprovalLink />
+                              ) : (
+                                <>
+                                  <button title={!perms.approve ? needsPermission("approve") : undefined}
+                                    type="button"
+                                    disabled={(busyId === row.id) || !perms.approve}
+                                    onClick={() => review(row, "approve")}
+                                    className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-50"
+                                  >
+                                    Approve
+                                  </button>
+                                  <button title={!perms.approve ? needsPermission("approve") : undefined}
+                                    type="button"
+                                    disabled={(busyId === row.id) || !perms.approve}
+                                    onClick={() => review(row, "reject")}
+                                    className="px-1.5 py-0.5 rounded border border-red-300 dark:border-red-500/30 text-red-600 dark:text-red-400 text-[11px] font-semibold disabled:opacity-50"
+                                  >
+                                    Reject
+                                  </button>
+                                </>
+                              ))}
+                            <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="View">
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button onClick={() => invPrint.print(findInvDoc(row.id))} type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400" title="Print">
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -662,7 +662,6 @@ export default function TransferRequestPage() {
               <thead className="bg-blue-100/70 dark:bg-blue-500/15 text-ink font-semibold text-xs select-none">
                 <tr>
                   <th className="px-2.5 py-2 border-b border-line w-10 text-center">SL</th>
-                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                   <th className="px-2.5 py-2 border-b border-line w-28">Item Code</th>
                   <th className="px-2.5 py-2 border-b border-line w-28">Item Type</th>
                   <th className="px-2.5 py-2 border-b border-line">Item Category</th>
@@ -670,6 +669,7 @@ export default function TransferRequestPage() {
                   <th className="px-2.5 py-2 border-b border-line w-20 text-center">UOM</th>
                   <th className="px-2.5 py-2 border-b border-line w-28 text-right">Request Qty</th>
                   <th className="px-2.5 py-2 border-b border-line w-28 text-right">Transferred Qty</th>
+                  <th className="px-2.5 py-2 border-b border-line w-20 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-[12px] text-ink">
@@ -689,13 +689,6 @@ export default function TransferRequestPage() {
                       <tr key={row.sl || idx} className="hover:bg-canvas/80 transition-colors">
                         <td className="px-2.5 py-2 border-b border-line text-center font-mono text-ink-muted">
                           {serialNo}
-                        </td>
-                        <td className="px-2.5 py-2 border-b border-line text-center">
-                          <div className="row-actions flex items-center justify-center">
-                            <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted" title="View">
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
                         </td>
                         <td className="px-2.5 py-2 border-b border-line font-mono text-ink font-medium">
                           {row.itemCode}
@@ -717,6 +710,13 @@ export default function TransferRequestPage() {
                         </td>
                         <td className="px-2.5 py-2 border-b border-line text-right font-mono">
                           {row.productionQty}
+                        </td>
+                        <td className="px-2.5 py-2 border-b border-line text-center">
+                          <div className="row-actions flex items-center justify-center">
+                            <button type="button" className="p-0.5 hover:text-blue-600 dark:hover:text-blue-400 text-ink-muted" title="View">
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

@@ -78,8 +78,9 @@ export function FilterBar({ onSubmit, children, buttonLabel = "View", busy }: { 
 /** A labelled control inside a FilterBar. */
 export function FilterField({ label, width = "w-44", children }: { label: string; width?: string; children: (id: string) => ReactNode }) {
   const id = `hr-filter-${label.toLowerCase().replace(/\W+/g, "-")}`;
+  // Phones: fields share the row (and wrap), never narrower than a year or date needs.
   return (
-    <div className={`flex flex-col gap-1 ${width}`}>
+    <div className={`flex flex-col gap-1 ${width} max-sm:min-w-[7.5rem] max-sm:flex-1`}>
       <label htmlFor={id} className="text-xs font-medium text-ink-muted">
         {label}
       </label>

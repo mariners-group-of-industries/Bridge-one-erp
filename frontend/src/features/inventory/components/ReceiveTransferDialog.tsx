@@ -71,6 +71,7 @@ function ReceiveForm({ transfer, onClose, onReceived }: { transfer: InventoryDoc
     >
       <div className="flex flex-col gap-3">
         <TextField label="Receive date" type="date" required value={receiveDate} min={transfer.docDate} onChange={(e) => setReceiveDate(e.target.value)} className="sm:max-w-48" />
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-canvas text-xs text-ink-muted">
             <tr>
@@ -104,6 +105,7 @@ function ReceiveForm({ transfer, onClose, onReceived }: { transfer: InventoryDoc
             ))}
           </tbody>
         </table>
+        </div>
       </div>
     </Dialog>
   );

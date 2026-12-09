@@ -1028,7 +1028,6 @@ export function DirectReceiveView() {
                 <thead>
                   <tr className="border-b border-blue-200 dark:border-blue-500/30 bg-grid-head text-[12px] font-semibold text-ink">
                     <th className="px-3 py-2">SL</th>
-                    <th className="px-3 py-2 text-center">Action</th>
                     <th className="px-3 py-2">Item Code</th>
                     <th className="px-3 py-2">Item Name</th>
                     <th className="px-3 py-2">UoM</th>
@@ -1038,6 +1037,7 @@ export function DirectReceiveView() {
                     <th className="px-3 py-2 text-right">VAT % </th>
                     <th className="px-3 py-2 text-right">VAT Amt</th>
                     <th className="px-3 py-2 text-right">Total Amount</th>
+                    <th className="px-3 py-2 text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -1051,17 +1051,6 @@ export function DirectReceiveView() {
                     addedLines.map((row, idx) => (
                       <tr key={row.key} className="hover:bg-canvas">
                         <td className="px-3 py-2 text-ink-faint">{idx + 1}</td>
-                        <td className="px-3 py-2 text-center">
-                          <button
-                            type="button"
-                            onClick={() => setAddedLines((prev) => prev.filter((l) => l.key !== row.key))}
-                            className="inline-flex size-7 items-center justify-center rounded text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10"
-                            title="Remove item"
-                            aria-label={`Remove ${row.itemName}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </td>
                         <td className="px-3 py-2 font-mono text-sky-700 dark:text-sky-300">{row.itemCode}</td>
                         <td className="px-3 py-2 font-medium text-ink"><BatchItemMark itemId={row.itemId} />{row.itemName}</td>
                         <td className="px-3 py-2 text-ink-muted">{row.uom}</td>
@@ -1072,6 +1061,17 @@ export function DirectReceiveView() {
                         <td className="px-3 py-2 text-right font-mono">{formatCurrency(row.vatAmount)}</td>
                         <td className="px-3 py-2 text-right font-mono font-semibold text-ink">
                           {formatCurrency(row.lineTotal)}
+                        </td>
+                        <td className="px-3 py-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => setAddedLines((prev) => prev.filter((l) => l.key !== row.key))}
+                            className="inline-flex size-7 items-center justify-center rounded text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10"
+                            title="Remove item"
+                            aria-label={`Remove ${row.itemName}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </td>
                       </tr>
                     ))

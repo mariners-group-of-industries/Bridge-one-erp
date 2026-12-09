@@ -613,7 +613,6 @@ export default function PurchaseOrdersPage() {
                 <thead>
                   <tr>
                     <th className="w-7 text-center whitespace-nowrap">SL</th>
-                    <th className="w-[125px] min-w-[120px] text-center whitespace-nowrap">Actions</th>
                     <th className="whitespace-nowrap">PO Date</th>
                     <th className="whitespace-nowrap">Recr. Date</th>
                     <th className="text-center">Reference No</th>
@@ -626,6 +625,7 @@ export default function PurchaseOrdersPage() {
                     <th className="text-center leading-tight">ETA / Arrival</th>
                     <th className="text-center whitespace-nowrap">Status</th>
                     <th className="max-w-[120px] text-center">Review Comment</th>
+                    <th className="w-[125px] min-w-[120px] text-center whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -642,6 +642,22 @@ export default function PurchaseOrdersPage() {
                       return (
                         <tr key={row.id}>
                           <td className="text-center font-mono text-[12px] text-ink-faint">{ordersPage.offset + idx + 1}</td>
+                          <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(row.orderDate)}</td>
+                          <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(row.expectedDeliveryDate)}</td>
+                          <td className="text-ink-faint font-mono text-[12px] text-center">{row.referenceNumber || "—"}</td>
+                          <td className="whitespace-nowrap">
+                            <button type="button" onClick={() => setViewPO(row)} className="font-mono text-sky-700 dark:text-sky-300 font-semibold hover:underline">
+                              {row.poNumber}
+                            </button>
+                          </td>
+                          <td className="leading-tight">{row.officeName}</td>
+                          <td className="text-ink-faint text-[12px]">{row.projectCostCenter || "—"}</td>
+                          <td className="font-medium text-ink leading-tight">{row.supplierName}</td>
+                          <td className="text-ink-muted text-[12px] leading-tight">{row.createdBy}</td>
+                          <td className="text-right font-mono font-semibold text-ink whitespace-nowrap">{formatCurrency(row.totalAmount)}</td>
+                          <td className="text-ink-muted text-[12px] text-center whitespace-nowrap">{formatEta(row.expectedDeliveryDate)}</td>
+                          <td className={`text-center text-[12px] font-semibold whitespace-nowrap ${st.cls}`}>{st.text}</td>
+                          <td className="text-ink-faint text-[12px] max-w-[120px] truncate" title={reviewComment || ""}>{reviewComment || "—"}</td>
                           <td className="text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-0.5">
                               <button type="button" onClick={() => setPrintPO(row)} className={iconBtn} title="Print" aria-label="Print purchase order">
@@ -704,22 +720,6 @@ export default function PurchaseOrdersPage() {
                                 ))}
                             </div>
                           </td>
-                          <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(row.orderDate)}</td>
-                          <td className="whitespace-nowrap font-mono text-[12px] text-center">{tableDate(row.expectedDeliveryDate)}</td>
-                          <td className="text-ink-faint font-mono text-[12px] text-center">{row.referenceNumber || "—"}</td>
-                          <td className="whitespace-nowrap">
-                            <button type="button" onClick={() => setViewPO(row)} className="font-mono text-sky-700 dark:text-sky-300 font-semibold hover:underline">
-                              {row.poNumber}
-                            </button>
-                          </td>
-                          <td className="leading-tight">{row.officeName}</td>
-                          <td className="text-ink-faint text-[12px]">{row.projectCostCenter || "—"}</td>
-                          <td className="font-medium text-ink leading-tight">{row.supplierName}</td>
-                          <td className="text-ink-muted text-[12px] leading-tight">{row.createdBy}</td>
-                          <td className="text-right font-mono font-semibold text-ink whitespace-nowrap">{formatCurrency(row.totalAmount)}</td>
-                          <td className="text-ink-muted text-[12px] text-center whitespace-nowrap">{formatEta(row.expectedDeliveryDate)}</td>
-                          <td className={`text-center text-[12px] font-semibold whitespace-nowrap ${st.cls}`}>{st.text}</td>
-                          <td className="text-ink-faint text-[12px] max-w-[120px] truncate" title={reviewComment || ""}>{reviewComment || "—"}</td>
                         </tr>
                       );
                     })
@@ -915,7 +915,6 @@ export default function PurchaseOrdersPage() {
                 <thead>
                   <tr>
                     <th className="w-12 text-center">SL</th>
-                    <th className="w-24 text-center">Actions</th>
                     <th>Requisition Code</th>
                     <th>Date</th>
                     <th>User Type</th>
@@ -927,6 +926,7 @@ export default function PurchaseOrdersPage() {
                     <th>Created By</th>
                     <th>Remarks</th>
                     <th className="text-center">Status</th>
+                    <th className="w-24 text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -940,23 +940,6 @@ export default function PurchaseOrdersPage() {
                     methodPage.slice.map((row, idx) => (
                       <tr key={row.id}>
                         <td className="text-center font-mono text-ink-muted">{methodPage.offset + idx + 1}</td>
-                        <td className="text-center">
-                          <div className="flex items-center justify-center gap-0.5">
-                            <button type="button" onClick={() => setViewReq(row)} className={iconBtn} title="View requisition" aria-label="View requisition">
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={!perms.orders.create}
-                              onClick={() => openCreate(row)}
-                              className={`${iconBtn} hover:bg-emerald-100 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300`}
-                              title={!perms.orders.create ? "Requires Create permission in Configuration" : "Create purchase order"}
-                              aria-label="Create purchase order from requisition"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
                         <td className="font-mono text-sky-700 dark:text-sky-300 font-semibold">{row.requisitionNumber}</td>
                         <td className="whitespace-nowrap">{tableDate(row.requestDate)}</td>
                         <td className="text-ink-muted">{row.department ? "Department" : "Employee"}</td>
@@ -983,6 +966,23 @@ export default function PurchaseOrdersPage() {
                         <td>{row.createdBy}</td>
                         <td className="text-ink-muted">{row.remarks || "—"}</td>
                         <td className="text-center text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">{row.status === "APPROVED" ? "Approved" : row.status}</td>
+                        <td className="text-center">
+                          <div className="flex items-center justify-center gap-0.5">
+                            <button type="button" onClick={() => setViewReq(row)} className={iconBtn} title="View requisition" aria-label="View requisition">
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!perms.orders.create}
+                              onClick={() => openCreate(row)}
+                              className={`${iconBtn} hover:bg-emerald-100 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300`}
+                              title={!perms.orders.create ? "Requires Create permission in Configuration" : "Create purchase order"}
+                              aria-label="Create purchase order from requisition"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     ))
                   )}

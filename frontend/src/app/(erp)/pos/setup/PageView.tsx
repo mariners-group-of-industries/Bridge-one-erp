@@ -10,14 +10,15 @@ import { PosBusinessUnitPicker, PosSetupProvider, usePosSetupList } from "@/feat
 import {
   ArrowLeft,
   Plus,
+  PlusCircle,
   Pencil,
   RotateCw,
-  UtensilsCrossed,
-  Bell,
   Trash2,
   CheckCircle,
 } from "lucide-react";
 import { InfiniteScrollFooter } from "@/components/ui/infinite-scroll";
+import { FloorTableCard } from "./floor-table-card";
+import { TEMPLATE_FLOORS as INITIAL_FLOORS, TEMPLATE_TABLES as INITIAL_TABLES } from "@/features/pos/floor-template";
 
 type SetupSection =
   | null
@@ -45,112 +46,6 @@ interface TableRecord {
   status: "Available" | "Occupied" | "Reserved";
   isActive: boolean;
 }
-
-/** Template layout the "load template" button fills in (never loaded on its own). */
-const INITIAL_FLOORS: FloorRecord[] = [
-  {
-    id: "fl-1",
-    officeName: "Marinozz",
-    floorName: "HALLROOM",
-    capacity: 46,
-    tableCount: 14,
-    status: "Active",
-  },
-  {
-    id: "fl-2",
-    officeName: "Marinozz",
-    floorName: "VIP",
-    capacity: 22,
-    tableCount: 6,
-    status: "Active",
-  },
-  {
-    id: "fl-3",
-    officeName: "Marinozz",
-    floorName: "OUTDOOR",
-    capacity: 40,
-    tableCount: 10,
-    status: "Active",
-  },
-  {
-    id: "fl-4",
-    officeName: "Marinozz",
-    floorName: "ROOF TOP",
-    capacity: 14,
-    tableCount: 4,
-    status: "Active",
-  },
-];
-
-const INITIAL_TABLES: TableRecord[] = [
-  // ROOF TOP (4 tables)
-  {
-    id: "tb-rt-1",
-    floorId: "fl-4",
-    floorName: "ROOF TOP",
-    tableName: "TABLE-1",
-    capacity: 4,
-    status: "Available",
-    isActive: true,
-  },
-  {
-    id: "tb-rt-2",
-    floorId: "fl-4",
-    floorName: "ROOF TOP",
-    tableName: "LKNKJN",
-    capacity: 4,
-    status: "Available",
-    isActive: true,
-  },
-  {
-    id: "tb-rt-3",
-    floorId: "fl-4",
-    floorName: "ROOF TOP",
-    tableName: "TABLE-6",
-    capacity: 4,
-    status: "Available",
-    isActive: true,
-  },
-  {
-    id: "tb-rt-4",
-    floorId: "fl-4",
-    floorName: "ROOF TOP",
-    tableName: "5",
-    capacity: 2,
-    status: "Available",
-    isActive: true,
-  },
-  // HALLROOM (14 tables)
-  ...Array.from({ length: 14 }, (_, i) => ({
-    id: `tb-hr-${i + 1}`,
-    floorId: "fl-1",
-    floorName: "HALLROOM",
-    tableName: `TABLE-${i + 1}`,
-    capacity: i % 2 === 0 ? 4 : 2,
-    status: "Available" as const,
-    isActive: true,
-  })),
-  // VIP (6 tables)
-  ...Array.from({ length: 6 }, (_, i) => ({
-    id: `tb-vip-${i + 1}`,
-    floorId: "fl-2",
-    floorName: "VIP",
-    tableName: `VIP-${i + 1}`,
-    capacity: 4,
-    status: "Available" as const,
-    isActive: true,
-  })),
-  // OUTDOOR (10 tables)
-  ...Array.from({ length: 10 }, (_, i) => ({
-    id: `tb-out-${i + 1}`,
-    floorId: "fl-3",
-    floorName: "OUTDOOR",
-    tableName: `OUT-${i + 1}`,
-    capacity: 4,
-    status: "Available" as const,
-    isActive: true,
-  })),
-];
 
 function DiscountOfferIcon() {
   return (
@@ -557,7 +452,7 @@ function PosSetupContent() {
 
   // Reset to default initial data
   const handleResetDefaults = () => {
-    if (confirm("Replace this business unit's floors and tables with the template layout (Hallroom, VIP, Outdoor)?")) {
+    if (confirm("Replace this business unit's floors and tables with the template layout (Roof Top, Hallroom, Outdoor, VIP: 34 tables)?")) {
       saveFloors(INITIAL_FLOORS);
       saveTables(INITIAL_TABLES);
       showToast("Template layout loaded");
@@ -761,10 +656,10 @@ function PosSetupContent() {
               <button
                 type="button"
                 onClick={() => setSelectedStatus("All")}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex h-6 items-center rounded-full px-2 text-[13px] font-semibold transition cursor-pointer ${
                   selectedStatus === "All"
-                    ? "bg-[#0284c7] text-white shadow-xs"
-                    : "border border-slate-300 text-slate-600 bg-white hover:bg-slate-50"
+                    ? "border border-[#1976D2] bg-[#1976D2] text-white"
+                    : "border border-[#1976D2]/50 text-[#1976D2] bg-white hover:bg-[#1976D2]/5"
                 }`}
                 title="Filter by All tables"
               >
@@ -773,10 +668,10 @@ function PosSetupContent() {
               <button
                 type="button"
                 onClick={() => setSelectedStatus("Available")}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex h-6 items-center rounded-full px-2 text-[13px] font-semibold transition cursor-pointer ${
                   selectedStatus === "Available"
-                    ? "bg-emerald-600 text-white shadow-xs"
-                    : "border border-emerald-500 text-emerald-600 bg-white hover:bg-emerald-50"
+                    ? "border border-[#2E7D32] bg-[#2E7D32] text-white"
+                    : "border border-[#2E7D32]/50 text-[#2E7D32] bg-white hover:bg-[#2E7D32]/5"
                 }`}
                 title="Filter by Available tables"
               >
@@ -785,10 +680,10 @@ function PosSetupContent() {
               <button
                 type="button"
                 onClick={() => setSelectedStatus("Occupied")}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex h-6 items-center rounded-full px-2 text-[13px] font-semibold transition cursor-pointer ${
                   selectedStatus === "Occupied"
-                    ? "bg-rose-600 text-white shadow-xs"
-                    : "border border-rose-500 text-rose-600 bg-white hover:bg-rose-50"
+                    ? "border border-[#D32F2F] bg-[#D32F2F] text-white"
+                    : "border border-[#D32F2F]/50 text-[#D32F2F] bg-white hover:bg-[#D32F2F]/5"
                 }`}
                 title="Filter by Occupied tables"
               >
@@ -797,10 +692,10 @@ function PosSetupContent() {
               <button
                 type="button"
                 onClick={() => setSelectedStatus("Reserved")}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex h-6 items-center rounded-full px-2 text-[13px] font-semibold transition cursor-pointer ${
                   selectedStatus === "Reserved"
-                    ? "bg-amber-600 text-white shadow-xs"
-                    : "border border-amber-500 text-amber-600 bg-white hover:bg-amber-50"
+                    ? "border border-[#ED6C02] bg-[#ED6C02] text-white"
+                    : "border border-[#ED6C02]/50 text-[#ED6C02] bg-white hover:bg-[#ED6C02]/5"
                 }`}
                 title="Filter by Reserved tables"
               >
@@ -826,18 +721,18 @@ function PosSetupContent() {
               <button
                 type="button"
                 onClick={handleResetDefaults}
-                className="h-9 px-3 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs rounded flex items-center gap-1.5 transition cursor-pointer"
+                className="h-8 px-3 border border-[#1976D2]/50 text-[#1976D2] hover:bg-[#1976D2]/5 font-semibold text-[13px] rounded flex items-center gap-1.5 transition cursor-pointer"
                 title="Load the template layout"
               >
-                <RotateCw className="size-3.5 text-blue-600" />
+                <RotateCw className="size-4" />
                 <span>Refresh</span>
               </button>
               <button
                 type="button"
                 onClick={openCreateTable}
-                className="h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                className="h-8 px-3 bg-[#1976D2] hover:bg-[#1565C0] text-white font-semibold text-[13px] rounded flex items-center gap-1.5 shadow-[0_3px_1px_-2px_rgba(0,0,0,0.2),0_2px_2px_rgba(0,0,0,0.14),0_1px_5px_rgba(0,0,0,0.12)] transition cursor-pointer"
               >
-                <Plus className="size-4" />
+                <PlusCircle className="size-4" />
                 <span>Add Table</span>
               </button>
             </>
@@ -942,149 +837,31 @@ function PosSetupContent() {
         </div>
       )}
 
-      {/* 5. Tab 2: FLOOR LAYOUT VIEW (Visual Grid of Tables with Chairs) */}
+      {/* 5. Tab 2: FLOOR LAYOUT VIEW (same look as ipos.ibos.io Floor Layout) */}
       {activeTab === "FLOOR_LAYOUT" && (
-        <div className="space-y-6 pt-2">
+        <div className="space-y-7 pt-2">
           {Object.entries(groupedTables).map(([floorName, floorTables]) => (
-            <div key={floorName} className="space-y-3">
-              {/* Floor Group Header with vertical bar */}
-              <div className="flex items-center gap-2.5">
-                <div className="w-1 h-5 bg-blue-700 rounded-full" />
-                <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200 tracking-wide uppercase">
-                  {floorName}
-                </h2>
-                <span className="text-[12px] font-semibold text-blue-700 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-300 px-2.5 py-0.5 rounded-full">
+            <section key={floorName} className="space-y-4">
+              <div className="flex items-center gap-3 border-b border-[#E6EBF0] pb-1.5 dark:border-slate-800">
+                <span className="h-6 w-[3px] rounded-full bg-[#3949AB]" aria-hidden="true" />
+                <h2 className="text-base font-bold uppercase text-[#3949AB] dark:text-indigo-300">{floorName}</h2>
+                <span className="rounded-full bg-[#E8EAF6] px-2 py-0.5 text-[13px] font-semibold text-[#3949AB] dark:bg-indigo-950/60 dark:text-indigo-300">
                   {floorTables.length} tables
                 </span>
               </div>
-
-              {/* Grid of Interactive Table Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 {floorTables.map((t) => (
-                  <div
+                  <FloorTableCard
                     key={t.id}
-                    className={`relative bg-white dark:bg-slate-900 border rounded-xl p-3 shadow-xs hover:shadow-md transition flex flex-col items-center justify-between min-h-[175px] ${
-                      t.isActive
-                        ? "border-slate-200/90 dark:border-slate-800"
-                        : "border-slate-200 dark:border-slate-800 opacity-60 bg-slate-50/50"
-                    }`}
-                  >
-                    {/* Top Row: Clickable Status badge & Toggle Switches */}
-                    <div className="w-full flex items-center justify-between text-[12px]">
-                      <button
-                        type="button"
-                        onClick={() => cycleTableStatus(t.id)}
-                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[12px] font-semibold border transition cursor-pointer ${
-                          t.status === "Available"
-                            ? "border-emerald-400 text-emerald-700 dark:text-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/40 hover:bg-emerald-100"
-                            : t.status === "Occupied"
-                            ? "border-rose-400 text-rose-700 dark:text-rose-300 bg-rose-50/60 dark:bg-rose-950/40 hover:bg-rose-100"
-                            : "border-amber-400 text-amber-700 dark:text-amber-300 bg-amber-50/60 dark:bg-amber-950/40 hover:bg-amber-100"
-                        }`}
-                        title="Click to cycle status: Available -> Occupied -> Reserved"
-                      >
-                        <span
-                          className={`size-2 rounded-full ${
-                            t.status === "Available"
-                              ? "bg-emerald-500"
-                              : t.status === "Occupied"
-                              ? "bg-rose-500"
-                              : "bg-amber-500"
-                          }`}
-                        />
-                        <span>{t.status}</span>
-                      </button>
-
-                      <div className="flex items-center gap-2 text-slate-400">
-                        <button
-                          type="button"
-                          onClick={() => showToast(`Table ${t.tableName}: Waiter service requested!`)}
-                          className="hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
-                          title="Call waiter service"
-                        >
-                          <Bell className="size-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditTable(t)}
-                          className="hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
-                          title="Edit table"
-                        >
-                          <Pencil className="size-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleTableActive(t.id)}
-                          className={`w-7 h-4 rounded-full transition-colors relative flex items-center px-0.5 cursor-pointer ${
-                            t.isActive ? "bg-blue-600" : "bg-slate-300 dark:bg-slate-700"
-                          }`}
-                          title={t.isActive ? "Deactivate table" : "Activate table"}
-                        >
-                          <span
-                            className={`size-3 rounded-full bg-white shadow-xs transition-transform ${
-                              t.isActive ? "translate-x-3" : "translate-x-0"
-                            }`}
-                          />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Middle: Visual Table with 4 or 2 rounded chairs */}
-                    <div className="relative my-2 size-20 flex items-center justify-center">
-                      {t.capacity >= 4 ? (
-                        <>
-                          {/* Top chair */}
-                          <div className="absolute top-0 w-6 h-3.5 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800" />
-                          {/* Bottom chair */}
-                          <div className="absolute bottom-0 w-6 h-3.5 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800" />
-                          {/* Left chair */}
-                          <div className="absolute left-0 w-3.5 h-6 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800" />
-                          {/* Right chair */}
-                          <div className="absolute right-0 w-3.5 h-6 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800" />
-                        </>
-                      ) : (
-                        <>
-                          {/* 2 persons: left and right chairs only per screenshot */}
-                          <div className="absolute left-1 w-3.5 h-6 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800" />
-                          <div className="absolute right-1 w-3.5 h-6 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800" />
-                        </>
-                      )}
-
-                      {/* Main central table box with Fork & Knife icon */}
-                      <div
-                        className={`size-11 rounded-xl border flex items-center justify-center shadow-xs transition ${
-                          t.status === "Available"
-                            ? "border-emerald-400 bg-white dark:bg-slate-900"
-                            : t.status === "Occupied"
-                            ? "border-rose-400 bg-rose-50/30 dark:bg-rose-950/30"
-                            : "border-amber-400 bg-amber-50/30 dark:bg-amber-950/30"
-                        }`}
-                      >
-                        <UtensilsCrossed
-                          className={`size-5 ${
-                            t.status === "Available"
-                              ? "text-emerald-600"
-                              : t.status === "Occupied"
-                              ? "text-rose-600"
-                              : "text-amber-600"
-                          }`}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Bottom: Table Name & Persons */}
-                    <div className="text-center w-full">
-                      <div className="text-xs font-black text-slate-900 dark:text-slate-100 tracking-wider">
-                        {t.tableName}
-                      </div>
-                      <div className="text-[11px] uppercase font-bold text-slate-400 tracking-wide mt-0.5">
-                        {t.capacity} PERSONS
-                      </div>
-                    </div>
-                  </div>
+                    table={t}
+                    onCycleStatus={() => cycleTableStatus(t.id)}
+                    onCallWaiter={() => showToast(`Table ${t.tableName}: Waiter service requested!`)}
+                    onEdit={() => openEditTable(t)}
+                    onToggleActive={() => handleToggleTableActive(t.id)}
+                  />
                 ))}
               </div>
-            </div>
+            </section>
           ))}
           {Object.keys(groupedTables).length === 0 && (
             <div className="p-8 text-center text-slate-400 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-dashed border-slate-300 dark:border-slate-800">

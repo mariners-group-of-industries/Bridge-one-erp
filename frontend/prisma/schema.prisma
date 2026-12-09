@@ -685,6 +685,7 @@ model BusinessUnit {
   taxBrackets           TaxBracket[]
   itemDivisions         ItemDivision[]
   itemUoms              ItemUom[]
+  itemTaxSetups         ItemTaxSetup[]
   salesOffers           SalesOffer[]
   customerPriceSetups   CustomerPriceSetup[]
   standardPrices        StandardPrice[]
@@ -1035,6 +1036,9 @@ model Item {
   salesRate                Decimal  @default(0) @db.Decimal(14, 2)
   mrp                      Decimal? @db.Decimal(14, 2)
   vatPercent               Decimal  @default(0) @db.Decimal(5, 2)
+  /// Supplementary duty and advance income tax % (Sales Tax Setup on the Item Profile, with vatPercent).
+  sdPercent                Decimal  @default(0) @db.Decimal(5, 2)
+  aitPercent               Decimal  @default(0) @db.Decimal(5, 2)
   /// Larger packing unit (Ctn, Bag …) and how many base units it holds.
   altUom                   String?  @db.VarChar(20)
   altUomFactor             Decimal? @db.Decimal(14, 3)
@@ -1988,6 +1992,22 @@ model ItemUom {
 
   @@unique([businessUnitId, name])
   @@map("item_uoms")
+}
+
+/// Sales Tax Setup choices of the Item Profile (VAT-[15%] SD-[0%] AIT-[0%]); an item keeps the chosen rates itself.
+model ItemTaxSetup {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  vatPercent     Decimal  @db.Decimal(5, 2)
+  sdPercent      Decimal  @default(0) @db.Decimal(5, 2)
+  aitPercent     Decimal  @default(0) @db.Decimal(5, 2)
+  createdBy      String?  @db.VarChar(100)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+
+  @@unique([businessUnitId, vatPercent, sdPercent, aitPercent])
+  @@map("item_tax_setups")
 }
 
 /// Opening stock received into a warehouse (Item Profile "Opening Stock").
@@ -5316,6 +5336,8 @@ model PosSale {
   sessionId      String?          @db.Uuid
   /// The Pay Later order this sale settled, if any.
   orderId        String?          @db.Uuid
+  /// Id the desktop till gave a bill it made offline; a second upload of the same bill is ignored.
+  clientRef      String?          @unique @db.VarChar(64)
 
   businessUnit BusinessUnit  @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
   counter      PosCounter    @relation(fields: [counterId], references: [id], onDelete: Restrict)

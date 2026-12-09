@@ -60,9 +60,20 @@ export function parseKind(raw: string, allowed: readonly PosSetupKind[] = SETUP_
   return kind as PosSetupKind;
 }
 
-/** The business unit to read / write: the one asked for (if the actor may use it), else the actor's first. */
+/** Business units the actor may access where the POS module is enabled. */
+export async function posBusinessUnitIds(actor: Actor, requestedId?: string | null): Promise<string[]> {
+  const ids = await scopedBusinessUnitIds(actor, requestedId || undefined);
+  if (ids.length === 0) return [];
+  const enabled = await db().businessUnit.findMany({
+    where: { id: { in: ids }, NOT: { disabledModules: { has: "pos" } } },
+    select: { id: true },
+  });
+  return enabled.map((u) => u.id);
+}
+
+/** The business unit to read / write: the one asked for (if the actor may use it and POS is enabled), else the first enabled unit. */
 export async function resolveSetupUnit(actor: Actor, businessUnitId?: string | null): Promise<string> {
-  const ids = await scopedBusinessUnitIds(actor, businessUnitId || undefined);
+  const ids = await posBusinessUnitIds(actor, businessUnitId || undefined);
   if (ids.length === 0) throw notFound("Business unit");
   if (businessUnitId) return businessUnitId;
   const first = await db().businessUnit.findFirst({ where: { id: { in: ids } }, orderBy: { name: "asc" }, select: { id: true } });
@@ -70,7 +81,7 @@ export async function resolveSetupUnit(actor: Actor, businessUnitId?: string | n
 }
 
 export async function listSetupBusinessUnits(actor: Actor) {
-  const ids = await scopedBusinessUnitIds(actor);
+  const ids = await posBusinessUnitIds(actor);
   return db().businessUnit.findMany({ where: { id: { in: ids } }, orderBy: { name: "asc" }, select: { id: true, name: true } });
 }
 

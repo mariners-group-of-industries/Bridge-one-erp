@@ -41,8 +41,6 @@ export const supplierPayments: NavLink = {
   href: "/purchase/supplier-payments",
   description: "Vendor settlement, bills, payment vouchers and ledger balance analysis.",
   keywords: ["payment", "supplier", "vendor", "bill", "voucher", "settlement"],
-  // Hidden from the Purchase menu; supplier payments stay available to the pages and APIs that use them.
-  hidden: true,
 };
 
 export const purchaseAnalytics: NavLink = {

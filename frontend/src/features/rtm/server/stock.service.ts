@@ -142,7 +142,7 @@ export async function requestTransfer(actor: Actor, raw: unknown) {
       select: { id: true, number: true },
       data: {
         businessUnitId: from.businessUnitId,
-        number: await documentNumber(tx, from.businessUnitId, "TRANSFER", input.requestDate),
+        number: await documentNumber(tx, from.businessUnitId, from.id, "TRANSFER", input.requestDate),
         requestDate: toDbDate(input.requestDate),
         fromDistributorId: from.id,
         toDistributorId: to.id,
@@ -324,7 +324,7 @@ export async function saveAdjustment(tx: Tx, actor: Actor, d: { businessUnitId: 
   return tx.rtmStockAdjustment.create({
     data: {
       businessUnitId: d.businessUnitId,
-      number: await documentNumber(tx, d.businessUnitId, "ADJUSTMENT", d.date),
+      number: await documentNumber(tx, d.businessUnitId, d.distributorId, "ADJUSTMENT", d.date),
       adjustDate: day,
       distributorId: d.distributorId,
       reason: d.reason,

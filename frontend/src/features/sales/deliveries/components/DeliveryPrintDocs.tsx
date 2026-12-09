@@ -75,7 +75,7 @@ function PartyBox({ delivery, blank = "N/A" }: { delivery: DeliveryDetail; blank
 
 function InfoLine({ delivery, blank = "N/A", payment = true }: { delivery: DeliveryDetail; blank?: string; payment?: boolean }) {
   return (
-    <p className="flex flex-wrap gap-x-4">
+    <div className="flex flex-wrap gap-x-4">
       <Labelled label="Date:">
         {dmy(delivery.deliveryDate)} {twelveHour(delivery.deliveryTime)}
       </Labelled>
@@ -83,7 +83,7 @@ function InfoLine({ delivery, blank = "N/A", payment = true }: { delivery: Deliv
       <Labelled label="SO No:">{delivery.orderNumber}</Labelled>
       <Labelled label="PO/Ref:">{delivery.refCustomerPo ?? blank}</Labelled>
       {payment && <Labelled label="Payment Method:">{PAYMENT_METHOD_LABELS[delivery.paymentMethod]}</Labelled>}
-    </p>
+    </div>
   );
 }
 
@@ -96,6 +96,8 @@ function AmountBlock({ delivery }: { delivery: DeliveryDetail }) {
       </div>
       <div className="w-44 border border-black p-1">
         <Labelled label="Total Amount:">{money(delivery.totalAmount)}</Labelled>
+        {/* VAT is already included in the total; shown here for reference. */}
+        <Labelled label="Total VAT:">{money(delivery.vatAmount)}</Labelled>
         <Labelled label="Pending Amount:">{money(delivery.pendingAmount)}</Labelled>
       </div>
     </div>
@@ -303,6 +305,14 @@ export function InvoiceBangla({ delivery }: Props) {
             </td>
             <td className={cell}>{money(delivery.totalAmount)}</td>
           </tr>
+          {/* VAT is already included in the total; shown here for reference. */}
+          <tr>
+            <td className="border-0" colSpan={2} />
+            <td className={cell} colSpan={2}>
+              ভ্যাট =
+            </td>
+            <td className={cell}>{money(delivery.vatAmount)}</td>
+          </tr>
         </tbody>
       </table>
       <p className="mt-6 self-end border-t border-black px-6 pt-1 text-center">বিক্রেতার স্বাক্ষর</p>
@@ -364,6 +374,8 @@ export function PosInvoice({ delivery, context }: Props) {
           <p>Discount: {money(delivery.discountAmount)}</p>
           <p>Delivery Charge: {money(delivery.deliveryCharge)}</p>
           <p className="mt-0.5 bg-black/10 px-1 font-bold">Grand total: {money(delivery.totalAmount)}</p>
+          {/* VAT is already included in the grand total; shown here for reference. */}
+          <p className="px-1">Total VAT: {money(delivery.vatAmount)}</p>
         </div>
       </div>
     </article>

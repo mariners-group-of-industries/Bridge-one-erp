@@ -729,7 +729,8 @@ export function ConnectGlobalNotifier() {
       {/* 3. Floating WhatsApp Launcher (FAB) in the Screen Corner */}
       {(!isOpen || isMinimized) && (
         <div
-          className="fixed bottom-24 right-5 z-[9999] pointer-events-auto transition-all print:hidden"
+          // Phones: hidden. It sat over the bottom Save/Cancel bar of forms; chat is under Connect in the menu.
+          className="fixed bottom-24 right-5 z-[9999] pointer-events-auto transition-all max-sm:hidden print:hidden"
         >
           <button
             type="button"

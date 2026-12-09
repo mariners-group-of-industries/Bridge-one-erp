@@ -3,7 +3,7 @@ import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
-import { companyDocumentNumber } from "@/features/sales/lib/sequence";
+import { officeDocumentNumber, warehouseOfficeId } from "@/features/sales/lib/sequence";
 import { POS_PAYMENT_METHODS, type PosSale } from "../schemas/pos.schema";
 import {
   billOrderSchema,
@@ -41,7 +41,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const OPEN_STATES = ["OPEN", "HELD"];
 
 /** Serialises session open/close and table checks per counter. */
-async function lockCounter(tx: Tx, counterId: string) {
+export async function lockCounter(tx: Tx, counterId: string) {
   await tx.$queryRaw`SELECT id FROM pos_counters WHERE id = ${counterId}::uuid FOR UPDATE`;
 }
 
@@ -132,7 +132,7 @@ export async function openSession(actor: Actor, raw: unknown, deviceToken: strin
     await lockCounter(tx, counter.id);
     const open = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { number: true, openedBy: true } });
     if (open) throw badRequest(`${counter.name} already has an open session (${open.number}, opened by ${open.openedBy}). Close it first.`);
-    const number = await companyDocumentNumber(tx, counter.businessUnitId, "POS_SESSION", "SES-", today());
+    const number = await officeDocumentNumber(tx, { businessUnitId: counter.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_SESSION", prefix: "SES-", date: today() });
     return tx.posSession.create({
       data: {
         businessUnitId: counter.businessUnitId,
@@ -213,7 +213,7 @@ export async function getSession(actor: Actor, id: string): Promise<PosSessionDt
 
 // ── Orders ───────────────────────────────────────────────────────────────────
 
-const orderInclude = {
+export const orderInclude = {
   counter: { select: { name: true } },
   lines: { orderBy: { lineNo: "asc" }, include: { ticket: { select: { number: true, status: true } } } },
 } satisfies Prisma.PosOrderInclude;
@@ -227,7 +227,7 @@ async function itemInfo(itemIds: string[]) {
   return new Map(items.map((i) => [i.id, { code: i.code, name: i.name, category: i.category?.name ?? "Uncategorised" }]));
 }
 
-function tablesOf(value: unknown): { id: string; name: string }[] {
+export function tablesOf(value: unknown): { id: string; name: string }[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((t): t is { id: unknown; name: unknown } => !!t && typeof t === "object")
@@ -235,7 +235,7 @@ function tablesOf(value: unknown): { id: string; name: string }[] {
     .filter((t) => t.id && t.name);
 }
 
-async function orderDtos(rows: OrderRow[]): Promise<PosOrderDto[]> {
+export async function orderDtos(rows: OrderRow[]): Promise<PosOrderDto[]> {
   const info = await itemInfo(rows.flatMap((r) => r.lines.map((l) => l.itemId)));
   return rows.map((o) => {
     const lines = o.lines.map((l) => {
@@ -317,7 +317,7 @@ export async function getOrder(actor: Actor, id: string): Promise<PosOrderDto> {
 }
 
 /** Sale prices from the item master; only active items of the counter's business unit. */
-async function priceLines(businessUnitId: string, lines: { itemId: string; qty: number; note: string | null }[]) {
+export async function priceLines(businessUnitId: string, lines: { itemId: string; qty: number; note: string | null }[]) {
   const items = await db().item.findMany({
     where: { id: { in: [...new Set(lines.map((l) => l.itemId))] }, businessUnitId, isActive: true },
     select: { id: true, salesRate: true },
@@ -351,10 +351,11 @@ export interface OrderSource {
 }
 
 /** Sends the order's unsent lines to the kitchen as one ticket; null when nothing was waiting. */
-async function sendPendingToKitchen(tx: Tx, order: { id: string; businessUnitId: string; counterId: string }, actor: Actor, source: OrderSource = {}) {
+export async function sendPendingToKitchen(tx: Tx, order: { id: string; businessUnitId: string; counterId: string }, actor: Actor, source: OrderSource = {}) {
   const pending = await tx.posOrderLine.findMany({ where: { orderId: order.id, ticketId: null }, select: { id: true } });
   if (pending.length === 0) return null;
-  const number = await companyDocumentNumber(tx, order.businessUnitId, "POS_KOT", "KOT-", today());
+  const counter = await tx.posCounter.findUniqueOrThrow({ where: { id: order.counterId }, select: { warehouseId: true } });
+  const number = await officeDocumentNumber(tx, { businessUnitId: order.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_KOT", prefix: "KOT-", date: today() });
   const ticket = await tx.posKitchenTicket.create({
     data: {
       businessUnitId: order.businessUnitId,
@@ -381,7 +382,7 @@ export async function createOrder(actor: Actor, raw: unknown, deviceToken: strin
     await lockCounter(tx, counter.id);
     await assertTablesFree(tx, counter.id, tables);
     const session = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { id: true } });
-    const number = await companyDocumentNumber(tx, counter.businessUnitId, "POS_ORDER", "ORD-", today());
+    const number = await officeDocumentNumber(tx, { businessUnitId: counter.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_ORDER", prefix: "ORD-", date: today() });
     const order = await tx.posOrder.create({
       data: {
         businessUnitId: counter.businessUnitId,

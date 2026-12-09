@@ -10,8 +10,9 @@ import { ruleForRequest } from "@/lib/permissions/api-rules";
  * /api/health is the deploy/uptime liveness probe: it returns only {"status":"ok"}.
  * /api/pos/desktop/update serves the POS desktop installer and its update feed (whitelisted file names).
  * /api/pos/display/[token] is the customer order board: a signed per-counter link, order numbers only.
+ * /api/pos/qr/[token] is the guest QR menu: a signed per-table token, menu names and prices, guest orders that wait for staff.
  */
-const PUBLIC = ["/api/auth/", "/api/health", "/api/pos/desktop/update/", "/api/pos/display/"];
+const PUBLIC = ["/api/auth/", "/api/health", "/api/pos/desktop/update/", "/api/pos/display/", "/api/pos/qr/"];
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 
 const routes = import.meta.glob<Record<string, unknown>>("../src/app/api/**/route.ts");
