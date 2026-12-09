@@ -1,5 +1,5 @@
-import { salesAnalytics } from "@/features/rtm/server/reports.service";
+import { rtmSalesReport } from "@/features/rtm/server/sales-analytics.service";
 import { get } from "@/features/rtm/server/routes";
 
-/** ?from&to: secondary sales by month, channel, route, distributor, SR and item. */
-export const GET = get((actor, q) => salesAnalytics(actor, q.from ?? "", q.to ?? ""));
+/** RTM Sales Reports (?reportType&officeId&from&to&customerGroupId&distributorId&itemId&basePointId&aboveId). */
+export const GET = get((actor, q) => rtmSalesReport(actor, q));

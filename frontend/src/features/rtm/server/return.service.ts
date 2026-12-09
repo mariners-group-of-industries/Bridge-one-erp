@@ -3,6 +3,7 @@ import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { DATE, actorName, documentNumber, fromDbDate, num, postDistributorStock, r2, r3, requireOutlet, toDbDate, unitIds, type Tx } from "./common";
+import { outletInScope } from "./sr-scope";
 import { outletsInArea } from "./retail-order.service";
 import { activeReturnReasons } from "./return-reason.service";
 import { branchFeature } from "./branch-config.service";
@@ -162,9 +163,10 @@ export async function decideReturn(actor: Actor, id: string, decision: "approve"
   const note = decisionSchema.parse(raw ?? {}).note || null;
   if (decision === "reject" && !note) throw badRequest("Give the reason for rejecting.");
   const units = await unitIds(actor);
+  const scope = await outletInScope(actor);
   return db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rtm-return-decide:${id}`}))`;
-    const ret = await tx.rtmReturn.findFirst({ where: { id, businessUnitId: { in: units } }, include: { lines: { include: { item: { select: { name: true } } } } } });
+    const ret = await tx.rtmReturn.findFirst({ where: { id, businessUnitId: { in: units }, ...scope }, include: { lines: { include: { item: { select: { name: true } } } } } });
     if (!ret) throw notFound("Return");
     if (ret.status !== "PENDING") throw badRequest(`${ret.number} is not waiting for approval.`);
     await tx.rtmReturn.update({ where: { id }, data: { status: decision === "approve" ? "COMPLETED" : "REJECTED", decidedBy: actorName(actor), decidedAt: new Date(), decisionNote: note } });
@@ -182,8 +184,9 @@ export async function decideReturn(actor: Actor, id: string, decision: "approve"
 /** Cancels a return made by mistake: the goods leave the distributor again and the outlet owes their value again. */
 export async function cancelReturn(actor: Actor, id: string) {
   const units = await unitIds(actor);
+  const scope = await outletInScope(actor);
   return db().$transaction(async (tx) => {
-    const ret = await tx.rtmReturn.findFirst({ where: { id, businessUnitId: { in: units } }, include: { lines: { include: { item: { select: { name: true } } } } } });
+    const ret = await tx.rtmReturn.findFirst({ where: { id, businessUnitId: { in: units }, ...scope }, include: { lines: { include: { item: { select: { name: true } } } } } });
     if (!ret) throw notFound("Return");
     if (ret.status === "CANCELLED") throw badRequest(`${ret.number} is already cancelled.`);
     if (ret.status === "PENDING") throw badRequest(`${ret.number} is waiting for approval; reject it instead.`);

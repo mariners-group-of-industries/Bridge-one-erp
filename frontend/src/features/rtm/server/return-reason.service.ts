@@ -3,6 +3,7 @@ import { badRequest, conflict, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { actorName, unitIds } from "./common";
+import { outletInScope } from "./sr-scope";
 
 /**
  * RTM Configuration › Return Reason Setup (Managerium): the reasons offered on Sales Return.
@@ -92,7 +93,7 @@ export async function activeReturnReasons(businessUnitId: string) {
 /** Sales Return › reasons for a delivery's business unit (an empty list means the user types the reason). */
 export async function returnReasonsForDelivery(actor: Actor, deliveryId: string | undefined) {
   if (!deliveryId) throw badRequest("Pick the delivery.");
-  const delivery = await db().rtmDelivery.findFirst({ where: { id: deliveryId, businessUnitId: { in: await unitIds(actor) } }, select: { businessUnitId: true } });
+  const delivery = await db().rtmDelivery.findFirst({ where: { id: deliveryId, businessUnitId: { in: await unitIds(actor) }, ...(await outletInScope(actor)) }, select: { businessUnitId: true } });
   if (!delivery) throw notFound("Delivery");
   return { reasons: await activeReturnReasons(delivery.businessUnitId) };
 }

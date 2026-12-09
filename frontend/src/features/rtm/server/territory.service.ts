@@ -3,6 +3,7 @@ import { badRequest } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { employeeInOffice, inOffice, selectedOffice, unitIds } from "./common";
+import { srAreaScope } from "./sr-scope";
 
 /**
  * Base Point › Route › Market filters for the RTM sales lists. They come from
@@ -197,7 +198,28 @@ export async function territoryFilters(actor: Actor): Promise<TerritoryFilters> 
   }
   const layerOptions = [...merged.values()].map(({ best: _, ...layer }) => layer).sort((a, b) => a.level - b.level);
 
-  return { layers: layerOptions, basePoints: pick("basePoint"), routes: pick("route", "basePoint"), markets: pick("market", "route"), salesForce };
+  const all: TerritoryFilters = { layers: layerOptions, basePoints: pick("basePoint"), routes: pick("route", "basePoint"), markets: pick("market", "route"), salesForce };
+  return limitToSrArea(all, await srAreaScope(actor));
+}
+
+/**
+ * A signed-in SR sees only their Base Points and what is under them (see srAreaScope).
+ * The layers above (National, Division, Territory) keep just the nodes on the way down
+ * to those Base Points, so a picked layer never lists anything outside the SR's area.
+ */
+function limitToSrArea(t: TerritoryFilters, allowed: Set<string> | undefined): TerritoryFilters {
+  if (!allowed) return t;
+  const visible = new Set(allowed);
+  for (const layer of t.layers) for (const n of layer.nodes) if (allowed.has(n.id)) for (const id of n.path) visible.add(id);
+  return {
+    layers: t.layers.map((layer) => ({ ...layer, nodes: layer.nodes.filter((n) => visible.has(n.id)) })).filter((layer) => layer.nodes.length),
+    basePoints: t.basePoints.filter((n) => allowed.has(n.id)),
+    routes: t.routes.filter((n) => allowed.has(n.id)),
+    markets: t.markets.filter((n) => allowed.has(n.id)),
+    salesForce: t.salesForce
+      .filter((s) => s.nodeIds.some((id) => allowed.has(id)))
+      .map((s) => ({ ...s, nodeIds: s.nodeIds.filter((id) => visible.has(id)) })),
+  };
 }
 
 const scopeSchema = z.object({

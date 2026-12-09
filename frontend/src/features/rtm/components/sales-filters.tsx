@@ -57,7 +57,9 @@ export function areaReady(territory: TerritoryFilters | undefined, v: TerritoryV
  * value keeps Base Point, Route and Market (what the lists filter on) and the
  * deepest pick above the base point.
  */
-export function TerritoryFields({ value, onChange, territory, withSr = true, required = false, toBasePoint = false }: { value: TerritoryValue; onChange: (v: TerritoryValue) => void; territory: TerritoryFilters | undefined; withSr?: boolean; /** Base Point, Route and Market must be picked (the lists need a market). */ required?: boolean; /** Stop at Base Point (no Route / Market selects). */ toBasePoint?: boolean }) {
+export function TerritoryFields({ value, onChange, territory, withSr = true, required = false, toBasePoint = false, fromBasePoint = false, basePointOnly = false, selectClassName = "w-44" }: { value: TerritoryValue; onChange: (v: TerritoryValue) => void; territory: TerritoryFilters | undefined; withSr?: boolean; /** Base Point, Route and Market must be picked (the lists need a market). */ required?: boolean; /** Stop at Base Point (no Route / Market selects). */ toBasePoint?: boolean; /** Start at Base Point (no National, Division or Territory selects). */ fromBasePoint?: boolean; /** Only the Base Point select (no National, Division, Territory, Route or Market). */ basePointOnly?: boolean; /** Width of each select (default w-44). */ selectClassName?: string }) {
+  const startAtBase = fromBasePoint || basePointOnly;
+  const stopAtBase = toBasePoint || basePointOnly;
   const layers = territory?.layers ?? [];
   const sets = {
     basePoint: new Set((territory?.basePoints ?? []).map((n) => n.id)),
@@ -74,7 +76,13 @@ export function TerritoryFields({ value, onChange, territory, withSr = true, req
   const path = deepest ? (pathOf.get(deepest) ?? []) : [];
   // The node picked on a layer: on the path of the deepest pick.
   const pickedOn = (layer: (typeof layers)[number]) => layer.nodes.find((n) => path.includes(n.id))?.id ?? "";
-  const shown = layers.filter((l) => (toBasePoint ? kindOf(l) === "above" || kindOf(l) === "basePoint" : kindOf(l) !== "below"));
+  const shown = layers.filter((l) => {
+    const kind = kindOf(l);
+    if (kind === "below") return false;
+    if (startAtBase && kind === "above") return false;
+    if (stopAtBase && (kind === "route" || kind === "market")) return false;
+    return true;
+  });
 
   const keepSr = (next: TerritoryValue) => {
     const n = nodeOf(next);
@@ -107,13 +115,14 @@ export function TerritoryFields({ value, onChange, territory, withSr = true, req
         const open = i === 0 || !!above;
         const nodes = above ? layer.nodes.filter((n) => n.path.includes(above)) : layer.nodes;
         const kind = kindOf(layer);
-        // National, Division and Territory are required; Base Point, Route and Market narrow further.
-        const isRequired = required && kind === "above";
+        // National, Division and Territory are required (or the Base Point, when the selects
+        // start there); Route and Market narrow further.
+        const isRequired = required && (kind === "above" || (startAtBase && kind === "basePoint"));
         return (
           <SelectField
             key={layer.id}
             label={layer.name}
-            className="w-44"
+            className={selectClassName}
             required={isRequired}
             value={pickedOn(layer)}
             disabled={!open}
@@ -302,14 +311,15 @@ const PICKER_LIMIT = 100;
  * An outlet select you can type into: searches name, code and mobile. Shows the
  * first matches only (an area can hold thousands of outlets); type to narrow.
  */
-export function OutletPicker({ label = "Outlet", value, onChange, outlets, loading = false, className, allLabel = "All outlets" }: { label?: string; value: string; onChange: (id: string) => void; outlets: readonly PickableOutlet[] | undefined; loading?: boolean; className?: string; allLabel?: string }) {
+export function OutletPicker({ label = "Outlet", value, onChange, outlets, loading = false, className, allLabel = "All outlets", noun = "outlet", searchPlaceholder = "Search name, code or mobile…", minChars = 0 }: { label?: string; value: string; onChange: (id: string) => void; outlets: readonly PickableOutlet[] | undefined; loading?: boolean; className?: string; allLabel?: string; /** What is picked ("item"), for the loading and empty texts. */ noun?: string; searchPlaceholder?: string; /** List nothing until this many letters are typed (a long list such as items). */ minChars?: number }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const id = useId();
   const list = outlets ?? [];
   const picked = list.find((o) => o.id === value);
   const q = query.trim().toLowerCase();
-  const matches = (q ? list.filter((o) => `${o.name} ${o.code} ${o.phone ?? ""}`.toLowerCase().includes(q)) : list).slice(0, PICKER_LIMIT);
+  const tooShort = q.length < minChars;
+  const matches = tooShort ? [] : (q ? list.filter((o) => `${o.name} ${o.code} ${o.phone ?? ""}`.toLowerCase().includes(q)) : list).slice(0, PICKER_LIMIT);
   const choose = (next: string) => {
     onChange(next);
     setOpen(false);
@@ -323,15 +333,15 @@ export function OutletPicker({ label = "Outlet", value, onChange, outlets, loadi
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button id={id} type="button" disabled={loading} className={cn(CONTROL, "flex h-8 items-center justify-between gap-2 text-left")}>
-            <span className={cn("truncate", !picked && "text-ink-muted")}>{loading ? "Loading outlets…" : picked ? `${picked.name} · ${picked.code}` : allLabel}</span>
+            <span className={cn("truncate", !picked && "text-ink-muted")}>{loading ? `Loading ${noun}s…` : picked ? `${picked.name} · ${picked.code}` : allLabel}</span>
             {loading ? <Spinner className="size-3.5" /> : <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-faint" />}
           </button>
         </PopoverTrigger>
         <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0">
           <Command shouldFilter={false}>
-            <CommandInput placeholder="Search name, code or mobile…" value={query} onValueChange={setQuery} />
+            <CommandInput placeholder={searchPlaceholder} value={query} onValueChange={setQuery} />
             <CommandList>
-              <CommandEmpty>No outlet found.</CommandEmpty>
+              <CommandEmpty>{tooShort ? `Type at least ${minChars} letters.` : `No ${noun} found.`}</CommandEmpty>
               <CommandGroup>
                 {!q && (
                   <CommandItem value="__all" onSelect={() => choose("")}>
@@ -352,6 +362,7 @@ export function OutletPicker({ label = "Outlet", value, onChange, outlets, loadi
                   </CommandItem>
                 ))}
               </CommandGroup>
+              {!q && minChars > 0 && <p className="px-2 py-1.5 text-[11px] text-ink-faint">Type at least {minChars} letters to search.</p>}
               {matches.length === PICKER_LIMIT && <p className="px-2 py-1.5 text-[11px] text-ink-faint">Showing the first {PICKER_LIMIT}. Type to narrow.</p>}
             </CommandList>
           </Command>
