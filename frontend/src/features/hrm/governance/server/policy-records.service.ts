@@ -10,9 +10,10 @@ import type { PolicyFilter, PolicyTab } from "../types";
 
 const LIMIT = 500;
 
+/** Records of the actor's offices / employees, plus every-office records (no office, no employee): those apply to all of them. */
 const recordScope = (actor: Actor): Prisma.HrPolicyRecordWhereInput =>
   actor.businessUnitScope
-    ? { OR: [{ office: officeScope(actor) }, { employee: employeeScope(actor) }] }
+    ? { OR: [{ officeId: null, employeeId: null }, { office: officeScope(actor) }, { employee: employeeScope(actor) }] }
     : actor.companyScope === "ALL"
       ? {}
       : { AND: [{ OR: [{ officeId: null }, { office: officeScope(actor) }] }, { OR: [{ employeeId: null }, { employee: employeeScope(actor) }] }] };
