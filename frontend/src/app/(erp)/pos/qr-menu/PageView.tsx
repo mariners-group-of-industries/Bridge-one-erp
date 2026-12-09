@@ -115,7 +115,11 @@ export default function QrMenuPage() {
     }
   }
 
-  const urlOf = (path: string) => `${window.location.origin}${path}`;
+  // With the guest menu on its own address (NEXT_PUBLIC_POS_MENU_URL, see src/proxy.ts), printed codes use it: menu.example.com/<token>.
+  const urlOf = (path: string) => {
+    const menuSite = (process.env.NEXT_PUBLIC_POS_MENU_URL ?? "").replace(/\/+$/, "");
+    return menuSite ? `${menuSite}${path.replace(/^\/menu(?=\/)/, "")}` : `${window.location.origin}${path}`;
+  };
 
   async function copy(tableId: string, path: string) {
     try {
@@ -283,7 +287,7 @@ export default function QrMenuPage() {
                       {copied === t.tableId ? "Copied" : "Copy link"}
                     </button>
                     <a
-                      href={t.path}
+                      href={urlOf(t.path)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className={cn("inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs font-medium text-ink hover:bg-control", control)}

@@ -1032,6 +1032,7 @@ model Item {
   businessUnitId           String   @db.Uuid
   code                     String   @db.VarChar(30)
   name                     String   @db.VarChar(200)
+  imageUrl                 String?  @db.VarChar(300)
   uom                      String   @default("Pcs") @db.VarChar(20)
   salesRate                Decimal  @default(0) @db.Decimal(14, 2)
   mrp                      Decimal? @db.Decimal(14, 2)
@@ -5254,6 +5255,7 @@ enum PosPaymentMethod {
   CARD
   MFS
   VOUCHER
+  DUE
 }
 
 enum PosSaleStatus {

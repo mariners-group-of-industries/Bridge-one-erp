@@ -1,8 +1,11 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import Link from "next/link";
 import { useResource } from "@/hooks/use-resource";
+import { dhakaToday } from "@/features/pos/lib/dhaka-date";
 import { posApi } from "@/features/pos/services/pos.api";
+import { paths } from "@/features/pos/paths";
 import {
   Calendar as CalendarIcon,
   ChevronDown,
@@ -11,6 +14,12 @@ import {
   ShoppingBag,
   Users,
   CheckCircle,
+  Monitor,
+  ClipboardList,
+  ChefHat,
+  Smartphone,
+  Wallet,
+  Settings,
 } from "lucide-react";
 import {
   Area,
@@ -63,7 +72,7 @@ const YEARS = [String(THIS_YEAR), String(THIS_YEAR - 1)];
 
 export default function PosDashboardPage() {
   const [fromDate, setFromDate] = useState(`${new Date().toISOString().slice(0, 7)}-01`);
-  const [toDate, setToDate] = useState(new Date().toISOString().slice(0, 10));
+  const [toDate, setToDate] = useState(dhakaToday);
   const [counterMode, setCounterMode] = useState<"freq" | "val">("val");
   const [paymentMode, setPaymentMode] = useState<"freq" | "val">("val");
   const [itemMode, setItemMode] = useState<"freq" | "val">("val");
@@ -134,6 +143,47 @@ export default function PosDashboardPage() {
           <span>{toastMessage}</span>
         </div>
       )}
+
+      {/* 0. Quick Launch — Clean Apple/Square style POS navigation */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {[
+          { href: paths.terminal, label: "Open Terminal", sub: "Orders, KOT & bills", icon: Monitor, primary: true },
+          { href: paths.orders, label: "Running Orders", sub: "Tables, held & pre-bills", icon: ClipboardList },
+          { href: paths.kitchen, label: "Kitchen Display", sub: "Live tokens & queue", icon: ChefHat },
+          { href: paths.waiter, label: "Waiter & QR Menu", sub: "Mobile table ordering", icon: Smartphone },
+          { href: paths.sessions, label: "Cash Sessions", sub: "Drawer & Z report", icon: Wallet },
+          { href: paths.setup, label: "POS Setup", sub: "Tables, menu & offers", icon: Settings },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={
+                item.primary
+                  ? "flex items-center gap-3 rounded-2xl border border-slate-900 bg-slate-900 px-4 py-3 text-white shadow-xs transition hover:bg-slate-800 dark:border-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700"
+                  : "flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-slate-900 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+              }
+            >
+              <span
+                className={
+                  item.primary
+                    ? "flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white"
+                    : "flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                }
+              >
+                <Icon className="size-4" aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] font-semibold tracking-tight">{item.label}</span>
+                <span className={item.primary ? "block truncate text-[11px] text-slate-300 dark:text-blue-100" : "block truncate text-[11px] text-slate-500 dark:text-slate-400"}>
+                  {item.sub}
+                </span>
+              </span>
+            </Link>
+          );
+        })}
+      </div>
 
       {/* 1. Top Date Filter Bar */}
       <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-2xs">

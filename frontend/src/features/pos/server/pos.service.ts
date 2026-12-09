@@ -14,17 +14,22 @@ import {
   voidSchema,
   type PosAppliedPromotion,
   type PosCounter,
+  type PosPaymentSplit,
   type PosQuote,
   type PosSale,
   type PosTable,
 } from "../schemas/pos.schema";
+import { resolvePaymentSplits } from "../lib/payment-splits";
+import { dhakaToday } from "../lib/dhaka-date";
+import { assertManagerPin, recipesForUnit } from "./pos-config.service";
 import { posBusinessUnitIds, setupRecordsForUnit } from "./pos-setup.service";
 import { assertCounterDevice, deviceCounts } from "./pos-devices.service";
 import { commitPromotionUsage, lockPromotionUsage, pointsBalance, priceSale, releasePromotionUsage } from "./pos-promotions";
 
 const num = (value: unknown) => Number(value ?? 0);
 const actorName = (actor: Actor) => (actor.name ?? actor.id).slice(0, 150);
-const today = () => new Date().toISOString().slice(0, 10);
+/** POS business days are Bangladesh calendar days, not UTC ones. */
+const today = () => dhakaToday();
 /** Item master type "Service": sold without stock (restaurant dishes, services). */
 const isServiceItem = (itemType: string | null | undefined) => (itemType ?? "").trim().toLowerCase() === "service";
 
@@ -106,6 +111,8 @@ type SaleRow = Prisma.PosSaleGetPayload<{ include: typeof saleInclude }>;
 
 interface StoredPromotions {
   applied?: PosAppliedPromotion[];
+  paymentSplits?: PosPaymentSplit[];
+  netPaymentSplits?: PosPaymentSplit[];
   voucherAmount?: number;
   pointsAmount?: number;
   pointsRedeemed?: number;
@@ -134,6 +141,7 @@ function saleDto(s: SaleRow): PosSale {
     paidAmount: num(s.paidAmount),
     changeAmount: num(s.changeAmount),
     paymentMethod: s.paymentMethod,
+    paymentSplits: Array.isArray(promo.paymentSplits) && promo.paymentSplits.length > 0 ? promo.paymentSplits : undefined,
     voucherCode: s.voucherCode,
     promotions: promo.applied ?? [],
     voucherAmount: num(promo.voucherAmount),
@@ -159,8 +167,11 @@ function saleDto(s: SaleRow): PosSale {
   };
 }
 
-export async function listSales(actor: Actor, filters: { from?: string; to?: string; counterId?: string } = {}): Promise<PosSale[]> {
-  const unitIds = await scopedBusinessUnitIds(actor);
+export async function listSales(
+  actor: Actor,
+  filters: { from?: string; to?: string; counterId?: string; unitIds?: readonly string[]; take?: number } = {},
+): Promise<PosSale[]> {
+  const unitIds = filters.unitIds ? [...filters.unitIds] : await scopedBusinessUnitIds(actor);
   const rows = await db().posSale.findMany({
     where: {
       businessUnitId: { in: unitIds },
@@ -171,7 +182,7 @@ export async function listSales(actor: Actor, filters: { from?: string; to?: str
     },
     include: saleInclude,
     orderBy: { soldAt: "desc" },
-    take: 5000,
+    take: filters.take ?? 5000,
   });
   return rows.map(saleDto);
 }
@@ -181,7 +192,11 @@ export async function createSale(
   actor: Actor,
   raw: unknown,
   deviceToken: string | null = null,
-  opts: { orderId?: string } = {},
+  opts: {
+    orderId?: string;
+    /** Runs inside the sale's transaction, so follow-up writes (closing the order) commit or roll back with it. */
+    afterSale?: (tx: Prisma.TransactionClient, sale: { id: string }) => Promise<void>;
+  } = {},
 ): Promise<PosSale> {
   const input = saleSchema.parse(raw);
   const counter = await requireCounter(actor, input.counterId);
@@ -194,18 +209,54 @@ export async function createSale(
     // Vouchers and OTPs are spent once: hold them while this sale is priced and saved.
     if (input.voucherCode || input.redeemPoints) await lockPromotionUsage(tx, counter.businessUnitId);
     const priced = await priceSale(tx, counter.businessUnitId, input);
-    if (input.paidAmount + 0.005 < priced.amountDue) throw badRequest(`The customer has to pay ${priced.amountDue.toFixed(2)}.`);
-    const items = await tx.item.findMany({
-      where: { id: { in: [...new Set(input.lines.map((l) => l.itemId))] }, businessUnitId: counter.businessUnitId },
-      select: { id: true, name: true, itemType: true },
-    });
+    if (priced.manualDiscount > priced.subtotal * 0.15 + 0.01) {
+      await assertManagerPin(tx, counter.businessUnitId, input.managerPin, "apply a discount above 15%");
+    }
+    const settled = resolvePaymentSplits(input.paymentSplits, input.paymentMethod, input.paidAmount, priced.amountDue);
+    if (settled.paidAmount + 0.005 < priced.amountDue) throw badRequest(`The customer has to pay ${priced.amountDue.toFixed(2)}.`);
+    const hasDue = settled.netSplits.some((s) => s.method === "DUE" && s.amount > 0.004) || settled.primaryMethod === "DUE";
+    if (hasDue && !input.customerName?.trim() && !input.customerMobile?.trim()) {
+      throw badRequest("Enter the customer's name or mobile number for a Due / Credit sale.");
+    }
+    const [items, recipeMap] = await Promise.all([
+      tx.item.findMany({
+        where: { id: { in: [...new Set(input.lines.map((l) => l.itemId))] }, businessUnitId: counter.businessUnitId },
+        select: { id: true, name: true, itemType: true },
+      }),
+      recipesForUnit(tx, counter.businessUnitId),
+    ]);
 
     await lockWarehouse(tx, counter.warehouseId);
-    // Service items (restaurant dishes, services) are sold without stock; everything else must be on hand.
+    // Service items (restaurant dishes, services) are sold without stock; retail items must be on hand.
     const service = new Set(items.filter((i) => isServiceItem(i.itemType)).map((i) => i.id));
+    const names = new Map(items.map((i) => [i.id, i.name]));
     const needs = new Map<string, number>();
     for (const l of input.lines) if (!service.has(l.itemId)) needs.set(l.itemId, (needs.get(l.itemId) ?? 0) + l.qty);
-    await assertStockAvailable(tx, counter.warehouseId, needs, new Map(items.map((i) => [i.id, i.name])));
+
+    // Recipe BOM: the dish's raw kitchen ingredients leave stock too (even when the dish itself is Service).
+    let recipeCost = 0;
+    const allIngredientIds = new Set<string>();
+    for (const l of input.lines) for (const ing of recipeMap.get(l.itemId) ?? []) allIngredientIds.add(ing.itemId);
+    if (allIngredientIds.size > 0) {
+      const ingItems = await tx.item.findMany({
+        where: { id: { in: [...allIngredientIds] }, businessUnitId: counter.businessUnitId },
+        select: { id: true, name: true, itemType: true, purchasePrice: true },
+      });
+      const ingById = new Map(ingItems.map((i) => [i.id, i]));
+      for (const l of input.lines) {
+        for (const ing of recipeMap.get(l.itemId) ?? []) {
+          const item = ingById.get(ing.itemId);
+          const unitCost = item ? num(item.purchasePrice) : (ing.unitCost ?? 0);
+          recipeCost += l.qty * ing.qty * unitCost;
+          // Ingredients of another unit or of Service type carry no stock here.
+          if (!item || isServiceItem(item.itemType)) continue;
+          names.set(item.id, item.name);
+          needs.set(ing.itemId, (needs.get(ing.itemId) ?? 0) + l.qty * ing.qty);
+        }
+      }
+    }
+    // Dishes and their ingredients are checked together, so ingredient stock cannot go below zero.
+    await assertStockAvailable(tx, counter.warehouseId, needs, names);
 
     const date = today();
     const number = await companyDocumentNumber(tx, counter.businessUnitId, "POS_SALE", "POS-", date);
@@ -224,9 +275,9 @@ export async function createSale(
         vatPercent: priced.vatPercent,
         vatAmount: priced.vatAmount,
         total: priced.total,
-        paidAmount: input.paidAmount,
-        changeAmount: Math.round((input.paidAmount - priced.amountDue) * 100) / 100,
-        paymentMethod: input.paymentMethod,
+        paidAmount: settled.paidAmount,
+        changeAmount: settled.changeAmount,
+        paymentMethod: settled.primaryMethod,
         voucherCode: priced.usage.voucherCode ?? null,
         sessionId: session?.id ?? null,
         orderId: opts.orderId ?? null,
@@ -239,6 +290,11 @@ export async function createSale(
           pointsAmount: priced.pointsAmount,
           pointsEarned: priced.pointsEarned,
           amountDue: priced.amountDue,
+          ...(input.orderType ? { orderType: input.orderType } : {}),
+          ...(recipeCost > 0 ? { recipeCost: Math.round(recipeCost * 100) / 100 } : {}),
+          ...(input.paymentSplits && input.paymentSplits.length > 0
+            ? { paymentSplits: settled.rawSplits, netPaymentSplits: settled.netSplits }
+            : {}),
           // Lines sold without VAT (VAT discount), for the VAT reports.
           exemptItemIds: priced.lines.filter((l) => l.vatExempt).map((l) => l.itemId),
         } as unknown as Prisma.InputJsonObject,
@@ -269,6 +325,7 @@ export async function createSale(
       })),
     });
     await commitPromotionUsage(tx, priced, actorName(actor));
+    if (opts.afterSale) await opts.afterSale(tx, sale);
     return sale;
   });
   return getSale(actor, created.id);
@@ -295,10 +352,11 @@ async function getSale(actor: Actor, id: string): Promise<PosSale> {
 
 /** Voids a sale: the items go back into the counter's warehouse. */
 export async function voidSale(actor: Actor, id: string, raw: unknown): Promise<PosSale> {
-  const { reason } = voidSchema.parse(raw);
+  const { reason, managerPin } = voidSchema.parse(raw);
   const sale = await getSale(actor, id);
   if (sale.status === "VOIDED") throw badRequest(`${sale.number} is already voided.`);
   const row = await db().posSale.findUniqueOrThrow({ where: { id }, select: { businessUnitId: true, warehouseId: true, counterId: true, promotions: true } });
+  await assertManagerPin(db(), row.businessUnitId, managerPin, "void a completed bill");
   await db().$transaction(async (tx) => {
     // Only one void wins: the status check and the update happen together.
     const flipped = await tx.posSale.updateMany({
@@ -368,12 +426,11 @@ export async function tablesOfCounter(counter: { businessUnitId: string; floorNa
 }
 
 /** Items a counter can sell, with their price and the stock in its warehouse. */
-export async function counterCatalog(actor: Actor, counterId: string) {
-  const counter = await requireCounter(actor, counterId);
+export async function catalogOfCounter(counter: { businessUnitId: string; warehouseId: string }) {
   const [items, stock] = await Promise.all([
     db().item.findMany({
       where: { businessUnitId: counter.businessUnitId, isActive: true },
-      select: { id: true, code: true, name: true, uom: true, itemType: true, salesRate: true, category: { select: { name: true } } },
+      select: { id: true, code: true, name: true, imageUrl: true, uom: true, itemType: true, salesRate: true, category: { select: { name: true } } },
       orderBy: { name: "asc" },
     }),
     db().stockEntry.groupBy({ by: ["itemId"], where: { warehouseId: counter.warehouseId }, _sum: { qty: true } }),
@@ -385,6 +442,7 @@ export async function counterCatalog(actor: Actor, counterId: string) {
       id: i.id,
       code: i.code,
       name: i.name,
+      imageUrl: i.imageUrl ?? null,
       uom: i.uom,
       category: i.category?.name ?? "Uncategorised",
       rate: num(i.salesRate),
@@ -392,4 +450,8 @@ export async function counterCatalog(actor: Actor, counterId: string) {
       inStock: service ? 999_999 : (onHand.get(i.id) ?? 0),
     };
   });
+}
+
+export async function counterCatalog(actor: Actor, counterId: string) {
+  return catalogOfCounter(await requireCounter(actor, counterId));
 }

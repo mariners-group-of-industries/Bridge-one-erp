@@ -7,6 +7,7 @@ import { toDbDate } from "@/features/sales/lib/dates";
 import { companyDocumentNumber } from "@/features/sales/lib/sequence";
 import { lockWarehouse } from "@/features/sales/deliveries/services/stock.service";
 import { ORDER_TYPE_LABELS } from "../schemas/pos-orders.schema";
+import { dhakaDate } from "../lib/dhaka-date";
 import {
   offlineSaleSchema,
   offlineSyncSchema,
@@ -63,7 +64,7 @@ async function saveOne(actor: Actor, counter: Counter, raw: unknown): Promise<Of
     }
 
     const soldAt = new Date(Math.min(new Date(input.soldAt).getTime(), Date.now() + CLOCK_SLACK_MS));
-    const date = soldAt.toISOString().slice(0, 10);
+    const date = dhakaDate(soldAt);
     const figures = offlineTotals(input);
 
     const sale = await db().$transaction(async (tx) => {

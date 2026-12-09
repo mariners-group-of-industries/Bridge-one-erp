@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowLeftRight,
   Banknote,
   ChefHat,
   ChevronDown,
@@ -17,14 +18,16 @@ import {
   Search,
   ShoppingCart,
   SlidersHorizontal,
+  Split,
   Trash2,
   Undo2,
   Users,
   UtensilsCrossed,
+  Wallet,
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { BatchItemMark } from "@/components/ui/batch-mark";
 import { Button, buttonClasses } from "@/components/ui/button";
@@ -35,14 +38,15 @@ import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
-import { printPosKot, printPosReceipt } from "../lib/pos-print";
+import { printPosKot, printPosPreBill, printPosReceipt } from "../lib/pos-print";
 import { paths } from "../paths";
 import {
   ORDER_TYPE_LABELS,
-  POS_ORDER_TYPES,
+  type PosDueCustomerDto,
   type PosOrderDto,
   type PosOrderLineDto,
   type PosOrderType,
+  type PosRuntimeConfig,
   type PosSessionDto,
   type PosTableStatus,
 } from "../schemas/pos-orders.schema";
@@ -58,8 +62,23 @@ interface CartLine {
   note: string;
 }
 
-const QUICK_CASH_NOTES = [50, 100, 200, 500, 1000] as const;
+const DEFAULT_CASH_NOTES = [50, 100, 200, 500, 1000] as const;
+const KITCHEN_MODIFIERS = ["Less Spicy", "Extra Spicy", "No Onion", "Extra Cheese", "Well Done", "Separate Pack"] as const;
 const AUTO_PRINT_KEY = "erp_pos_auto_print_receipt";
+
+function toggleNoteChip(note: string, tag: string): string {
+  const parts = note.split(",").map((s) => s.trim()).filter(Boolean);
+  const exists = parts.some((p) => p.toLowerCase() === tag.toLowerCase());
+  const next = exists ? parts.filter((p) => p.toLowerCase() !== tag.toLowerCase()) : [...parts, tag];
+  return next.join(", ");
+}
+
+const catHue = (name: string) => {
+  let h = 0;
+  for (let i = 0; i < name.length; i += 1) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  const hues = [212, 152, 28, 340, 262, 190, 8, 96, 48, 300, 172, 232];
+  return hues[h % hues.length];
+};
 
 const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const taka = (n: number) => `৳${money(n)}`;
@@ -198,14 +217,76 @@ function TerminalScreen({
   const toast = useToast();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const catalog = useResource(`pos-catalog-${counterId}`, () => posApi.catalog(counterId));
-  const sales = useResource(`pos-sales-${counterId}`, () => posApi.counterSales(counterId));
-  const floor = useResource(`pos-floor-${counterId}`, () => posOrdersApi.floor(counterId));
-  const runningOrders = useResource(`pos-running-${counterId}`, () => posOrdersApi.orders({ counterId, status: "OPEN,HELD,BILLING" }));
-  const session = useResource(`pos-session-${counterId}`, () => posOrdersApi.currentSession(counterId));
+  const bootstrap = useResource(`pos-bootstrap-${counterId}`, () => posOrdersApi.bootstrap(counterId));
+  const reloadBootstrap = bootstrap.reload;
+  const [liveData, setLiveData] = useState<{
+    counterId: string;
+    session: PosSessionDto | null;
+    orders: PosOrderDto[];
+    floor: PosTableStatus[];
+    sales: PosSale[];
+    config?: PosRuntimeConfig;
+    dueCustomers?: PosDueCustomerDto[];
+  } | null>(null);
+  const activeLive = liveData?.counterId === counterId ? liveData : null;
+  const runtimeConfig = activeLive?.config ?? bootstrap.data?.config;
+  const dueCustomers = useMemo(() => activeLive?.dueCustomers ?? bootstrap.data?.dueCustomers ?? [], [activeLive?.dueCustomers, bootstrap.data?.dueCustomers]);
+  const currencySetup = useResource("pos-currency-notes", () =>
+    posApi.setupRecords<{ noteValue?: number; status?: string }>("CURRENCY_NOTE"),
+  );
+
+  const triggerLiveReload = useCallback(
+    () =>
+      void posOrdersApi
+        .live(counterId)
+        .then((res) => setLiveData({ counterId, ...res }))
+        .catch(() => reloadBootstrap()),
+    [counterId, reloadBootstrap],
+  );
+
+  const catalog = useMemo(
+    () => ({
+      data: bootstrap.data?.catalog,
+      error: bootstrap.error,
+      reload: reloadBootstrap,
+    }),
+    [bootstrap.data?.catalog, bootstrap.error, reloadBootstrap],
+  );
+  const sales = useMemo(
+    () => ({
+      data: activeLive?.sales ?? bootstrap.data?.sales,
+      error: bootstrap.error,
+      reload: triggerLiveReload,
+    }),
+    [activeLive?.sales, bootstrap.data?.sales, bootstrap.error, triggerLiveReload],
+  );
+  const floor = useMemo(
+    () => ({
+      data: activeLive?.floor ?? bootstrap.data?.floor,
+      error: bootstrap.error,
+      reload: triggerLiveReload,
+    }),
+    [activeLive?.floor, bootstrap.data?.floor, bootstrap.error, triggerLiveReload],
+  );
+  const runningOrders = useMemo(
+    () => ({
+      data: activeLive?.orders ?? bootstrap.data?.orders,
+      error: bootstrap.error,
+      reload: triggerLiveReload,
+    }),
+    [activeLive?.orders, bootstrap.data?.orders, bootstrap.error, triggerLiveReload],
+  );
+  const session = useMemo(
+    () => ({
+      data: activeLive !== null ? activeLive.session : bootstrap.data?.session,
+      reload: triggerLiveReload,
+    }),
+    [activeLive, bootstrap.data?.session, triggerLiveReload],
+  );
 
   // Left pane mode & filters
   const [leftTab, setLeftTab] = useState<"menu" | "tables" | "orders">("menu");
+  const [compactGrid, setCompactGrid] = useState(true);
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("ALL");
   const [activeFloor, setActiveFloor] = useState("ALL");
@@ -222,13 +303,24 @@ function TerminalScreen({
   const [customerName, setCustomerName] = useState("");
   const [customerMobile, setCustomerMobile] = useState("");
   const [discount, setDiscount] = useState("");
+  const [discountMode, setDiscountMode] = useState<"FIXED" | "PERCENT">("FIXED");
   const [vatPercent, setVatPercent] = useState("0");
   const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>("CASH");
   const [paid, setPaid] = useState("");
+  const [splitMode, setSplitMode] = useState(false);
+  const [splitAmounts, setSplitAmounts] = useState<Record<PosPaymentMethod, string>>({
+    CASH: "",
+    CARD: "",
+    MFS: "",
+    VOUCHER: "",
+    DUE: "",
+  });
   const [voucherCode, setVoucherCode] = useState("");
   const [redeemPoints, setRedeemPoints] = useState("");
   const [redeemOtp, setRedeemOtp] = useState("");
   const [extrasOpen, setExtrasOpen] = useState(false);
+  const [moveTableOpen, setMoveTableOpen] = useState(false);
+  const [movingTable, setMovingTable] = useState(false);
 
   // Action states & dialogs
   const [saving, setSaving] = useState(false);
@@ -240,15 +332,32 @@ function TerminalScreen({
     return window.localStorage.getItem(AUTO_PRINT_KEY) === "1";
   });
 
-  // Shift open/close dialog
+  // Shift open/close dialog & Cash In / Cash Out dialog
   const [shiftModal, setShiftModal] = useState<"open" | "close" | null>(null);
   const [shiftCash, setShiftCash] = useState("");
   const [shiftNote, setShiftNote] = useState("");
   const [shiftBusy, setShiftBusy] = useState(false);
 
+  const [cashModal, setCashModal] = useState<"CASH_IN" | "CASH_OUT" | null>(null);
+  const [cashAmount, setCashAmount] = useState("");
+  const [cashReason, setCashReason] = useState("");
+  const [cashBusy, setCashBusy] = useState(false);
+  const [onlyDueSales, setOnlyDueSales] = useState(false);
+  const [managerPin, setManagerPin] = useState("");
+  const [splitCheckMode, setSplitCheckMode] = useState(false);
+  const [splitLineIds, setSplitLineIds] = useState<Record<string, boolean>>({});
+  const [openNoteItemId, setOpenNoteItemId] = useState<string | null>(null);
+  const [dueModalOpen, setDueModalOpen] = useState(false);
+  const [dueTarget, setDueTarget] = useState<PosDueCustomerDto | null>(null);
+  const [dueCollectAmount, setDueCollectAmount] = useState("");
+  const [dueCollectMethod, setDueCollectMethod] = useState<"CASH" | "CARD" | "MFS">("CASH");
+  const [dueCollectNote, setDueCollectNote] = useState("");
+  const [dueCollectBusy, setDueCollectBusy] = useState(false);
+
   // Void sale dialog
   const [voidTarget, setVoidTarget] = useState<PosSale | null>(null);
   const [voidReason, setVoidReason] = useState("");
+  const [voidPin, setVoidPin] = useState("");
   const [voidBusy, setVoidBusy] = useState(false);
 
   // Keyboard shortcut: "/" focuses search
@@ -309,17 +418,33 @@ function TerminalScreen({
     [activeOrder],
   );
 
-  // Combined lines for quoting the full bill (sent lines + unsent cart lines)
+  // Combined lines for quoting the full bill (or selected lines when Split Check is active)
   const allBillLines = useMemo(() => {
     const list: { itemId: string; qty: number; rate: number; discount: number }[] = [];
     for (const l of sentOrderLines) {
+      if (splitCheckMode && !splitLineIds[l.id]) continue;
       list.push({ itemId: l.itemId, qty: l.qty, rate: l.rate, discount: 0 });
     }
-    for (const l of cart) {
-      if (l.qty > 0) list.push({ itemId: l.item.id, qty: l.qty, rate: l.rate, discount: l.discount });
+    if (!splitCheckMode) {
+      for (const l of cart) {
+        if (l.qty > 0) list.push({ itemId: l.item.id, qty: l.qty, rate: l.rate, discount: l.discount });
+      }
     }
     return list;
-  }, [sentOrderLines, cart]);
+  }, [sentOrderLines, cart, splitCheckMode, splitLineIds]);
+
+  // Effective manual discount amount (Fixed ৳ or % of raw item subtotal)
+  const rawSubtotal = useMemo(
+    () => Math.round(allBillLines.reduce((t, l) => t + Math.max(0, l.qty * l.rate - l.discount), 0) * 100) / 100,
+    [allBillLines],
+  );
+  const discountAmount = useMemo(() => {
+    const raw = Math.max(0, Number(discount) || 0);
+    if (discountMode === "PERCENT") {
+      return Math.round(((rawSubtotal * Math.min(100, raw)) / 100) * 100) / 100;
+    }
+    return raw;
+  }, [discount, discountMode, rawSubtotal]);
 
   const quoteRequest: QuotePayload | null = useMemo(
     () =>
@@ -329,14 +454,14 @@ function TerminalScreen({
             counterId,
             customerName: customerName.trim() || undefined,
             customerMobile: customerMobile.trim() || undefined,
-            discount: Number(discount) || 0,
+            discount: discountAmount,
             vatPercent: Number(vatPercent) || 0,
             voucherCode: voucherCode.trim() || undefined,
             redeemPoints: Math.floor(Number(redeemPoints) || 0) || undefined,
             redeemOtp: redeemOtp.trim() || undefined,
             lines: allBillLines,
           },
-    [allBillLines, counterId, customerName, customerMobile, discount, vatPercent, voucherCode, redeemPoints, redeemOtp],
+    [allBillLines, counterId, customerName, customerMobile, discountAmount, vatPercent, voucherCode, redeemPoints, redeemOtp],
   );
   const quoteKey = quoteRequest ? JSON.stringify(quoteRequest) : "";
   const [quoteState, setQuoteState] = useState<{ key: string; quote: PosQuote | null; error: string | null }>({ key: "", quote: null, error: null });
@@ -359,13 +484,35 @@ function TerminalScreen({
   const quoteError = quoteState.key === quoteKey ? quoteState.error : null;
   const pricing = quoteRequest !== null && !quote && !quoteError;
 
-  const local = saleTotals(allBillLines, Number(discount) || 0, Number(vatPercent) || 0);
+  const local = saleTotals(allBillLines, discountAmount, Number(vatPercent) || 0);
   const totals = quote
     ? { subtotal: quote.subtotal, vatAmount: quote.vatAmount, total: quote.total }
     : { subtotal: local.subtotal, vatAmount: local.vatAmount, total: local.total };
   const amountDue = quote ? quote.amountDue : totals.total;
-  const paidAmount = paid === "" ? amountDue : Number(paid) || 0;
+
+  const quickCashNotes = useMemo(() => {
+    const configured = (currencySetup.data ?? [])
+      .filter((n) => (n.status ?? "Active") === "Active" && typeof n.noteValue === "number" && n.noteValue > 0)
+      .map((n) => n.noteValue as number)
+      .sort((a, b) => a - b);
+    return configured.length > 0 ? configured : [...DEFAULT_CASH_NOTES];
+  }, [currencySetup.data]);
+
+  const activeSplits = useMemo(
+    () =>
+      POS_PAYMENT_METHODS.map((m) => ({ method: m, amount: Math.max(0, Math.round((Number(splitAmounts[m]) || 0) * 100) / 100) })).filter(
+        (s) => s.amount > 0.004,
+      ),
+    [splitAmounts],
+  );
+  const splitPaidTotal = useMemo(() => Math.round(activeSplits.reduce((t, s) => t + s.amount, 0) * 100) / 100, [activeSplits]);
+
+  const paidAmount = splitMode ? splitPaidTotal : paid === "" ? amountDue : Number(paid) || 0;
+  const effectivePaymentMethod = splitMode
+    ? ([...activeSplits].sort((a, b) => b.amount - a.amount)[0]?.method ?? paymentMethod)
+    : paymentMethod;
   const change = Math.max(0, Math.round((paidAmount - amountDue) * 100) / 100);
+  const splitRemaining = Math.max(0, Math.round((amountDue - paidAmount) * 100) / 100);
   const lineAmount = (itemId: string, fallback: number) => quote?.lines.find((x) => x.itemId === itemId)?.amount ?? fallback;
   const lineRate = (itemId: string, fallback: number) => quote?.lines.find((x) => x.itemId === itemId)?.rate ?? fallback;
 
@@ -373,12 +520,8 @@ function TerminalScreen({
   const totalItemQty = sentOrderLines.reduce((t, l) => t + l.qty, 0) + cart.reduce((t, l) => t + l.qty, 0);
 
   const reloadAll = useCallback(() => {
-    catalog.reload();
-    sales.reload();
-    floor.reload();
-    runningOrders.reload();
-    session.reload();
-  }, [catalog, sales, floor, runningOrders, session]);
+    triggerLiveReload();
+  }, [triggerLiveReload]);
 
   const handleDeviceError = (message: string) => {
     if (secure && /not activated|activate this PC/i.test(message)) {
@@ -413,10 +556,17 @@ function TerminalScreen({
     setCustomerName("");
     setCustomerMobile("");
     setDiscount("");
+    setDiscountMode("FIXED");
     setPaid("");
+    setSplitMode(false);
+    setSplitAmounts({ CASH: "", CARD: "", MFS: "", VOUCHER: "", DUE: "" });
     setVoucherCode("");
     setRedeemPoints("");
     setRedeemOtp("");
+    setManagerPin("");
+    setSplitCheckMode(false);
+    setSplitLineIds({});
+    setOpenNoteItemId(null);
   };
 
   /** Loads a running or held order into the right-hand cart for adding items, sending KOT, or billing. */
@@ -590,22 +740,53 @@ function TerminalScreen({
             token,
           );
         }
+        const splitSelection = splitCheckMode
+          ? sentOrderLines.filter((l) => splitLineIds[l.id]).map((l) => ({ lineId: l.id, qty: l.qty }))
+          : undefined;
+        if (splitCheckMode && (!splitSelection || splitSelection.length === 0)) {
+          toast.error("Select at least one item in Already Sent to Kitchen to split-bill.");
+          return;
+        }
         const billed = await posOrdersApi.billOrder(
           activeOrder.id,
           {
-            discount: Number(discount) || 0,
+            discount: discountAmount,
             vatPercent: Number(vatPercent) || 0,
-            paymentMethod,
+            paymentMethod: effectivePaymentMethod,
             paidAmount,
+            paymentSplits: splitMode ? activeSplits : undefined,
             voucherCode: voucherCode.trim() || null,
             redeemPoints: Math.floor(Number(redeemPoints) || 0) || undefined,
             redeemOtp: redeemOtp.trim() || null,
             customerName: customerName.trim() || null,
             customerMobile: customerMobile.trim() || null,
+            managerPin: managerPin.trim() || null,
+            splitLines: splitSelection,
           },
           token,
         );
         sale = billed.sale;
+        toast.success(`${sale.number} completed · ${taka(sale.total)}${sale.changeAmount > 0 ? ` · Change ${taka(sale.changeAmount)}` : ""}`);
+        setLastSale(sale);
+        if (autoPrint) {
+          printPosReceipt(sale, {
+            counterName: counter.name,
+            footer: counter.receiptMessage,
+            mushakEnabled: runtimeConfig?.mushakEnabled,
+            binNumber: runtimeConfig?.binNumber,
+          });
+        }
+        if (billed.order.status === "OPEN") {
+          setActiveOrder(billed.order);
+          setSplitCheckMode(false);
+          setSplitLineIds({});
+          setPaid("");
+          setDiscount("");
+        } else {
+          reset();
+        }
+        reloadAll();
+        return;
       } else {
         const tableSummary =
           orderType === "DINE_IN" && selectedTables.length > 0
@@ -617,13 +798,16 @@ function TerminalScreen({
             customerName: customerName.trim() || undefined,
             customerMobile: customerMobile.trim() || undefined,
             tableRef: tableSummary,
-            discount: Number(discount) || 0,
+            discount: discountAmount,
             vatPercent: Number(vatPercent) || 0,
-            paymentMethod,
+            paymentMethod: effectivePaymentMethod,
             paidAmount,
+            paymentSplits: splitMode ? activeSplits : undefined,
             voucherCode: voucherCode.trim() || undefined,
             redeemPoints: Math.floor(Number(redeemPoints) || 0) || undefined,
             redeemOtp: redeemOtp.trim() || undefined,
+            managerPin: managerPin.trim() || undefined,
+            orderType,
             lines: cart.map((l) => ({ itemId: l.item.id, qty: l.qty, rate: l.rate, discount: l.discount })),
           },
           token,
@@ -633,7 +817,12 @@ function TerminalScreen({
       toast.success(`${sale.number} completed · ${taka(sale.total)}${sale.changeAmount > 0 ? ` · Change ${taka(sale.changeAmount)}` : ""}`);
       setLastSale(sale);
       if (autoPrint) {
-        printPosReceipt(sale, { counterName: counter.name, footer: counter.receiptMessage });
+        printPosReceipt(sale, {
+          counterName: counter.name,
+          footer: counter.receiptMessage,
+          mushakEnabled: runtimeConfig?.mushakEnabled,
+          binNumber: runtimeConfig?.binNumber,
+        });
       }
       reset();
       reloadAll();
@@ -676,10 +865,11 @@ function TerminalScreen({
     if (!voidTarget || !voidReason.trim()) return;
     setVoidBusy(true);
     try {
-      await posApi.voidSale(voidTarget.id, voidReason.trim());
+      await posApi.voidSale(voidTarget.id, voidReason.trim(), voidPin.trim() || null);
       toast.success(`${voidTarget.number} voided.`);
       setVoidTarget(null);
       setVoidReason("");
+      setVoidPin("");
       reloadAll();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -688,29 +878,133 @@ function TerminalScreen({
     }
   };
 
+  const submitDueCollect = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!dueTarget) return;
+    const amt = Number(dueCollectAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      toast.error("Enter a valid collection amount.");
+      return;
+    }
+    setDueCollectBusy(true);
+    try {
+      const res = await posOrdersApi.collectDue(
+        {
+          counterId,
+          customerMobile: dueTarget.mobile,
+          customerName: dueTarget.name,
+          amount: amt,
+          method: dueCollectMethod,
+          note: dueCollectNote.trim() || undefined,
+        },
+        secure ? deviceToken : null,
+      );
+      toast.success(`Collected ${taka(amt)} from ${dueTarget.name}.`);
+      setDueTarget(null);
+      setDueCollectAmount("");
+      setDueCollectNote("");
+      setLiveData((prev) =>
+        prev && prev.counterId === counterId
+          ? { ...prev, session: res.session, dueCustomers: res.dueCustomers }
+          : bootstrap.data
+            ? {
+                counterId,
+                session: res.session,
+                orders: bootstrap.data.orders,
+                floor: bootstrap.data.floor,
+                sales: bootstrap.data.sales,
+                config: bootstrap.data.config,
+                dueCustomers: res.dueCustomers,
+              }
+            : null,
+      );
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setDueCollectBusy(false);
+    }
+  };
+
+  const submitCashMovement = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!cashModal) return;
+    const amt = Number(cashAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      toast.error("Enter an amount greater than 0.");
+      return;
+    }
+    if (!cashReason.trim()) {
+      toast.error("Enter a reason for the cash movement.");
+      return;
+    }
+    setCashBusy(true);
+    try {
+      const updatedSession = await posOrdersApi.recordSessionCash(
+        { counterId, type: cashModal, amount: amt, reason: cashReason.trim() },
+        secure ? deviceToken : null,
+      );
+      toast.success(`${cashModal === "CASH_IN" ? "Cash In" : "Cash Out"} of ${taka(amt)} recorded.`);
+      setCashModal(null);
+      setCashAmount("");
+      setCashReason("");
+      setLiveData((prev) =>
+        prev && prev.counterId === counterId
+          ? { ...prev, session: updatedSession }
+          : bootstrap.data
+            ? { counterId, session: updatedSession, orders: bootstrap.data.orders, floor: bootstrap.data.floor, sales: bootstrap.data.sales }
+            : null,
+      );
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setCashBusy(false);
+    }
+  };
+
   const activeSession: PosSessionDto | null = session.data ?? null;
+  const expectedDrawerCash = activeSession
+    ? Math.round(
+        (activeSession.openingCash +
+          activeSession.totals.byMethod.CASH +
+          (activeSession.totals.cashIn ?? 0) -
+          (activeSession.totals.cashOut ?? 0) +
+          (activeSession.totals.dueCashCollected ?? 0)) *
+          100,
+      ) / 100
+    : 0;
   const occupiedCount = (floor.data ?? []).filter((t) => t.state === "OCCUPIED" || t.state === "READY").length;
   const totalTablesCount = (floor.data ?? []).length;
   const openOrdersList = runningOrders.data ?? [];
-  const hasExtras = Boolean(discount || voucherCode || redeemPoints || Number(vatPercent) > 0);
+  const needsDiscountPin = !!runtimeConfig?.hasManagerPin && discountAmount > rawSubtotal * 0.15 + 0.01;
+  const hasExtras = Boolean(discount || voucherCode || redeemPoints || Number(vatPercent) > 0 || needsDiscountPin);
+  const matchedDueCustomer = customerMobile.trim()
+    ? dueCustomers.find((c) => c.mobile.includes(customerMobile.trim()) && c.balance > 0.004)
+    : undefined;
+  const hasDueSelected = splitMode ? Number(splitAmounts.DUE) > 0.004 : paymentMethod === "DUE";
+  const missingDueCustomer = hasDueSelected && !customerName.trim() && !customerMobile.trim();
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Compact Shift & Live Counter Status Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-surface px-3.5 py-2 shadow-2xs">
+    <div className="flex flex-col gap-4">
+      {/* Minimalist Shift & Counter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-surface px-4 py-2.5 shadow-2xs">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           {activeSession ? (
             <>
               <span className="inline-flex items-center gap-1.5 font-semibold text-success">
                 <span className="size-2 rounded-full bg-success" aria-hidden="true" />
-                Shift {activeSession.number} Open
+                Shift {activeSession.number}
               </span>
               <span className="text-ink-muted">
-                Sales: <strong className="text-ink tabular-nums">{activeSession.totals.saleCount}</strong> ({taka(activeSession.totals.salesTotal)})
+                Sales <strong className="text-ink tabular-nums">{activeSession.totals.saleCount}</strong> ({taka(activeSession.totals.salesTotal)})
               </span>
               <span className="text-ink-muted">
-                Cash: <strong className="text-ink tabular-nums">{taka(activeSession.openingCash + activeSession.totals.byMethod.CASH)}</strong>
+                Drawer <strong className="text-ink tabular-nums">{taka(expectedDrawerCash)}</strong>
               </span>
+              {((activeSession.totals.cashIn ?? 0) > 0 || (activeSession.totals.cashOut ?? 0) > 0) && (
+                <span className="text-[11px] text-ink-faint tabular-nums">
+                  (+{taka(activeSession.totals.cashIn ?? 0)} / −{taka(activeSession.totals.cashOut ?? 0)})
+                </span>
+              )}
             </>
           ) : (
             <span className="inline-flex items-center gap-1.5 font-medium text-warning">
@@ -719,8 +1013,19 @@ function TerminalScreen({
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-1 text-xs text-ink-muted">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="hidden items-center gap-1 md:flex">
+            <Link href={paths.orders} className={buttonClasses("ghost", "sm")}>
+              <Receipt className="size-3.5" /> Orders
+            </Link>
+            <Link href={paths.kitchen} className={buttonClasses("ghost", "sm")}>
+              <ChefHat className="size-3.5" /> Kitchen
+            </Link>
+            <Link href={paths.sessions} className={buttonClasses("ghost", "sm")}>
+              <Clock className="size-3.5" /> Shifts
+            </Link>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-control px-2.5 py-1 text-xs text-ink-muted">
             <input
               type="checkbox"
               checked={autoPrint}
@@ -732,18 +1037,35 @@ function TerminalScreen({
           <Button variant="ghost" size="sm" onClick={reloadAll} title="Refresh menu, tables & orders">
             <RefreshCw className="size-3.5" /> Refresh
           </Button>
+          <Button variant="secondary" size="sm" onClick={() => setDueModalOpen(true)} title="Customer Due Ledger & Collection">
+            Due Ledger ({dueCustomers.filter((c) => c.balance > 0.004).length})
+          </Button>
           {activeSession ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setShiftCash(String(Math.round((activeSession.openingCash + activeSession.totals.byMethod.CASH) * 100) / 100));
-                setShiftNote("");
-                setShiftModal("close");
-              }}
-            >
-              <Banknote className="size-3.5" /> Close Shift
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setCashAmount("");
+                  setCashReason("");
+                  setCashModal("CASH_IN");
+                }}
+                title="Record Cash In or Cash Out from drawer"
+              >
+                <Wallet className="size-3.5" /> Cash In / Out
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setShiftCash(String(expectedDrawerCash));
+                  setShiftNote("");
+                  setShiftModal("close");
+                }}
+              >
+                <Banknote className="size-3.5" /> Close Shift
+              </Button>
+            </>
           ) : (
             <Button
               variant="accent"
@@ -811,21 +1133,37 @@ function TerminalScreen({
               </div>
 
               {leftTab === "menu" && (
-                <label className="relative min-w-56 flex-1 sm:max-w-xs">
-                  <span className="sr-only">Search menu items</span>
-                  <Search aria-hidden="true" className="pointer-events-none absolute top-2 left-2.5 size-4 text-ink-faint" />
-                  <input
-                    ref={searchInputRef}
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") setSearch("");
-                    }}
-                    placeholder="Search dish or code… (/)"
-                    className={cn(CONTROL, "h-8 pl-8 pr-2")}
-                  />
-                </label>
+                <div className="flex flex-1 items-center gap-2 sm:max-w-md">
+                  <label className="relative flex-1">
+                    <span className="sr-only">Search menu items</span>
+                    <Search aria-hidden="true" className="pointer-events-none absolute top-2 left-2.5 size-4 text-ink-faint" />
+                    <input
+                      ref={searchInputRef}
+                      type="search"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setSearch("");
+                      }}
+                      placeholder="Search dish or code… (/)"
+                      className={cn(CONTROL, "h-8 pl-8 pr-2")}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setCompactGrid((v) => !v)}
+                    title="Switch between Ultra-Compact Tiles and Large Photo Cards"
+                    className={cn(
+                      "inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-colors",
+                      compactGrid
+                        ? "border-accent bg-accent-soft text-accent-strong"
+                        : "border-line bg-surface text-ink-muted hover:text-ink",
+                    )}
+                  >
+                    <LayoutGrid className="size-3.5" />
+                    {compactGrid ? "Compact" : "Photos"}
+                  </button>
+                </div>
               )}
             </div>
 
@@ -846,21 +1184,31 @@ function TerminalScreen({
                     >
                       All ({catalog.data?.length ?? 0})
                     </button>
-                    {categories.map(([cat, count]) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setActiveCategory(cat)}
-                        className={cn(
-                          "shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                          activeCategory === cat
-                            ? "border-accent bg-accent-soft text-accent-strong"
-                            : "border-line bg-surface text-ink-muted hover:text-ink",
-                        )}
-                      >
-                        {cat} ({count})
-                      </button>
-                    ))}
+                    {categories.map(([cat, count]) => {
+                      const hue = catHue(cat);
+                      const active = activeCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setActiveCategory(cat)}
+                          style={{
+                            borderColor: active ? `hsl(${hue} 76% 45%)` : `hsl(${hue} 45% 84%)`,
+                            background: active ? `hsl(${hue} 76% 45%)` : `hsl(${hue} 70% 97%)`,
+                          }}
+                          className={cn(
+                            "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all",
+                            active ? "text-white shadow-xs" : "text-ink hover:opacity-90",
+                          )}
+                        >
+                          <span
+                            className="size-1.5 rounded-full"
+                            style={{ background: active ? "#fff" : `hsl(${hue} 78% 48%)` }}
+                          />
+                          {cat} ({count})
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -871,12 +1219,78 @@ function TerminalScreen({
                 ) : items.length === 0 ? (
                   <EmptyState title="No dishes match" subtitle="Try another search or switch category." />
                 ) : (
-                  <div className="grid max-h-[62vh] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+                  <div
+                    className={cn(
+                      "grid max-h-[65vh] overflow-y-auto pr-1",
+                      compactGrid
+                        ? "grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+                        : "grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4",
+                    )}
+                  >
                     {items.map((item) => {
                       const qtySelected = inCart(item.id);
                       const unlimited = !!item.isService;
                       const left = unlimited ? 999_999 : item.inStock - qtySelected;
                       const out = !unlimited && left <= 0;
+                      const hue = catHue(item.category);
+                      if (compactGrid) {
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            disabled={out}
+                            onClick={() => add(item)}
+                            style={{ borderLeftColor: qtySelected > 0 ? undefined : `hsl(${hue} 76% 48%)` }}
+                            className={cn(
+                              "group relative flex min-h-[64px] items-center gap-2 rounded-xl border border-l-4 p-2 text-left transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45",
+                              qtySelected > 0
+                                ? "border-accent bg-accent-soft/60 ring-1 ring-accent"
+                                : "border-line bg-surface hover:border-ink-faint hover:shadow-xs",
+                            )}
+                          >
+                            {item.imageUrl ? (
+                              <div className="size-10 shrink-0 overflow-hidden rounded-lg bg-control">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={item.imageUrl}
+                                  alt=""
+                                  loading="lazy"
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = "none";
+                                  }}
+                                  className="size-full object-cover"
+                                />
+                              </div>
+                            ) : (
+                              <div
+                                className="flex size-10 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold"
+                                style={{ background: `hsl(${hue} 65% 94%)`, color: `hsl(${hue} 72% 36%)` }}
+                              >
+                                {item.name.slice(0, 2).toUpperCase()}
+                              </div>
+                            )}
+                            {qtySelected > 0 && (
+                              <span className="absolute -top-1.5 -right-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-accent-strong px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums shadow-sm">
+                                ×{qtySelected}
+                              </span>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <span className="line-clamp-2 text-[12px] font-semibold leading-tight text-ink">
+                                <BatchItemMark itemId={item.id} />
+                                {item.name}
+                              </span>
+                              <div className="mt-1 flex items-center justify-between gap-1">
+                                <span className="text-[12.5px] font-bold text-ink tabular-nums">{taka(item.rate)}</span>
+                                {!unlimited && (
+                                  <span className={cn("text-[9.5px] font-semibold tabular-nums", out ? "text-danger" : "text-ink-faint")}>
+                                    {out ? "Out" : `${left}`}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      }
                       return (
                         <button
                           key={item.id}
@@ -884,29 +1298,46 @@ function TerminalScreen({
                           disabled={out}
                           onClick={() => add(item)}
                           className={cn(
-                            "relative flex flex-col justify-between gap-1.5 rounded border p-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+                            "group relative flex flex-col justify-between gap-2 overflow-hidden rounded-xl border p-2 text-left transition-all disabled:cursor-not-allowed disabled:opacity-45",
                             qtySelected > 0
-                              ? "border-accent bg-accent-soft/60"
-                              : "border-line bg-surface hover:border-accent hover:bg-accent-soft/30",
+                              ? "border-accent bg-accent-soft/50 ring-2 ring-accent/70"
+                              : "border-line bg-surface hover:border-ink-faint hover:shadow-xs",
                           )}
                         >
+                          {item.imageUrl && (
+                            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-control">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={item.imageUrl}
+                                alt={item.name}
+                                loading="lazy"
+                                onError={(e) => {
+                                  const box = e.currentTarget.parentElement;
+                                  if (box) box.style.display = "none";
+                                }}
+                                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-103"
+                              />
+                            </div>
+                          )}
                           {qtySelected > 0 && (
-                            <span className="absolute top-2 right-2 inline-flex min-w-5 items-center justify-center rounded-full bg-accent-strong px-1.5 py-px text-[11px] font-bold text-white tabular-nums">
-                              {qtySelected}
+                            <span className="absolute top-3 right-3 inline-flex min-w-6 items-center justify-center rounded-full bg-accent-strong px-2 py-0.5 text-[11px] font-bold text-white tabular-nums shadow-sm">
+                              ×{qtySelected}
                             </span>
                           )}
-                          <div className="pr-5">
+                          <div className={item.imageUrl ? "pt-0.5" : "pr-5"}>
                             <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink">
                               <BatchItemMark itemId={item.id} />
                               {item.name}
                             </span>
                             <span className="mt-0.5 block truncate text-[11px] text-ink-faint">{item.category}</span>
                           </div>
-                          <div className="flex items-end justify-between gap-1 border-t border-line/60 pt-1.5">
-                            <span className="text-sm font-bold text-ink tabular-nums">{taka(item.rate)}</span>
-                            <span className={cn("text-[10px] font-medium tabular-nums", out ? "text-danger" : "text-ink-faint")}>
-                              {unlimited ? item.code : out ? "Out of stock" : `${left} ${item.uom}`}
-                            </span>
+                          <div className="flex items-end justify-between gap-1 pt-1">
+                            <span className="text-[14px] font-bold text-ink tabular-nums">{taka(item.rate)}</span>
+                            {!unlimited && (
+                              <span className={cn("text-[10px] font-medium tabular-nums", out ? "text-danger" : "text-ink-faint")}>
+                                {out ? "Out of stock" : `${left} ${item.uom}`}
+                              </span>
+                            )}
                           </div>
                         </button>
                       );
@@ -971,44 +1402,62 @@ function TerminalScreen({
                       const isOccupied = t.state === "OCCUPIED";
                       const isReady = t.state === "READY";
                       const isReserved = t.state === "RESERVED";
+                      const elapsed = t.orderId ? minsAgo(t.since) : 0;
                       return (
                         <button
                           key={t.id}
                           type="button"
                           onClick={() => onTableClick(t)}
                           className={cn(
-                            "flex flex-col justify-between gap-2 rounded border p-3 text-left transition-colors",
+                            "flex flex-col justify-between gap-2 rounded-xl border border-l-4 p-3 text-left transition-all hover:shadow-xs",
                             picked
                               ? "border-accent bg-accent-soft ring-1 ring-accent-strong/40"
                               : isReady
-                                ? "border-success/50 bg-success/10 hover:bg-success/15"
+                                ? "border-success/50 border-l-success bg-success/10 hover:bg-success/15"
                                 : isOccupied
-                                  ? "border-accent/60 bg-accent-soft/50 hover:bg-accent-soft"
+                                  ? "border-accent/50 border-l-accent bg-accent-soft/50 hover:bg-accent-soft"
                                   : isReserved
-                                    ? "border-warning/40 bg-warning/10"
-                                    : "border-line bg-surface hover:border-accent",
+                                    ? "border-warning/40 border-l-warning bg-warning/10"
+                                    : "border-line border-l-line-strong bg-surface hover:border-accent",
                           )}
                         >
                           <div className="flex items-start justify-between gap-1">
-                            <div>
-                              <div className="text-sm font-bold text-ink">{t.tableName}</div>
-                              <div className="text-[11px] text-ink-faint">{t.floorName}</div>
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={cn(
+                                  "size-2 shrink-0 rounded-full",
+                                  isReady ? "bg-success" : isOccupied ? "bg-accent" : isReserved ? "bg-warning" : "bg-line-strong",
+                                )}
+                              />
+                              <div>
+                                <div className="text-sm font-bold text-ink">{t.tableName}</div>
+                                <div className="text-[11px] text-ink-faint">{t.floorName}</div>
+                              </div>
                             </div>
-                            <span className="inline-flex items-center gap-0.5 text-[11px] text-ink-muted">
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-control px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted tabular-nums">
                               <Users className="size-3" /> {t.guestCount ?? t.capacity}
                             </span>
                           </div>
                           <div className="flex items-center justify-between border-t border-line/60 pt-1.5 text-[11px]">
                             {t.orderId ? (
                               <>
-                                <span className="font-semibold text-ink tabular-nums">{taka(t.orderTotal)}</span>
-                                <span className="text-ink-muted tabular-nums">
-                                  {isReady ? "Food Ready" : `${minsAgo(t.since)}m`}
+                                <span className="font-bold text-ink tabular-nums">{taka(t.orderTotal)}</span>
+                                <span
+                                  className={cn(
+                                    "rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums",
+                                    isReady
+                                      ? "bg-success/15 text-success"
+                                      : elapsed >= 35
+                                        ? "bg-warning/20 text-warning"
+                                        : "bg-accent-soft text-accent-strong",
+                                  )}
+                                >
+                                  {isReady ? "Food Ready" : `${elapsed}m`}
                                 </span>
                               </>
                             ) : (
                               <>
-                                <span className={cn("font-medium", isReserved ? "text-warning" : "text-success")}>
+                                <span className={cn("font-semibold", isReserved ? "text-warning" : "text-success")}>
                                   {picked ? "Selected" : isReserved ? "Reserved" : "Available"}
                                 </span>
                                 <span className="text-ink-faint">{t.capacity} seats</span>
@@ -1098,23 +1547,48 @@ function TerminalScreen({
               )}
             </div>
 
-            {/* Order Type Pills */}
-            <div className="grid grid-cols-3 gap-1.5">
-              {POS_ORDER_TYPES.map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => setOrderType(type)}
-                  className={cn(
-                    "rounded border py-1.5 text-xs font-semibold transition-colors",
-                    orderType === type
-                      ? "border-accent bg-accent-soft text-accent-strong"
-                      : "border-line bg-surface text-ink-muted hover:text-ink",
-                  )}
-                >
-                  {ORDER_TYPE_LABELS[type]}
-                </button>
-              ))}
+            {/* Primary Channel Segmented Control + Delivery Partner Pills */}
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-control p-1">
+                {(["DINE_IN", "PICKUP", "DELIVERY"] as const).map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setOrderType(type)}
+                    className={cn(
+                      "rounded-lg py-1.5 text-xs font-semibold transition-all",
+                      orderType === type
+                        ? "bg-surface text-ink shadow-xs"
+                        : "text-ink-muted hover:text-ink",
+                    )}
+                  >
+                    {ORDER_TYPE_LABELS[type]}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(["FOODPANDA", "PATHAO"] as const).map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setOrderType(type)}
+                    className={cn(
+                      "inline-flex items-center justify-center gap-1.5 rounded-lg border py-1 text-[11px] font-semibold transition-all",
+                      orderType === type
+                        ? "border-accent bg-accent-soft text-accent-strong"
+                        : "border-line bg-canvas text-ink-muted hover:bg-surface hover:text-ink",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "size-1.5 rounded-full",
+                        type === "FOODPANDA" ? "bg-[#d70f64]" : "bg-[#ef4444]",
+                      )}
+                    />
+                    {ORDER_TYPE_LABELS[type]}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Dine-in Table Selector Bar */}
@@ -1156,6 +1630,11 @@ function TerminalScreen({
                   <Button variant="secondary" size="sm" onClick={() => setLeftTab("tables")}>
                     <LayoutGrid className="size-3.5" /> Pick Table
                   </Button>
+                  {activeOrder && (
+                    <Button variant="ghost" size="sm" title="Transfer order to another table" onClick={() => setMoveTableOpen(true)}>
+                      <ArrowLeftRight className="size-3.5" /> Move
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
@@ -1170,19 +1649,45 @@ function TerminalScreen({
               />
             )}
 
-            {/* Sent to Kitchen Lines (if editing an existing order) */}
+            {/* Sent to Kitchen Lines (if editing an existing order, with item-by-item Split Bill check) */}
             {sentOrderLines.length > 0 && (
-              <div className="rounded border border-line bg-canvas/70 p-2.5">
+              <div className="rounded-lg border border-line bg-canvas/70 p-2.5">
                 <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-ink-muted">
                   <span className="inline-flex items-center gap-1">
                     <ChefHat className="size-3.5" /> Already Sent to Kitchen
                   </span>
-                  <span>{sentOrderLines.reduce((t, l) => t + l.qty, 0)} items</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !splitCheckMode;
+                        setSplitCheckMode(next);
+                        if (next && Object.keys(splitLineIds).length === 0) {
+                          setSplitLineIds(Object.fromEntries(sentOrderLines.map((l) => [l.id, true])));
+                        }
+                      }}
+                      className={cn(
+                        "rounded border px-1.5 py-px text-[10px] font-semibold transition-colors",
+                        splitCheckMode ? "border-accent bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted hover:text-ink",
+                      )}
+                    >
+                      {splitCheckMode ? "Cancel Split" : "Split Check"}
+                    </button>
+                    <span>{sentOrderLines.reduce((t, l) => t + l.qty, 0)} items</span>
+                  </div>
                 </div>
                 <ul className="space-y-1 text-xs">
                   {sentOrderLines.map((l) => (
                     <li key={l.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate text-ink">
+                      <span className="flex min-w-0 items-center gap-1.5 truncate text-ink">
+                        {splitCheckMode && (
+                          <input
+                            type="checkbox"
+                            checked={!!splitLineIds[l.id]}
+                            onChange={(e) => setSplitLineIds((prev) => ({ ...prev, [l.id]: e.target.checked }))}
+                            className="size-3.5 accent-(--accent-strong)"
+                          />
+                        )}
                         <strong className="tabular-nums">{l.qty} ×</strong> {l.itemName}
                         {l.note && <span className="ml-1 text-[11px] text-warning">({l.note})</span>}
                       </span>
@@ -1202,9 +1707,23 @@ function TerminalScreen({
 
             {/* Current Cart Lines */}
             {cart.length === 0 && sentOrderLines.length === 0 ? (
-              <p className="rounded border border-dashed border-line p-6 text-center text-sm text-ink-faint">
-                Tap dishes from the menu to start an order.
-              </p>
+              <div className="rounded-lg border border-dashed border-line bg-canvas/40 p-4 text-xs text-ink-muted">
+                <p className="mb-2.5 font-semibold text-ink">Quick Steps:</p>
+                <ol className="space-y-1.5">
+                  <li className="flex items-center gap-2">
+                    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold text-accent-strong">1</span>
+                    <span>Choose <strong>Dine In</strong> (pick a table), <strong>Takeaway</strong>, or <strong>Delivery</strong> above.</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold text-accent-strong">2</span>
+                    <span>Tap dishes on the left (or press <kbd className="rounded border border-line bg-surface px-1 text-[10px]">/</kbd> to search).</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold text-accent-strong">3</span>
+                    <span>Click <strong>Send KOT</strong> (pay later), <strong>Hold</strong>, or <strong>Pay Now</strong> to bill &amp; print.</span>
+                  </li>
+                </ol>
+              </div>
             ) : cart.length > 0 ? (
               <div className="max-h-56 overflow-y-auto">
                 <table className="w-full text-sm">
@@ -1220,86 +1739,139 @@ function TerminalScreen({
                     {cart.map((l) => {
                       const unlimited = !!l.item.isService;
                       const amt = lineAmount(l.item.id, Math.max(0, l.qty * l.rate - l.discount));
+                      const drawerOpen = openNoteItemId === l.item.id;
+                      const hasNote = !!l.note.trim();
                       return (
-                        <tr key={l.item.id} className="border-t border-line">
-                          <td className="py-1.5 pr-1">
-                            <div className="text-[13px] font-medium leading-tight text-ink">
-                              <BatchItemMark itemId={l.item.id} />
-                              {l.item.name}
-                            </div>
-                            <div className="mt-0.5 flex items-center gap-1.5">
-                              <span className="text-[11px] text-ink-faint tabular-nums">@ {money(lineRate(l.item.id, l.rate))}</span>
-                              <input
-                                type="text"
-                                value={l.note}
-                                maxLength={120}
-                                placeholder="Kitchen note…"
-                                aria-label={`Kitchen note for ${l.item.name}`}
-                                onChange={(e) => setLine(l.item.id, { note: e.target.value })}
-                                className="w-28 border-b border-dashed border-line bg-transparent px-1 text-[11px] text-ink-muted placeholder:text-ink-faint focus:border-accent focus:outline-none"
-                              />
-                            </div>
-                          </td>
-                          <td className="py-1.5">
-                            <div className="flex items-center justify-center gap-1">
+                        <Fragment key={l.item.id}>
+                          <tr className="border-t border-line">
+                            <td className="py-2 pr-1">
+                              <div className="text-[13px] font-semibold leading-tight text-ink">
+                                <BatchItemMark itemId={l.item.id} />
+                                {l.item.name}
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11px] text-ink-faint tabular-nums">@ {money(lineRate(l.item.id, l.rate))}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenNoteItemId(drawerOpen ? null : l.item.id)}
+                                  className={cn(
+                                    "inline-flex items-center gap-1 rounded-full border px-2 py-px text-[10px] font-semibold transition-colors",
+                                    hasNote
+                                      ? "border-warning/40 bg-warning/10 text-warning"
+                                      : "border-dashed border-line-strong text-ink-faint hover:border-accent hover:text-accent-strong",
+                                  )}
+                                >
+                                  {hasNote ? `✎ ${l.note}` : "+ Note"}
+                                </button>
+                              </div>
+                            </td>
+                            <td className="py-2">
+                              <div className="mx-auto inline-flex items-center rounded-lg border border-line bg-canvas p-0.5">
+                                <button
+                                  type="button"
+                                  aria-label="Decrease quantity"
+                                  onClick={() =>
+                                    l.qty <= 1
+                                      ? setCart(cart.filter((x) => x.item.id !== l.item.id))
+                                      : setLine(l.item.id, { qty: l.qty - 1 })
+                                  }
+                                  className="inline-flex size-6 items-center justify-center rounded-md text-ink-muted hover:bg-surface hover:text-ink"
+                                >
+                                  <Minus className="size-3" />
+                                </button>
+                                <input
+                                  aria-label={`Quantity of ${l.item.name}`}
+                                  type="number"
+                                  min={1}
+                                  step="any"
+                                  value={l.qty}
+                                  onChange={(e) => {
+                                    const raw = Math.max(0, Number(e.target.value) || 0);
+                                    setLine(l.item.id, { qty: unlimited ? raw : Math.min(l.item.inStock, raw) });
+                                  }}
+                                  className="h-6 w-8 bg-transparent text-center text-xs font-bold text-ink tabular-nums focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label="Increase quantity"
+                                  disabled={!unlimited && l.qty + 1 > l.item.inStock}
+                                  onClick={() => setLine(l.item.id, { qty: l.qty + 1 })}
+                                  className="inline-flex size-6 items-center justify-center rounded-md text-ink-muted hover:bg-surface hover:text-ink disabled:opacity-40"
+                                >
+                                  <Plus className="size-3" />
+                                </button>
+                              </div>
+                            </td>
+                            <td className="py-2 text-right text-[13px] font-bold tabular-nums">{money(amt)}</td>
+                            <td className="py-2 text-right">
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                aria-label="Decrease quantity"
-                                onClick={() =>
-                                  l.qty <= 1
-                                    ? setCart(cart.filter((x) => x.item.id !== l.item.id))
-                                    : setLine(l.item.id, { qty: l.qty - 1 })
-                                }
-                              >
-                                <Minus className="size-3" />
-                              </Button>
-                              <input
-                                aria-label={`Quantity of ${l.item.name}`}
-                                type="number"
-                                min={1}
-                                step="any"
-                                value={l.qty}
-                                onChange={(e) => {
-                                  const raw = Math.max(0, Number(e.target.value) || 0);
-                                  setLine(l.item.id, { qty: unlimited ? raw : Math.min(l.item.inStock, raw) });
+                                aria-label="Remove item"
+                                onClick={() => {
+                                  if (openNoteItemId === l.item.id) setOpenNoteItemId(null);
+                                  setCart(cart.filter((x) => x.item.id !== l.item.id));
+                                  void posApi.log({
+                                    counterId,
+                                    type: "DELETE_ITEM",
+                                    itemId: l.item.id,
+                                    itemName: l.item.name,
+                                    qty: l.qty,
+                                    amount: amt,
+                                    customer: customerName.trim() || customerMobile.trim() || undefined,
+                                  });
                                 }}
-                                className={cn(CONTROL, "h-7 w-11 px-1 text-center text-xs tabular-nums")}
-                              />
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Increase quantity"
-                                disabled={!unlimited && l.qty + 1 > l.item.inStock}
-                                onClick={() => setLine(l.item.id, { qty: l.qty + 1 })}
                               >
-                                <Plus className="size-3" />
+                                <Trash2 className="size-3.5 text-ink-faint hover:text-danger" />
                               </Button>
-                            </div>
-                          </td>
-                          <td className="py-1.5 text-right text-[13px] font-semibold tabular-nums">{money(amt)}</td>
-                          <td className="py-1.5 text-right">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label="Remove item"
-                              onClick={() => {
-                                setCart(cart.filter((x) => x.item.id !== l.item.id));
-                                void posApi.log({
-                                  counterId,
-                                  type: "DELETE_ITEM",
-                                  itemId: l.item.id,
-                                  itemName: l.item.name,
-                                  qty: l.qty,
-                                  amount: amt,
-                                  customer: customerName.trim() || customerMobile.trim() || undefined,
-                                });
-                              }}
-                            >
-                              <Trash2 className="size-3.5 text-ink-faint hover:text-danger" />
-                            </Button>
-                          </td>
-                        </tr>
+                            </td>
+                          </tr>
+                          {drawerOpen && (
+                            <tr className="bg-canvas/70">
+                              <td colSpan={4} className="px-2 py-2">
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    value={l.note}
+                                    maxLength={120}
+                                    placeholder="Kitchen note (e.g. less spicy, no onion…)"
+                                    aria-label={`Kitchen note for ${l.item.name}`}
+                                    onChange={(e) => setLine(l.item.id, { note: e.target.value })}
+                                    className="h-7 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[11px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setOpenNoteItemId(null)}
+                                    className="rounded-lg border border-line bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-control"
+                                  >
+                                    Done
+                                  </button>
+                                </div>
+                                <div className="mt-1.5 flex flex-wrap gap-1">
+                                  {KITCHEN_MODIFIERS.map((mod) => {
+                                    const active = l.note.toLowerCase().includes(mod.toLowerCase());
+                                    return (
+                                      <button
+                                        key={mod}
+                                        type="button"
+                                        onClick={() => setLine(l.item.id, { note: toggleNoteChip(l.note, mod) })}
+                                        className={cn(
+                                          "rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
+                                          active
+                                            ? "border-accent bg-accent-soft text-accent-strong"
+                                            : "border-line bg-surface text-ink-muted hover:text-ink",
+                                        )}
+                                      >
+                                        {mod}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
                       );
                     })}
                   </tbody>
@@ -1312,6 +1884,24 @@ function TerminalScreen({
               <TextField label="Guest Name" value={customerName} maxLength={150} placeholder="Walk-in" onChange={(e) => setCustomerName(e.target.value)} />
               <TextField label="Mobile" value={customerMobile} maxLength={30} placeholder="01XXXXXXXXX" onChange={(e) => setCustomerMobile(e.target.value)} />
             </div>
+            {matchedDueCustomer && (
+              <div className="flex items-center justify-between rounded-lg border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">
+                <span>
+                  Outstanding Due ({matchedDueCustomer.name}): <strong className="tabular-nums">{taka(matchedDueCustomer.balance)}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDueTarget(matchedDueCustomer);
+                    setDueCollectAmount(String(matchedDueCustomer.balance));
+                    setDueModalOpen(true);
+                  }}
+                  className="font-bold underline"
+                >
+                  Collect
+                </button>
+              </div>
+            )}
 
             {/* Collapsible Discounts, VAT, Voucher & Loyalty */}
             <div className="rounded border border-line bg-canvas/50">
@@ -1329,7 +1919,58 @@ function TerminalScreen({
               </button>
               {extrasOpen && (
                 <div className="grid grid-cols-2 gap-2 border-t border-line p-2.5">
-                  <TextField label="Invoice Discount (৳)" type="number" min={0} step="any" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-ink-muted">Invoice Discount</span>
+                      <div className="inline-flex overflow-hidden rounded border border-line text-[10px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setDiscountMode("FIXED")}
+                          className={cn("px-1.5 py-0.5", discountMode === "FIXED" ? "bg-accent text-white" : "bg-surface text-ink-muted")}
+                        >
+                          ৳
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDiscountMode("PERCENT")}
+                          className={cn("px-1.5 py-0.5", discountMode === "PERCENT" ? "bg-accent text-white" : "bg-surface text-ink-muted")}
+                        >
+                          %
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      aria-label={discountMode === "PERCENT" ? "Invoice Discount Percentage" : "Invoice Discount Amount"}
+                      type="number"
+                      min={0}
+                      max={discountMode === "PERCENT" ? 100 : undefined}
+                      step="any"
+                      placeholder={discountMode === "PERCENT" ? "e.g. 10%" : "0"}
+                      value={discount}
+                      onChange={(e) => setDiscount(e.target.value)}
+                      className={cn(CONTROL, "h-8")}
+                    />
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {[5, 10, 15, 20].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => {
+                            setDiscountMode("PERCENT");
+                            setDiscount(String(pct));
+                          }}
+                          className={cn(
+                            "rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors",
+                            discountMode === "PERCENT" && Number(discount) === pct
+                              ? "border-accent bg-accent-soft text-accent-strong"
+                              : "border-line bg-surface text-ink-muted hover:text-ink",
+                          )}
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <TextField
                     label={quote?.vatFromSetup ? "VAT % (Setup)" : "VAT %"}
                     type="number"
@@ -1352,6 +1993,15 @@ function TerminalScreen({
                   {Number(redeemPoints) > 0 && (
                     <TextField label="Redeem OTP" value={redeemOtp} maxLength={12} inputMode="numeric" onChange={(e) => setRedeemOtp(e.target.value)} />
                   )}
+                  {needsDiscountPin && (
+                    <TextField
+                      label="Manager PIN (Required for >15%)"
+                      type="password"
+                      value={managerPin}
+                      maxLength={20}
+                      onChange={(e) => setManagerPin(e.target.value)}
+                    />
+                  )}
                 </div>
               )}
             </div>
@@ -1371,10 +2021,10 @@ function TerminalScreen({
                   value={`−${taka(quote.specialDiscount)}`}
                 />
               )}
-              {(quote ? quote.manualDiscount : Number(discount) || 0) > 0 && (
+              {(quote ? quote.manualDiscount : discountAmount) > 0 && (
                 <>
-                  <dt className="text-ink-muted">Discount</dt>
-                  <dd className="text-right tabular-nums">−{taka(quote ? quote.manualDiscount : Number(discount) || 0)}</dd>
+                  <dt className="text-ink-muted">Discount{discountMode === "PERCENT" && discount ? ` (${discount}%)` : ""}</dt>
+                  <dd className="text-right tabular-nums">−{taka(quote ? quote.manualDiscount : discountAmount)}</dd>
                 </>
               )}
               {totals.vatAmount > 0 && (
@@ -1402,82 +2052,161 @@ function TerminalScreen({
               </p>
             )}
 
-            {/* Payment Method Pills */}
+            {/* Payment Method Pills, 1-Tap Discount Presets & Split Mode */}
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold text-ink-muted">Payment Method</span>
-              <div className="grid grid-cols-5 gap-1">
-                {POS_PAYMENT_METHODS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setPaymentMethod(m)}
-                    className={cn(
-                      "rounded border px-1.5 py-1.5 text-[11px] font-semibold transition-colors",
-                      paymentMethod === m
-                        ? "border-accent bg-accent-soft text-accent-strong"
-                        : "border-line bg-surface text-ink-muted hover:text-ink",
-                    )}
-                  >
-                    {PAYMENT_LABELS[m]}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Received & Quick Cash Tender */}
-            <div className="flex flex-col gap-2">
-              <div className="grid grid-cols-2 items-end gap-2">
-                <TextField
-                  label="Received (৳)"
-                  type="number"
-                  min={0}
-                  step="any"
-                  placeholder={money(amountDue)}
-                  value={paid}
-                  onChange={(e) => setPaid(e.target.value)}
-                />
-                <div className="rounded border border-line bg-canvas px-3 py-1.5 text-right">
-                  <div className="text-[10px] font-medium uppercase text-ink-faint">Change</div>
-                  <div className="text-base font-bold text-ink tabular-nums">{taka(change)}</div>
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <div className="flex items-center gap-1">
+                  {[0, 5, 10, 15].map((pct) => {
+                    const active = pct === 0 ? !Number(discount) : discountMode === "PERCENT" && Number(discount) === pct;
+                    return (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => {
+                          setDiscountMode("PERCENT");
+                          setDiscount(pct === 0 ? "" : String(pct));
+                        }}
+                        className={cn(
+                          "rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors",
+                          active ? "border-accent bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted hover:text-ink",
+                        )}
+                      >
+                        {pct === 0 ? "No Disc" : `${pct}%`}
+                      </button>
+                    );
+                  })}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !splitMode;
+                    setSplitMode(next);
+                    if (next && splitPaidTotal === 0 && amountDue > 0) {
+                      setSplitAmounts({
+                        CASH: paymentMethod === "CASH" ? String(amountDue) : "",
+                        CARD: paymentMethod === "CARD" ? String(amountDue) : "",
+                        MFS: paymentMethod === "MFS" ? String(amountDue) : "",
+                        VOUCHER: paymentMethod === "VOUCHER" ? String(amountDue) : "",
+                        DUE: paymentMethod === "DUE" ? String(amountDue) : "",
+                      });
+                    }
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold transition-colors",
+                    splitMode ? "border-accent bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted hover:text-ink",
+                  )}
+                >
+                  <Split className="size-3" /> {splitMode ? "Split Active" : "Split Pay"}
+                </button>
               </div>
-              {paymentMethod === "CASH" && amountDue > 0 && (
-                <div className="flex flex-wrap items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setPaid(String(Math.round(amountDue * 100) / 100))}
-                    className="rounded border border-accent/50 bg-accent-soft/60 px-2 py-1 text-[11px] font-semibold text-accent-strong hover:bg-accent-soft"
-                  >
-                    Exact
-                  </button>
-                  {QUICK_CASH_NOTES.map((note) => (
+              {!splitMode ? (
+                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+                  {POS_PAYMENT_METHODS.map((m) => (
                     <button
-                      key={note}
+                      key={m}
                       type="button"
-                      onClick={() => setPaid(String((Number(paid) || 0) + note))}
-                      className="rounded border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:border-accent tabular-nums"
+                      onClick={() => setPaymentMethod(m)}
+                      className={cn(
+                        "rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors",
+                        paymentMethod === m
+                          ? "border-accent bg-accent-soft text-accent-strong"
+                          : "border-line bg-surface text-ink-muted hover:text-ink",
+                      )}
                     >
-                      +৳{note}
+                      {PAYMENT_LABELS[m]}
                     </button>
                   ))}
-                  {paid !== "" && (
-                    <button
-                      type="button"
-                      onClick={() => setPaid("")}
-                      className="ml-auto text-[11px] text-ink-faint hover:text-ink"
-                    >
-                      Clear
-                    </button>
-                  )}
                 </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 rounded border border-accent/40 bg-canvas p-2.5">
+                  {POS_PAYMENT_METHODS.map((m) => (
+                    <TextField
+                      key={m}
+                      label={PAYMENT_LABELS[m]}
+                      type="number"
+                      min={0}
+                      step="any"
+                      placeholder="0.00"
+                      value={splitAmounts[m]}
+                      onChange={(e) => setSplitAmounts((prev) => ({ ...prev, [m]: e.target.value }))}
+                    />
+                  ))}
+                  <div className="col-span-2 flex items-center justify-between border-t border-line pt-1.5 text-xs">
+                    <span className="text-ink-muted">
+                      Paid: <strong className="text-ink tabular-nums">{taka(paidAmount)}</strong>
+                    </span>
+                    {splitRemaining > 0.005 ? (
+                      <span className="font-semibold text-warning tabular-nums">Remaining: {taka(splitRemaining)}</span>
+                    ) : (
+                      <span className="font-semibold text-success tabular-nums">Change: {taka(change)}</span>
+                    )}
+                  </div>
+                </div>
+              )}
+              {missingDueCustomer && (
+                <p className="rounded-lg border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">
+                  Enter the customer&apos;s name or mobile number above to record a Due / Credit bill.
+                </p>
               )}
             </div>
 
-            {/* Restaurant Action Buttons: Clear / Hold / Send KOT / Complete Sale */}
+            {/* Received & Quick Cash Tender */}
+            {!splitMode && (
+              <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-2 items-end gap-2">
+                  <TextField
+                    label="Received (৳)"
+                    type="number"
+                    min={0}
+                    step="any"
+                    placeholder={money(amountDue)}
+                    value={paid}
+                    onChange={(e) => setPaid(e.target.value)}
+                  />
+                  <div className="rounded border border-line bg-canvas px-3 py-1.5 text-right">
+                    <div className="text-[10px] font-medium uppercase text-ink-faint">Change</div>
+                    <div className="text-base font-bold text-ink tabular-nums">{taka(change)}</div>
+                  </div>
+                </div>
+                {paymentMethod === "CASH" && amountDue > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPaid(String(Math.round(amountDue * 100) / 100))}
+                      className="rounded border border-accent/50 bg-accent-soft/60 px-2 py-1 text-[11px] font-semibold text-accent-strong hover:bg-accent-soft"
+                    >
+                      Exact
+                    </button>
+                    {quickCashNotes.map((note) => (
+                      <button
+                        key={note}
+                        type="button"
+                        onClick={() => setPaid(String((Number(paid) || 0) + note))}
+                        className="rounded border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:border-accent tabular-nums"
+                      >
+                        +৳{note}
+                      </button>
+                    ))}
+                    {paid !== "" && (
+                      <button
+                        type="button"
+                        onClick={() => setPaid("")}
+                        className="ml-auto text-[11px] text-ink-faint hover:text-ink"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Restaurant Action Buttons: Clear / Pre-Bill / Hold / KOT + Hero Charge */}
             <div className="flex flex-col gap-2">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-4 gap-1.5">
                 <Button
-                  variant="secondary"
+                  variant="ghost"
+                  className="text-ink-muted"
                   disabled={saving || sendingKot || holding || (cart.length === 0 && !activeOrder)}
                   onClick={() => {
                     if (cart.length > 0) {
@@ -1489,10 +2218,55 @@ function TerminalScreen({
                         customer: customerName.trim() || customerMobile.trim() || undefined,
                       });
                     }
+                    setOpenNoteItemId(null);
                     reset();
                   }}
                 >
                   Clear
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={allBillLines.length === 0}
+                  title="Print 80mm Guest Check (Pre-Bill) before payment"
+                  onClick={() => {
+                    const tableSummary =
+                      orderType === "DINE_IN" && selectedTables.length > 0
+                        ? selectedTables.map((t) => t.name).join(", ")
+                        : activeOrder?.tableRef ?? null;
+                    printPosPreBill({
+                      counterName: counter.name,
+                      orderNumber: activeOrder?.number,
+                      orderType: ORDER_TYPE_LABELS[orderType],
+                      tableRef: tableSummary,
+                      customerName: customerName.trim() || null,
+                      customerMobile: customerMobile.trim() || null,
+                      subtotal: totals.subtotal,
+                      discount: quote ? quote.manualDiscount + quote.specialDiscount : discountAmount,
+                      vatPercent: quote ? quote.vatPercent : Number(vatPercent) || 0,
+                      vatAmount: totals.vatAmount,
+                      total: totals.total,
+                      amountDue,
+                      footer: counter.receiptMessage,
+                      lines: [
+                        ...sentOrderLines.map((l) => ({
+                          itemName: l.itemName,
+                          qty: l.qty,
+                          rate: l.rate,
+                          discount: 0,
+                          amount: lineAmount(l.itemId, l.amount),
+                        })),
+                        ...cart.map((l) => ({
+                          itemName: l.item.name,
+                          qty: l.qty,
+                          rate: lineRate(l.item.id, l.rate),
+                          discount: l.discount,
+                          amount: lineAmount(l.item.id, Math.max(0, l.qty * l.rate - l.discount)),
+                        })),
+                      ],
+                    });
+                  }}
+                >
+                  <Printer className="size-3.5" /> Pre-Bill
                 </Button>
                 <Button
                   variant="secondary"
@@ -1508,21 +2282,25 @@ function TerminalScreen({
                   disabled={saving || holding || cart.length === 0}
                   onClick={() => void saveOrder("kot")}
                 >
-                  <ChefHat className="size-3.5" /> Send KOT
+                  <ChefHat className="size-3.5" /> KOT
                 </Button>
               </div>
               <Button
                 variant="primary"
-                className="h-10 w-full text-sm"
+                className="h-11 w-full justify-between rounded-xl px-4 text-sm font-bold"
                 loading={saving}
-                disabled={allBillLines.length === 0 || cart.some((l) => l.qty <= 0) || pricing || !!quoteError || paidAmount + 0.005 < amountDue}
+                disabled={
+                  allBillLines.length === 0 ||
+                  cart.some((l) => l.qty <= 0) ||
+                  pricing ||
+                  !!quoteError ||
+                  missingDueCustomer ||
+                  paidAmount + 0.005 < amountDue
+                }
                 onClick={() => void complete()}
               >
-                {pricing
-                  ? "Calculating…"
-                  : activeOrder
-                    ? `Settle Bill (${activeOrder.number}) · ${taka(amountDue)}`
-                    : `Complete Sale · ${taka(amountDue)}`}
+                <span>{pricing ? "Calculating…" : activeOrder ? `Charge · ${activeOrder.number}` : "Charge Order"}</span>
+                <span className="tabular-nums">{taka(amountDue)}</span>
               </Button>
             </div>
 
@@ -1536,7 +2314,14 @@ function TerminalScreen({
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => printPosReceipt(lastSale, { counterName: counter.name, footer: counter.receiptMessage })}
+                  onClick={() =>
+                    printPosReceipt(lastSale, {
+                      counterName: counter.name,
+                      footer: counter.receiptMessage,
+                      mushakEnabled: runtimeConfig?.mushakEnabled,
+                      binNumber: runtimeConfig?.binNumber,
+                    })
+                  }
                 >
                   <Printer className="size-3.5" /> Print 80mm
                 </Button>
@@ -1548,8 +2333,28 @@ function TerminalScreen({
         {/* BOTTOM CARD: Today at this counter */}
         <Card className="xl:col-span-12">
           <div className="p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-ink">Today at {counter.name}</h2>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-ink">Today at {counter.name}</h2>
+                {(sales.data ?? []).some((s) => s.status === "COMPLETED" && (s.paymentMethod === "DUE" || s.paymentSplits?.some((sp) => sp.method === "DUE"))) && (
+                  <button
+                    type="button"
+                    onClick={() => setOnlyDueSales((v) => !v)}
+                    className={cn(
+                      "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors",
+                      onlyDueSales ? "border-warning bg-warning/15 text-warning" : "border-line bg-canvas text-ink-muted hover:text-ink",
+                    )}
+                  >
+                    Due Only (
+                    {
+                      (sales.data ?? []).filter(
+                        (s) => s.status === "COMPLETED" && (s.paymentMethod === "DUE" || s.paymentSplits?.some((sp) => sp.method === "DUE")),
+                      ).length
+                    }
+                    )
+                  </button>
+                )}
+              </div>
               <span className="text-xs text-ink-muted tabular-nums">{sales.data?.length ?? 0} bill(s)</span>
             </div>
             {sales.error ? (
@@ -1573,7 +2378,14 @@ function TerminalScreen({
                     </tr>
                   </thead>
                   <tbody>
-                    {sales.data.map((s) => (
+                    {sales.data
+                      .filter(
+                        (s) =>
+                          !onlyDueSales ||
+                          s.paymentMethod === "DUE" ||
+                          !!s.paymentSplits?.some((sp) => sp.method === "DUE" && sp.amount > 0),
+                      )
+                      .map((s) => (
                       <tr key={s.id} className="border-t border-line">
                         <td className="py-1.5 font-mono text-xs font-semibold text-ink">{s.number}</td>
                         <td className="py-1.5 text-xs text-ink-muted tabular-nums">
@@ -1584,7 +2396,11 @@ function TerminalScreen({
                           {s.tableRef && (s.customerName || s.customerMobile) ? " · " : null}
                           {s.customerName || s.customerMobile || (!s.tableRef ? "Walk-in" : "")}
                         </td>
-                        <td className="py-1.5 text-xs">{PAYMENT_LABELS[s.paymentMethod]}</td>
+                        <td className="py-1.5 text-xs">
+                          {s.paymentSplits && s.paymentSplits.length > 1
+                            ? s.paymentSplits.map((sp) => PAYMENT_LABELS[sp.method]).join(" + ")
+                            : PAYMENT_LABELS[s.paymentMethod]}
+                        </td>
                         <td className="py-1.5 text-right font-semibold tabular-nums">{taka(s.total)}</td>
                         <td className="py-1.5">
                           <span
@@ -1602,7 +2418,14 @@ function TerminalScreen({
                               variant="ghost"
                               size="sm"
                               title="Reprint 80mm receipt"
-                              onClick={() => printPosReceipt(s, { counterName: counter.name, footer: counter.receiptMessage })}
+                              onClick={() =>
+                                printPosReceipt(s, {
+                                  counterName: counter.name,
+                                  footer: counter.receiptMessage,
+                                  mushakEnabled: runtimeConfig?.mushakEnabled,
+                                  binNumber: runtimeConfig?.binNumber,
+                                })
+                              }
                             >
                               <Printer className="size-3.5" /> Print
                             </Button>
@@ -1613,6 +2436,7 @@ function TerminalScreen({
                                 onClick={() => {
                                   setVoidTarget(s);
                                   setVoidReason("");
+                                  setVoidPin("");
                                 }}
                               >
                                 <Undo2 className="size-3.5" /> Void
@@ -1630,6 +2454,57 @@ function TerminalScreen({
         </Card>
       </div>
 
+      {/* Move / Transfer Table Dialog */}
+      <Dialog
+        open={moveTableOpen && activeOrder !== null}
+        onClose={() => !movingTable && setMoveTableOpen(false)}
+        title={activeOrder ? `Move ${activeOrder.number} to another table` : "Move Table"}
+        description="Select a free table to transfer this running order."
+      >
+        <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
+          {(floor.data ?? [])
+            .filter((t) => t.state === "FREE" || selectedTables.some((s) => s.id === t.id))
+            .map((t) => {
+              const current = selectedTables.some((s) => s.id === t.id);
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  disabled={movingTable || current}
+                  onClick={async () => {
+                    if (!activeOrder) return;
+                    setMovingTable(true);
+                    try {
+                      const updated = await posOrdersApi.updateOrder(
+                        activeOrder.id,
+                        { tables: [{ id: t.id, name: t.tableName }] },
+                        secure ? deviceToken : null,
+                      );
+                      setActiveOrder(updated);
+                      setSelectedTables(updated.tables ?? []);
+                      toast.success(`${activeOrder.number} moved to ${t.tableName}.`);
+                      setMoveTableOpen(false);
+                      floor.reload();
+                      runningOrders.reload();
+                    } catch (err) {
+                      toast.error(errorMessage(err));
+                    } finally {
+                      setMovingTable(false);
+                    }
+                  }}
+                  className={cn(
+                    "flex flex-col items-start rounded border p-2.5 text-left text-xs transition-colors disabled:opacity-50",
+                    current ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-accent",
+                  )}
+                >
+                  <span className="font-bold text-ink">{t.tableName}</span>
+                  <span className="text-[11px] text-ink-muted">{t.floorName} · {t.capacity} seats</span>
+                </button>
+              );
+            })}
+        </div>
+      </Dialog>
+
       {/* Open / Close Shift Dialog */}
       <Dialog
         open={shiftModal !== null}
@@ -1639,7 +2514,7 @@ function TerminalScreen({
           shiftModal === "open"
             ? "Count the opening cash float in the drawer before taking orders."
             : activeSession
-              ? `Expected drawer cash: ${taka(activeSession.openingCash + activeSession.totals.byMethod.CASH)} (Opening ${taka(activeSession.openingCash)} + Cash sales ${taka(activeSession.totals.byMethod.CASH)}).`
+              ? `Expected drawer cash: ${taka(expectedDrawerCash)} (Opening ${taka(activeSession.openingCash)} + Cash sales ${taka(activeSession.totals.byMethod.CASH)}${activeSession.totals.cashIn ? ` + In ${taka(activeSession.totals.cashIn)}` : ""}${activeSession.totals.cashOut ? ` − Out ${taka(activeSession.totals.cashOut)}` : ""}).`
               : undefined
         }
         onSubmit={submitShift}
@@ -1674,6 +2549,183 @@ function TerminalScreen({
         </div>
       </Dialog>
 
+      {/* Drawer Cash In / Cash Out Dialog */}
+      <Dialog
+        open={cashModal !== null}
+        onClose={() => !cashBusy && setCashModal(null)}
+        title="Drawer Cash Movement"
+        description={
+          activeSession
+            ? `Shift ${activeSession.number} · Current expected cash: ${taka(expectedDrawerCash)}`
+            : "Record petty cash added to or paid out of the drawer."
+        }
+        onSubmit={submitCashMovement}
+        footer={
+          <>
+            <Button variant="secondary" disabled={cashBusy} onClick={() => setCashModal(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant={cashModal === "CASH_OUT" ? "danger" : "primary"} loading={cashBusy}>
+              {cashModal === "CASH_OUT" ? "Record Cash Out" : "Record Cash In"}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-2 gap-2">
+            {(["CASH_IN", "CASH_OUT"] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                onClick={() => setCashModal(kind)}
+                className={cn(
+                  "rounded-lg border py-2 text-xs font-semibold transition-colors",
+                  cashModal === kind
+                    ? "border-accent bg-accent-soft text-accent-strong"
+                    : "border-line bg-surface text-ink-muted hover:text-ink",
+                )}
+              >
+                {kind === "CASH_IN" ? "+ Cash In (Float / Deposit)" : "− Cash Out (Expense / Drop)"}
+              </button>
+            ))}
+          </div>
+          <TextField
+            label="Amount (৳)"
+            type="number"
+            min={0.01}
+            step="any"
+            required
+            placeholder="0.00"
+            value={cashAmount}
+            onChange={(e) => setCashAmount(e.target.value)}
+          />
+          <TextField
+            label="Reason"
+            required
+            maxLength={300}
+            placeholder={cashModal === "CASH_OUT" ? "e.g. Ice purchase / Rider change" : "e.g. Extra small-change float"}
+            value={cashReason}
+            onChange={(e) => setCashReason(e.target.value)}
+          />
+          {(activeSession?.totals.cashMovements?.length ?? 0) > 0 && (
+            <div className="max-h-32 overflow-y-auto rounded-lg border border-line bg-canvas p-2 text-xs">
+              <div className="mb-1 text-[11px] font-semibold text-ink-muted">This shift&apos;s movements</div>
+              <ul className="space-y-1">
+                {activeSession!.totals.cashMovements!.map((mv) => (
+                  <li key={mv.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate text-ink">
+                      <strong className={mv.type === "CASH_IN" ? "text-success" : "text-danger"}>
+                        {mv.type === "CASH_IN" ? "+" : "−"}
+                        {taka(mv.amount)}
+                      </strong>{" "}
+                      · {mv.reason}
+                    </span>
+                    <span className="shrink-0 text-[10px] text-ink-faint">{mv.actor}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </Dialog>
+
+      {/* Customer Due Ledger & Collection Dialog */}
+      <Dialog
+        open={dueModalOpen}
+        onClose={() => !dueCollectBusy && (setDueModalOpen(false), setDueTarget(null))}
+        title={dueTarget ? `Collect Due · ${dueTarget.name}` : "Customer Due Ledger"}
+        description={
+          dueTarget
+            ? `Mobile: ${dueTarget.mobile} · Balance Due: ${taka(dueTarget.balance)}`
+            : "Customers with Credit / Due POS balances. Click Collect to receive Cash, Card or bKash."
+        }
+        onSubmit={dueTarget ? submitDueCollect : undefined}
+        footer={
+          dueTarget ? (
+            <>
+              <Button variant="secondary" disabled={dueCollectBusy} onClick={() => setDueTarget(null)}>
+                Back
+              </Button>
+              <Button type="submit" variant="primary" loading={dueCollectBusy}>
+                Confirm Collection
+              </Button>
+            </>
+          ) : (
+            <Button variant="secondary" onClick={() => setDueModalOpen(false)}>
+              Close
+            </Button>
+          )
+        }
+      >
+        {dueTarget ? (
+          <div className="flex flex-col gap-3">
+            <TextField
+              label="Collection Amount (৳)"
+              type="number"
+              min={0.01}
+              step="any"
+              required
+              value={dueCollectAmount}
+              onChange={(e) => setDueCollectAmount(e.target.value)}
+            />
+            <div className="grid grid-cols-3 gap-2">
+              {(["CASH", "CARD", "MFS"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setDueCollectMethod(m)}
+                  className={cn(
+                    "rounded-lg border py-1.5 text-xs font-semibold transition-colors",
+                    dueCollectMethod === m ? "border-accent bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted",
+                  )}
+                >
+                  {PAYMENT_LABELS[m]}
+                </button>
+              ))}
+            </div>
+            <TextField
+              label="Note (optional)"
+              maxLength={200}
+              placeholder="e.g. Partial settlement"
+              value={dueCollectNote}
+              onChange={(e) => setDueCollectNote(e.target.value)}
+            />
+          </div>
+        ) : dueCustomers.filter((c) => c.balance > 0.004).length === 0 ? (
+          <p className="text-xs text-ink-muted">All Due / Credit bills have been settled.</p>
+        ) : (
+          <div className="max-h-72 divide-y divide-line overflow-y-auto text-xs">
+            {dueCustomers
+              .filter((c) => c.balance > 0.004)
+              .map((c) => (
+                <div key={c.mobile} className="flex items-center justify-between gap-3 py-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-ink">{c.name}</div>
+                    <div className="text-ink-muted">
+                      {c.mobile} · {c.billCount} bill(s) · Collected {taka(c.collectedTotal)}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <strong className="text-sm text-warning tabular-nums">{taka(c.balance)}</strong>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => {
+                        setDueTarget(c);
+                        setDueCollectAmount(String(c.balance));
+                        setDueCollectMethod("CASH");
+                        setDueCollectNote("");
+                      }}
+                    >
+                      Collect
+                    </Button>
+                  </div>
+                </div>
+              ))}
+          </div>
+        )}
+      </Dialog>
+
       {/* Void Sale Dialog */}
       <Dialog
         open={voidTarget !== null}
@@ -1686,20 +2738,38 @@ function TerminalScreen({
             <Button variant="secondary" disabled={voidBusy} onClick={() => setVoidTarget(null)}>
               Cancel
             </Button>
-            <Button type="submit" variant="danger" loading={voidBusy} disabled={!voidReason.trim()}>
+            <Button
+              type="submit"
+              variant="danger"
+              loading={voidBusy}
+              disabled={!voidReason.trim() || (!!runtimeConfig?.hasManagerPin && !voidPin.trim())}
+            >
               Confirm Void
             </Button>
           </>
         }
       >
-        <TextField
-          label="Reason for voiding"
-          required
-          maxLength={300}
-          placeholder="e.g. Wrong item billed / Customer cancelled"
-          value={voidReason}
-          onChange={(e) => setVoidReason(e.target.value)}
-        />
+        <div className="flex flex-col gap-3">
+          <TextField
+            label="Reason for voiding"
+            required
+            maxLength={300}
+            placeholder="e.g. Wrong item billed / Customer cancelled"
+            value={voidReason}
+            onChange={(e) => setVoidReason(e.target.value)}
+          />
+          {runtimeConfig?.hasManagerPin && (
+            <TextField
+              label="Manager PIN (Required)"
+              type="password"
+              required
+              maxLength={20}
+              placeholder="Enter manager approval PIN"
+              value={voidPin}
+              onChange={(e) => setVoidPin(e.target.value)}
+            />
+          )}
+        </div>
       </Dialog>
     </div>
   );

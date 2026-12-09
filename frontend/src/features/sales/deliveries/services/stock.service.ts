@@ -3,7 +3,7 @@ import { AppError, badRequest, notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { scopedBusinessUnitIds } from "../../lib/scope";
+import { assertBusinessUnitAccess, scopedBusinessUnitIds } from "../../lib/scope";
 import { stockAdjustmentSchema, type StockLevel, type StockSummary, type WarehouseOption } from "../schemas/delivery.schema";
 
 type Tx = Prisma.TransactionClient;
@@ -111,6 +111,7 @@ export async function getItemStock(actor: Actor, itemId: string): Promise<StockS
   const item = await db().item.findUnique({ where: { id: itemId }, select: { businessUnitId: true, businessUnit: { select: { companyId: true } } } });
   if (!item) throw notFound("Item");
   assertCompanyAccess(actor, item.businessUnit.companyId, "Item");
+  await assertBusinessUnitAccess(actor, item.businessUnitId, "Item");
 
   const [warehouses, sums, entries] = await Promise.all([
     db().warehouse.findMany({

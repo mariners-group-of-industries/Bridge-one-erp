@@ -6,7 +6,7 @@ import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { customerBalances, customerLedger } from "../../lib/receivables";
-import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
 import { salesOrderNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
@@ -470,6 +470,7 @@ async function loadOrder(actor: Actor, id: string): Promise<OrderRecord> {
   const record = await db().salesOrder.findUnique({ where: { id }, include: detailInclude });
   if (!record) throw notFound("Sales order");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Sales order");
+  await assertBusinessUnitAccess(actor, record.businessUnitId, "Sales order");
   await assertCustomerInArea(actor, record.customerId, "Sales order");
   return record;
 }

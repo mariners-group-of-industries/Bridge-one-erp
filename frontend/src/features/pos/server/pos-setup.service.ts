@@ -34,9 +34,9 @@ export const POS_SETUP_KINDS = [
   "VAT_SETUP",
   "SALES_TARGET",
   "RETURN_POLICY",
-  // R&C (recipe costing)
-  "RC_INGREDIENT",
-  "RC_RECIPE",
+  // World-class POS: dish recipes/food cost BOM & global terminal/Mushak/PIN config
+  "RECIPE",
+  "POS_CONFIG",
 ] as const;
 export type PosSetupKind = (typeof POS_SETUP_KINDS)[number];
 
@@ -50,9 +50,7 @@ const MAX_ITEM_BYTES = 20_000;
 
 export type SetupItem = { id: string } & Record<string, unknown>;
 
-/** Lists the R&C page edits (it has its own page permission; the setup API refuses them). */
-export const RC_KINDS: readonly PosSetupKind[] = ["RC_INGREDIENT", "RC_RECIPE"];
-export const SETUP_PAGE_KINDS: readonly PosSetupKind[] = POS_SETUP_KINDS.filter((k) => !RC_KINDS.includes(k));
+export const SETUP_PAGE_KINDS: readonly PosSetupKind[] = POS_SETUP_KINDS;
 
 export function parseKind(raw: string, allowed: readonly PosSetupKind[] = SETUP_PAGE_KINDS): PosSetupKind {
   const kind = raw.toUpperCase().replace(/-/g, "_");

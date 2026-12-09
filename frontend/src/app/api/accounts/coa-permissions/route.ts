@@ -1,15 +1,29 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
+import type { Actor } from "@/lib/auth/actor";
+import { scopedOfficeIds } from "@/lib/auth/business-unit-scope";
 
-async function handleGET(request: Request) {
+async function handleGET(request: Request, _context: unknown, actor: Actor) {
   try {
     const url = new URL(request.url);
     const employee = url.searchParams.get("employee")?.trim();
     const voucherType = url.searchParams.get("voucherType")?.trim();
     const accountHeadCode = url.searchParams.get("accountHeadCode")?.trim();
 
+    const prisma = db();
+    const officeIds = await scopedOfficeIds(actor);
+    let scopedEmployeeIds: string[] | null = null;
+    if (officeIds) {
+      const emps = await prisma.employee.findMany({
+        where: { officeId: { in: officeIds } },
+        select: { id: true },
+      });
+      scopedEmployeeIds = emps.map((e) => e.id);
+    }
+
     const where: Record<string, unknown> = {};
+    if (scopedEmployeeIds) where.employeeId = { in: scopedEmployeeIds };
     if (voucherType && voucherType !== "ALL") where.voucherType = voucherType;
     if (accountHeadCode && accountHeadCode !== "ALL") where.accountHeadCode = accountHeadCode;
     if (employee) {
@@ -19,7 +33,6 @@ async function handleGET(request: Request) {
       ];
     }
 
-    const prisma = db();
     const items = await prisma.coaPermission.findMany({
       where,
       orderBy: [{ employeeName: "asc" }, { voucherType: "asc" }, { accountHeadCode: "asc" }],

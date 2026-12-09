@@ -59,6 +59,7 @@ export interface QrLinks {
 export interface GuestMenuItem {
   id: string;
   name: string;
+  imageUrl?: string | null;
   category: string;
   rate: number;
 }

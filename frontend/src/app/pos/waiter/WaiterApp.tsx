@@ -912,6 +912,18 @@ function MenuScreen(props: {
             const qty = props.cart[m.id]?.qty ?? 0;
             return (
               <li key={m.id} className={cn("flex items-center gap-3 px-3 py-2", qty > 0 && "bg-blue-500/5")}>
+                {m.imageUrl && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={m.imageUrl}
+                    alt={m.name}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                    className="size-12 shrink-0 rounded-lg bg-control object-cover"
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => props.onQty(m.id, qty + 1)}

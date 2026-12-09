@@ -40,6 +40,7 @@ async function handleGET(_request: Request, _context: unknown, actor: Actor) {
       .map(({ id, name }) => ({ id, name }));
     const buScoped = Boolean(actor.businessUnitScope);
     const allowedOfficeIds = allowedOffices.map((o) => o.id);
+    const allowedOfficeSet = new Set(allowedOfficeIds);
     const officeWhere = buScoped ? { officeId: { in: allowedOfficeIds } } : {};
     const transferWhere = buScoped
       ? { OR: [{ fromOfficeId: { in: allowedOfficeIds } }, { toOfficeId: { in: allowedOfficeIds } }] }
@@ -51,11 +52,11 @@ async function handleGET(_request: Request, _context: unknown, actor: Actor) {
       budgets,
       vouchers,
       rawCoaPermissions,
-      bankAccounts,
+      rawBankAccounts,
       facilities,
-      chequeBooks,
-      chequeIssues,
-      receivedCheques,
+      rawChequeBooks,
+      rawChequeIssues,
+      rawReceivedCheques,
       expenses,
       fundTransfers,
       employees,
@@ -78,6 +79,21 @@ async function handleGET(_request: Request, _context: unknown, actor: Actor) {
         orderBy: { name: "asc" },
       }),
     ]);
+
+    const rawAccById = new Map(rawAccounts.map((a) => [a.id, a]));
+    const bankAccounts = buScoped
+      ? rawBankAccounts.filter((b) => {
+          const gl = b.glAccountId ? rawAccById.get(b.glAccountId) : undefined;
+          return Boolean(gl?.officeId && allowedOfficeSet.has(gl.officeId));
+        })
+      : rawBankAccounts;
+    const allowedBankIds = new Set(bankAccounts.map((b) => b.id));
+    const chequeBooks = buScoped ? rawChequeBooks.filter((c) => c.bankAccountId && allowedBankIds.has(c.bankAccountId)) : rawChequeBooks;
+    const chequeIssues = buScoped ? rawChequeIssues.filter((c) => c.bankAccountId && allowedBankIds.has(c.bankAccountId)) : rawChequeIssues;
+    const allowedBankNames = new Set(bankAccounts.map((b) => b.bankName.toLowerCase()));
+    const receivedCheques = buScoped
+      ? rawReceivedCheques.filter((c) => allowedBankNames.has(c.bankName.toLowerCase()))
+      : rawReceivedCheques;
 
     const allowedEmployeeIds = new Set(employees.map((e) => e.id));
     const coaPermissions = buScoped
@@ -102,7 +118,6 @@ async function handleGET(_request: Request, _context: unknown, actor: Actor) {
           balByAccount.set(l.accountId, (balByAccount.get(l.accountId) ?? 0) + delta);
         }
       }
-      const allowedOfficeSet = new Set(allowedOfficeIds);
       accounts = rawAccounts.map((a) => {
         const includeOpening = !a.officeId || allowedOfficeSet.has(a.officeId);
         const opening = includeOpening ? Number(a.openingBalance ?? 0) : 0;

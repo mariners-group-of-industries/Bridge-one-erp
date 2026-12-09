@@ -6,7 +6,7 @@ import { createPendingCollectionVoucher, dropPendingVoucher, postPendingVoucher 
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { assertCustomerInArea, customerInArea, customersInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, customersInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { companyDocumentNumber, formatNumber, nextNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import {
@@ -295,6 +295,7 @@ export async function getBill(actor: Actor, id: string, asOf: string): Promise<B
   const record = await db().salesBill.findUnique({ where: { id }, include: billInclude });
   if (!record) throw notFound("Bill");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Bill");
+  await assertBusinessUnitAccess(actor, record.businessUnitId, "Bill");
   await assertCustomerInArea(actor, record.customerId, "Bill");
   const [{ row, dues }] = await billRows([record], asOf);
   const nameOf = await userNames([record.createdBy, record.cancelledBy]);
@@ -423,6 +424,7 @@ async function loadCollection(actor: Actor, id: string): Promise<CollectionRecor
   const record = await db().salesCollection.findUnique({ where: { id }, include: collectionInclude });
   if (!record) throw notFound("Collection");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Collection");
+  await assertBusinessUnitAccess(actor, record.businessUnitId, "Collection");
   await assertCustomerInArea(actor, record.customerId, "Collection");
   return record;
 }
@@ -844,9 +846,10 @@ export async function createBill(actor: Actor, raw: unknown, asOf: string): Prom
 
 export async function cancelBill(actor: Actor, id: string, raw: unknown, asOf: string): Promise<BillDetail> {
   const { version, reason } = cancelSchema.parse(raw);
-  const existing = await db().salesBill.findUnique({ where: { id }, select: { businessUnit: { select: { companyId: true } } } });
+  const existing = await db().salesBill.findUnique({ where: { id }, select: { businessUnitId: true, businessUnit: { select: { companyId: true } } } });
   if (!existing) throw notFound("Bill");
   assertCompanyAccess(actor, existing.businessUnit.companyId, "Bill");
+  await assertBusinessUnitAccess(actor, existing.businessUnitId, "Bill");
   const { count } = await db().salesBill.updateMany({
     where: { id, status: LIVE, updatedAt: new Date(version) },
     data: { status: "CANCELLED", cancelledAt: new Date(), cancelledBy: actor.id, cancelReason: reason },

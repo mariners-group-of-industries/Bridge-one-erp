@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const POS_PAYMENT_METHODS = ["CASH", "CARD", "MFS", "VOUCHER"] as const;
+export const POS_PAYMENT_METHODS = ["CASH", "CARD", "MFS", "VOUCHER", "DUE"] as const;
 export type PosPaymentMethod = (typeof POS_PAYMENT_METHODS)[number];
 
 export const PAYMENT_LABELS: Record<PosPaymentMethod, string> = {
@@ -8,9 +8,11 @@ export const PAYMENT_LABELS: Record<PosPaymentMethod, string> = {
   CARD: "Card (POS Terminal)",
   MFS: "MFS (bKash/Nagad)",
   VOUCHER: "Gift Voucher / Points",
+  DUE: "Due / Credit",
 };
 
-const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
+// nullish: billing a running order passes its null columns (no customer, no voucher) straight through.
+const text = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || undefined);
 
 export const counterSchema = z.object({
   name: z.string().trim().min(1, "Enter the counter name.").max(100),
@@ -25,6 +27,15 @@ export type CounterInput = z.infer<typeof counterSchema>;
 
 export const counterPatchSchema = counterSchema.partial().extend({ isActive: z.boolean().optional() });
 
+export const paymentSplitSchema = z.object({
+  method: z.enum(POS_PAYMENT_METHODS),
+  amount: z.number().finite().min(0),
+});
+export interface PosPaymentSplit {
+  method: PosPaymentMethod;
+  amount: number;
+}
+
 export const saleSchema = z.object({
   counterId: z.guid("Select a counter."),
   customerName: text(150),
@@ -34,9 +45,12 @@ export const saleSchema = z.object({
   vatPercent: z.number().finite().min(0).max(100).default(0),
   paymentMethod: z.enum(POS_PAYMENT_METHODS),
   paidAmount: z.number().finite().min(0),
+  paymentSplits: z.array(paymentSplitSchema).max(5).optional(),
   voucherCode: text(60),
   redeemPoints: z.number().int().min(0).max(10_000_000).optional(),
   redeemOtp: text(12),
+  managerPin: text(20),
+  orderType: z.enum(["DINE_IN", "PICKUP", "DELIVERY", "FOODPANDA", "PATHAO"]).optional(),
   lines: z
     .array(
       z.object({
@@ -83,7 +97,10 @@ export interface PosQuote {
   promotions: PosAppliedPromotion[];
 }
 
-export const voidSchema = z.object({ reason: z.string().trim().min(1, "Enter why the sale is voided.").max(300) });
+export const voidSchema = z.object({
+  reason: z.string().trim().min(1, "Enter why the sale is voided.").max(300),
+  managerPin: text(20),
+});
 
 export interface PosCounter {
   id: string;
@@ -143,6 +160,8 @@ export interface PosSale {
   paidAmount: number;
   changeAmount: number;
   paymentMethod: PosPaymentMethod;
+  /** A sale paid across multiple methods (e.g. Cash + Card). */
+  paymentSplits?: PosPaymentSplit[];
   voucherCode: string | null;
   promotions: PosAppliedPromotion[];
   voucherAmount: number;

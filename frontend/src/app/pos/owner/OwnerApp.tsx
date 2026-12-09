@@ -14,7 +14,7 @@ const UNIT_KEY = "bridgeone.owner.unit";
 type Phase = "checking" | "login" | "unit" | "denied" | "app";
 
 /** Today in Bangladesh (UTC+6), as the server counts business days. */
-const dhakaToday = () => new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10);
+import { dhakaToday } from "@/features/pos/lib/dhaka-date";
 const dhakaTime = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" });
 const dayLabel = (date: string) =>

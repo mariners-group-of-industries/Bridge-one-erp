@@ -5,7 +5,7 @@ import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { toDbDate } from "../../lib/dates";
 import { customerBalances } from "../../lib/receivables";
-import { assertCustomerInArea, customersInArea, requireBusinessUnit, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertBusinessUnitAccess, assertCustomerInArea, customersInArea, requireBusinessUnit, scopedBusinessUnitIds } from "../../lib/scope";
 import { formatNumber, nextNumber } from "../../lib/sequence";
 import { packingOf } from "../../orders/lib/packing";
 import { STANDARD_PRICE_TYPES } from "../../pricing/schemas/pricing.schema";
@@ -57,6 +57,7 @@ async function requireOwned(
   const record = await find;
   if (!record) throw notFound(entity);
   assertCompanyAccess(actor, record.businessUnit.companyId, entity);
+  await assertBusinessUnitAccess(actor, record.businessUnitId, entity);
   return record.businessUnitId;
 }
 
@@ -369,6 +370,7 @@ export async function getCustomerCredit(actor: Actor, id: string, asOf: string):
   });
   if (!customer) throw notFound("Customer");
   assertCompanyAccess(actor, customer.businessUnit.companyId, "Customer");
+  await assertBusinessUnitAccess(actor, customer.businessUnitId, "Customer");
   await assertCustomerInArea(actor, id);
 
   const [balances, openOrders] = await Promise.all([

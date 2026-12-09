@@ -52,6 +52,7 @@ export interface WaiterMenuItem {
   id: string;
   code: string;
   name: string;
+  imageUrl?: string | null;
   category: string;
   rate: number;
 }

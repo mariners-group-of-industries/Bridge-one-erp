@@ -5,6 +5,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { companyDocumentNumber } from "@/features/sales/lib/sequence";
+import { dhakaToday } from "../lib/dhaka-date";
 import type { PosOrderDto } from "../schemas/pos-orders.schema";
 import {
   declineGuestOrderSchema,
@@ -26,7 +27,7 @@ import { requireCounter, tablesOfCounter } from "./pos.service";
 
 const num = (value: unknown) => Number(value ?? 0);
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => dhakaToday();
 const actorName = (actor: Actor) => (actor.name ?? actor.id).slice(0, 150);
 /** The serial at the end of the number, without zeros: "QR-MG260000012" → "12". */
 const guestCode = (number: string) => number.slice(-7).replace(/^0+(?=\d)/, "");
@@ -102,7 +103,7 @@ export async function guestMenu(token: string): Promise<GuestMenu> {
   const [items, session] = await Promise.all([
     db().item.findMany({
       where: { businessUnitId: counter.businessUnitId, isActive: true },
-      select: { id: true, name: true, salesRate: true, category: { select: { name: true } } },
+      select: { id: true, name: true, imageUrl: true, salesRate: true, category: { select: { name: true } } },
       orderBy: { name: "asc" },
     }),
     db().posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { id: true } }),
@@ -112,7 +113,9 @@ export async function guestMenu(token: string): Promise<GuestMenu> {
     tableName: table.tableName,
     ordering: !!session,
     // Items without a price are not for sale to guests.
-    items: items.filter((i) => num(i.salesRate) > 0).map((i) => ({ id: i.id, name: i.name, category: i.category?.name ?? "Other", rate: num(i.salesRate) })),
+    items: items
+      .filter((i) => num(i.salesRate) > 0)
+      .map((i) => ({ id: i.id, name: i.name, imageUrl: i.imageUrl ?? null, category: i.category?.name ?? "Other", rate: num(i.salesRate) })),
   };
 }
 

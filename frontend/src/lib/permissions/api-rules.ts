@@ -204,6 +204,11 @@ export const API_RULES: Record<string, ApiRule> = {
   // ── POS ──
   // The business-unit picker on POS setup and R&C pages.
   "/api/pos/setup/business-units": { read: { anyViewIn: ["pos"] } },
+  // Fast single-call terminal bootstrap, live poll, and shift cash movement.
+  "/api/pos/terminal/bootstrap": { feature: "/pos/terminal", action: "view" },
+  "/api/pos/terminal/live": { feature: "/pos/terminal", action: "view" },
+  "/api/pos/terminal/session/cash": { feature: "/pos/terminal", action: "create" },
+  "/api/pos/terminal/due/collect": { feature: "/pos/terminal", action: "create" },
   // A price check on the terminal: nothing is saved.
   "/api/pos/terminal/quote": { feature: "/pos/terminal", action: "view" },
   // Kitchen tickets: worked from the Kitchen Display page or the terminal.

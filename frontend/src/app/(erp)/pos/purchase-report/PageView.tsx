@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FileSpreadsheet, Loader2, Printer } from "lucide-react";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { dhakaToday } from "@/features/pos/lib/dhaka-date";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
@@ -15,7 +16,7 @@ const BASES = [
   { id: "PURCHASE_RETURN", label: "Purchase Return" },
 ];
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => dhakaToday();
 const dmy = (iso: string) => iso.split("-").reverse().join("/");
 const labelCls = "mb-1 block text-xs font-medium text-ink-muted";
 const controlCls =

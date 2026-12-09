@@ -4,7 +4,7 @@ import { assertCompanyAccess, canOn, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { richTextToPlain, type RichTextNode } from "@/lib/rich-text";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { companyDocumentNumber } from "../../lib/sequence";
 import { assertMinPrices, salesPricing } from "../../pricing/services/pricing.service";
 import { quotationTotals } from "../lib/totals";
@@ -175,6 +175,7 @@ async function loadQuotation(actor: Actor, id: string): Promise<QuotationRecord>
   const record = await db().salesQuotation.findUnique({ where: { id }, include: detailInclude });
   if (!record) throw notFound("Quotation");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Quotation");
+  await assertBusinessUnitAccess(actor, record.businessUnitId, "Quotation");
   await assertCustomerInArea(actor, record.customerId, "Quotation");
   return record;
 }

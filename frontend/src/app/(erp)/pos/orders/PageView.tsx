@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardList, Eye, Loader2, RefreshCw, XCircle } from "lucide-react";
+import { ClipboardList, Eye, Loader2, Printer, RefreshCw, XCircle } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
+import { dhakaToday } from "@/features/pos/lib/dhaka-date";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
+import { printPosPreBill } from "@/features/pos/lib/pos-print";
 import { posApi } from "@/features/pos/services/pos.api";
 import { posOrdersApi } from "@/features/pos/services/pos-orders.api";
 import { ORDER_TYPE_LABELS, type PosOrderDto } from "@/features/pos/schemas/pos-orders.schema";
@@ -13,7 +15,7 @@ import type { PosCounter } from "@/features/pos/schemas/pos.schema";
 
 const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => dhakaToday();
 
 const VIEWS = [
   { id: "running", label: "Running", status: "OPEN,BILLING", from: undefined },
@@ -94,6 +96,30 @@ export default function RunningOrdersPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function printPreBill(o: PosOrderDto) {
+    printPosPreBill({
+      counterName: o.counterName,
+      orderNumber: o.number,
+      orderType: ORDER_TYPE_LABELS[o.orderType],
+      tableRef: o.tableRef ? `Table ${o.tableRef}` : null,
+      customerName: o.customerName,
+      customerMobile: o.customerMobile,
+      subtotal: o.total,
+      discount: 0,
+      vatPercent: 0,
+      vatAmount: 0,
+      total: o.total,
+      amountDue: o.total,
+      lines: o.lines.map((l) => ({
+        itemName: l.itemName,
+        qty: l.qty,
+        rate: l.rate,
+        discount: 0,
+        amount: l.amount,
+      })),
+    });
   }
 
   const total = (orders ?? []).reduce((s, o) => s + o.total, 0);
@@ -220,10 +246,22 @@ export default function RunningOrdersPage() {
                           type="button"
                           onClick={() => setDetail(o)}
                           aria-label={`View ${o.number}`}
+                          title="View items"
                           className="inline-flex size-7 items-center justify-center rounded text-ink-muted hover:bg-control hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
                         >
                           <Eye className="size-4" />
                         </button>
+                        {(o.status === "OPEN" || o.status === "BILLING" || o.status === "HELD") && (
+                          <button
+                            type="button"
+                            onClick={() => printPreBill(o)}
+                            aria-label={`Print pre-bill for ${o.number}`}
+                            title="Print Pre-Bill"
+                            className="inline-flex size-7 items-center justify-center rounded text-ink-muted hover:bg-control hover:text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                          >
+                            <Printer className="size-4" />
+                          </button>
+                        )}
                         {(o.status === "OPEN" || o.status === "HELD") && (
                           <button
                             type="button"
@@ -247,7 +285,33 @@ export default function RunningOrdersPage() {
         </table>
       </div>
 
-      <Dialog open={!!detail} onClose={() => setDetail(null)} title={detail ? `Order ${detail.number}` : ""} size="lg">
+      <Dialog
+        open={!!detail}
+        onClose={() => setDetail(null)}
+        title={detail ? `Order ${detail.number}` : ""}
+        size="lg"
+        footer={
+          detail && (
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => printPreBill(detail)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+              >
+                <Printer className="size-3.5" aria-hidden="true" />
+                Print Pre-Bill
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetail(null)}
+                className="h-9 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                Close
+              </button>
+            </div>
+          )
+        }
+      >
         {detail && (
           <div className="space-y-3 px-5 pb-5 text-xs">
             <p className="text-ink-muted">

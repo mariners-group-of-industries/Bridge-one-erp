@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
+import { switchableBusinessUnits } from "@/lib/auth/business-unit-scope";
 import { db } from "@/lib/prisma/client";
 
 /**
@@ -11,10 +12,14 @@ import { db } from "@/lib/prisma/client";
 export async function scopedBusinessUnitIds(actor: Actor, businessUnitId?: string): Promise<string[]> {
   if (actor.businessUnitScope && businessUnitId && businessUnitId !== actor.businessUnitScope) throw notFound("Business unit");
   businessUnitId = businessUnitId ?? actor.businessUnitScope;
+  let allowedIds: string[] | null = null;
+  if (!businessUnitId && !actor.isMaster && actor.via === "session") {
+    allowedIds = (await switchableBusinessUnits(actor)).map((u) => u.id);
+  }
   const units = await db().businessUnit.findMany({
     where: {
       ...(actor.companyScope === "ALL" ? {} : { companyId: { in: [...actor.companyScope] } }),
-      ...(businessUnitId ? { id: businessUnitId } : {}),
+      ...(businessUnitId ? { id: businessUnitId } : allowedIds ? { id: { in: allowedIds } } : {}),
     },
     select: { id: true },
   });
@@ -40,6 +45,15 @@ export async function requireBusinessUnit(actor: Actor, businessUnitId: string):
   if (!unit) throw notFound("Business unit");
   assertCompanyAccess(actor, unit.companyId, "Business unit");
   if (actor.businessUnitScope && businessUnitId !== actor.businessUnitScope) throw notFound("Business unit");
+}
+
+/** Throws 404 unless `businessUnitId` belongs to the actor's active Business Unit scope (and accessible units). */
+export async function assertBusinessUnitAccess(actor: Actor, businessUnitId: string, entity = "Record"): Promise<void> {
+  if (actor.businessUnitScope && businessUnitId !== actor.businessUnitScope) throw notFound(entity);
+  if (!actor.businessUnitScope && !actor.isMaster && actor.via === "session") {
+    const allowed = await switchableBusinessUnits(actor);
+    if (!allowed.some((u) => u.id === businessUnitId)) throw notFound(entity);
+  }
 }
 
 // ─── Sales area limit ─────────────────────────────────────────────────────────

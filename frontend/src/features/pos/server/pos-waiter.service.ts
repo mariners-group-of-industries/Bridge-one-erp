@@ -27,7 +27,7 @@ export async function waiterCounters(actor: Actor): Promise<WaiterCounter[]> {
 }
 
 export async function waiterMenu(actor: Actor, counterId: string): Promise<WaiterMenuItem[]> {
-  return (await counterCatalog(actor, counterId)).map((i) => ({ id: i.id, code: i.code, name: i.name, category: i.category, rate: i.rate }));
+  return (await counterCatalog(actor, counterId)).map((i) => ({ id: i.id, code: i.code, name: i.name, imageUrl: i.imageUrl ?? null, category: i.category, rate: i.rate }));
 }
 
 export async function waiterBoard(actor: Actor, counterId: string): Promise<WaiterBoard> {

@@ -12,6 +12,7 @@ import {
   assetPurchaseLines,
   assetRevaluationLines,
   billLines,
+  clean,
   collectionLines,
   fiscalYearOf,
   isBalanced,
@@ -112,6 +113,43 @@ const notIn = (posted: string[]) =>
 const itemCost = {
   select: { qty: true, item: { select: { purchasePrice: true } } },
 } as const;
+
+/** Default (HO or first) office per Business Unit so BU-level bills/payments stay scoped to their BU. */
+async function buDefaultOfficeMap(): Promise<Map<string, string>> {
+  const offices = await db().office.findMany({
+    select: { id: true, name: true, businessUnitId: true },
+    orderBy: [{ name: "asc" }],
+  });
+  const map = new Map<string, string>();
+  for (const o of offices) {
+    const prev = map.get(o.businessUnitId);
+    const isHo = /(?:^|[^a-z])ho(?:[^a-z]|$)/i.test(o.name);
+    if (!prev || isHo) map.set(o.businessUnitId, o.id);
+  }
+  return map;
+}
+
+/** Equity opening offset account (Partner Old Balance / Retained Earnings) for OB-* supplier bills. */
+async function openingPayableOffsetAccountId(): Promise<string | null> {
+  const candidates = await db().account.findMany({
+    where: {
+      isGroup: false,
+      status: "ACTIVE",
+      OR: [{ code: "30201003" }, { code: "3020" }, { accountType: "EQUITY" }],
+    },
+    select: { id: true, code: true },
+    orderBy: { code: "asc" },
+  });
+  return (
+    candidates.find((a) => a.code === "30201003")?.id ??
+    candidates.find((a) => a.code === "3020")?.id ??
+    candidates[0]?.id ??
+    null
+  );
+}
+
+const isOpeningPayableBill = (b: { number: string; remarks: string | null }) =>
+  /^OB-/i.test(b.number) || (b.remarks ?? "").toLowerCase().includes("opening payable balance");
 
 const SOURCES: SourceDef[] = [
   {
@@ -246,28 +284,31 @@ const SOURCES: SourceDef[] = [
   {
     type: "PURCHASE_RECEIPT",
     label: "Goods receipts",
-    pending: async (posted) =>
-      (
-        await db().goodsReceipt.findMany({
+    pending: async (posted) => {
+      const [receipts, officeByBu] = await Promise.all([
+        db().goodsReceipt.findMany({
           where: { status: "RECEIVED", ...notIn(posted) },
           select: {
             id: true,
             number: true,
             receiveDate: true,
+            businessUnitId: true,
             officeId: true,
             totalAmount: true,
             supplier: { select: { id: true, name: true } },
             order: { select: { number: true } },
           },
           take: BATCH,
-        })
-      ).map((g) => ({
+        }),
+        buDefaultOfficeMap(),
+      ]);
+      return receipts.map((g) => ({
         id: g.id,
         journal: {
           date: g.receiveDate,
           number: g.number,
           narration: `Purchase From ${g.supplier.name} GRN :${g.number}${g.order?.number ? `, PO:${g.order.number}` : ""}`,
-          officeId: g.officeId,
+          officeId: g.officeId ?? officeByBu.get(g.businessUnitId) ?? null,
           partner: {
             type: "SUPPLIER" as const,
             id: g.supplier.id,
@@ -275,7 +316,8 @@ const SOURCES: SourceDef[] = [
           },
           lines: receiptLines(num(g.totalAmount)),
         },
-      })),
+      }));
+    },
     cancelled: async (posted) =>
       posted.length
         ? (
@@ -289,28 +331,31 @@ const SOURCES: SourceDef[] = [
   {
     type: "PURCHASE_RETURN",
     label: "Purchase returns",
-    pending: async (posted) =>
-      (
-        await db().purchaseReturn.findMany({
+    pending: async (posted) => {
+      const [returns, officeByBu] = await Promise.all([
+        db().purchaseReturn.findMany({
           where: { status: "COMPLETED", ...notIn(posted) },
           select: {
             id: true,
             number: true,
             returnDate: true,
+            businessUnitId: true,
             officeId: true,
             totalAmount: true,
             supplier: { select: { id: true, name: true } },
             receipt: { select: { number: true } },
           },
           take: BATCH,
-        })
-      ).map((r) => ({
+        }),
+        buDefaultOfficeMap(),
+      ]);
+      return returns.map((r) => ({
         id: r.id,
         journal: {
           date: r.returnDate,
           number: r.number,
           narration: `Purchase Return to ${r.supplier.name} Return :${r.number}${r.receipt?.number ? `, GRN:${r.receipt.number}` : ""}`,
-          officeId: r.officeId,
+          officeId: r.officeId ?? officeByBu.get(r.businessUnitId) ?? null,
           partner: {
             type: "SUPPLIER" as const,
             id: r.supplier.id,
@@ -318,7 +363,8 @@ const SOURCES: SourceDef[] = [
           },
           lines: reverse(receiptLines(num(r.totalAmount))),
         },
-      })),
+      }));
+    },
     cancelled: async (posted) =>
       posted.length
         ? (
@@ -332,9 +378,9 @@ const SOURCES: SourceDef[] = [
   {
     type: "SUPPLIER_BILL",
     label: "Supplier bills without goods",
-    pending: async (posted) =>
-      (
-        await db().supplierBill.findMany({
+    pending: async (posted) => {
+      const [bills, officeByBu, openingOffsetId] = await Promise.all([
+        db().supplierBill.findMany({
           where: {
             receiptId: null,
             status: { not: "CANCELLED" },
@@ -342,27 +388,46 @@ const SOURCES: SourceDef[] = [
           },
           select: {
             id: true,
+            businessUnitId: true,
             number: true,
             billDate: true,
             amount: true,
+            remarks: true,
             supplier: { select: { id: true, name: true } },
           },
           take: BATCH,
-        })
-      ).map((b) => ({
-        id: b.id,
-        journal: {
-          date: b.billDate,
-          number: b.number,
-          narration: `Supplier Bill from ${b.supplier.name} Bill :${b.number}`,
-          partner: {
-            type: "SUPPLIER" as const,
-            id: b.supplier.id,
-            name: b.supplier.name,
+        }),
+        buDefaultOfficeMap(),
+        openingPayableOffsetAccountId(),
+      ]);
+      return bills.map((b) => {
+        const amt = Math.round(num(b.amount) * 100) / 100;
+        const lines =
+          isOpeningPayableBill(b) && openingOffsetId
+            ? clean([
+                { accountId: openingOffsetId, debit: amt, credit: 0, narration: "Opening payable offset" },
+                { key: "PAYABLE", debit: 0, credit: amt },
+              ])
+            : billLines(amt);
+        return {
+          id: b.id,
+          journal: {
+            date: b.billDate,
+            number: b.number,
+            narration: isOpeningPayableBill(b)
+              ? `Opening Payable Balance (${b.supplier.name}) Bill :${b.number}`
+              : `Supplier Bill from ${b.supplier.name} Bill :${b.number}`,
+            officeId: officeByBu.get(b.businessUnitId) ?? null,
+            partner: {
+              type: "SUPPLIER" as const,
+              id: b.supplier.id,
+              name: b.supplier.name,
+            },
+            lines,
           },
-          lines: billLines(num(b.amount)),
-        },
-      })),
+        };
+      });
+    },
     cancelled: async (posted) =>
       posted.length
         ? (
@@ -376,12 +441,13 @@ const SOURCES: SourceDef[] = [
   {
     type: "SUPPLIER_PAYMENT",
     label: "Supplier payments",
-    pending: async (posted) =>
-      (
-        await db().supplierPayment.findMany({
+    pending: async (posted) => {
+      const [payments, officeByBu] = await Promise.all([
+        db().supplierPayment.findMany({
           where: { status: "PAID", ...notIn(posted) },
           select: {
             id: true,
+            businessUnitId: true,
             number: true,
             paymentDate: true,
             officeId: true,
@@ -395,8 +461,10 @@ const SOURCES: SourceDef[] = [
             bankAccount: { select: { glAccountId: true } },
           },
           take: BATCH,
-        })
-      ).map((p) => {
+        }),
+        buDefaultOfficeMap(),
+      ]);
+      return payments.map((p) => {
         const refDoc = p.receipt?.number ?? p.bill?.number ?? p.number;
         const trRef = p.referenceNumber ? ` Ref-${p.referenceNumber}` : "";
         return {
@@ -406,7 +474,7 @@ const SOURCES: SourceDef[] = [
             number: p.number,
             voucherPrefix: p.method === "CASH" ? "CP" : "BP",
             narration: `Due Payment for: ${refDoc} (${p.supplier.name})${trRef}`,
-            officeId: p.officeId,
+            officeId: p.officeId ?? officeByBu.get(p.businessUnitId) ?? null,
             partner: {
               type: "SUPPLIER" as const,
               id: p.supplier.id,
@@ -419,7 +487,8 @@ const SOURCES: SourceDef[] = [
             ),
           },
         };
-      }),
+      });
+    },
     cancelled: async (posted) =>
       posted.length
         ? (
@@ -445,6 +514,7 @@ const SOURCES: SourceDef[] = [
             total: true,
             vatAmount: true,
             paymentMethod: true,
+            promotions: true,
             lines: { select: { qty: true, item: { select: { purchasePrice: true, itemType: true } } } },
             warehouse: { select: { officeId: true } },
           },
@@ -456,18 +526,40 @@ const SOURCES: SourceDef[] = [
       return sales.map((s) => {
         // Service items (e.g. restaurant dishes) are sold without stock entries, so skip COGS/Inventory lines for them.
         const stockedLines = s.lines.filter((l) => (l.item.itemType ?? "").trim().toLowerCase() !== "service");
+        const promo = (s.promotions && typeof s.promotions === "object" && !Array.isArray(s.promotions)
+          ? s.promotions
+          : {}) as { netPaymentSplits?: Array<{ method?: string; amount?: number }> };
+        let debitLines: { key: PostingKey; amount: number }[] | undefined;
+        let label = String(s.paymentMethod);
+        if (Array.isArray(promo.netPaymentSplits) && promo.netPaymentSplits.length > 0) {
+          let cashAmt = 0;
+          let bankAmt = 0;
+          let dueAmt = 0;
+          for (const sp of promo.netPaymentSplits) {
+            const amt = num(sp.amount);
+            if (sp.method === "CASH") cashAmt += amt;
+            else if (sp.method === "DUE") dueAmt += amt;
+            else bankAmt += amt;
+          }
+          debitLines = [];
+          if (cashAmt > 0.004) debitLines.push({ key: "CASH", amount: cashAmt });
+          if (bankAmt > 0.004) debitLines.push({ key: "BANK", amount: bankAmt });
+          if (dueAmt > 0.004) debitLines.push({ key: "RECEIVABLE", amount: dueAmt });
+          if (promo.netPaymentSplits.length > 1) label = "SPLIT";
+        }
         return {
           id: s.id,
           journal: {
             date: s.saleDate,
             number: s.number,
-            narration: `POS sale ${s.number} (${s.paymentMethod})`,
+            narration: `POS sale ${s.number} (${label})`,
             officeId: s.warehouse.officeId,
             lines: saleLines({
               total: num(s.total),
               vat: num(s.vatAmount),
               cost: cost(stockedLines),
-              debitKey: s.paymentMethod === "CASH" ? "CASH" : "BANK",
+              debitKey: s.paymentMethod === "CASH" ? "CASH" : s.paymentMethod === "DUE" ? "RECEIVABLE" : "BANK",
+              debitLines,
               revenueKey,
             }),
           },

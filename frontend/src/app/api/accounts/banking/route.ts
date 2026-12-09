@@ -4,19 +4,38 @@ import { apiHandler } from "@/lib/api/handler";
 import { uuidOrNull } from "@/lib/accounting/ids";
 import { nextMonthlyDocNo, resolveOfficeNameById } from "@/lib/doc-serial";
 import type { Actor } from "@/lib/auth/actor";
+import { scopedOfficeIds } from "@/lib/auth/business-unit-scope";
 import { denyUnless } from "@/lib/permissions/require";
 import { bankingFeatureOf } from "@/features/accounts/paths";
 
-async function handleGET() {
+async function handleGET(_request: Request, _context: unknown, actor: Actor) {
   try {
     const prisma = db();
-    const [bankAccounts, chequeBooks, chequeIssues, receivedCheques, facilities] = await Promise.all([
+    const officeIds = await scopedOfficeIds(actor);
+    const officeSet = officeIds ? new Set(officeIds) : null;
+    const [rawBanks, rawBooks, rawIssues, rawReceived, facilities, scopedAccounts] = await Promise.all([
       prisma.bankAccount.findMany({ orderBy: { bankName: "asc" } }),
       prisma.chequeBook.findMany({ orderBy: { createdAt: "desc" } }),
       prisma.chequeIssue.findMany({ orderBy: { issueDate: "desc" } }),
       prisma.receivedCheque.findMany({ orderBy: { receivedDate: "desc" } }),
-      prisma.bankFacility.findMany({ orderBy: { createdAt: "desc" } }),
+      prisma.bankFacility.findMany({
+        where: officeIds ? { officeId: { in: officeIds } } : undefined,
+        orderBy: { createdAt: "desc" },
+      }),
+      officeSet
+        ? prisma.account.findMany({ where: { officeId: { in: [...officeSet] } }, select: { id: true } })
+        : Promise.resolve([]),
     ]);
+
+    const allowedGlIds = new Set(scopedAccounts.map((a) => a.id));
+    const bankAccounts = officeSet
+      ? rawBanks.filter((b) => Boolean(b.glAccountId && allowedGlIds.has(b.glAccountId)))
+      : rawBanks;
+    const allowedBankIds = new Set(bankAccounts.map((b) => b.id));
+    const chequeBooks = officeSet ? rawBooks.filter((c) => c.bankAccountId && allowedBankIds.has(c.bankAccountId)) : rawBooks;
+    const chequeIssues = officeSet ? rawIssues.filter((c) => c.bankAccountId && allowedBankIds.has(c.bankAccountId)) : rawIssues;
+    const allowedBankNames = new Set(bankAccounts.map((b) => b.bankName.toLowerCase()));
+    const receivedCheques = officeSet ? rawReceived.filter((c) => allowedBankNames.has(c.bankName.toLowerCase())) : rawReceived;
 
     return NextResponse.json({
       success: true,

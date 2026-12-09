@@ -23,13 +23,6 @@ export const posSetup: NavLink = {
   keywords: ["pos setup", "discount", "offer", "counter setup", "sales setup", "point redeem", "floor", "table"],
 };
 
-export const posRc: NavLink = {
-  label: "R&C",
-  href: paths.rc,
-  description: "Standard recipe & cost control, ingredient purchase master, batch costing, SOP, and menu engineering summary.",
-  keywords: ["rc", "r&c", "recipe", "costing", "ingredient master", "menu cost", "marinozz", "pantoa"],
-};
-
 export const posReports: NavLink = {
   label: "Reports",
   href: paths.reports,
@@ -100,11 +93,11 @@ export const posWorkspace: Workspace = {
   href: paths.dashboard,
   description: "Point of sale operations, counter & offer setup, recipe & costing (R&C), and retail sales reporting.",
   status: "active",
-  shortcuts: [posDashboard, posTerminal, posSetup, posRc, posReports],
+  shortcuts: [posDashboard, posTerminal, posSetup, posReports],
   cards: [
     {
       label: "",
-      links: [posDashboard, posTerminal, posOrders, posKitchen, posWaiter, posQrMenu, posOwner, posSessions, posSetup, posRc, posReports, posPurchaseReport, posDeleteHistory],
+      links: [posDashboard, posTerminal, posOrders, posKitchen, posWaiter, posQrMenu, posOwner, posSessions, posSetup, posReports, posPurchaseReport, posDeleteHistory],
     },
   ],
 };

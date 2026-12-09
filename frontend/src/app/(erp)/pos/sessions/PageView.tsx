@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Eye, Loader2, Printer, Wallet } from "lucide-react";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { Dialog } from "@/components/ui/dialog";
+import { dhakaToday } from "@/features/pos/lib/dhaka-date";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
@@ -11,11 +12,12 @@ import { posApi } from "@/features/pos/services/pos.api";
 import { posOrdersApi } from "@/features/pos/services/pos-orders.api";
 import type { PosSessionDto } from "@/features/pos/schemas/pos-orders.schema";
 import { PAYMENT_LABELS, type PosCounter } from "@/features/pos/schemas/pos.schema";
+import { printHtmlDocument } from "@/features/pos/lib/pos-print";
 
 const money = (n: number | null | undefined) => (n ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => dhakaToday();
 const controlCls = "h-9 w-full rounded-md border border-line bg-surface px-2.5 text-xs text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20";
 const labelCls = "mb-1 block text-xs font-medium text-ink-muted";
 
@@ -38,7 +40,8 @@ ${Object.entries(s.totals.byMethod).map(([m, v]) => row(PAYMENT_LABELS[m as keyo
 ${row("Discount", money(s.totals.discountTotal))}${row("VAT", money(s.totals.vatTotal))}${row(`Voided (${s.totals.voidCount})`, money(s.totals.voidTotal))}
 ${row(`Open orders (${s.totals.openOrders})`, money(s.totals.openOrdersTotal))}
 <tr class="b"><td>Opening cash</td><td style="text-align:right">${money(s.openingCash)}</td></tr>
-${row("Expected cash", money(s.expectedCash ?? s.openingCash + s.totals.byMethod.CASH))}${row("Counted cash", s.closingCash === null ? "—" : money(s.closingCash))}
+${s.totals.cashIn ? row("Cash In (+)", money(s.totals.cashIn)) : ""}${s.totals.cashOut ? row("Cash Out (−)", money(s.totals.cashOut)) : ""}${s.totals.dueCashCollected ? row("Due Cash Collected (+)", money(s.totals.dueCashCollected)) : ""}
+${row("Expected cash", money(s.expectedCash ?? s.openingCash + s.totals.byMethod.CASH + (s.totals.cashIn ?? 0) - (s.totals.cashOut ?? 0) + (s.totals.dueCashCollected ?? 0)))}${row("Counted cash", s.closingCash === null ? "—" : money(s.closingCash))}
 <tr class="b"><td>Variance</td><td style="text-align:right">${s.variance === null ? "—" : money(s.variance)}</td></tr></table>
 ${s.closingNote ? `<p style="margin-top:8px">${esc(s.closingNote)}</p>` : ""}</body></html>`;
 }
@@ -94,15 +97,7 @@ export default function CashSessionsPage() {
   }
 
   function print(s: PosSessionDto) {
-    const w = window.open("", "_blank", "width=420,height=640");
-    if (!w) {
-      toast.error("Allow pop-ups to print the report.");
-      return;
-    }
-    w.document.write(zReportHtml(s));
-    w.document.close();
-    w.focus();
-    w.print();
+    printHtmlDocument(zReportHtml(s));
   }
 
   return (
@@ -296,9 +291,17 @@ export default function CashSessionsPage() {
                 <tr className="font-semibold">
                   <td className="py-1.5">Opening cash → expected cash</td>
                   <td className="py-1.5 text-right tabular-nums">
-                    {money(detail.openingCash)} → {money(detail.expectedCash ?? detail.openingCash + detail.totals.byMethod.CASH)}
+                    {money(detail.openingCash)} → {money(detail.expectedCash ?? detail.openingCash + detail.totals.byMethod.CASH + (detail.totals.cashIn ?? 0) - (detail.totals.cashOut ?? 0) + (detail.totals.dueCashCollected ?? 0))}
                   </td>
                 </tr>
+                {(detail.totals.cashIn || detail.totals.cashOut) ? (
+                  <tr>
+                    <td className="py-1.5 pl-3 text-ink-muted">Drawer movements (+In / −Out)</td>
+                    <td className="py-1.5 text-right tabular-nums">
+                      +{money(detail.totals.cashIn ?? 0)} / −{money(detail.totals.cashOut ?? 0)}
+                    </td>
+                  </tr>
+                ) : null}
                 <tr className="font-semibold">
                   <td className="py-1.5">Counted cash / variance</td>
                   <td className={cn("py-1.5 text-right tabular-nums", varianceTone(detail.variance))}>

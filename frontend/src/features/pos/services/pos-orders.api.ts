@@ -1,7 +1,7 @@
 import { apiRequest } from "@/lib/api/client";
 import type { DisplayLink } from "../schemas/pos-display.schema";
 import type { PosOrderDto, PosOrderType, PosSessionDto, PosTableStatus, PosTicketDto, PosTicketStatus } from "../schemas/pos-orders.schema";
-import type { PosPaymentMethod, PosSale } from "../schemas/pos.schema";
+import type { PosPaymentMethod, PosPaymentSplit, PosSale } from "../schemas/pos.schema";
 
 const qs = (q: Record<string, string | number | undefined>) => {
   const p = new URLSearchParams();
@@ -44,11 +44,14 @@ export interface BillOrderPayload {
   vatPercent: number;
   paymentMethod: PosPaymentMethod;
   paidAmount: number;
+  paymentSplits?: PosPaymentSplit[];
   voucherCode?: string | null;
   redeemPoints?: number;
   redeemOtp?: string | null;
   customerName?: string | null;
   customerMobile?: string | null;
+  managerPin?: string | null;
+  splitLines?: { lineId: string; qty: number }[];
 }
 
 export const posOrdersApi = {
@@ -59,6 +62,38 @@ export const posOrdersApi = {
     apiRequest<PosSessionDto>("/api/pos/terminal/session", { method: "POST", body: JSON.stringify(input), headers: deviceHeaders(deviceToken) }),
   closeSession: (input: { counterId: string; closingCash: number; closingNote?: string }, deviceToken?: string | null) =>
     apiRequest<PosSessionDto>("/api/pos/terminal/session/close", { method: "POST", body: JSON.stringify(input), headers: deviceHeaders(deviceToken) }),
+  recordSessionCash: (input: { counterId: string; type: "CASH_IN" | "CASH_OUT"; amount: number; reason: string }, deviceToken?: string | null) =>
+    apiRequest<PosSessionDto>("/api/pos/terminal/session/cash", { method: "POST", body: JSON.stringify(input), headers: deviceHeaders(deviceToken) }),
+  bootstrap: (counterId: string) =>
+    apiRequest<{
+      session: PosSessionDto | null;
+      catalog: import("./pos.api").CatalogItem[];
+      tables: import("../schemas/pos.schema").PosTable[];
+      orders: PosOrderDto[];
+      tickets: PosTicketDto[];
+      floor: PosTableStatus[];
+      sales: PosSale[];
+      config: import("../schemas/pos-orders.schema").PosRuntimeConfig;
+      dueCustomers: import("../schemas/pos-orders.schema").PosDueCustomerDto[];
+    }>(`/api/pos/terminal/bootstrap${qs({ counterId })}`),
+  live: (counterId: string) =>
+    apiRequest<{
+      session: PosSessionDto | null;
+      orders: PosOrderDto[];
+      tickets: PosTicketDto[];
+      floor: PosTableStatus[];
+      sales: PosSale[];
+      config: import("../schemas/pos-orders.schema").PosRuntimeConfig;
+      dueCustomers: import("../schemas/pos-orders.schema").PosDueCustomerDto[];
+    }>(`/api/pos/terminal/live${qs({ counterId })}`),
+  collectDue: (
+    input: { counterId: string; customerMobile: string; customerName?: string; amount: number; method: "CASH" | "CARD" | "MFS"; note?: string },
+    deviceToken?: string | null,
+  ) =>
+    apiRequest<{ session: PosSessionDto | null; dueCustomers: import("../schemas/pos-orders.schema").PosDueCustomerDto[] }>(
+      "/api/pos/terminal/due/collect",
+      { method: "POST", body: JSON.stringify(input), headers: deviceHeaders(deviceToken) },
+    ),
   floor: (counterId: string) => apiRequest<PosTableStatus[]>(`/api/pos/terminal/floor${qs({ counterId })}`),
   orders: (q: { counterId?: string; status?: string; from?: string }) => apiRequest<PosOrderDto[]>(`/api/pos/terminal/orders${qs(q)}`),
   order: (id: string) => apiRequest<PosOrderDto>(`/api/pos/terminal/orders/${id}`),
@@ -72,8 +107,8 @@ export const posOrdersApi = {
       body: JSON.stringify(input),
       headers: deviceHeaders(deviceToken),
     }),
-  cancelOrder: (id: string, reason: string) =>
-    apiRequest<PosOrderDto>(`/api/pos/terminal/orders/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason }) }),
+  cancelOrder: (id: string, reason: string, managerPin?: string | null) =>
+    apiRequest<PosOrderDto>(`/api/pos/terminal/orders/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason, managerPin: managerPin || undefined }) }),
   tickets: (q: { counterId?: string; status?: string; sinceHours?: number }) => apiRequest<PosTicketDto[]>(`/api/pos/terminal/kitchen${qs(q)}`),
   setTicketStatus: (id: string, status: PosTicketStatus) =>
     apiRequest<PosTicketDto>(`/api/pos/terminal/kitchen/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),

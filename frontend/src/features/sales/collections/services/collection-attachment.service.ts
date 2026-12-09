@@ -3,7 +3,7 @@ import { validateAttachment, type UploadedFile } from "@/features/configuration/
 import { notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
-import { assertCustomerInArea } from "../../lib/scope";
+import { assertBusinessUnitAccess, assertCustomerInArea } from "../../lib/scope";
 import { getStorage } from "@/lib/storage";
 import type { CollectionAttachment } from "../schemas/collection.schema";
 
@@ -16,9 +16,10 @@ const sanitizeFileName = (name: string) =>
   (name.replace(/[\u0000-\u001f\u007f"\\/]/g, "_").trim() || "attachment").slice(0, 255);
 
 async function requireCollection(actor: Actor, collectionId: string) {
-  const collection = await db().salesCollection.findUnique({ where: { id: collectionId }, select: { customerId: true, businessUnit: { select: { companyId: true } } } });
+  const collection = await db().salesCollection.findUnique({ where: { id: collectionId }, select: { customerId: true, businessUnitId: true, businessUnit: { select: { companyId: true } } } });
   if (!collection) throw notFound("Collection");
   assertCompanyAccess(actor, collection.businessUnit.companyId, "Collection");
+  await assertBusinessUnitAccess(actor, collection.businessUnitId, "Collection");
   await assertCustomerInArea(actor, collection.customerId, "Collection");
 }
 

@@ -6,6 +6,7 @@ import { SalesSetupSection } from "./sales-setup";
 import { PointRedeemOtpSection } from "./point-redeem-otp";
 import { CounterSetupSection } from "./counter-setup";
 import { DiscountOfferSection } from "./discount-offer";
+import { WorldPosSetupSection } from "./world-pos-setup";
 import { PosBusinessUnitPicker, PosSetupProvider, usePosSetupList } from "@/features/pos/components/pos-setup-store";
 import {
   ArrowLeft,
@@ -26,7 +27,8 @@ type SetupSection =
   | "COUNTER_SETUP"
   | "SALES_SETUP"
   | "POINT_REDEEM_OTP"
-  | "FLOOR_TABLE_SETUP";
+  | "FLOOR_TABLE_SETUP"
+  | "WORLD_POS_SETUP";
 
 interface FloorRecord {
   id: string;
@@ -147,6 +149,7 @@ const SETUP_CARDS: Array<{
   { id: "SALES_SETUP", label: "Sales Setup", Icon: SalesSetupIcon },
   { id: "POINT_REDEEM_OTP", label: "Point Redeem OTP", Icon: PointRedeemIcon },
   { id: "FLOOR_TABLE_SETUP", label: "Floor & Table Setup", Icon: CounterSetupIcon },
+  { id: "WORLD_POS_SETUP", label: "Recipes, PIN & Mushak 6.3", Icon: SalesSetupIcon },
 ];
 
 function PosSetupContent() {
@@ -158,7 +161,8 @@ function PosSetupContent() {
     rawSection === "COUNTER_SETUP" ||
     rawSection === "SALES_SETUP" ||
     rawSection === "POINT_REDEEM_OTP" ||
-    rawSection === "FLOOR_TABLE_SETUP"
+    rawSection === "FLOOR_TABLE_SETUP" ||
+    rawSection === "WORLD_POS_SETUP"
       ? rawSection
       : null;
 
@@ -537,6 +541,10 @@ function PosSetupContent() {
 
   if (activeSection === "COUNTER_SETUP") {
     return <CounterSetupSection onBack={handleBackToHub} />;
+  }
+
+  if (activeSection === "WORLD_POS_SETUP") {
+    return <WorldPosSetupSection onBack={handleBackToHub} />;
   }
 
   // --- FLOOR & TABLE SETUP FULL VIEW ---

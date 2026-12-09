@@ -15,6 +15,7 @@ import {
   Paperclip,
 } from "lucide-react";
 import { PosBusinessUnitPicker, usePosSetupItems, usePosSetupList } from "@/features/pos/components/pos-setup-store";
+import { printPosGiftVouchers } from "@/features/pos/lib/pos-print";
 
 export type DiscountOfferTab =
   | "SPECIAL_DISCOUNT"
@@ -2880,7 +2881,10 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
           <div className="flex items-center justify-end gap-3 flex-wrap">
             <button
               type="button"
-              onClick={() => showToast("Exporting Print/PDF")}
+              onClick={() => {
+                if (vouchers.length === 0) return showToast("No vouchers to print");
+                printPosGiftVouchers(vouchers);
+              }}
               className="h-8 px-3 rounded border border-blue-600 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
             >
               <Printer className="size-3.5" />
@@ -2888,7 +2892,20 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
             </button>
             <button
               type="button"
-              onClick={() => showToast("Exporting Excel")}
+              onClick={() => {
+                if (vouchers.length === 0) return showToast("No vouchers to export");
+                const cols = ["Voucher Type", "Outlet", "Customer Group", "Customer", "Activation Date", "Expiry Date", "Voucher Code", "Amount", "Min Sales", "Status"];
+                const escCsv = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+                const csv = [cols.join(","), ...vouchers.map((r) => [r.voucherType, r.outlet, r.customerGroup, r.customer, r.activationDate, r.expiryDate, r.voucherCode, r.amount, r.minSalesAmount, r.status].map(escCsv).join(","))].join("\n");
+                const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "pos-vouchers.csv";
+                a.click();
+                URL.revokeObjectURL(url);
+                showToast("Exported pos-vouchers.csv");
+              }}
               className="h-8 px-3 rounded border border-emerald-600 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
             >
               <FileSpreadsheet className="size-3.5" />
@@ -2939,17 +2956,30 @@ export function DiscountOfferSection({ onBack }: DiscountOfferSectionProps) {
                       </span>
                     </td>
                     <td className="p-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const updated = vouchers.filter((x) => x.id !== row.id);
-                          saveVouchers(updated);
-                          showToast("Voucher removed");
-                        }}
-                        className="p-1 text-rose-500 hover:text-rose-700 transition"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => printPosGiftVouchers([row])}
+                          title={`Print voucher ${row.voucherCode}`}
+                          aria-label={`Print voucher ${row.voucherCode}`}
+                          className="p-1 text-blue-600 hover:text-blue-800 transition cursor-pointer"
+                        >
+                          <Printer className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = vouchers.filter((x) => x.id !== row.id);
+                            saveVouchers(updated);
+                            showToast("Voucher removed");
+                          }}
+                          title="Delete voucher"
+                          aria-label={`Delete voucher ${row.voucherCode}`}
+                          className="p-1 text-rose-500 hover:text-rose-700 transition cursor-pointer"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

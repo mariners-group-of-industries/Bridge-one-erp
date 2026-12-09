@@ -4,7 +4,8 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { fromDbDate, toDbDate } from "@/features/sales/lib/dates";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
-import { PAYMENT_LABELS, type PosAppliedPromotion, type PosPaymentMethod } from "../schemas/pos.schema";
+import { type PosAppliedPromotion } from "../schemas/pos.schema";
+import { formatSalePaymentLabel, saleMethodBreakdown } from "../lib/payment-splits";
 import { LOG_TYPE_LABELS } from "./pos-activity.service";
 
 /**
@@ -57,6 +58,9 @@ export const REPORT_TYPES: Record<PosReportTab, { id: string; label: string }[]>
     { id: "ITEM_PERFORMANCE", label: "Item Performance Analytics" },
     { id: "CUSTOMER_SLAB", label: "Sales Contribution by Customer Slab" },
     { id: "SERVICE_ORDER", label: "Service Order Report" },
+    { id: "FOOD_COST_MARGIN", label: "Dish Recipe Food Cost & Margin" },
+    { id: "CHANNEL_PERFORMANCE", label: "Order Channel & Delivery Commission" },
+    { id: "WAITER_PERFORMANCE", label: "Waiter & Staff Performance" },
     { id: "INVOICE", label: "Invoice Report" },
   ],
   INVENTORY_REPORT: [
@@ -198,6 +202,8 @@ interface StoredPromotions {
   pointsAmount?: number;
   pointsEarned?: number;
   amountDue?: number;
+  orderType?: string;
+  recipeCost?: number;
   exemptItemIds?: string[];
 }
 const promoOf = (s: Sale): StoredPromotions => (s.promotions && typeof s.promotions === "object" && !Array.isArray(s.promotions) ? (s.promotions as StoredPromotions) : {});
@@ -213,7 +219,7 @@ function categoryPath(item: Line["item"]) {
 const customerKey = (s: Sale) => (s.customerMobile?.trim() || s.customerName?.trim() || "").toLowerCase();
 const customerLabel = (s: Sale) => [s.customerName?.trim(), s.customerMobile?.trim()].filter(Boolean).join(" · ") || "Walk-in";
 const outletOf = (s: Sale) => s.counter.warehouse.office.name;
-const paidBy = (s: Sale) => PAYMENT_LABELS[s.paymentMethod as PosPaymentMethod] ?? s.paymentMethod;
+const paidBy = (s: Sale) => formatSalePaymentLabel(s);
 
 /** VAT of one line: the sale's VAT shared by line amount, none on VAT-discounted lines. */
 function lineVat(s: Sale, l: Line): number {
@@ -470,22 +476,25 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
       const g = groupBy(
         await ctx.completed(),
         (s) => `${dhaka(s.soldAt).date}|${s.counter.name}|${s.createdBy}`,
-        () => ({ date: "", counter: "", cashier: "", invoices: 0, CASH: 0, CARD: 0, MFS: 0, VOUCHER: 0, total: 0 }),
+        () => ({ date: "", counter: "", cashier: "", invoices: 0, CASH: 0, CARD: 0, MFS: 0, VOUCHER: 0, DUE: 0, total: 0 }),
         (a, s) => {
           const p = promoOf(s);
-          const collected = p.amountDue === undefined ? num(s.total) : num(p.amountDue);
           a.date = dhaka(s.soldAt).date;
           a.counter = s.counter.name;
           a.cashier = s.createdBy;
           a.invoices += 1;
-          a[s.paymentMethod as "CASH" | "CARD" | "MFS" | "VOUCHER"] += collected;
-          a.VOUCHER += num(p.voucherAmount) + num(p.pointsAmount);
+          const b = saleMethodBreakdown(s);
+          a.CASH += b.CASH;
+          a.CARD += b.CARD;
+          a.MFS += b.MFS;
+          a.VOUCHER += b.VOUCHER + num(p.voucherAmount) + num(p.pointsAmount);
+          a.DUE += b.DUE;
           a.total += num(s.total);
         },
       );
       return result(
-        [col("date", "Date"), col("counter", "Counter"), col("cashier", "Cashier"), col("invoices", "Invoices", "number"), col("CASH", "Cash to Declare", "money"), col("CARD", "Card", "money"), col("MFS", "MFS", "money"), col("VOUCHER", "Voucher / Points", "money"), col("total", "Bill Total", "money")],
-        [...g.values()].map((a) => ({ ...a, CASH: r2(a.CASH), CARD: r2(a.CARD), MFS: r2(a.MFS), VOUCHER: r2(a.VOUCHER), total: r2(a.total) })),
+        [col("date", "Date"), col("counter", "Counter"), col("cashier", "Cashier"), col("invoices", "Invoices", "number"), col("CASH", "Cash to Declare", "money"), col("CARD", "Card", "money"), col("MFS", "MFS", "money"), col("VOUCHER", "Voucher / Points", "money"), col("DUE", "Due / Credit", "money"), col("total", "Bill Total", "money")],
+        [...g.values()].map((a) => ({ ...a, CASH: r2(a.CASH), CARD: r2(a.CARD), MFS: r2(a.MFS), VOUCHER: r2(a.VOUCHER), DUE: r2(a.DUE), total: r2(a.total) })),
         "What each cashier collected per day and counter: the cash column is what the cash drawer should hold.",
       );
     }
@@ -605,17 +614,16 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
             return;
           }
           const p = promoOf(s);
-          const collected = p.amountDue === undefined ? num(s.total) : num(p.amountDue);
           a.invoices += 1;
           a.gross += num(s.subtotal) + s.lines.reduce((t, l) => t + num(l.discount), 0);
           a.discount += num(s.discount) + s.lines.reduce((t, l) => t + num(l.discount), 0);
           a.vat += num(s.vatAmount);
           a.total += num(s.total);
-          if (s.paymentMethod === "CASH") a.cash += collected;
-          else if (s.paymentMethod === "CARD") a.card += collected;
-          else if (s.paymentMethod === "MFS") a.mfs += collected;
-          else a.voucher += collected;
-          a.voucher += num(p.voucherAmount) + num(p.pointsAmount);
+          const b = saleMethodBreakdown(s);
+          a.cash += b.CASH;
+          a.card += b.CARD;
+          a.mfs += b.MFS;
+          a.voucher += b.VOUCHER + num(p.voucherAmount) + num(p.pointsAmount);
         },
       );
       return result(
@@ -657,6 +665,165 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
         [col("date", "Date"), col("number", "Invoice"), col("table", "Table"), col("counter", "Counter"), col("customer", "Customer"), col("waiter", "Served By"), col("qty", "Items", "number"), col("amount", "Amount", "money")],
         sales.map((s) => ({ date: dhaka(s.soldAt).time, number: s.number, table: s.tableRef ?? "", counter: s.counter.name, customer: customerLabel(s), waiter: s.createdBy, qty: r3(s.lines.reduce((t, l) => t + num(l.qty), 0)), amount: num(s.total) })),
         "Table-service sales (sales with a table).",
+      );
+    }
+    case "FOOD_COST_MARGIN": {
+      const [sales, recipes, allItems] = await Promise.all([
+        ctx.completed(),
+        ctx.setupRecords("RECIPE"),
+        db().item.findMany({ where: { businessUnitId: { in: ctx.unitIds } }, select: { id: true, purchasePrice: true } }),
+      ]);
+      const ingPrice = new Map(allItems.map((i) => [i.id, num(i.purchasePrice)]));
+      const dishUnitCost = new Map<string, number>();
+      for (const r of recipes) {
+        const d = (r.data ?? {}) as Record<string, unknown>;
+        if (String(d.status ?? "Active").toLowerCase() === "inactive") continue;
+        const dishId = typeof d.dishItemId === "string" ? d.dishItemId : "";
+        const ings = Array.isArray(d.ingredients) ? d.ingredients : [];
+        if (!dishId) continue;
+        let cost = 0;
+        for (const x of ings) {
+          if (!x || typeof x !== "object") continue;
+          const row = x as { itemId?: unknown; qty?: unknown; unitCost?: unknown };
+          const id = typeof row.itemId === "string" ? row.itemId : "";
+          const qty = num(row.qty);
+          cost += qty * (ingPrice.get(id) ?? num(row.unitCost));
+        }
+        dishUnitCost.set(dishId, r2(cost));
+      }
+      const g = new Map<string, { code: string; name: string; category: string; qty: number; net: number; cost: number }>();
+      for (const s of sales) {
+        for (const l of s.lines) {
+          const cur = g.get(l.itemId) ?? {
+            code: l.item.code,
+            name: l.item.name,
+            category: categoryPath(l.item).category,
+            qty: 0,
+            net: 0,
+            cost: 0,
+          };
+          const q = num(l.qty);
+          const unitCost = dishUnitCost.get(l.itemId) ?? num(l.item.purchasePrice);
+          cur.qty += q;
+          cur.net += num(l.amount) - lineBillDiscount(s, l);
+          cur.cost += q * unitCost;
+          g.set(l.itemId, cur);
+        }
+      }
+      const rows = [...g.values()]
+        .map((a) => {
+          const profit = r2(a.net - a.cost);
+          return {
+            code: a.code,
+            name: a.name,
+            category: a.category,
+            qty: r3(a.qty),
+            sales: r2(a.net),
+            cost: r2(a.cost),
+            profit,
+            foodCostPct: pct(a.cost, a.net),
+            marginPct: pct(profit, a.net),
+          };
+        })
+        .sort((a, b) => b.profit - a.profit);
+      return result(
+        [
+          col("code", "Code"),
+          col("name", "Dish"),
+          col("category", "Category"),
+          col("qty", "Qty Sold", "number"),
+          col("sales", "Net Sales", "money"),
+          col("cost", "Recipe Cost", "money"),
+          col("profit", "Gross Profit", "money"),
+          col("foodCostPct", "Food Cost %", "percent", true),
+          col("marginPct", "Margin %", "percent", true),
+        ],
+        rows,
+        "Calculated from POS Setup › Dish Recipes when configured, otherwise item purchase price.",
+      );
+    }
+    case "CHANNEL_PERFORMANCE": {
+      const [sales, cfgs] = await Promise.all([ctx.completed(), ctx.setupRecords("POS_CONFIG")]);
+      const cfg = (cfgs[0] ?? {}) as { foodpandaCommissionPct?: number; pathaoCommissionPct?: number };
+      const fpPct = Math.max(0, Math.min(100, num(cfg.foodpandaCommissionPct ?? 22)));
+      const ptPct = Math.max(0, Math.min(100, num(cfg.pathaoCommissionPct ?? 18)));
+      const labelOf = (ot: string) =>
+        ({ DINE_IN: "Dine in", PICKUP: "Pick up", DELIVERY: "Own Delivery", FOODPANDA: "Foodpanda", PATHAO: "Pathao Food" }[ot] ?? ot);
+      const detect = (s: Sale) => {
+        const p = promoOf(s).orderType;
+        if (p) return p;
+        const ref = (s.tableRef ?? "").toLowerCase();
+        if (ref.includes("foodpanda")) return "FOODPANDA";
+        if (ref.includes("pathao")) return "PATHAO";
+        if (ref.includes("delivery")) return "DELIVERY";
+        if (ref.includes("pick")) return "PICKUP";
+        return "DINE_IN";
+      };
+      const g = new Map<string, { channel: string; bills: number; gross: number; commission: number; net: number }>();
+      for (const s of sales) {
+        const ot = detect(s);
+        const cur = g.get(ot) ?? { channel: labelOf(ot), bills: 0, gross: 0, commission: 0, net: 0 };
+        const total = num(s.total);
+        const rate = ot === "FOODPANDA" ? fpPct : ot === "PATHAO" ? ptPct : 0;
+        const comm = r2((total * rate) / 100);
+        cur.bills += 1;
+        cur.gross += total;
+        cur.commission += comm;
+        cur.net += total - comm;
+        g.set(ot, cur);
+      }
+      return result(
+        [
+          col("channel", "Order Channel"),
+          col("bills", "Bills", "number"),
+          col("gross", "Gross Sales", "money"),
+          col("commission", "Platform Commission", "money"),
+          col("net", "Net Revenue", "money"),
+        ],
+        [...g.values()].map((r) => ({ ...r, gross: r2(r.gross), commission: r2(r.commission), net: r2(r.net) })).sort((a, b) => b.gross - a.gross),
+      );
+    }
+    case "WAITER_PERFORMANCE": {
+      const fromAt = new Date(`${ctx.q.from}T00:00:00`);
+      const toAt = new Date(`${ctx.q.to}T23:59:59.999`);
+      const [orders, sales] = await Promise.all([
+        db().posOrder.findMany({
+          where: {
+            businessUnitId: { in: ctx.unitIds },
+            ...(ctx.q.counterId ? { counterId: ctx.q.counterId } : {}),
+            createdAt: { gte: fromAt, lte: toAt },
+          },
+          select: { id: true, createdBy: true, status: true, saleId: true, tickets: { select: { id: true } } },
+        }),
+        ctx.completed(),
+      ]);
+      const saleById = new Map(sales.map((s) => [s.id, num(s.total)]));
+      const staff = new Map<string, { staff: string; orders: number; kots: number; billed: number; sales: number }>();
+      for (const o of orders) {
+        const who = o.createdBy || "Staff";
+        const cur = staff.get(who) ?? { staff: who, orders: 0, kots: 0, billed: 0, sales: 0 };
+        if (o.status !== "CANCELLED") {
+          cur.orders += 1;
+          cur.kots += o.tickets.length;
+        }
+        if (o.saleId && saleById.has(o.saleId)) {
+          cur.billed += 1;
+          cur.sales += saleById.get(o.saleId) ?? 0;
+        }
+        staff.set(who, cur);
+      }
+      return result(
+        [
+          col("staff", "Waiter / Staff"),
+          col("orders", "Orders Taken", "number"),
+          col("kots", "KOTs Sent", "number"),
+          col("billed", "Billed Orders", "number"),
+          col("sales", "Total Sales", "money"),
+          col("avgTicket", "Avg Ticket", "money", true),
+        ],
+        [...staff.values()]
+          .map((r) => ({ ...r, sales: r2(r.sales), avgTicket: r.billed > 0 ? r2(r.sales / r.billed) : 0 }))
+          .sort((a, b) => b.sales - a.sales),
       );
     }
     case "INVOICE": {

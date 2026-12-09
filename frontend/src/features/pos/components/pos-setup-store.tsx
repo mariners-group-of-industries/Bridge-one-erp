@@ -116,11 +116,11 @@ export type PosSetupListKind =
   | "VAT_SETUP"
   | "SALES_TARGET"
   | "RETURN_POLICY"
-  | "RC_INGREDIENT"
-  | "RC_RECIPE";
+  | "RECIPE"
+  | "POS_CONFIG";
 
 const listUrl = (kind: PosSetupListKind, unitId: string) =>
-  `/api/pos/${kind.startsWith("RC_") ? "rc" : "setup"}/records/${kind.toLowerCase().replace(/_/g, "-")}?businessUnitId=${encodeURIComponent(unitId)}`;
+  `/api/pos/setup/records/${kind.toLowerCase().replace(/_/g, "-")}?businessUnitId=${encodeURIComponent(unitId)}`;
 
 export interface PosSetupList<T> {
   items: T[];

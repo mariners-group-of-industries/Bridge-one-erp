@@ -3,7 +3,7 @@ import { validateAttachment, type UploadedFile } from "@/features/configuration/
 import { notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
-import { assertCustomerInArea } from "../../lib/scope";
+import { assertBusinessUnitAccess, assertCustomerInArea } from "../../lib/scope";
 import { getStorage } from "@/lib/storage";
 import type { OrderAttachment } from "../schemas/order.schema";
 
@@ -16,9 +16,10 @@ const sanitizeFileName = (name: string) =>
   (name.replace(/[\u0000-\u001f\u007f"\\/]/g, "_").trim() || "attachment").slice(0, 255);
 
 async function requireOrder(actor: Actor, orderId: string) {
-  const order = await db().salesOrder.findUnique({ where: { id: orderId }, select: { customerId: true, businessUnit: { select: { companyId: true } } } });
+  const order = await db().salesOrder.findUnique({ where: { id: orderId }, select: { customerId: true, businessUnitId: true, businessUnit: { select: { companyId: true } } } });
   if (!order) throw notFound("Sales order");
   assertCompanyAccess(actor, order.businessUnit.companyId, "Sales order");
+  await assertBusinessUnitAccess(actor, order.businessUnitId, "Sales order");
   await assertCustomerInArea(actor, order.customerId, "Sales order");
 }
 

@@ -5,7 +5,7 @@ import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { customerLedger } from "../../lib/receivables";
-import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
 import { companyDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
@@ -182,6 +182,7 @@ async function loadOrderForAccess(actor: Actor, orderId: string) {
   });
   if (!order) throw notFound("Sales order");
   assertCompanyAccess(actor, order.businessUnit.companyId, "Sales order");
+  await assertBusinessUnitAccess(actor, order.businessUnitId, "Sales order");
   await assertCustomerInArea(actor, order.customerId, "Sales order");
   return order;
 }
@@ -633,6 +634,7 @@ async function loadDelivery(actor: Actor, id: string): Promise<DeliveryRecord> {
   const record = await db().salesDelivery.findUnique({ where: { id }, include: detailInclude });
   if (!record || !record.officeId) throw notFound("Delivery");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Delivery");
+  await assertBusinessUnitAccess(actor, record.businessUnitId, "Delivery");
   await assertCustomerInArea(actor, record.customerId, "Delivery");
   return record;
 }

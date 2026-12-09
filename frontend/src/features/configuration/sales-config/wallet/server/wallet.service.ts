@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { validateAttachment, type UploadedFile } from "@/features/configuration/entity-master-data/supplier/server/supplier.service";
 import { Prisma } from "@/generated/prisma/client";
 import { badRequest, conflict, notFound } from "@/lib/api/errors";
+import { assertBusinessUnitAccess } from "@/features/sales/lib/scope";
 import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { getStorage } from "@/lib/storage";
@@ -21,12 +22,14 @@ async function assertUnit(actor: Actor, businessUnitId: string) {
   const unit = await db().businessUnit.findUnique({ where: { id: businessUnitId }, select: { companyId: true } });
   if (!unit) throw notFound("Business unit");
   assertCompanyAccess(actor, unit.companyId, "Business unit");
+  await assertBusinessUnitAccess(actor, businessUnitId, "Business unit");
 }
 
 async function loadWallet(actor: Actor, id: string) {
   const wallet = await db().salesWallet.findUnique({ where: { id }, include: { businessUnit: { select: { companyId: true } } } });
   if (!wallet) throw notFound("Wallet");
   assertCompanyAccess(actor, wallet.businessUnit.companyId, "Wallet");
+  await assertBusinessUnitAccess(actor, wallet.businessUnitId, "Wallet");
   return wallet;
 }
 

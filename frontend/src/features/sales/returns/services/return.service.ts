@@ -7,7 +7,7 @@ import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { assertStockAvailable, lockWarehouse, requireWarehouse } from "../../deliveries/services/stock.service";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
 import { companyDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
@@ -172,6 +172,7 @@ export async function getDeliveryForReturn(actor: Actor, deliveryId: string, edi
   });
   if (!delivery || !delivery.officeId || !delivery.office) throw notFound("Delivery");
   assertCompanyAccess(actor, delivery.businessUnit.companyId, "Delivery");
+  await assertBusinessUnitAccess(actor, delivery.businessUnitId, "Delivery");
   await assertCustomerInArea(actor, delivery.customerId, "Delivery");
   if (delivery.status !== "SUBMITTED") throw conflict("This delivery was deleted and cannot be returned.");
 
@@ -418,6 +419,7 @@ async function loadReturn(actor: Actor, id: string): Promise<ReturnRecord> {
   const record = await db().salesReturn.findUnique({ where: { id }, include: detailInclude });
   if (!record) throw notFound("Sales return");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Sales return");
+  await assertBusinessUnitAccess(actor, record.businessUnitId, "Sales return");
   await assertCustomerInArea(actor, record.customerId, "Sales return");
   return record;
 }

@@ -304,6 +304,7 @@ export interface MenuItemRow {
   name: string;
   uom: string;
   rate: number;
+  imageUrl: string;
 }
 
 /** One row per item the POS sells: code MZ-F011-1 = food menu no. 11, first size. */
@@ -312,10 +313,11 @@ export function menuRows(menu: Section[] = MARINOZZ_MENU): MenuItemRow[] {
   for (const s of menu) {
     for (const d of s.dishes) {
       const base = `MZ-${s.book}${String(d.no).padStart(3, "0")}`;
+      const imageUrl = `/menu-images/${base.toLowerCase()}.jpg`;
       if (typeof d.price === "number") {
-        rows.push({ category: s.category, code: base, name: d.portion ? `${d.name} (${d.portion})` : d.name, uom: s.uom, rate: d.price });
+        rows.push({ category: s.category, code: base, name: d.portion ? `${d.name} (${d.portion})` : d.name, uom: s.uom, rate: d.price, imageUrl });
       } else {
-        d.price.forEach(([label, rate], i) => rows.push({ category: s.category, code: `${base}-${i + 1}`, name: `${d.name} (${label})`, uom: s.uom, rate }));
+        d.price.forEach(([label, rate], i) => rows.push({ category: s.category, code: `${base}-${i + 1}`, name: `${d.name} (${label})`, uom: s.uom, rate, imageUrl }));
       }
     }
   }
@@ -349,14 +351,14 @@ export async function importMarinozzMenu(log: (line: string) => void = () => {},
   for (const r of rows) {
     const existing = await prisma.item.findUnique({
       where: { businessUnitId_code: { businessUnitId: unit.id, code: r.code } },
-      select: { id: true, name: true, salesRate: true, categoryId: true, uom: true },
+      select: { id: true, name: true, salesRate: true, categoryId: true, uom: true, imageUrl: true },
     });
-    const data = { name: r.name, uom: r.uom, salesRate: r.rate, vatPercent: 5, categoryId: categoryId.get(r.category) ?? null, itemType: "Service", isActive: true };
+    const data = { name: r.name, uom: r.uom, salesRate: r.rate, vatPercent: 5, categoryId: categoryId.get(r.category) ?? null, itemType: "Service", imageUrl: r.imageUrl, isActive: true };
     if (!existing) {
       await prisma.item.create({ data: { ...data, businessUnitId: unit.id, code: r.code } });
       summary.itemsCreated += 1;
       log(`+ ${r.code}  ${r.name}  ${r.rate}`);
-    } else if (existing.name !== r.name || Number(existing.salesRate) !== r.rate || existing.categoryId !== data.categoryId || existing.uom !== r.uom) {
+    } else if (existing.name !== r.name || Number(existing.salesRate) !== r.rate || existing.categoryId !== data.categoryId || existing.uom !== r.uom || existing.imageUrl !== data.imageUrl) {
       await prisma.item.update({ where: { id: existing.id }, data });
       summary.itemsUpdated += 1;
       log(`~ ${r.code}  ${r.name}  ${r.rate}`);

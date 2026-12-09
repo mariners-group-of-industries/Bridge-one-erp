@@ -4,11 +4,12 @@ import { useState } from "react";
 import { Eye, Loader2 } from "lucide-react";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { Dialog } from "@/components/ui/dialog";
+import { dhakaToday } from "@/features/pos/lib/dhaka-date";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api/client";
 import { posHistoryApi, type DeletedSale, type DeleteHistoryRow } from "@/features/pos/services/pos.api";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => dhakaToday();
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

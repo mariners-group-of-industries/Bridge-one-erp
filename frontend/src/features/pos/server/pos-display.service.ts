@@ -59,7 +59,7 @@ export async function displayBoard(token: string): Promise<DisplayBoard> {
       counterId,
       businessUnitId,
       status: { in: ["OPEN", "HELD", "BILLING", "BILLED"] },
-      ...(includeDineIn ? {} : { orderType: { in: ["PICKUP", "DELIVERY"] } }),
+      ...(includeDineIn ? {} : { orderType: { in: ["PICKUP", "DELIVERY", "FOODPANDA", "PATHAO"] } }),
       createdAt: { gte: new Date(Date.now() - 12 * 3_600_000) },
       tickets: { some: {} },
     },

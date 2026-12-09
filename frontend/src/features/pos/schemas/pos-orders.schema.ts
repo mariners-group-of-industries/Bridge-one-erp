@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { POS_PAYMENT_METHODS } from "./pos.schema";
+import { paymentSplitSchema, POS_PAYMENT_METHODS } from "./pos.schema";
 
 const text = (max: number) =>
   z
@@ -26,6 +26,22 @@ export const closeSessionSchema = z.object({
   closingNote: text(300),
 });
 
+export const sessionCashSchema = z.object({
+  counterId: z.guid("Select a counter."),
+  type: z.enum(["CASH_IN", "CASH_OUT"]),
+  amount: z.number().finite().positive("Amount must be greater than 0.").max(1_000_000_000),
+  reason: z.string().trim().min(1, "Enter a reason for the cash movement.").max(300),
+});
+
+export interface PosCashMovementDto {
+  id: string;
+  type: "CASH_IN" | "CASH_OUT";
+  amount: number;
+  reason: string;
+  actor: string;
+  createdAt: string;
+}
+
 export interface PosSessionTotals {
   saleCount: number;
   salesTotal: number;
@@ -37,6 +53,10 @@ export interface PosSessionTotals {
   vatTotal: number;
   openOrders: number;
   openOrdersTotal: number;
+  cashIn?: number;
+  cashOut?: number;
+  dueCashCollected?: number;
+  cashMovements?: PosCashMovementDto[];
 }
 
 export interface PosSessionDto {
@@ -61,13 +81,15 @@ export interface PosSessionDto {
 
 // ── Orders (Pay Later / hold / kitchen) ─────────────────────────────────────
 
-export const POS_ORDER_TYPES = ["DINE_IN", "PICKUP", "DELIVERY"] as const;
+export const POS_ORDER_TYPES = ["DINE_IN", "PICKUP", "DELIVERY", "FOODPANDA", "PATHAO"] as const;
 export type PosOrderType = (typeof POS_ORDER_TYPES)[number];
 
 export const ORDER_TYPE_LABELS: Record<PosOrderType, string> = {
   DINE_IN: "Dine in",
   PICKUP: "Pick up",
   DELIVERY: "Delivery",
+  FOODPANDA: "Foodpanda",
+  PATHAO: "Pathao Food",
 };
 
 const orderLine = z.object({
@@ -122,19 +144,53 @@ export const updateOrderSchema = z.object({
   sendToKitchen: z.boolean().default(false),
 });
 
-export const cancelOrderSchema = z.object({ reason: z.string().trim().min(1, "Enter why the order is cancelled.").max(300) });
+export const cancelOrderSchema = z.object({
+  reason: z.string().trim().min(1, "Enter why the order is cancelled.").max(300),
+  managerPin: text(20),
+});
 
 export const billOrderSchema = z.object({
   discount: z.number().finite().min(0).default(0),
   vatPercent: z.number().finite().min(0).max(100).default(0),
   paymentMethod: z.enum(POS_PAYMENT_METHODS),
   paidAmount: money,
+  paymentSplits: z.array(paymentSplitSchema).max(5).optional(),
   voucherCode: text(60),
   redeemPoints: z.number().int().min(0).max(10_000_000).optional(),
   redeemOtp: text(12),
   customerName: text(150),
   customerMobile: text(30),
+  managerPin: text(20),
+  /** Optional subset of order lines & quantities for item-by-item split billing on a running table/order. */
+  splitLines: z.array(z.object({ lineId: z.guid(), qty: z.number().finite().positive().max(100_000) })).max(200).optional(),
 });
+
+export const collectDueSchema = z.object({
+  counterId: z.guid("Select a counter."),
+  customerMobile: z.string().trim().min(3, "Enter customer mobile.").max(30),
+  customerName: text(150),
+  amount: z.number().finite().positive("Amount must be greater than 0.").max(1_000_000_000),
+  method: z.enum(["CASH", "CARD", "MFS"]).default("CASH"),
+  note: text(200),
+});
+
+export interface PosDueCustomerDto {
+  mobile: string;
+  name: string;
+  dueTotal: number;
+  collectedTotal: number;
+  balance: number;
+  billCount: number;
+  lastSaleAt: string;
+}
+
+export interface PosRuntimeConfig {
+  hasManagerPin: boolean;
+  mushakEnabled: boolean;
+  binNumber: string | null;
+  foodpandaCommissionPct: number;
+  pathaoCommissionPct: number;
+}
 
 export interface PosOrderLineDto {
   id: string;

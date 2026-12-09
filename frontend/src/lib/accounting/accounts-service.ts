@@ -477,7 +477,7 @@ export async function computeAccountsDashboard(
         ? { officeId: { in: allowedOfficeIds } }
         : {};
 
-  const [offices, accounts, bankAccounts, vouchersToDate, yearVouchers] = await Promise.all([
+  const [officesRaw, accounts, bankAccountsRaw, vouchersToDate, yearVouchers] = await Promise.all([
     prisma.office.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
     prisma.account.findMany({ where: { status: { equals: "ACTIVE", mode: "insensitive" } }, orderBy: { code: "asc" } }),
     prisma.bankAccount.findMany({ where: { isActive: true } }),
@@ -499,8 +499,16 @@ export async function computeAccountsDashboard(
     }),
   ]);
 
+  const offices = allowedSet ? officesRaw.filter((o) => allowedSet.has(o.id)) : officesRaw;
   const leafAccounts = accounts.filter((a) => !a.isGroup);
   const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const bankAccounts = officeScoped
+    ? bankAccountsRaw.filter((b) => {
+        if (!b.glAccountId) return false;
+        const gl = accountById.get(b.glAccountId);
+        return Boolean(gl?.officeId && (officeId !== "ALL" ? gl.officeId === officeId : allowedSet?.has(gl.officeId)));
+      })
+    : bankAccountsRaw;
   const accountByCode = new Map(accounts.map((a) => [a.code, a]));
 
   const resolveLineAccount = (l: { accountId: string | null; accountCode: string }) =>

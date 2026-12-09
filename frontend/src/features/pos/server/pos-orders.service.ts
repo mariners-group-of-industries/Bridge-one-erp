@@ -5,15 +5,20 @@ import { db } from "@/lib/prisma/client";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { companyDocumentNumber } from "@/features/sales/lib/sequence";
 import { POS_PAYMENT_METHODS, type PosSale } from "../schemas/pos.schema";
+import { saleMethodBreakdown } from "../lib/payment-splits";
+import { dhakaDayEnd, dhakaDayStart, dhakaToday } from "../lib/dhaka-date";
 import {
   billOrderSchema,
   cancelOrderSchema,
   closeSessionSchema,
+  collectDueSchema,
   createOrderSchema,
   openSessionSchema,
   ORDER_TYPE_LABELS,
+  sessionCashSchema,
   ticketStatusSchema,
   updateOrderSchema,
+  type PosCashMovementDto,
   type PosOrderDto,
   type PosOrderType,
   type PosSessionDto,
@@ -22,8 +27,9 @@ import {
   type PosTicketDto,
   type PosTicketStatus,
 } from "../schemas/pos-orders.schema";
+import { assertManagerPin, dueLedgerForUnit, getPosRuntimeConfig } from "./pos-config.service";
 import { assertCounterDevice } from "./pos-devices.service";
-import { counterTables, createSale, requireCounter } from "./pos.service";
+import { catalogOfCounter, counterTables, createSale, listSales, requireCounter, tablesOfCounter } from "./pos.service";
 
 /**
  * Restaurant / counter flow on top of POS sales:
@@ -37,8 +43,11 @@ type Tx = Prisma.TransactionClient;
 const num = (value: unknown) => Number(value ?? 0);
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const actorName = (actor: Actor) => (actor.name ?? actor.id).slice(0, 150);
-const today = () => new Date().toISOString().slice(0, 10);
+/** POS business days are Bangladesh calendar days, not UTC ones. */
+const today = () => dhakaToday();
 const OPEN_STATES = ["OPEN", "HELD"];
+/** A BILLING claim this old is abandoned (a sale transaction times out after 20 s). */
+const BILLING_STALE_MS = 2 * 60_000;
 
 /** Serialises session open/close and table checks per counter. */
 export async function lockCounter(tx: Tx, counterId: string) {
@@ -47,13 +56,24 @@ export async function lockCounter(tx: Tx, counterId: string) {
 
 // ── Cash sessions ────────────────────────────────────────────────────────────
 
-async function sessionTotals(client: Tx | ReturnType<typeof db>, sessionId: string): Promise<PosSessionTotals> {
-  const [sales, orders] = await Promise.all([
+async function sessionTotals(
+  client: Tx | ReturnType<typeof db>,
+  sessionId: string,
+  meta?: { counterId: string; number: string },
+): Promise<PosSessionTotals> {
+  const [sales, orders, cashRows] = await Promise.all([
     client.posSale.findMany({
       where: { sessionId },
       select: { status: true, total: true, paidAmount: true, changeAmount: true, paymentMethod: true, discount: true, vatAmount: true, promotions: true },
     }),
     client.posOrder.findMany({ where: { sessionId, status: { in: OPEN_STATES } }, select: { lines: { select: { qty: true, rate: true } } } }),
+    meta
+      ? client.posActivityLog.findMany({
+          where: { counterId: meta.counterId, type: { in: ["CASH_IN", "CASH_OUT", "DUE_COLLECTION"] }, reference: meta.number },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, type: true, amount: true, reason: true, customer: true, actor: true, createdAt: true },
+        })
+      : Promise.resolve([]),
   ]);
   const byMethod = Object.fromEntries(POS_PAYMENT_METHODS.map((m) => [m, 0])) as PosSessionTotals["byMethod"];
   const t = { saleCount: 0, salesTotal: 0, voidCount: 0, voidTotal: 0, discountTotal: 0, vatTotal: 0 };
@@ -69,9 +89,31 @@ async function sessionTotals(client: Tx | ReturnType<typeof db>, sessionId: stri
     t.salesTotal += due;
     t.discountTotal += num(s.discount);
     t.vatTotal += num(s.vatAmount);
-    byMethod[s.paymentMethod] += s.paymentMethod === "CASH" ? num(s.paidAmount) - num(s.changeAmount) : due;
+    const breakdown = saleMethodBreakdown(s);
+    for (const m of POS_PAYMENT_METHODS) byMethod[m] += breakdown[m];
   }
   for (const m of POS_PAYMENT_METHODS) byMethod[m] = round2(byMethod[m]);
+  let cashIn = 0;
+  let cashOut = 0;
+  let dueCashCollected = 0;
+  const cashMovements: PosCashMovementDto[] = [];
+  for (const c of cashRows) {
+    const amt = round2(num(c.amount));
+    if (c.type === "DUE_COLLECTION") {
+      if ((c.reason ?? "").startsWith("CASH")) dueCashCollected += amt;
+      continue;
+    }
+    if (c.type === "CASH_IN") cashIn += amt;
+    else cashOut += amt;
+    cashMovements.push({
+      id: c.id,
+      type: c.type === "CASH_IN" ? "CASH_IN" : "CASH_OUT",
+      amount: amt,
+      reason: c.reason ?? "",
+      actor: c.actor,
+      createdAt: c.createdAt.toISOString(),
+    });
+  }
   return {
     saleCount: t.saleCount,
     salesTotal: round2(t.salesTotal),
@@ -82,7 +124,16 @@ async function sessionTotals(client: Tx | ReturnType<typeof db>, sessionId: stri
     vatTotal: round2(t.vatTotal),
     openOrders: orders.length,
     openOrdersTotal: round2(orders.reduce((sum, o) => sum + o.lines.reduce((s, l) => s + num(l.qty) * num(l.rate), 0), 0)),
+    cashIn: round2(cashIn),
+    cashOut: round2(cashOut),
+    dueCashCollected: round2(dueCashCollected),
+    cashMovements,
   };
+}
+
+/** Cash that should be in the drawer: float + net cash sales + cash in − cash out + Due collected in cash. */
+function drawerCash(openingCash: number, totals: PosSessionTotals) {
+  return round2(openingCash + totals.byMethod.CASH + (totals.cashIn ?? 0) - (totals.cashOut ?? 0) + (totals.dueCashCollected ?? 0));
 }
 
 type SessionRow = Prisma.PosSessionGetPayload<{ include: { counter: { select: { name: true } } } }>;
@@ -113,12 +164,12 @@ function sessionDto(s: SessionRow, totals: PosSessionTotals): PosSessionDto {
 /** Closed sessions keep the totals frozen at closing; open ones are worked out live. */
 async function totalsOf(s: SessionRow): Promise<PosSessionTotals> {
   if (s.status === "CLOSED" && s.summary && typeof s.summary === "object") return s.summary as unknown as PosSessionTotals;
-  return sessionTotals(db(), s.id);
+  return sessionTotals(db(), s.id, { counterId: s.counterId, number: s.number });
 }
 
 /** The session open at a counter now, with live totals; null when the counter is closed. */
-export async function currentSession(actor: Actor, counterId: string): Promise<PosSessionDto | null> {
-  await requireCounter(actor, counterId);
+export async function currentSession(actor: Actor, counterId: string, verified?: boolean): Promise<PosSessionDto | null> {
+  if (!verified) await requireCounter(actor, counterId);
   const row = await db().posSession.findFirst({ where: { counterId, status: "OPEN" }, include: { counter: { select: { name: true } } } });
   return row ? sessionDto(row, await totalsOf(row)) : null;
 }
@@ -157,8 +208,8 @@ export async function closeSession(actor: Actor, raw: unknown, deviceToken: stri
     await lockCounter(tx, counter.id);
     const open = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" } });
     if (!open) throw badRequest(`${counter.name} has no open session.`);
-    const totals = await sessionTotals(tx, open.id);
-    const expectedCash = round2(num(open.openingCash) + totals.byMethod.CASH);
+    const totals = await sessionTotals(tx, open.id, { counterId: counter.id, number: open.number });
+    const expectedCash = drawerCash(num(open.openingCash), totals);
     return tx.posSession.update({
       where: { id: open.id },
       data: {
@@ -176,6 +227,67 @@ export async function closeSession(actor: Actor, raw: unknown, deviceToken: stri
   return sessionDto(closed, await totalsOf(closed));
 }
 
+/** Records a Cash In or petty Cash Out drawer movement inside the counter's active open shift. */
+export async function recordSessionCash(actor: Actor, raw: unknown, deviceToken: string | null = null): Promise<PosSessionDto> {
+  const input = sessionCashSchema.parse(raw);
+  const counter = await requireCounter(actor, input.counterId);
+  await assertCounterDevice(counter, deviceToken);
+  await db().$transaction(async (tx) => {
+    // Locked so two Cash Outs at once cannot both pass the drawer check.
+    await lockCounter(tx, counter.id);
+    const open = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { id: true, number: true, openingCash: true } });
+    if (!open) throw badRequest(`${counter.name} has no open cash session. Open a shift first.`);
+    if (input.type === "CASH_OUT") {
+      const totals = await sessionTotals(tx, open.id, { counterId: counter.id, number: open.number });
+      const inDrawer = drawerCash(num(open.openingCash), totals);
+      if (input.amount > inDrawer + 0.005) throw badRequest(`Only ${inDrawer.toFixed(2)} cash is in the drawer.`);
+    }
+    await tx.posActivityLog.create({
+      data: {
+        businessUnitId: counter.businessUnitId,
+        counterId: counter.id,
+        type: input.type,
+        amount: input.amount,
+        reference: open.number,
+        reason: input.reason,
+        actor: actorName(actor),
+      },
+    });
+  });
+  const updated = await currentSession(actor, counter.id);
+  if (!updated) throw notFound("Session");
+  return updated;
+}
+
+/** Collects an outstanding customer Due / Credit balance at a counter (adds to cash drawer when collected in CASH). */
+export async function collectCustomerDue(actor: Actor, raw: unknown, deviceToken: string | null = null) {
+  const input = collectDueSchema.parse(raw);
+  const counter = await requireCounter(actor, input.counterId);
+  await assertCounterDevice(counter, deviceToken);
+  const open = await db().posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { number: true } });
+  // Cash taken with no shift open never reaches a drawer count (expected cash is per session).
+  if (input.method === "CASH" && !open) throw badRequest(`${counter.name} has no open cash session. Open a shift to collect Due in cash.`);
+  const key = input.customerMobile.replace(/\s+/g, "").toLowerCase();
+  const owed = (await dueLedgerForUnit(counter.businessUnitId)).find((c) => c.mobile.replace(/\s+/g, "").toLowerCase() === key);
+  if (!owed || owed.balance <= 0.004) throw badRequest("This customer has no outstanding Due balance.");
+  if (input.amount > owed.balance + 0.005) throw badRequest(`The customer owes only ${owed.balance.toFixed(2)}.`);
+  const reason = input.note ? `${input.method} · ${input.note}` : input.method;
+  await db().posActivityLog.create({
+    data: {
+      businessUnitId: counter.businessUnitId,
+      counterId: counter.id,
+      type: "DUE_COLLECTION",
+      amount: input.amount,
+      customer: input.customerMobile,
+      reference: open?.number ?? input.method,
+      reason,
+      actor: actorName(actor),
+    },
+  });
+  const [session, dueCustomers] = await Promise.all([currentSession(actor, counter.id, true), dueLedgerForUnit(counter.businessUnitId)]);
+  return { session, dueCustomers };
+}
+
 export async function listSessions(
   actor: Actor,
   filters: { from?: string; to?: string; counterId?: string; status?: string } = {},
@@ -185,8 +297,8 @@ export async function listSessions(
     filters.from || filters.to
       ? {
           openedAt: {
-            ...(filters.from ? { gte: new Date(`${filters.from}T00:00:00`) } : {}),
-            ...(filters.to ? { lte: new Date(`${filters.to}T23:59:59.999`) } : {}),
+            ...(filters.from ? { gte: dhakaDayStart(filters.from) } : {}),
+            ...(filters.to ? { lt: dhakaDayEnd(filters.to) } : {}),
           },
         }
       : {};
@@ -288,15 +400,15 @@ export async function orderDtos(rows: OrderRow[]): Promise<PosOrderDto[]> {
 
 export async function listOrders(
   actor: Actor,
-  filters: { counterId?: string; statuses?: string[]; from?: string } = {},
+  filters: { counterId?: string; statuses?: string[]; from?: string; unitIds?: readonly string[] } = {},
 ): Promise<PosOrderDto[]> {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const unitIds = filters.unitIds ? [...filters.unitIds] : await scopedBusinessUnitIds(actor);
   const rows = await db().posOrder.findMany({
     where: {
       businessUnitId: { in: unitIds },
       ...(filters.counterId ? { counterId: filters.counterId } : {}),
       ...(filters.statuses?.length ? { status: { in: filters.statuses } } : {}),
-      ...(filters.from ? { createdAt: { gte: new Date(`${filters.from}T00:00:00`) } } : {}),
+      ...(filters.from ? { createdAt: { gte: dhakaDayStart(filters.from) } } : {}),
     },
     include: orderInclude,
     orderBy: { createdAt: "desc" },
@@ -471,12 +583,13 @@ export async function updateOrder(
 }
 
 export async function cancelOrder(actor: Actor, id: string, raw: unknown): Promise<PosOrderDto> {
-  const { reason } = cancelOrderSchema.parse(raw);
+  const { reason, managerPin } = cancelOrderSchema.parse(raw);
   const order = await requireOrder(actor, id);
+  await assertManagerPin(db(), order.businessUnitId, managerPin, "cancel a running order");
   const [dto] = await orderDtos([order]);
   await db().$transaction(async (tx) => {
     const flipped = await tx.posOrder.updateMany({
-      where: { id, status: { in: OPEN_STATES } },
+      where: { id, OR: [{ status: { in: OPEN_STATES } }, { status: "BILLING", updatedAt: { lt: new Date(Date.now() - BILLING_STALE_MS) } }] },
       data: { status: "CANCELLED", cancelReason: reason, cancelledAt: new Date(), updatedBy: actorName(actor) },
     });
     if (flipped.count === 0) throw badRequest(`${order.number} can no longer be cancelled.`);
@@ -508,17 +621,51 @@ export async function billOrder(
   const input = billOrderSchema.parse(raw);
   const order = await requireOrder(actor, id);
   // Only one terminal bills an order: claim it first, give it back if the sale fails.
-  const claimed = await db().posOrder.updateMany({ where: { id, status: { in: OPEN_STATES } }, data: { status: "BILLING" } });
+  // A claim older than BILLING_STALE_MS is left over from a crashed terminal or server and may be
+  // taken over: billing commits in one transaction (well under that limit), so nothing is half done.
+  const claimed = await db().posOrder.updateMany({
+    where: { id, OR: [{ status: { in: OPEN_STATES } }, { status: "BILLING", updatedAt: { lt: new Date(Date.now() - BILLING_STALE_MS) } }] },
+    data: { status: "BILLING" },
+  });
   if (claimed.count === 0) throw badRequest(`${order.number} is already billed, cancelled or being billed at another terminal.`);
+  const restoreStatus = OPEN_STATES.includes(order.status) ? order.status : "OPEN";
   let sale: PosSale | null = null;
+  let partialBilled = false;
   try {
-    const merged = new Map<string, { itemId: string; qty: number; rate: number }>();
-    for (const l of order.lines) {
-      const key = `${l.itemId}:${num(l.rate)}`;
-      const cur = merged.get(key);
-      if (cur) cur.qty += num(l.qty);
-      else merged.set(key, { itemId: l.itemId, qty: num(l.qty), rate: num(l.rate) });
+    const splitRequested = Array.isArray(input.splitLines) && input.splitLines.length > 0;
+    const splitByLineId = new Map<string, number>();
+    if (splitRequested) {
+      const orderLineMap = new Map(order.lines.map((l) => [l.id, num(l.qty)]));
+      for (const sp of input.splitLines!) {
+        const maxQty = orderLineMap.get(sp.lineId);
+        if (maxQty === undefined) throw badRequest("Selected item does not belong to this order.");
+        const nextQty = (splitByLineId.get(sp.lineId) ?? 0) + sp.qty;
+        if (nextQty > maxQty + 0.001) throw badRequest("Split quantity exceeds ordered quantity.");
+        splitByLineId.set(sp.lineId, nextQty);
+      }
     }
+
+    const linesToBill: { lineId: string; itemId: string; qty: number; rate: number }[] = [];
+    const remainingUpdates: { lineId: string; remainingQty: number }[] = [];
+
+    for (const l of order.lines) {
+      const lineQty = num(l.qty);
+      const takeQty = splitRequested ? Math.min(lineQty, splitByLineId.get(l.id) ?? 0) : lineQty;
+      const rem = round2(lineQty - takeQty);
+      if (takeQty > 0.004) linesToBill.push({ lineId: l.id, itemId: l.itemId, qty: takeQty, rate: num(l.rate) });
+      if (rem > 0.004) remainingUpdates.push({ lineId: l.id, remainingQty: rem });
+    }
+    if (linesToBill.length === 0) throw badRequest("Select at least one item to bill.");
+    partialBilled = remainingUpdates.length > 0;
+
+    const merged = new Map<string, { itemId: string; qty: number; rate: number }>();
+    for (const l of linesToBill) {
+      const key = `${l.itemId}:${l.rate}`;
+      const cur = merged.get(key);
+      if (cur) cur.qty += l.qty;
+      else merged.set(key, { itemId: l.itemId, qty: l.qty, rate: l.rate });
+    }
+
     sale = await createSale(
       actor,
       {
@@ -530,26 +677,41 @@ export async function billOrder(
         vatPercent: input.vatPercent,
         paymentMethod: input.paymentMethod,
         paidAmount: input.paidAmount,
+        paymentSplits: input.paymentSplits,
         voucherCode: input.voucherCode,
         redeemPoints: input.redeemPoints,
         redeemOtp: input.redeemOtp,
+        managerPin: input.managerPin,
+        orderType: order.orderType as PosOrderType,
         lines: [...merged.values()].map((l) => ({ ...l, discount: 0 })),
       },
       deviceToken,
-      { orderId: id },
+      {
+        orderId: id,
+        // The sale and the order change commit together: no billed sale with a still-open order
+        // (double billing) and no order stuck in BILLING if this step fails.
+        afterSale: async (tx, created) => {
+          if (partialBilled) {
+            const remSet = new Map(remainingUpdates.map((r) => [r.lineId, r.remainingQty]));
+            for (const l of linesToBill) {
+              const rem = remSet.get(l.lineId) ?? 0;
+              if (rem <= 0.004) await tx.posOrderLine.delete({ where: { id: l.lineId } });
+              else await tx.posOrderLine.update({ where: { id: l.lineId }, data: { qty: rem } });
+            }
+            await tx.posOrder.update({ where: { id }, data: { status: "OPEN", updatedBy: actorName(actor) } });
+          } else {
+            await tx.posOrder.update({
+              where: { id },
+              data: { status: "BILLED", saleId: created.id, billedAt: new Date(), updatedBy: actorName(actor) },
+            });
+          }
+        },
+      },
     );
-    await db().posOrder.update({
-      where: { id },
-      data: { status: "BILLED", saleId: sale.id, billedAt: new Date(), updatedBy: actorName(actor) },
-    });
     return { order: await getOrder(actor, id), sale };
   } catch (err) {
-    if (sale) {
-      // The sale is saved: the order is paid, never hand it back for a second bill.
-      await db().posOrder.updateMany({ where: { id }, data: { status: "BILLED", saleId: sale.id, billedAt: new Date() } });
-    } else {
-      await db().posOrder.updateMany({ where: { id, status: "BILLING" }, data: { status: order.status } });
-    }
+    // The sale and the order change roll back together, so only an unsaved sale gets here.
+    if (!sale) await db().posOrder.updateMany({ where: { id, status: "BILLING" }, data: { status: restoreStatus } });
     throw err;
   }
 }
@@ -564,9 +726,9 @@ const ticketInclude = {
 
 export async function listTickets(
   actor: Actor,
-  filters: { counterId?: string; statuses?: string[]; sinceHours?: number } = {},
+  filters: { counterId?: string; statuses?: string[]; sinceHours?: number; unitIds?: readonly string[] } = {},
 ): Promise<PosTicketDto[]> {
-  const unitIds = await scopedBusinessUnitIds(actor);
+  const unitIds = filters.unitIds ? [...filters.unitIds] : await scopedBusinessUnitIds(actor);
   const statuses = filters.statuses?.length ? filters.statuses : ["QUEUED", "PREPARING", "READY"];
   const since = new Date(Date.now() - (filters.sinceHours ?? 24) * 3_600_000);
   const rows = await db().posKitchenTicket.findMany({
@@ -601,6 +763,8 @@ export async function listTickets(
   }));
 }
 
+const TICKET_FLOW = ["QUEUED", "PREPARING", "READY", "SERVED"] as const;
+
 const NEXT_STAMP: Partial<Record<PosTicketStatus, "startedAt" | "readyAt" | "servedAt">> = {
   PREPARING: "startedAt",
   READY: "readyAt",
@@ -613,8 +777,20 @@ export async function setTicketStatus(actor: Actor, id: string, raw: unknown): P
   const ticket = await db().posKitchenTicket.findFirst({ where: { id, businessUnitId: { in: unitIds } }, select: { status: true, number: true, counterId: true } });
   if (!ticket) throw notFound("Kitchen ticket");
   if (ticket.status === "CANCELLED") throw badRequest(`${ticket.number} was cancelled with its order.`);
-  const stamp = NEXT_STAMP[status];
-  await db().posKitchenTicket.update({ where: { id }, data: { status, ...(stamp ? { [stamp]: new Date() } : {}) } });
+  // Tickets only move forward (a step may be skipped); they are cancelled only with their order.
+  if (status === "CANCELLED") throw badRequest("Cancel the order to cancel its kitchen ticket.");
+  const rank = TICKET_FLOW.indexOf(status);
+  const current = TICKET_FLOW.indexOf(ticket.status as (typeof TICKET_FLOW)[number]);
+  if (rank < current) throw badRequest(`${ticket.number} is already ${ticket.status.toLowerCase()}.`);
+  if (rank > current) {
+    const stamp = NEXT_STAMP[status];
+    // Guarded on the earlier states, so two screens pressing at once cannot move it backwards.
+    const moved = await db().posKitchenTicket.updateMany({
+      where: { id, status: { in: [...TICKET_FLOW.slice(0, rank)] } },
+      data: { status, ...(stamp ? { [stamp]: new Date() } : {}) },
+    });
+    if (moved.count === 0) throw badRequest(`${ticket.number} was just updated on another screen.`);
+  }
   const [dto] = await listTickets(actor, { counterId: ticket.counterId, statuses: [status], sinceHours: 24 * 30 }).then((list) => list.filter((t) => t.id === id));
   if (!dto) throw notFound("Kitchen ticket");
   return dto;
@@ -649,8 +825,12 @@ export async function claimKitchenPrints(actor: Actor, counterId: string, device
 
 // ── Floor: tables with what is happening at them ────────────────────────────
 
-export async function floorStatus(actor: Actor, counterId: string): Promise<PosTableStatus[]> {
-  const tables = await counterTables(actor, counterId);
+export async function floorStatus(
+  actor: Actor,
+  counterId: string,
+  preloadedCounter?: { businessUnitId: string; floorName: string | null },
+): Promise<PosTableStatus[]> {
+  const tables = preloadedCounter ? await tablesOfCounter(preloadedCounter) : await counterTables(actor, counterId);
   const running = await db().posOrder.findMany({
     where: { counterId, status: { in: OPEN_STATES }, orderType: "DINE_IN" },
     select: {
@@ -681,4 +861,42 @@ export async function floorStatus(actor: Actor, counterId: string): Promise<PosT
       since: o?.createdAt.toISOString() ?? null,
     };
   });
+}
+
+// ── Single-roundtrip terminal bootstrap & live refresh ──────────────────────
+
+/** Loads session, catalog, tables, running orders, kitchen tickets, floor, today's sales, runtime config & due ledger after one auth check. */
+export async function terminalBootstrap(actor: Actor, counterId: string) {
+  const counter = await requireCounter(actor, counterId);
+  const unitIds = [counter.businessUnitId];
+  const d = today();
+  const [session, catalog, tables, orders, tickets, floor, sales, config, dueCustomers] = await Promise.all([
+    currentSession(actor, counterId, true),
+    catalogOfCounter(counter),
+    tablesOfCounter(counter),
+    listOrders(actor, { counterId, statuses: ["OPEN", "HELD", "BILLING"], unitIds }),
+    listTickets(actor, { counterId, unitIds }),
+    floorStatus(actor, counterId, counter),
+    listSales(actor, { counterId, from: d, to: d, unitIds, take: 250 }),
+    getPosRuntimeConfig(counter.businessUnitId),
+    dueLedgerForUnit(counter.businessUnitId),
+  ]);
+  return { session, catalog, tables, orders, tickets, floor, sales, config, dueCustomers };
+}
+
+/** Fast single-request live poll for orders, kitchen tickets, floor status, today's sales, shift totals & due ledger. */
+export async function terminalLive(actor: Actor, counterId: string) {
+  const counter = await requireCounter(actor, counterId);
+  const unitIds = [counter.businessUnitId];
+  const d = today();
+  const [session, orders, tickets, floor, sales, config, dueCustomers] = await Promise.all([
+    currentSession(actor, counterId, true),
+    listOrders(actor, { counterId, statuses: ["OPEN", "HELD", "BILLING"], unitIds }),
+    listTickets(actor, { counterId, unitIds }),
+    floorStatus(actor, counterId, counter),
+    listSales(actor, { counterId, from: d, to: d, unitIds, take: 250 }),
+    getPosRuntimeConfig(counter.businessUnitId),
+    dueLedgerForUnit(counter.businessUnitId),
+  ]);
+  return { session, orders, tickets, floor, sales, config, dueCustomers };
 }

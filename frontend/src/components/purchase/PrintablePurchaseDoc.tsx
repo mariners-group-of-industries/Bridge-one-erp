@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, Printer } from "lucide-react";
 import { PrintFrame, PrintPageFooter } from "@/components/ui/print-frame";
 import { PrintLetterhead } from "@/components/ui/print-letterhead";
@@ -348,17 +348,119 @@ export function PurchasePrintToolbar({
   onClose: () => void;
   canExportPdf?: boolean;
 }) {
+  const toolbarRef = useRef<HTMLDivElement>(null);
+
   const handlePrint = () => {
-    const originalTitle = document.title;
-    document.title = "";
-    window.print();
-    setTimeout(() => {
-      document.title = originalTitle;
-    }, 1500);
+    const sheet = toolbarRef.current?.closest("[data-print-sheet]");
+    if (!sheet || typeof document === "undefined") {
+      const originalTitle = document.title;
+      document.title = "";
+      window.print();
+      setTimeout(() => {
+        document.title = originalTitle;
+      }, 1500);
+      return;
+    }
+
+    // Print via a clean hidden iframe (the same mechanism as POS receipt printing)
+    // so dialog scroll boxes, overlays, or modal stacking never blank out the voucher.
+    const bodyEl = sheet.querySelector("[data-print-body]") ?? sheet;
+    const clone = bodyEl.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll(".print\\:hidden, [data-print-toolbar]").forEach((el) => el.remove());
+
+    const headStyles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map((node) => node.outerHTML)
+      .join("\n");
+
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.setAttribute("aria-hidden", "true");
+    document.body.appendChild(iframe);
+
+    const cleanup = () => window.setTimeout(() => iframe.remove(), 2_000);
+    const idoc = iframe.contentDocument ?? iframe.contentWindow?.document;
+    if (!idoc || !iframe.contentWindow) {
+      iframe.remove();
+      window.print();
+      return;
+    }
+
+    idoc.open();
+    idoc.write(`<!doctype html>
+<html class="light">
+<head>
+  <meta charset="utf-8" />
+  <base href="${window.location.origin}/" />
+  ${headStyles}
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    html, body {
+      background: #ffffff !important;
+      color: #0f172a !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      height: auto !important;
+      overflow: visible !important;
+    }
+    .print-frame { display: table !important; width: 100% !important; border-collapse: collapse; }
+    .print-frame > thead { display: table-header-group !important; }
+    .print-frame > tfoot { display: table-footer-group !important; }
+    .print-frame > tbody { display: table-row-group !important; }
+    .print-frame > * > tr { display: table-row !important; }
+    .print-frame > * > tr > td { display: table-cell !important; padding: 0 14mm !important; }
+    .print-frame-top { height: 10mm !important; }
+    .print-frame-bottom { height: 18mm !important; }
+    .print-page-footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 2mm 14mm 7mm !important; background: #ffffff; }
+    .auto-letterhead { display: block !important; }
+    body:has(.print-letterhead:not(.auto-letterhead)) .auto-letterhead { display: none !important; }
+  </style>
+</head>
+<body class="bg-white text-slate-950">
+  ${clone.outerHTML}
+</body>
+</html>`);
+    idoc.close();
+
+    const trigger = () => {
+      const links = Array.from(idoc.querySelectorAll('link[rel="stylesheet"]'));
+      const images = Array.from(idoc.images);
+      const waitSheet = (el: Element) =>
+        (el as HTMLLinkElement).sheet
+          ? Promise.resolve()
+          : new Promise<void>((done) => {
+              el.addEventListener("load", () => done(), { once: true });
+              el.addEventListener("error", () => done(), { once: true });
+            });
+      const waitImg = (img: HTMLImageElement) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise<void>((done) => {
+              img.onload = img.onerror = () => done();
+            });
+      const safety = new Promise<void>((done) => window.setTimeout(done, 1500));
+      void Promise.race([Promise.all([...links.map(waitSheet), ...images.map(waitImg)]), safety]).then(() => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } finally {
+          cleanup();
+        }
+      });
+    };
+
+    iframe.onload = () => window.setTimeout(trigger, 60);
+    if (idoc.readyState === "complete") {
+      window.setTimeout(trigger, 80);
+    }
   };
 
   return (
-    <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-200 print:hidden">
+    <div ref={toolbarRef} data-print-toolbar className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-200 print:hidden">
       <button
         type="button"
         onClick={onClose}

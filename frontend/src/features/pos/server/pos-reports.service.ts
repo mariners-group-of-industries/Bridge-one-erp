@@ -3,6 +3,7 @@ import { db } from "@/lib/prisma/client";
 import { toDbDate } from "@/features/sales/lib/dates";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { PAYMENT_LABELS, POS_PAYMENT_METHODS, type PosPaymentMethod } from "../schemas/pos.schema";
+import { saleMethodBreakdown } from "../lib/payment-splits";
 
 const num = (value: unknown) => Number(value ?? 0);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -13,6 +14,7 @@ const PAYMENT_STYLE: Record<PosPaymentMethod, { color: string; badge: string }> 
   CARD: { color: "bg-blue-500", badge: "text-blue-700 bg-blue-50 border-blue-200" },
   MFS: { color: "bg-pink-500", badge: "text-pink-700 bg-pink-50 border-pink-200" },
   VOUCHER: { color: "bg-purple-500", badge: "text-purple-700 bg-purple-50 border-purple-200" },
+  DUE: { color: "bg-amber-500", badge: "text-amber-700 bg-amber-50 border-amber-200" },
 };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -32,6 +34,9 @@ const saleSelect = {
   discount: true,
   vatAmount: true,
   total: true,
+  paidAmount: true,
+  changeAmount: true,
+  promotions: true,
   paymentMethod: true,
   customerName: true,
   customerMobile: true,
@@ -63,9 +68,14 @@ export async function posDashboard(actor: Actor, q: { from: string; to: string; 
     c.freq += 1;
     c.val += total;
     counters.set(s.counter.code, c);
-    const p = payments.get(s.paymentMethod)!;
-    p.freq += 1;
-    p.val += total;
+    const b = saleMethodBreakdown(s);
+    for (const method of POS_PAYMENT_METHODS) {
+      if (b[method] > 0.004) {
+        const p = payments.get(method)!;
+        p.freq += 1;
+        p.val += b[method];
+      }
+    }
     for (const l of s.lines) {
       const it = items.get(l.itemId) ?? { name: l.item.name, category: l.item.category?.name ?? "Uncategorised", freq: 0, val: 0 };
       it.freq += num(l.qty);

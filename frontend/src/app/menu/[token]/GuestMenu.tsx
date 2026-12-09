@@ -344,7 +344,19 @@ export default function GuestMenu({ token }: { token: string }) {
               <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">{cat}</h2>
               <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
                 {list.map((item) => (
-                  <li key={item.id} className="flex items-center gap-3 px-4 py-3">
+                  <li key={item.id} className="flex items-center gap-3 px-3 py-3">
+                    {item.imageUrl && (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
+                        className="size-16 shrink-0 rounded-xl bg-control object-cover"
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="text-[15px] font-medium text-ink">{item.name}</p>
                       <p className="text-sm tabular-nums text-ink-muted">{tk(item.rate)}</p>

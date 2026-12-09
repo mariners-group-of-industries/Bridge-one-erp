@@ -1,9 +1,11 @@
+import { dhakaDayStart, dhakaToday } from "../lib/dhaka-date";
 import { badRequest } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { ownerQuerySchema, type OwnerAlert, type OwnerOverview, type OwnerSession } from "../schemas/pos-owner.schema";
 import { PAYMENT_LABELS, POS_PAYMENT_METHODS, type PosPaymentMethod } from "../schemas/pos.schema";
+import { saleMethodBreakdown } from "../lib/payment-splits";
 
 /**
  * Owner App figures. A business day runs midnight to midnight in Bangladesh time (UTC+6,
@@ -18,9 +20,9 @@ const DAY_MS = 86_400_000;
 const BIG_DISCOUNT_SHARE = 0.15;
 
 /** Today's date in Bangladesh. */
-export const dhakaToday = (now = new Date()) => new Date(now.getTime() + OFFSET_MS).toISOString().slice(0, 10);
+export { dhakaToday };
 /** Midnight of a Bangladesh business day, as an instant. */
-const dayStart = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - OFFSET_MS);
+const dayStart = dhakaDayStart;
 const dhakaHour = (at: Date) => new Date(at.getTime() + OFFSET_MS).getUTCHours();
 
 /** What the guest paid for a bill: a voucher can lower the amount due below the bill total. */
@@ -74,6 +76,8 @@ export async function ownerOverview(actor: Actor, raw: unknown): Promise<OwnerOv
         discount: true,
         vatAmount: true,
         total: true,
+        paidAmount: true,
+        changeAmount: true,
         promotions: true,
         paymentMethod: true,
         createdBy: true,
@@ -132,9 +136,14 @@ export async function ownerOverview(actor: Actor, raw: unknown): Promise<OwnerOv
     const h = hours[dhakaHour(s.soldAt)];
     h.net += due;
     h.bills += 1;
-    const m = methods.get(s.paymentMethod)!;
-    m.amount += due;
-    m.bills += 1;
+    const b = saleMethodBreakdown(s);
+    for (const method of POS_PAYMENT_METHODS) {
+      if (b[method] > 0.004) {
+        const m = methods.get(method)!;
+        m.amount += b[method];
+        m.bills += 1;
+      }
+    }
     const c = byCounter.get(s.counterId) ?? { net: 0, bills: 0 };
     c.net += due;
     c.bills += 1;

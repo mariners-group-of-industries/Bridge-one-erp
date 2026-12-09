@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/api/client";
-import type { CounterInput, PosCounter, PosPaymentMethod, PosQuote, PosSale, PosTable } from "../schemas/pos.schema";
+import type { CounterInput, PosCounter, PosPaymentMethod, PosPaymentSplit, PosQuote, PosSale, PosTable } from "../schemas/pos.schema";
 import type { PosDashboard } from "../server/pos-reports.service";
 import type { PosReportTab, ReportResult } from "../server/pos-report-engine";
 
@@ -13,6 +13,7 @@ export interface CatalogItem {
   id: string;
   code: string;
   name: string;
+  imageUrl?: string | null;
   uom: string;
   category: string;
   rate: number;
@@ -29,9 +30,12 @@ export interface SalePayload {
   vatPercent: number;
   paymentMethod: PosPaymentMethod;
   paidAmount: number;
+  paymentSplits?: PosPaymentSplit[];
   voucherCode?: string;
   redeemPoints?: number;
   redeemOtp?: string;
+  managerPin?: string;
+  orderType?: import("../schemas/pos-orders.schema").PosOrderType;
   lines: { itemId: string; qty: number; rate: number; discount: number }[];
 }
 
@@ -54,8 +58,11 @@ export const posApi = {
     apiRequest<void>("/api/pos/terminal/log", json("POST", entry)).catch(() => undefined),
   activateDevice: (input: { key: string; counterId: string; name: string }) =>
     apiRequest<{ deviceId: string; deviceToken: string }>("/api/pos/terminal/activate", json("POST", input)),
-  voidSale: (id: string, reason: string) => apiRequest<PosSale>(`/api/pos/terminal/${id}/cancel`, json("POST", { reason })),
+  voidSale: (id: string, reason: string, managerPin?: string | null) =>
+    apiRequest<PosSale>(`/api/pos/terminal/${id}/cancel`, json("POST", { reason, managerPin: managerPin || undefined })),
   counters: () => apiRequest<PosCounter[]>("/api/pos/setup/counters"),
+  setupRecords: <T>(kind: string, businessUnitId?: string) =>
+    apiRequest<T[]>(`/api/pos/setup/records/${kind}?${query({ businessUnitId })}`),
   createCounter: (input: CounterInput) => apiRequest<PosCounter>("/api/pos/setup/counters", json("POST", input)),
   updateCounter: (id: string, patch: Partial<CounterInput> & { isActive?: boolean }) =>
     apiRequest<PosCounter>(`/api/pos/setup/counters/${id}`, json("PATCH", patch)),

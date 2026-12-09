@@ -4,7 +4,7 @@ import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { customerInArea, requireBusinessUnit, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertBusinessUnitAccess, customerInArea, requireBusinessUnit, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
 import { formatNumber, nextNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import {
@@ -88,6 +88,7 @@ async function loadBudget(actor: Actor, id: string) {
   const record = await db().salesTargetBudget.findUnique({ where: { id }, include: budgetInclude });
   if (!record) throw notFound("Target");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Target");
+  await assertBusinessUnitAccess(actor, record.businessUnitId, "Target");
   return record;
 }
 
@@ -292,6 +293,7 @@ async function loadPlan(actor: Actor, id: string) {
   const record = await db().salesTargetPlan.findUnique({ where: { id }, include: planInclude });
   if (!record || record.status !== LIVE) throw notFound("Sales target");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Sales target");
+  await assertBusinessUnitAccess(actor, record.businessUnitId, "Sales target");
   return record;
 }
 
@@ -433,9 +435,10 @@ export async function assignPlan(actor: Actor, raw: unknown): Promise<PlanDetail
 }
 
 export async function deleteAssignment(actor: Actor, id: string): Promise<void> {
-  const row = await db().salesTargetAssignment.findUnique({ where: { id }, select: { plan: { select: { businessUnit: { select: { companyId: true } } } } } });
+  const row = await db().salesTargetAssignment.findUnique({ where: { id }, select: { plan: { select: { businessUnitId: true, businessUnit: { select: { companyId: true } } } } } });
   if (!row) throw notFound("Assignment");
   assertCompanyAccess(actor, row.plan.businessUnit.companyId, "Assignment");
+  await assertBusinessUnitAccess(actor, row.plan.businessUnitId, "Assignment");
   await db().salesTargetAssignment.delete({ where: { id } });
 }
 
@@ -641,6 +644,7 @@ async function loadCommission(actor: Actor, id: string) {
   const record = await db().salesCommission.findUnique({ where: { id }, include: commissionInclude });
   if (!record || record.status !== LIVE) throw notFound("Commission");
   assertCompanyAccess(actor, record.businessUnit.companyId, "Commission");
+  await assertBusinessUnitAccess(actor, record.businessUnitId, "Commission");
   return record;
 }
 
@@ -695,9 +699,10 @@ export async function createCommission(actor: Actor, raw: unknown): Promise<Comm
       updatedBy: actor.id,
       lines: { create: input.lines },
     },
-    select: { id: true, businessUnit: { select: { companyId: true } } },
+    select: { id: true, businessUnitId: true, businessUnit: { select: { companyId: true } } },
   });
   assertCompanyAccess(actor, created.businessUnit.companyId, "Commission");
+  await assertBusinessUnitAccess(actor, created.businessUnitId, "Commission");
   return getCommission(actor, created.id);
 }
 

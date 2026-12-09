@@ -86,12 +86,22 @@ export function reverse(lines: RuleLine[]): RuleLine[] {
   return lines.map((l) => ({ ...l, debit: l.credit, credit: l.debit }));
 }
 
-/** Sale with goods: receivable (or cash) against revenue and VAT; cost of the goods out of inventory. */
-export function saleLines(input: { total: number; vat: number; cost: number; debitKey?: PostingKey; revenueKey?: PostingKey }): RuleLine[] {
-  const debitKey = input.debitKey ?? "RECEIVABLE";
+/** Sale with goods: receivable (or cash/split) against revenue and VAT; cost of the goods out of inventory. */
+export function saleLines(input: {
+  total: number;
+  vat: number;
+  cost: number;
+  debitKey?: PostingKey;
+  debitLines?: { key: PostingKey; amount: number }[];
+  revenueKey?: PostingKey;
+}): RuleLine[] {
   const revenueKey = input.revenueKey ?? "SALES_REVENUE";
+  const debits =
+    input.debitLines && input.debitLines.length > 0
+      ? input.debitLines.map((d) => dr(d.key, d.amount))
+      : [dr(input.debitKey ?? "RECEIVABLE", input.total)];
   return clean([
-    dr(debitKey, input.total),
+    ...debits,
     cr("VAT_PAYABLE", input.vat),
     cr(revenueKey, input.total - input.vat),
     dr("COGS", input.cost),

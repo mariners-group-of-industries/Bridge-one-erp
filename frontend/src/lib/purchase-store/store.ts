@@ -483,7 +483,7 @@ class PurchaseDataStore {
       : null;
     const officeWhere = scopedOfficeList ? { officeId: { in: scopedOfficeList.map((o) => o.id) } } : {};
 
-    const [categories, salesOrders, projects, accounts, bankAccounts, terms, employees, stockAgg] = await Promise.all([
+    const [categories, salesOrders, projects, accounts, rawBankAccounts, terms, employees, stockAgg] = await Promise.all([
       prisma.itemCategory.findMany({
         where: buWhere,
         orderBy: [{ level: "asc" }, { name: "asc" }],
@@ -505,7 +505,7 @@ class PurchaseDataStore {
         orderBy: { code: "asc" },
       }),
       prisma.account.findMany({
-        where: { status: "ACTIVE", isGroup: false },
+        where: { status: "ACTIVE", isGroup: false, ...(scopedOfficeList ? { OR: [{ officeId: null }, officeWhere] } : {}) },
         orderBy: { code: "asc" },
       }),
       prisma.bankAccount.findMany({
@@ -528,6 +528,14 @@ class PurchaseDataStore {
         _sum: { qty: true },
       }),
     ]);
+
+    const scopedOfficeIdSet = scopedOfficeList ? new Set(scopedOfficeList.map((o) => o.id)) : null;
+    const scopedBankGlIds = new Set(
+      accounts.filter((a) => !scopedOfficeIdSet || (a.officeId && scopedOfficeIdSet.has(a.officeId))).map((a) => a.id),
+    );
+    const bankAccounts = scopedOfficeIdSet
+      ? rawBankAccounts.filter((b) => Boolean(b.glAccountId && scopedBankGlIds.has(b.glAccountId)))
+      : rawBankAccounts;
 
     return {
       categories: categories.map((c) => ({
@@ -2209,7 +2217,9 @@ class PurchaseDataStore {
       const resolvedOfficeId =
         officeId ??
         (receiptId ? (await tx.goodsReceipt.findUnique({ where: { id: receiptId }, select: { officeId: true } }))?.officeId ?? null : null) ??
-        (orderId ? (await tx.purchaseOrder.findUnique({ where: { id: orderId }, select: { officeId: true } }))?.officeId ?? null : null);
+        (orderId ? (await tx.purchaseOrder.findUnique({ where: { id: orderId }, select: { officeId: true } }))?.officeId ?? null : null) ??
+        (await tx.office.findFirst({ where: { businessUnitId: supplier.businessUnitId }, orderBy: { name: "asc" }, select: { id: true } }))?.id ??
+        null;
       const officeName = await resolveOfficeNameById(tx, resolvedOfficeId);
       const number = await issueOfficeMonthlyNumber(tx, supplier.businessUnitId, "SUPPLIER_PAYMENT", "PAY", officeName, paymentDate, async (n) =>
         Boolean(await tx.supplierPayment.findFirst({ where: { businessUnitId: supplier.businessUnitId, number: n }, select: { id: true } })),
@@ -2221,7 +2231,7 @@ class PurchaseDataStore {
           orderId,
           receiptId,
           billId,
-          officeId,
+          officeId: resolvedOfficeId,
           bankAccountId,
           cashAccountId,
           isAdvance,

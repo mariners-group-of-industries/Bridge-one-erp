@@ -84,10 +84,11 @@ export async function resolveBusinessUnitScope(
 ): Promise<{ id: string; disabledModules: string[] } | undefined> {
   if (requested === null) return undefined;
   const units = await switchableBusinessUnits(actor);
-  // Nothing chosen yet: open in the default unit when the user may access it.
+  // Nothing chosen yet: open in the default unit when the user may access it,
+  // or fall back to their first accessible business unit so restricted users never land in "All Units".
   const id =
     requested === undefined
-      ? units.find((u) => u.name.trim().toLowerCase() === DEFAULT_BUSINESS_UNIT_NAME.toLowerCase())?.id
+      ? (units.find((u) => u.name.trim().toLowerCase() === DEFAULT_BUSINESS_UNIT_NAME.toLowerCase())?.id ?? units[0]?.id)
       : units.some((u) => u.id === requested)
         ? requested
         : undefined;
@@ -102,11 +103,38 @@ export async function resolveBusinessUnitScope(
  * or the exact array of office IDs in that Business Unit (possibly `[]` for a new BU
  * with no offices yet, so zero records from other BUs leak through).
  */
-export async function scopedOfficeIds(actor: { businessUnitScope?: string }): Promise<string[] | null> {
-  if (!actor.businessUnitScope) return null;
-  const offices = await db().office.findMany({
-    where: { businessUnitId: actor.businessUnitScope },
-    select: { id: true },
-  });
-  return offices.map((o) => o.id);
+export async function scopedOfficeIds(actor: {
+  id?: string;
+  isMaster?: boolean;
+  via?: "session" | "token";
+  companyScope?: "ALL" | readonly string[];
+  businessUnitScope?: string;
+}): Promise<string[] | null> {
+  if (actor.businessUnitScope) {
+    const offices = await db().office.findMany({
+      where: { businessUnitId: actor.businessUnitScope },
+      select: { id: true },
+    });
+    return offices.map((o) => o.id);
+  }
+  if (actor.via !== "token" && actor.id && UUID.test(actor.id) && actor.isMaster === false) {
+    const units = await switchableBusinessUnits({
+      id: actor.id,
+      isMaster: false,
+      companyScope: actor.companyScope ?? "ALL",
+    });
+    const offices = await db().office.findMany({
+      where: { businessUnitId: { in: units.map((u) => u.id) } },
+      select: { id: true },
+    });
+    return offices.map((o) => o.id);
+  }
+  if (actor.companyScope && actor.companyScope !== "ALL") {
+    const offices = await db().office.findMany({
+      where: { businessUnit: { companyId: { in: [...actor.companyScope] } } },
+      select: { id: true },
+    });
+    return offices.map((o) => o.id);
+  }
+  return null;
 }
