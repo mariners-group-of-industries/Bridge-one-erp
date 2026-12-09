@@ -31,7 +31,7 @@ import type { EssNotifications } from "@/features/ess/types";
 import { useSession } from "@/lib/auth/session";
 import { applyTheme, readTheme } from "@/lib/theme";
 import { cn } from "@/lib/cn";
-import { ALL_BUSINESS_UNITS, BUSINESS_UNIT_COOKIE } from "@/lib/auth/business-unit-cookie";
+import { BUSINESS_UNIT_COOKIE } from "@/lib/auth/business-unit-cookie";
 import { formatDateTime } from "@/lib/format";
 
 interface NavbarProps {
@@ -316,6 +316,13 @@ function BusinessUnitLogo({ name, className = "h-5 w-7" }: { name?: string | nul
   );
 }
 
+/** Saves the unit and reloads on the Dashboard, dropping every in-memory store of the previous unit. */
+function switchBusinessUnit(id: string) {
+  document.cookie = `${BUSINESS_UNIT_COOKIE}=${encodeURIComponent(id)}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.href = "/";
+}
+
 function BusinessUnitSwitcher() {
   const [open, setOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -326,31 +333,26 @@ function BusinessUnitSwitcher() {
   const units = list.data?.units ?? [];
   const selected = units.find((u) => u.id === list.data?.selected) ?? null;
 
-  // Keep the cookie in step with the unit the server used: write the default unit
-  // (Mariners Group) when nothing was chosen yet, and turn a unit the user can no
-  // longer access into "All Business Units".
+  // Keep the cookie in step with the unit the server used (the default unit,
+  // Mariners Group, when nothing was chosen or the chosen one is no longer allowed).
   useEffect(() => {
-    if (!list.data) return;
-    const value = list.data.selected ?? ALL_BUSINESS_UNITS;
+    if (!list.data?.selected) return;
+    const value = list.data.selected;
     if (!document.cookie.split(";").some((part) => part.trim() === `${BUSINESS_UNIT_COOKIE}=${encodeURIComponent(value)}`)) {
       document.cookie = `${BUSINESS_UNIT_COOKIE}=${encodeURIComponent(value)}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
     }
   }, [list.data]);
 
   /** Switches the whole app and lands on the Dashboard for the chosen unit. */
-  const choose = (id: string | null) => {
+  const choose = (id: string) => {
     setOpen(false);
-    if (id === (selected?.id ?? null)) return;
+    if (id === selected?.id) return;
     setSwitching(true);
-    // "All Business Units" is saved as "all": no cookie means the default unit (Mariners Group).
-    document.cookie = `${BUSINESS_UNIT_COOKIE}=${encodeURIComponent(id ?? ALL_BUSINESS_UNITS)}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
-    // Full reload to Dashboard drops all in-memory stores/caches from the previous Business Unit.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = "/";
+    switchBusinessUnit(id);
   };
 
   if (units.length === 0) return null;
-  const label = selected?.name ?? (units.length === 1 ? units[0].name : "All Business Units");
+  const label = selected?.name ?? units[0].name;
 
   return (
     <div className="relative">
@@ -365,7 +367,7 @@ function BusinessUnitSwitcher() {
         {switching ? (
           <Loader2 className="size-4 animate-spin text-ink-faint" />
         ) : (
-          <BusinessUnitLogo name={selected?.name ?? (units.length === 1 ? units[0].name : null)} className="h-4.5 w-6" />
+          <BusinessUnitLogo name={label} className="h-4.5 w-6" />
         )}
         <span className="hidden max-w-36 truncate text-sm text-ink lg:inline">{label}</span>
         <ChevronDown className="hidden size-3 text-ink-faint sm:block" aria-hidden />
@@ -374,18 +376,6 @@ function BusinessUnitSwitcher() {
         <Popover onClose={() => setOpen(false)} className="right-0 w-60">
           <p className="px-3 py-2 text-xs font-medium text-ink-faint uppercase border-b border-line">Business Unit</p>
           <div className="p-1">
-            {units.length > 1 && (
-              <button
-                type="button"
-                onClick={() => choose(null)}
-                className={cn("flex min-h-9 w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-ink hover:bg-control max-sm:min-h-11", !selected && "bg-control font-medium")}
-              >
-                <span className="flex w-7 shrink-0 items-center justify-center">
-                  <Building2 className="size-4 text-ink-faint" />
-                </span>
-                All Business Units
-              </button>
-            )}
             {units.map((unit) => (
               <button
                 key={unit.id}

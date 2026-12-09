@@ -4,8 +4,9 @@ import { db } from "@/lib/prisma/client";
  * The business unit chosen in the top bar's switcher. The browser keeps it in
  * this cookie; every API request carries it, and the server narrows the actor's
  * data to that unit (scopedBusinessUnitIds, HR office scope, purchase org scope).
- * No cookie = the default unit (Mariners Group) when the user may access it;
- * "all" = every unit the user may access.
+ * There is no "all units" view: the app always works in one unit. No cookie,
+ * "all" or a unit the user cannot access = the default unit (Mariners Group)
+ * when the user may access it, else their first unit.
  */
 import { BUSINESS_UNIT_COOKIE, DEFAULT_BUSINESS_UNIT_NAME } from "./business-unit-cookie";
 
@@ -74,23 +75,19 @@ export async function switchableBusinessUnits(actor: ScopeActor): Promise<{ id: 
 }
 
 /**
- * The switcher's unit if the user may access it (or the default unit when nothing
- * was chosen), with the modules that unit has switched off; undefined = all their
- * units, every module.
+ * The switcher's unit if the user may access it, else the default unit (Mariners
+ * Group) or the user's first unit, with the modules that unit has switched off.
+ * Undefined only for a user with no business unit at all.
  */
 export async function resolveBusinessUnitScope(
   actor: ScopeActor,
   requested: string | null | undefined,
 ): Promise<{ id: string; disabledModules: string[] } | undefined> {
-  if (requested === null) return undefined;
   const units = await switchableBusinessUnits(actor);
-  // Nothing chosen yet: open in the default unit when the user may access it.
   const id =
-    requested === undefined
-      ? units.find((u) => u.name.trim().toLowerCase() === DEFAULT_BUSINESS_UNIT_NAME.toLowerCase())?.id
-      : units.some((u) => u.id === requested)
-        ? requested
-        : undefined;
+    (requested && units.some((u) => u.id === requested) ? requested : undefined) ??
+    units.find((u) => u.name.trim().toLowerCase() === DEFAULT_BUSINESS_UNIT_NAME.toLowerCase())?.id ??
+    units[0]?.id;
   if (!id) return undefined;
   const unit = await db().businessUnit.findUnique({ where: { id }, select: { disabledModules: true } });
   return unit ? { id, disabledModules: unit.disabledModules } : undefined;
