@@ -162,10 +162,28 @@ export async function resolveActor(request: Request): Promise<Actor | null> {
   return offices ? { ...scoped, officeAccess: offices } : scoped;
 }
 
+/**
+ * The login session token in `Authorization: Bearer <token>` (the Bridge One mobile app), or
+ * null. Integration API tokens (`b1_…`) are not session tokens and are left to resolveTokenActor.
+ */
+export function bearerSessionToken(authorization: string | null): string | null {
+  const match = authorization?.match(/^Bearer\s+(\S+)$/);
+  if (!match || match[1].startsWith("b1_")) return null;
+  // A signed session token is a JWT: three base64url parts.
+  return /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(match[1]) ? match[1] : null;
+}
+
 async function resolveBaseActor(request: Request): Promise<Actor | null> {
   try {
+    const authorization = request.headers.get("authorization");
+    // The Bridge One mobile app sends its login session as `Authorization: Bearer <session token>`.
+    const mobile = bearerSessionToken(authorization);
+    if (mobile) {
+      const payload = await verifyToken(mobile);
+      return await sessionActor(payload.jti, payload.sub);
+    }
     // Integrations call with `Authorization: Bearer b1_…` (Configuration › API Configuration).
-    if (request.headers.get("authorization")) return await resolveTokenActor(request.headers.get("authorization"), request.method);
+    if (authorization) return await resolveTokenActor(authorization, request.method);
 
     const token = await getAuthCookie();
     if (!token) {

@@ -31,11 +31,11 @@ export interface JwtPayload {
   isMaster: boolean;
 }
 
-export async function signToken(payload: Omit<JwtPayload, "jti">): Promise<{ token: string; jti: string; expiresAt: Date }> {
+/** `hours`: how long this login lasts (default JWT_EXPIRY; the mobile app asks for 12). */
+export async function signToken(payload: Omit<JwtPayload, "jti">, hours = parseInt(EXPIRY) || 8): Promise<{ token: string; jti: string; expiresAt: Date }> {
   const jti = randomUUID();
   const key = await privateKey();
 
-  const hours = parseInt(EXPIRY) || 8;
   const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000);
 
   const token = await new SignJWT({ name: payload.name, phone: payload.phone, role: payload.role, isMaster: payload.isMaster })
@@ -45,7 +45,7 @@ export async function signToken(payload: Omit<JwtPayload, "jti">): Promise<{ tok
     .setIssuedAt()
     .setIssuer(ISSUER)
     .setAudience(AUDIENCE)
-    .setExpirationTime(EXPIRY)
+    .setExpirationTime(expiresAt)
     .sign(key);
 
   return { token, jti, expiresAt };

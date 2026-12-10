@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   const actor = await resolveActor(request);
   if (!actor || actor.via !== "session") return NextResponse.json({ error: "Unauthenticated." }, { status: 401 });
 
-  const user = await db().user.findUnique({ where: { id: actor.id }, select: { phone: true, employee: { select: { employeeCode: true, name: true } } } });
+  const user = await db().user.findUnique({ where: { id: actor.id }, select: { phone: true, employee: { select: { employeeCode: true, name: true, designation: true, office: { select: { name: true, address: true, businessUnit: { select: { name: true, company: { select: { name: true } } } } } } } } } });
   if (!user) return NextResponse.json({ error: "Unauthenticated." }, { status: 401 });
   const name = actor.name ?? "";
   return NextResponse.json({
@@ -27,6 +27,17 @@ export async function GET(request: Request) {
     // Modules the business unit picked in the top bar does not use (the menus hide them).
     disabledModules: actor.disabledModules ?? [],
     // Employee Self Service is offered to logins linked to an employee record.
-    employee: user.employee ? { code: user.employee.employeeCode, name: user.employee.name } : null,
+    employee: user.employee
+      ? {
+          code: user.employee.employeeCode,
+          name: user.employee.name,
+          // For the mobile app header: where the employee works.
+          designation: user.employee.designation,
+          office: user.employee.office.name,
+          officeAddress: user.employee.office.address,
+          businessUnit: user.employee.office.businessUnit.name,
+          company: user.employee.office.businessUnit.company.name,
+        }
+      : null,
   });
 }

@@ -144,7 +144,7 @@ function distanceFromPlace(config: AttendanceConfigRow, outlets: { latitude: num
 /** Today's check-in, visits and check-out of the signed-in employee, the outlets they cover and the check-in rules. */
 export async function myFieldDay(actor: Actor) {
   const self = await findSelf(actor);
-  if (!self) return { employee: null, inSalesForce: false, date: dhakaDay(), checkIn: null, checkOut: null, checkInProof: null, visits: [], outlets: [], rules: null };
+  if (!self) return { employee: null, inSalesForce: false, date: dhakaDay(), checkIn: null, checkOut: null, checkInProof: null, punches: [], visits: [], outlets: [], rules: null };
   const date = dhakaDay();
   const [events, outlets, assigned, config] = await Promise.all([
     db().rtmVisit.findMany({
@@ -165,6 +165,18 @@ export async function myFieldDay(actor: Actor) {
     checkIn: at("CHECK_IN"),
     checkOut: at("CHECK_OUT"),
     checkInProof: checkIn ? { distanceM: checkIn.distanceM, outOfArea: checkIn.outOfArea } : null,
+    /** Today's check-in and check-out with where they were made (for the mobile app's punch list). */
+    punches: events
+      .filter((e) => e.kind !== "VISIT")
+      .map((e) => ({
+        id: e.id,
+        kind: e.kind,
+        at: e.visitedAt.toISOString(),
+        latitude: e.latitude === null ? null : num(e.latitude),
+        longitude: e.longitude === null ? null : num(e.longitude),
+        distanceM: e.distanceM,
+        outOfArea: e.outOfArea,
+      })),
     visits: events
       .filter((e) => e.kind === "VISIT")
       .map((e) => ({ id: e.id, at: e.visitedAt.toISOString(), outlet: e.outlet ? `${e.outlet.code} · ${e.outlet.name}` : null, remarks: e.remarks })),
