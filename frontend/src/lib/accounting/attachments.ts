@@ -4,16 +4,10 @@ import { badRequest, notFound } from "@/lib/api/errors";
 import { db } from "@/lib/prisma/client";
 import { getStorage } from "@/lib/storage";
 
-/**
- * Files attached to journal vouchers, expenses and store issues (iBOS "Attachment"). The same
- * rules as supplier attachments apply: PDF, PNG, JPEG or WebP, at most 5 MB, and
- * the content must match the declared type. The bytes go to object storage; the
- * record keeps the key so downloads stay behind the API's permission check.
- */
 
 const sanitize = (name: string) => name.replace(/[^\w.\- ()]/g, "_").slice(0, 200) || "attachment";
 
-/** Saves a multipart `file` field and returns the attachment record. */
+
 export async function saveAccountsAttachment(request: Request, folder: "journal" | "expenses" | "store-issue", createdBy: string) {
   let form: FormData;
   try {

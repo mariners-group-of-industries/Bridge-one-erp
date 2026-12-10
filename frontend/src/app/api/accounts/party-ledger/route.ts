@@ -3,7 +3,6 @@ import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
 import { isoDateOrNull, isUuid } from "@/lib/accounting/ids";
 import type { Actor } from "@/lib/auth/actor";
-import { scopedOfficeIds } from "@/lib/auth/business-unit-scope";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 
 /**
@@ -43,7 +42,6 @@ async function voucherPartnerEntries(
   type: PartyType,
   partyId: string,
   officeFilter: string | null,
-  allowedOfficeIds: string[] | null,
 ): Promise<{ entries: Entry[]; postedSourceIds: Set<string> }> {
   const prisma = db();
   const lines = await prisma.journalVoucherLine.findMany({
@@ -52,7 +50,6 @@ async function voucherPartnerEntries(
       partnerId: partyId,
       voucher: {
         status: { in: ["POSTED", "APPROVED"] },
-        ...(allowedOfficeIds ? { officeId: { in: allowedOfficeIds } } : {}),
         ...(officeFilter && officeFilter !== "ALL" ? { officeName: officeFilter } : {}),
       },
     },
@@ -96,14 +93,13 @@ async function voucherPartnerEntries(
   return { entries, postedSourceIds };
 }
 
-async function supplierEntries(partyId: string, officeFilter: string | null, unitIds: string[], allowedOfficeIds: string[] | null): Promise<Entry[]> {
+async function supplierEntries(partyId: string, officeFilter: string | null): Promise<Entry[]> {
   const prisma = db();
   const [{ entries: jvEntries, postedSourceIds }, receipts, returns, payments, bills] = await Promise.all([
-    voucherPartnerEntries("SUPPLIER", partyId, officeFilter, allowedOfficeIds),
+    voucherPartnerEntries("SUPPLIER", partyId, officeFilter),
     prisma.goodsReceipt.findMany({
       where: {
         supplierId: partyId,
-        businessUnitId: { in: unitIds },
         status: { in: ["RECEIVED", "INSPECTED"] },
         ...(officeFilter && officeFilter !== "ALL" ? { office: { name: officeFilter } } : {}),
       },
@@ -218,14 +214,13 @@ async function supplierEntries(partyId: string, officeFilter: string | null, uni
   return [...jvEntries, ...docEntries];
 }
 
-async function customerEntries(partyId: string, officeFilter: string | null, unitIds: string[], allowedOfficeIds: string[] | null): Promise<Entry[]> {
+async function customerEntries(partyId: string, officeFilter: string | null): Promise<Entry[]> {
   const prisma = db();
   const [{ entries: jvEntries, postedSourceIds }, deliveries, returns, collections] = await Promise.all([
-    voucherPartnerEntries("CUSTOMER", partyId, officeFilter, allowedOfficeIds),
+    voucherPartnerEntries("CUSTOMER", partyId, officeFilter),
     prisma.salesDelivery.findMany({
       where: {
         customerId: partyId,
-        businessUnitId: { in: unitIds },
         status: "SUBMITTED",
         ...(officeFilter && officeFilter !== "ALL" ? { office: { name: officeFilter } } : {}),
       },
@@ -344,7 +339,8 @@ function summarizeEntries(all: Entry[], from: Date | null, to: Date | null) {
 async function handleGET(request: Request, _context: unknown, actor: Actor) {
   const params = new URL(request.url).searchParams;
   const prisma = db();
-  const [unitIds, allowedOfficeIds] = await Promise.all([scopedBusinessUnitIds(actor), scopedOfficeIds(actor)]);
+  // Parties (and so their ledgers) of the business unit picked in the top bar only.
+  const inUnits = { businessUnitId: { in: await scopedBusinessUnitIds(actor) } };
 
   const list = params.get("list");
   if (list === "SUPPLIER" || list === "CUSTOMER") {
@@ -352,7 +348,7 @@ async function handleGET(request: Request, _context: unknown, actor: Actor) {
       list === "SUPPLIER"
         ? (
             await prisma.supplier.findMany({
-              where: { businessUnitId: { in: unitIds } },
+              where: inUnits,
               select: { id: true, code: true, name: true, phone: true, type: true, group: { select: { name: true } } },
               orderBy: { name: "asc" },
             })
@@ -365,7 +361,7 @@ async function handleGET(request: Request, _context: unknown, actor: Actor) {
           }))
         : (
             await prisma.customer.findMany({
-              where: { businessUnitId: { in: unitIds } },
+              where: inUnits,
               select: { id: true, code: true, name: true, phone: true, customerGroup: { select: { name: true } } },
               orderBy: { name: "asc" },
             })
@@ -392,7 +388,7 @@ async function handleGET(request: Request, _context: unknown, actor: Actor) {
         ? (
             await prisma.customer.findMany({
               where: {
-                businessUnitId: { in: unitIds },
+                ...inUnits,
                 ...(isUuid(partyIdFilter) ? { id: partyIdFilter! } : {}),
                 ...(groupFilter ? { customerGroup: { name: groupFilter } } : {}),
               },
@@ -409,7 +405,7 @@ async function handleGET(request: Request, _context: unknown, actor: Actor) {
         : (
             await prisma.supplier.findMany({
               where: {
-                businessUnitId: { in: unitIds },
+                ...inUnits,
                 ...(isUuid(partyIdFilter) ? { id: partyIdFilter! } : {}),
                 ...(groupFilter ? { OR: [{ group: { name: groupFilter } }, { type: groupFilter }] } : {}),
               },
@@ -426,9 +422,7 @@ async function handleGET(request: Request, _context: unknown, actor: Actor) {
 
     const rows = await Promise.all(
       parties.map(async (p) => {
-        const all = summary === "CUSTOMER"
-          ? await customerEntries(p.id, officeFilter, unitIds, allowedOfficeIds)
-          : await supplierEntries(p.id, officeFilter, unitIds, allowedOfficeIds);
+        const all = summary === "CUSTOMER" ? await customerEntries(p.id, officeFilter) : await supplierEntries(p.id, officeFilter);
         const totals = summarizeEntries(all, from, to);
         return {
           partyId: p.id,
@@ -462,19 +456,16 @@ async function handleGET(request: Request, _context: unknown, actor: Actor) {
   if ((type !== "SUPPLIER" && type !== "CUSTOMER") || !isUuid(partyId)) {
     return NextResponse.json({ success: false, error: "Select the supplier or customer." }, { status: 400 });
   }
-  const owned = type === "CUSTOMER"
-    ? await prisma.customer.findFirst({ where: { id: partyId!, businessUnitId: { in: unitIds } }, select: { id: true } })
-    : await prisma.supplier.findFirst({ where: { id: partyId!, businessUnitId: { in: unitIds } }, select: { id: true } });
-  if (!owned) {
-    return NextResponse.json({ success: false, error: "Partner not found in this business unit." }, { status: 404 });
-  }
+  const owned =
+    type === "SUPPLIER"
+      ? await prisma.supplier.count({ where: { id: partyId!, ...inUnits } })
+      : await prisma.customer.count({ where: { id: partyId!, ...inUnits } });
+  if (!owned) return NextResponse.json({ success: false, error: "Party not found." }, { status: 404 });
   const officeFilter = params.get("office");
   const from = isoDateOrNull(params.get("fromDate"));
   const to = isoDateOrNull(params.get("toDate"));
 
-  const all = (type === "SUPPLIER"
-    ? await supplierEntries(partyId!, officeFilter, unitIds, allowedOfficeIds)
-    : await customerEntries(partyId!, officeFilter, unitIds, allowedOfficeIds)).sort(
+  const all = (type === "SUPPLIER" ? await supplierEntries(partyId, officeFilter) : await customerEntries(partyId, officeFilter)).sort(
     (a, b) => a.date.getTime() - b.date.getTime() || a.number.localeCompare(b.number),
   );
   // Balance is debit minus credit: positive means the party owes us (Dr), negative that we owe them (Cr).

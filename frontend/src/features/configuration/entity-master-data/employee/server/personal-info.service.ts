@@ -1,7 +1,7 @@
 import { assertAttendanceIdFree, queueEmployeeOnDevices } from "@/features/configuration/gateways/attendance-device/server/device-users.service";
 import * as argon2 from "argon2";
 import { AppError, conflict, notFound } from "@/lib/api/errors";
-import { actorUserId, type Actor } from "@/lib/auth/actor";
+import { actorUserId, canSeeOffice, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import type {
   AccountSettingsDto,
@@ -43,6 +43,8 @@ async function loadEmployee(id: string, actor: Actor) {
   ) {
     throw notFound("Employee");
   }
+  // Offices outside the user's User Permission are not theirs to open.
+  if (!canSeeOffice(actor, emp.officeId)) throw notFound("Employee");
   return emp;
 }
 

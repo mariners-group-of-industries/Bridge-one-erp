@@ -1,7 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { notFound } from "@/lib/api/errors";
-import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
+import { assertCompanyAccess, canSeeOffice, type Actor } from "@/lib/auth/actor";
 import { switchableBusinessUnits } from "@/lib/auth/business-unit-scope";
+export { officeFilter } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 
 /**
@@ -36,6 +37,7 @@ export async function requireOffice(actor: Actor, officeId: string) {
   if (!office) throw notFound("Office");
   assertCompanyAccess(actor, office.businessUnit.companyId, "Office");
   if (actor.businessUnitScope && office.businessUnitId !== actor.businessUnitScope) throw notFound("Office");
+  if (!canSeeOffice(actor, office.id)) throw notFound("Office");
   return office;
 }
 
@@ -112,6 +114,9 @@ async function loadAreaScope(userId: string): Promise<Prisma.CustomerWhereInput 
     const pointIds = used.map((c) => c.basePointId!).filter((id) => below.has(id));
     if (pointIds.length) OR.push({ basePointId: { in: pointIds } });
     if (areaIds.length) OR.push({ territoryId: { in: areaIds } });
+    // Customers not placed yet (no Base Point, no Territory: e.g. imported from ledgers) are
+    // open to every sales user of their business unit until a place is set on them.
+    OR.push({ businessUnitId: { in: [...new Set(roots.map((r) => r.businessUnitId))] }, basePointId: null, territoryId: null });
   }
   // A place with no customers yet shows nothing (an empty OR would match every customer).
   return OR.length ? { OR } : { id: { in: [] } };

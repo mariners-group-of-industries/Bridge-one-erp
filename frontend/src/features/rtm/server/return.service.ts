@@ -5,6 +5,7 @@ import { db } from "@/lib/prisma/client";
 import { DATE, actorName, documentNumber, fromDbDate, num, postDistributorStock, r2, r3, requireOutlet, toDbDate, unitIds, type Tx } from "./common";
 import { outletsInArea } from "./retail-order.service";
 import { activeReturnReasons } from "./return-reason.service";
+import { branchFeature } from "./branch-config.service";
 import { listDeliveries, listReturns } from "./sales.service";
 
 /**
@@ -18,6 +19,9 @@ import { listDeliveries, listReturns } from "./sales.service";
  * - Stock comes back to the distributor; the outlet owes the value less.
  * - A return made by mistake can be cancelled: the stock leaves the distributor
  *   again and the outlet owes the value again.
+ * - Branch Config › Damage Approval Required: a return is saved PENDING and moves
+ *   nothing until approved (rejected: nothing moves). A pending return still holds
+ *   its quantity, so the same goods cannot be returned twice meanwhile.
  */
 
 const optUuid = z.preprocess((v) => (v === "" || v === null ? undefined : v), z.guid().optional());
@@ -37,7 +41,7 @@ const sheetSchema = z.object({
 async function returnable(client: Tx | ReturnType<typeof db>, deliveryIds: string[]) {
   const [deliveries, returned] = await Promise.all([
     client.rtmDelivery.findMany({ where: { id: { in: deliveryIds } }, select: { id: true, subtotal: true, total: true, lines: { orderBy: { lineNo: "asc" }, select: { itemId: true, qty: true, rate: true, item: { select: { code: true, name: true, uom: true } } } } } }),
-    client.rtmReturnLine.findMany({ where: { return: { deliveryId: { in: deliveryIds }, status: { not: "CANCELLED" } } }, select: { itemId: true, qty: true, amount: true, return: { select: { deliveryId: true } } } }),
+    client.rtmReturnLine.findMany({ where: { return: { deliveryId: { in: deliveryIds }, status: { in: ["COMPLETED", "PENDING"] } } }, select: { itemId: true, qty: true, amount: true, return: { select: { deliveryId: true } } } }),
   ]);
   const back = new Map<string, number>();
   const backValue = new Map<string, number>();
@@ -109,6 +113,7 @@ export async function createReturn(actor: Actor, raw: unknown) {
     if (!match) throw badRequest("Pick a return reason from the list.");
     input.reason = match;
   }
+  const needsApproval = await branchFeature(outlet.businessUnitId, "damageApprovalRequired");
   return db().$transaction(async (tx) => {
     // One return of a delivery at a time, so two cannot both take back the same goods.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rtm-return:${delivery.id}`}))`;
@@ -119,7 +124,7 @@ export async function createReturn(actor: Actor, raw: unknown) {
       if (l.qty > o.open + 1e-9) throw badRequest(`${o.itemName}: only ${o.open} ${o.uom} of ${delivery.number} can come back (${o.returned} returned already).`);
       return { lineNo: i + 1, itemId: l.itemId, qty: r3(l.qty), rate: o.rate, amount: r2(l.qty * o.rate) };
     });
-    const number = await documentNumber(tx, outlet.businessUnitId, "RETURN", input.returnDate);
+    const number = await documentNumber(tx, outlet.businessUnitId, outlet.distributorId, "RETURN", input.returnDate);
     const ret = await tx.rtmReturn.create({
       data: {
         businessUnitId: outlet.businessUnitId,
@@ -130,18 +135,47 @@ export async function createReturn(actor: Actor, raw: unknown) {
         deliveryId: delivery.id,
         reason: input.reason ?? null,
         total: r2(lines.reduce((t, l) => t + l.amount, 0)),
+        status: needsApproval ? "PENDING" : "COMPLETED",
         createdBy: actorName(actor),
         lines: { create: lines },
       },
       select: { id: true, number: true, total: true },
     });
+    if (needsApproval) return { id: ret.id, number: ret.number, total: num(ret.total), pending: true };
     await postDistributorStock(
       tx,
       { businessUnitId: outlet.businessUnitId, distributorId: outlet.distributorId, source: "RETURN", sourceId: ret.id, date: toDbDate(input.returnDate), remarks: number, createdBy: actorName(actor) },
       lines.map((l) => ({ itemId: l.itemId, qty: l.qty })),
       new Map([...open.values()].map((o) => [o.itemId, o.itemName])),
     );
-    return { id: ret.id, number: ret.number, total: num(ret.total) };
+    return { id: ret.id, number: ret.number, total: num(ret.total), pending: false };
+  });
+}
+
+const decisionSchema = z.object({ note: z.string().trim().max(300).optional() });
+
+/**
+ * Approves or rejects a pending return (Branch Config › Damage Approval Required).
+ * Approved: the goods go back to the distributor and the outlet is credited.
+ */
+export async function decideReturn(actor: Actor, id: string, decision: "approve" | "reject", raw: unknown) {
+  const note = decisionSchema.parse(raw ?? {}).note || null;
+  if (decision === "reject" && !note) throw badRequest("Give the reason for rejecting.");
+  const units = await unitIds(actor);
+  return db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rtm-return-decide:${id}`}))`;
+    const ret = await tx.rtmReturn.findFirst({ where: { id, businessUnitId: { in: units } }, include: { lines: { include: { item: { select: { name: true } } } } } });
+    if (!ret) throw notFound("Return");
+    if (ret.status !== "PENDING") throw badRequest(`${ret.number} is not waiting for approval.`);
+    await tx.rtmReturn.update({ where: { id }, data: { status: decision === "approve" ? "COMPLETED" : "REJECTED", decidedBy: actorName(actor), decidedAt: new Date(), decisionNote: note } });
+    if (decision === "approve")
+      await postDistributorStock(
+        tx,
+        { businessUnitId: ret.businessUnitId, distributorId: ret.distributorId, source: "RETURN", sourceId: ret.id, date: ret.returnDate, remarks: ret.number, createdBy: actorName(actor) },
+        ret.lines.map((l) => ({ itemId: l.itemId, qty: num(l.qty) })),
+        new Map(ret.lines.map((l) => [l.itemId, l.item.name])),
+      );
+    return { number: ret.number };
   });
 }
 
@@ -152,6 +186,8 @@ export async function cancelReturn(actor: Actor, id: string) {
     const ret = await tx.rtmReturn.findFirst({ where: { id, businessUnitId: { in: units } }, include: { lines: { include: { item: { select: { name: true } } } } } });
     if (!ret) throw notFound("Return");
     if (ret.status === "CANCELLED") throw badRequest(`${ret.number} is already cancelled.`);
+    if (ret.status === "PENDING") throw badRequest(`${ret.number} is waiting for approval; reject it instead.`);
+    if (ret.status === "REJECTED") throw badRequest(`${ret.number} was rejected; nothing to cancel.`);
     await tx.rtmReturn.update({ where: { id }, data: { status: "CANCELLED" } });
     await postDistributorStock(
       tx,

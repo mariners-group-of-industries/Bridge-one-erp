@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronUp, ChevronDown } from "lucide-react";
-import type { FilterState, EmployeeRosterItem } from "../types";
-import type { CalendarAssignMeta } from "../services/calendar-assign.service";
+import { ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { NativeDateInput } from "@/components/ui/date-input";
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
+import type { CalendarAssignMeta } from "../services/calendar-assign.service";
+import type { EmployeeRosterItem, FilterState } from "../types";
 
 interface CalendarFilterSectionProps {
   filter: FilterState;
@@ -16,132 +17,58 @@ interface CalendarFilterSectionProps {
   loading?: boolean;
 }
 
-export function CalendarFilterSection({
-  filter,
-  onChange,
-  onView,
-  onOpenCalendarInfo,
-  employees,
-  options,
-}: CalendarFilterSectionProps) {
+const LABEL = "text-sm font-medium text-ink";
+const CONTROL =
+  "h-10 w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary";
+const BUTTON = "inline-flex h-10 items-center justify-center gap-1.5 rounded-md bg-primary px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-primary-hover disabled:opacity-60";
+
+export function CalendarFilterSection({ filter, onChange, onView, onOpenCalendarInfo, employees, options, loading = false }: CalendarFilterSectionProps) {
   const [collapsed, setCollapsed] = useState(false);
 
-  // Available employees from options or current employees list
+  // Employees of the picked offices and department.
   const empList = options.employeeOptions?.length ? options.employeeOptions : employees;
   const availableEmployees = empList.filter((emp) => {
-    if (filter.office && emp.officeName && emp.officeName !== filter.office) return false;
+    if (filter.offices.length && emp.officeName && !filter.offices.includes(emp.officeName)) return false;
     if (filter.department && emp.department && emp.department !== filter.department) return false;
     return true;
   });
 
-
   return (
-    <div className="rounded-md border border-accent-line/60 bg-surface shadow-xs overflow-hidden">
-      {/* Tab Header Bar with Collapse Button */}
-      <div className="flex items-center justify-between border-b border-accent-line/60 bg-[#edf5fd] dark:bg-[#0f1d36] px-4 py-1.5">
-        <div className="flex items-center">
-          <div className="relative pb-1">
-            <span className="text-xs font-bold text-primary tracking-wide px-2 py-0.5">
-              Filter
-            </span>
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setCollapsed(!collapsed)}
-          className="rounded p-1 text-ink-muted hover:bg-hover hover:text-ink transition-colors"
-          aria-label={collapsed ? "Expand filter panel" : "Collapse filter panel"}
-        >
-          {collapsed ? (
-            <ChevronDown className="size-4 text-ink-muted" />
-          ) : (
-            <ChevronUp className="size-4 text-ink-muted" />
-          )}
-        </button>
-      </div>
-
-      {/* Filter Body */}
+    <div className={`relative rounded-lg border border-line bg-surface shadow-xs ${collapsed ? "h-6" : ""}`}>
       {!collapsed && (
-        <div className="space-y-3 bg-surface p-4">
-          {/* Row 1: Office, Department, Department Section, Designation, Employee, From Date */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-            {/* Office */}
-            <div className="space-y-1">
-              <label className="text-[12px] font-semibold text-ink">Office</label>
-              <select
-                value={filter.office}
-                onChange={(e) => onChange({ office: e.target.value, employeeId: "" })}
-                className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-              >
-                <option value="">Select Office</option>
-                {options.offices.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+        <div className="space-y-4 p-4 pb-6">
+          <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+            <div className="space-y-1.5">
+              <label className={LABEL}>Office</label>
+              <FilterMultiSelect
+                options={options.offices.map((o) => ({ value: o, label: o }))}
+                value={filter.offices}
+                onChange={(offices) => onChange({ offices, employeeId: "" })}
+                placeholder="Select Office"
+                className="[&>button]:min-h-10 [&>button]:rounded-md [&>button]:px-3 [&>button]:text-sm"
+              />
             </div>
-
-            {/* Department */}
-            <div className="space-y-1">
-              <label className="text-[12px] font-semibold text-ink">Department</label>
-              <select
-                value={filter.department}
-                onChange={(e) => onChange({ department: e.target.value, employeeId: "" })}
-                className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-              >
+            <div className="space-y-1.5">
+              <label htmlFor="ca-department" className={LABEL}>Department</label>
+              <select id="ca-department" value={filter.department} onChange={(e) => onChange({ department: e.target.value, employeeId: "" })} className={CONTROL}>
                 <option value="">Select Department</option>
                 {options.departments.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
+                  <option key={opt} value={opt}>{opt}</option>
                 ))}
               </select>
             </div>
-
-            {/* Department Section */}
-            <div className="space-y-1">
-              <label className="text-[12px] font-semibold text-ink">Department Section</label>
-              <select
-                value={filter.departmentSection}
-                onChange={(e) => onChange({ departmentSection: e.target.value, employeeId: "" })}
-                className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-              >
-                <option value="">Select Department Section</option>
-                {options.departmentSections.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Designation */}
-            <div className="space-y-1">
-              <label className="text-[12px] font-semibold text-ink">Designation</label>
-              <select
-                value={filter.designation}
-                onChange={(e) => onChange({ designation: e.target.value, employeeId: "" })}
-                className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-              >
+            <div className="space-y-1.5">
+              <label htmlFor="ca-designation" className={LABEL}>Designation</label>
+              <select id="ca-designation" value={filter.designation} onChange={(e) => onChange({ designation: e.target.value, employeeId: "" })} className={CONTROL}>
                 <option value="">Select Designation</option>
                 {options.designations.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
+                  <option key={opt} value={opt}>{opt}</option>
                 ))}
               </select>
             </div>
-
-            {/* Employee Search / Select */}
-            <div className="space-y-1">
-              <label className="text-[12px] font-semibold text-ink">Employee</label>
-              <select
-                value={filter.employeeId}
-                onChange={(e) => onChange({ employeeId: e.target.value })}
-                className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-              >
+            <div className="space-y-1.5">
+              <label htmlFor="ca-employee" className={LABEL}>Employee</label>
+              <select id="ca-employee" value={filter.employeeId} onChange={(e) => onChange({ employeeId: e.target.value })} className={CONTROL}>
                 <option value="">Select/Search employee</option>
                 {availableEmployees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
@@ -150,79 +77,47 @@ export function CalendarFilterSection({
                 ))}
               </select>
             </div>
-
-            {/* * From Date */}
-            <div className="space-y-1">
-              <label className="text-[12px] font-semibold text-ink flex items-center gap-1">
-                <span className="text-danger font-bold">*</span> From Date
+            <div className="space-y-1.5">
+              <label htmlFor="ca-from" className={LABEL}>
+                From Date <span className="text-danger">*</span>
               </label>
-              <div className="relative">
-                <NativeDateInput
-                  type="date"
-                  value={filter.fromDate}
-                  onChange={(e) => onChange({ fromDate: e.target.value })}
-                  className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-                  required
-                />
-              </div>
+              <NativeDateInput id="ca-from" type="date" value={filter.fromDate} onChange={(e) => onChange({ fromDate: e.target.value })} className={CONTROL} required />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="ca-to" className={LABEL}>
+                To Date <span className="text-danger">*</span>
+              </label>
+              <NativeDateInput id="ca-to" type="date" value={filter.toDate} onChange={(e) => onChange({ toDate: e.target.value })} className={CONTROL} required />
             </div>
           </div>
 
-          {/* Row 2: To Date, isAssignAll checkbox, View button, Calendar Info button */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end pt-1">
-            {/* * To Date */}
-            <div className="space-y-1">
-              <label className="text-[12px] font-semibold text-ink flex items-center gap-1">
-                <span className="text-danger font-bold">*</span> To Date
-              </label>
-              <div className="relative">
-                <NativeDateInput
-                  type="date"
-                  value={filter.toDate}
-                  onChange={(e) => onChange({ toDate: e.target.value })}
-                  className="w-full h-8 text-xs rounded border border-line-strong bg-surface px-2.5 text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-                  required
-                />
-              </div>
-            </div>
-
-            {/* isAssignAll Checkbox */}
-            <div className="flex items-center h-8 gap-2">
-              <input
-                id="isAssignAll"
-                type="checkbox"
-                checked={filter.isAssignAll}
-                onChange={(e) => onChange({ isAssignAll: e.target.checked })}
-                className="size-4 rounded border-line-strong text-primary focus:ring-primary accent-primary cursor-pointer"
-              />
-              <label
-                htmlFor="isAssignAll"
-                className="text-xs font-semibold text-ink cursor-pointer select-none"
-              >
-                isAssignAll
-              </label>
-            </div>
-
-            {/* Buttons: View & Calendar Info */}
-            <div className="flex items-center gap-2 sm:col-span-2">
-              <button
-                type="button"
-                onClick={onView}
-                className="inline-flex items-center justify-center h-8 px-5 rounded font-semibold text-xs text-white bg-primary hover:bg-primary-hover shadow-xs transition-colors cursor-pointer"
-              >
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2.5 text-sm font-medium text-ink select-none" title="View loads every matching employee at once, so a column assign covers them all.">
+              <input type="checkbox" checked={filter.isAssignAll} onChange={(e) => onChange({ isAssignAll: e.target.checked })} className="size-4 cursor-pointer rounded border-line-strong accent-primary" />
+              isAssignAll
+            </label>
+            <div className="flex items-center gap-2.5">
+              <button type="button" onClick={onView} disabled={loading} className={BUTTON}>
+                {loading && <RefreshCw className="size-4 animate-spin" aria-hidden="true" />}
                 View
               </button>
-              <button
-                type="button"
-                onClick={onOpenCalendarInfo}
-                className="inline-flex items-center justify-center h-8 px-4 rounded font-semibold text-xs text-white bg-primary hover:bg-primary-hover shadow-xs transition-colors cursor-pointer"
-              >
+              <button type="button" onClick={onOpenCalendarInfo} className={BUTTON}>
                 Calendar Info
               </button>
             </div>
           </div>
         </div>
       )}
+
+      <button
+        type="button"
+        onClick={() => setCollapsed((v) => !v)}
+        aria-label={collapsed ? "Show the filter" : "Hide the filter"}
+        aria-expanded={!collapsed}
+        className="absolute right-4 -bottom-3.5 z-10 inline-flex h-7 w-12 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-xs hover:bg-hover"
+      >
+        {collapsed ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
+      </button>
     </div>
   );
 }

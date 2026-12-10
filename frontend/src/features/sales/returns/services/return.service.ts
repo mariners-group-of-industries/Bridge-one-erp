@@ -1,15 +1,15 @@
 import { Prisma } from "@/generated/prisma/client";
 import { syncReturnToDistributor } from "@/features/rtm/server/distributor-receipts";
 import { AppError, badRequest, conflict, notFound } from "@/lib/api/errors";
-import { canOn, assertCompanyAccess, type Actor } from "@/lib/auth/actor";
+import { canOn, assertCompanyAccess, canSeeOffice, type Actor } from "@/lib/auth/actor";
 import { recordApproval, resetApproval } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { assertStockAvailable, lockWarehouse, requireWarehouse } from "../../deliveries/services/stock.service";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds, officeFilter } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
-import { companyDocumentNumber } from "../../lib/sequence";
+import { officeDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import { round2 } from "../../quotations/lib/totals";
 import { discountShare, returnLineAmounts } from "../lib/return-totals";
@@ -39,10 +39,10 @@ const RETURN_PREFIXES: Record<"FULL" | "PARTIAL" | "WITHOUT_REFERENCE" | "EXCHAN
   EXCHANGE: "SRE-",
 };
 
-/** Next return number, e.g. "RWF-MG260000001" (prefix + company initials + year + serial). */
-export function returnNumber(tx: Tx, businessUnitId: string, kind: "SALES" | "MARKET", mode: keyof typeof RETURN_PREFIXES, date: string) {
+/** Next return number, e.g. "RWF-1104261200001" (prefix + office code + YY + MM + serial). */
+export function returnNumber(tx: Tx, businessUnitId: string, officeId: string | null | undefined, kind: "SALES" | "MARKET", mode: keyof typeof RETURN_PREFIXES, date: string) {
   const prefix = kind === "MARKET" ? "MRT-" : RETURN_PREFIXES[mode];
-  return companyDocumentNumber(tx, businessUnitId, `SALES_RETURN_${prefix.slice(0, -1)}`, prefix, date);
+  return officeDocumentNumber(tx, { businessUnitId, officeId, docType: `SALES_RETURN_${prefix.slice(0, -1)}`, prefix, date });
 }
 
 type Tx = Prisma.TransactionClient;
@@ -106,7 +106,7 @@ export async function listReturnableDeliveries(actor: Actor, raw: unknown): Prom
       businessUnitId: { in: unitIds },
       ...(await customerInArea(actor)),
       status: "SUBMITTED",
-      officeId: query.officeId ? query.officeId : { not: null },
+      officeId: officeFilter(actor, query.officeId).officeId ?? { not: null },
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(range ? { deliveryDate: range } : {}),
       ...(query.search
@@ -237,7 +237,7 @@ export async function listReturns(actor: Actor, raw: unknown): Promise<ReturnLis
     ...(query.status ? { status: query.status } : {}),
     ...(query.kind ? { kind: query.kind } : {}),
     ...(query.mode ? { mode: query.mode } : {}),
-    ...(query.officeId ? { officeId: query.officeId } : {}),
+    ...officeFilter(actor, query.officeId),
     ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
     ...(range ? { returnDate: range } : {}),
     ...(Object.keys(customer).length ? { customer } : {}),
@@ -421,6 +421,7 @@ async function loadReturn(actor: Actor, id: string): Promise<ReturnRecord> {
   assertCompanyAccess(actor, record.businessUnit.companyId, "Sales return");
   await assertBusinessUnitAccess(actor, record.businessUnitId, "Sales return");
   await assertCustomerInArea(actor, record.customerId, "Sales return");
+  if (!canSeeOffice(actor, record.officeId)) throw notFound("Sales return");
   return record;
 }
 
@@ -696,7 +697,7 @@ export async function createReturn(actor: Actor, raw: unknown): Promise<ReturnDe
       data: {
         ...p.header,
         businessUnitId: p.businessUnitId,
-        number: await returnNumber(tx, p.businessUnitId, p.header.kind ?? "SALES", input.mode, input.returnDate),
+        number: await returnNumber(tx, p.businessUnitId, p.header.officeId, p.header.kind ?? "SALES", input.mode, input.returnDate),
         status: "DRAFT",
         createdBy: actor.id,
         updatedBy: actor.id,

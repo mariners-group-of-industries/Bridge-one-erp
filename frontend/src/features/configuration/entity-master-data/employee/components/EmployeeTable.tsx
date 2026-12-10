@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { formatCompanyDate } from "@/lib/format";
 import type { EmployeeActionDefinition, EmployeeActionTarget } from "../actions/employee-actions";
-import { USER_ROLE_LABELS, type EmployeeListRow, type EmployeeSortField } from "../schemas/employee.schema";
+import { type EmployeeListRow, type EmployeeSortField } from "../schemas/employee.schema";
 import { EmployeeActionMenu } from "./EmployeeActionMenu";
 
 interface Column {
@@ -54,7 +54,7 @@ const COLUMNS: readonly Column[] = [
   { id: "terminationDate", header: "Termination Date", cell: (row) => date(row.terminationDate, row), className: "tabular-nums" },
   { id: "mobile", header: "Mobile/User", sort: "mobile", cell: (row) => row.mobile, className: "tabular-nums" },
   { id: "type", header: "Type", sort: "employeeType", cell: (row) => row.employeeType },
-  { id: "userRole", header: "User Role", sort: "userRole", cell: (row) => (row.userRole ? USER_ROLE_LABELS[row.userRole] : null) },
+  { id: "userRole", header: "User Role", sort: "userRole", cell: (row) => row.userRole },
 ];
 
 export const EMPLOYEE_COLUMN_HEADERS = ["SL", ...COLUMNS.map((column) => column.header), "Action"];

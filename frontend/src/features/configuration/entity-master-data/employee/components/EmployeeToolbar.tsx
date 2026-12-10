@@ -5,15 +5,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { Combobox } from "@/features/production/components/Combobox";
 import {
-  USER_ROLE_LABELS,
-  type EMPLOYEE_USER_ROLE_FILTERS,
+  EMPLOYEE_NO_LOGIN,
   type EmployeeFilterOptions,
   type EmployeeStatus,
 } from "../schemas/employee.schema";
 import { CONTROL_CLASS, Select } from "./kit";
 import { NativeDateInput } from "@/components/ui/date-input";
-
-type EmployeeUserRoleFilter = (typeof EMPLOYEE_USER_ROLE_FILTERS)[number];
 
 const ALL = "";
 /** Filter controls share one row, so they stay narrow. */
@@ -38,7 +35,8 @@ export interface EmployeeFilters {
   department?: string;
   designation?: string;
   login?: "yes" | "no";
-  userRole?: EmployeeUserRoleFilter;
+  /** A User Role id, or "NONE" for employees without an ERP login. */
+  userRole?: string;
   joinedFrom?: string;
   joinedTo?: string;
 }
@@ -63,10 +61,8 @@ export const VIEW_BY_KEYS: Record<EmployeeViewBy, readonly (keyof EmployeeFilter
   userRole: ["userRole"],
 };
 
-const USER_ROLE_OPTIONS: { value: EmployeeUserRoleFilter; label: string }[] = [
-  ...(Object.entries(USER_ROLE_LABELS) as [EmployeeUserRoleFilter, string][]).map(([value, label]) => ({ value, label })),
-  { value: "NONE", label: "No ERP login" },
-];
+/** User Type choices: the User Roles picked on ERP Logins, then employees without a login. */
+const userRoleOptions = (options: EmployeeFilterOptions | undefined) => [...(options?.roles ?? []), { value: EMPLOYEE_NO_LOGIN, label: "No ERP login" }];
 
 const toOptions = (values: readonly string[] | undefined) => (values ?? []).map((value) => ({ value, label: value }));
 
@@ -143,7 +139,7 @@ export function EmployeeToolbar({ search, onSearchChange, viewBy, onViewByChange
       placeholder={`Select or type ${label.toLowerCase()}…`}
       value={filters[key] ?? ""}
       options={choices}
-      loading={optionsLoading && key !== "userRole"}
+      loading={optionsLoading}
       emptyText={choices.length === 0 && !optionsLoading ? `No ${label.toLowerCase()} recorded yet.` : "No match."}
       onChange={(value) => set(key, value)}
     />
@@ -163,7 +159,7 @@ export function EmployeeToolbar({ search, onSearchChange, viewBy, onViewByChange
       {viewBy === "designation" && combo("designation", "Designation", toOptions(options?.designations))}
       {viewBy === "department" && combo("department", "Department", toOptions(options?.departments))}
       {viewBy === "office" && combo("officeId", "Office", options?.offices ?? [])}
-      {viewBy === "userRole" && combo("userRole", "User Type", USER_ROLE_OPTIONS)}
+      {viewBy === "userRole" && combo("userRole", "User Type", userRoleOptions(options))}
       {viewBy === "joiningDate" && (
         <>
           <NativeDateInput

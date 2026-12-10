@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { DATE, inOffice, num, r2, r3, toDbDate, unitIds } from "./common";
 import { areaUnder, pricedItems } from "./retail-order.service";
+import { inSerialOrder } from "./item-serial-order";
 
 /**
  * Distributor Stock (as Managerium's Distributor Stock Report): per distributor
@@ -46,7 +47,7 @@ async function stockItems(businessUnitIds: string[], day: string) {
   ]);
   const byId = new Map(priced.map((i) => [i.id, { id: i.id, code: i.code, name: i.name, uom: i.uom, tp: i.tp }]));
   for (const g of goods) if (!byId.has(g.id)) byId.set(g.id, { ...g, tp: 0 });
-  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return inSerialOrder([...byId.values()], businessUnitIds);
 }
 
 /** Distributors: customers of type Distributor or marked "Is Distributor". */

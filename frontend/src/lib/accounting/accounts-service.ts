@@ -447,6 +447,8 @@ export async function computeAccountsDashboard(
   params: {
     officeId?: string | null;
     allowedOfficeIds?: string[] | null;
+    /** Only this business unit's bank accounts (top bar switcher); omitted = all. */
+    businessUnitId?: string | null;
     fromDate?: string | null;
     toDate?: string | null;
     year?: number | null;
@@ -480,7 +482,7 @@ export async function computeAccountsDashboard(
   const [officesRaw, accounts, bankAccountsRaw, vouchersToDate, yearVouchers] = await Promise.all([
     prisma.office.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
     prisma.account.findMany({ where: { status: { equals: "ACTIVE", mode: "insensitive" } }, orderBy: { code: "asc" } }),
-    prisma.bankAccount.findMany({ where: { isActive: true } }),
+    prisma.bankAccount.findMany({ where: { isActive: true, ...(params.businessUnitId ? { businessUnitId: params.businessUnitId } : {}) } }),
     prisma.journalVoucher.findMany({
       where: {
         status: "POSTED",
@@ -641,8 +643,10 @@ export async function computeAccountsDashboard(
     }
   }
 
-  // Include active BankAccount records not yet mirrored in Bank GLs if CashAtBank GL balance is 0 (only for ALL view)
-  if (officeId === "ALL" && totalCashAtBank === 0 && bankAccounts.length > 0) {
+  // Include active BankAccount records not yet mirrored in Bank GLs if CashAtBank GL balance is 0. Only when
+  // nothing is scoped: with a business unit or office picked, a unit without bank GLs of its own has no bank
+  // money, and the bank table (every unit's accounts) must not fill the gap.
+  if (!officeScoped && totalCashAtBank === 0 && bankAccounts.length > 0) {
     const bankTableSum = bankAccounts.reduce((s, b) => s + Number(b.currentBalance || 0), 0);
     if (bankTableSum > 0) {
       totalCashAtBank = bankTableSum;

@@ -3,7 +3,7 @@ import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
-import { companyDocumentNumber } from "@/features/sales/lib/sequence";
+import { officeDocumentNumber, warehouseOfficeId } from "@/features/sales/lib/sequence";
 import { POS_PAYMENT_METHODS, type PosSale } from "../schemas/pos.schema";
 import { saleMethodBreakdown } from "../lib/payment-splits";
 import { dhakaDayEnd, dhakaDayStart, dhakaToday } from "../lib/dhaka-date";
@@ -183,7 +183,7 @@ export async function openSession(actor: Actor, raw: unknown, deviceToken: strin
     await lockCounter(tx, counter.id);
     const open = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { number: true, openedBy: true } });
     if (open) throw badRequest(`${counter.name} already has an open session (${open.number}, opened by ${open.openedBy}). Close it first.`);
-    const number = await companyDocumentNumber(tx, counter.businessUnitId, "POS_SESSION", "SES-", today());
+    const number = await officeDocumentNumber(tx, { businessUnitId: counter.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_SESSION", prefix: "SES-", date: today() });
     return tx.posSession.create({
       data: {
         businessUnitId: counter.businessUnitId,
@@ -466,7 +466,8 @@ export interface OrderSource {
 export async function sendPendingToKitchen(tx: Tx, order: { id: string; businessUnitId: string; counterId: string }, actor: Actor, source: OrderSource = {}) {
   const pending = await tx.posOrderLine.findMany({ where: { orderId: order.id, ticketId: null }, select: { id: true } });
   if (pending.length === 0) return null;
-  const number = await companyDocumentNumber(tx, order.businessUnitId, "POS_KOT", "KOT-", today());
+  const counter = await tx.posCounter.findUniqueOrThrow({ where: { id: order.counterId }, select: { warehouseId: true } });
+  const number = await officeDocumentNumber(tx, { businessUnitId: order.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_KOT", prefix: "KOT-", date: today() });
   const ticket = await tx.posKitchenTicket.create({
     data: {
       businessUnitId: order.businessUnitId,
@@ -493,7 +494,7 @@ export async function createOrder(actor: Actor, raw: unknown, deviceToken: strin
     await lockCounter(tx, counter.id);
     await assertTablesFree(tx, counter.id, tables);
     const session = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { id: true } });
-    const number = await companyDocumentNumber(tx, counter.businessUnitId, "POS_ORDER", "ORD-", today());
+    const number = await officeDocumentNumber(tx, { businessUnitId: counter.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_ORDER", prefix: "ORD-", date: today() });
     const order = await tx.posOrder.create({
       data: {
         businessUnitId: counter.businessUnitId,

@@ -81,6 +81,61 @@ function calendarForName(calendars: WorkCalendar[], officeId: string, name: unkn
   return matching.find((c) => c.officeId === officeId) ?? matching.find((c) => c.officeId === null);
 }
 
+/** The dated lines of a Holidays (HR Governance) record: date → title. */
+export function holidayLines(data: unknown): { date: string; title: string }[] {
+  const d = record(data);
+  return (Array.isArray(d.holidays) ? d.holidays.map(record) : [])
+    .filter((l) => typeof l.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(l.date))
+    .map((l) => ({ date: l.date as string, title: typeof l.title === "string" && l.title ? l.title : "Holiday" }));
+}
+
+/**
+ * The holidays (HR Governance › Holidays) of these offices in the range, keyed
+ * "<officeId>:<YYYY-MM-DD>" or "*:<YYYY-MM-DD>" for every-office ones → title.
+ */
+export async function holidayTitles(officeIds: string[], from: string, to: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (from > to) return out;
+  const rows = await db().hrPolicyRecord.findMany({
+    where: { tab: "holidays", OR: [{ officeId: null }, { officeId: { in: officeIds } }] },
+    select: { officeId: true, data: true },
+  });
+  for (const r of rows) {
+    for (const line of holidayLines(r.data)) {
+      if (line.date >= from && line.date <= to) out.set(`${r.officeId ?? "*"}:${line.date}`, line.title);
+    }
+  }
+  return out;
+}
+
+/**
+ * The weekly off days (HR Governance › Off Day) of each employee in the range:
+ * the latest rule of their office in force on the day, else an every-office
+ * rule; Friday when neither exists. employeeId → dates (YYYY-MM-DD).
+ */
+export async function offDayDates(employees: { id: string; officeId: string }[], from: string, to: string): Promise<Record<string, string[]>> {
+  const out: Record<string, string[]> = {};
+  if (employees.length === 0 || from > to) return out;
+  const officeIds = [...new Set(employees.map((e) => e.officeId))];
+  const rows = await db().hrPolicyRecord.findMany({
+    where: { tab: "off-day", OR: [{ officeId: null }, { officeId: { in: officeIds } }], effectiveFrom: { lte: new Date(`${to}T00:00:00Z`) } },
+    select: { officeId: true, effectiveFrom: true, data: true },
+  });
+  const rules = rows
+    .filter((p) => p.effectiveFrom)
+    .map((p) => ({ officeId: p.officeId, from: iso(p.effectiveFrom!), days: (Array.isArray(record(p.data).days) ? record(p.data).days : []) as string[] }))
+    .sort((a, b) => b.from.localeCompare(a.from));
+  const days = daysBetween(from, to);
+  for (const e of employees) {
+    out[e.id] = days.filter((date) => {
+      const weekday = WEEKDAY_NAMES[new Date(`${date}T00:00:00Z`).getUTCDay()];
+      const rule = rules.find((r) => r.officeId === e.officeId && r.from <= date) ?? rules.find((r) => r.officeId === null && r.from <= date);
+      return rule ? rule.days.includes(weekday) : weekday === "Friday";
+    });
+  }
+  return out;
+}
+
 /**
  * The plan of every listed employee for every day of the range, keyed
  * "<employeeId>:<YYYY-MM-DD>". Days without a plan are left out.
@@ -132,16 +187,17 @@ export async function dayPlans(employees: { id: string; officeId: string }[], fr
     for (const date of daysBetween(from, to)) {
       const key = `${e.id}:${date}`;
       const day = assignedOn.get(date);
+      const holiday = holidays.get(`${e.officeId}:${date}`) ?? holidays.get(`*:${date}`);
       if (day) {
         if (day.code === OFF_CODE) plans.set(key, { kind: "off", source: "assigned" });
-        else if (day.code === HOLIDAY_CODE) plans.set(key, { kind: "holiday", title: "Holiday", source: "assigned" });
+        // HOL on a Governance holiday (written there by its holiday group) keeps the holiday's name.
+        else if (day.code === HOLIDAY_CODE) plans.set(key, { kind: "holiday", title: holiday ?? "Holiday", source: "assigned" });
         else {
           const calendar = (day.calendarId && byId.get(day.calendarId)) || calendarForCode(calendars, e.officeId, day.code);
           if (calendar) plans.set(key, { kind: "work", calendar, source: "assigned" });
         }
         continue;
       }
-      const holiday = holidays.get(`${e.officeId}:${date}`) ?? holidays.get(`*:${date}`);
       if (holiday) {
         plans.set(key, { kind: "holiday", title: holiday, source: "holiday" });
         continue;

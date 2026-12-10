@@ -32,6 +32,8 @@ interface FormItem {
   minQty: number;
   /** Distributor's stock (Create Direct Delivery only). */
   stock?: number;
+  /** What the distributor can still supply (Branch Config › Stock Check in Secondary Sales). */
+  available?: number | null;
 }
 
 interface OrderForm {
@@ -47,6 +49,8 @@ interface OrderForm {
   noOrderReasons?: NoOrderReason[];
   /** Direct deliveries allowed in RTM Configuration (Create Direct Delivery only). */
   allowed?: boolean;
+  /** Branch Config › Stock Check in Secondary Sales: order qty is limited to each item's `available`. */
+  stockChecked?: boolean;
 }
 
 interface NoOrderReason {
@@ -292,6 +296,7 @@ export function CreateRetailOrderView({ mode = "order" }: { mode?: keyof typeof 
                       <th className="px-3 py-2 text-right font-semibold">MRP</th>
                       <th className="px-3 py-2 text-right font-semibold">Min Order Qty</th>
                       {direct && <th className="px-3 py-2 text-right font-semibold">Stock</th>}
+                      {!direct && data?.stockChecked && <th className="px-3 py-2 text-right font-semibold">Available</th>}
                       <th className="px-3 py-2 text-right font-semibold">Discount</th>
                       <th className="px-3 py-2 text-right font-semibold">Total</th>
                       <th className="w-36 px-3 py-2 text-right font-semibold">Order Qty</th>
@@ -312,6 +317,7 @@ export function CreateRetailOrderView({ mode = "order" }: { mode?: keyof typeof 
                           <td className="px-3 py-1.5 text-right tabular-nums">{money(i.mrp)}</td>
                           <td className="px-3 py-1.5 text-right tabular-nums">{fmtQty(i.minQty)}</td>
                           {direct && <td className={cn("px-3 py-1.5 text-right tabular-nums", q > (i.stock ?? 0) ? "font-semibold text-danger" : (i.stock ?? 0) <= 0 && "text-ink-faint")}>{fmtQty(i.stock)}</td>}
+                          {!direct && data?.stockChecked && <td className={cn("px-3 py-1.5 text-right tabular-nums", q > (i.available ?? 0) && "font-semibold text-danger")}>{fmtQty(i.available ?? 0)}</td>}
                           <td className="px-3 py-1.5 text-right tabular-nums">{money(d)}</td>
                           <td className="px-3 py-1.5 text-right font-medium tabular-nums">{money(q * i.tp - d)}</td>
                           <td className="px-3 py-1">

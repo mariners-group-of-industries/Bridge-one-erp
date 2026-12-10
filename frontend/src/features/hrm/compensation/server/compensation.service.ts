@@ -3,6 +3,7 @@ import { badRequest, conflict, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { decideWithPipeline, employeeBusinessUnit } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
+import { basicOf } from "../../overtime/server/overtime.service";
 import { grossOf } from "../../payroll/server/payroll.service";
 import { decisionBy, employeeScope, isoDate, money, num, officeScope, requireHr, toDate } from "../../shared/hr-access";
 import { bonusInputSchema, incrementInputSchema, type ApprovalStatus, type BonusAdviceRow, type BonusInput, type BonusRunRow, type IncrementInput, type IncrementRow } from "../types";
@@ -41,6 +42,9 @@ export async function listBonusRuns(actor: Actor, status?: string): Promise<Bonu
     bonusDate: isoDate(r.bonusDate),
     percentOfGross: num(r.percentOfGross),
     minServiceMonths: r.minServiceMonths,
+    basis: r.basis === "Basic" ? "Basic" : "Gross",
+    proRata: r.proRata,
+    policyName: r.policyName,
     employeeCount: r.employeeCount,
     totalAmount: num(r.totalAmount),
     status: r.status as ApprovalStatus,
@@ -50,12 +54,14 @@ export async function listBonusRuns(actor: Actor, status?: string): Promise<Bonu
   }));
 }
 
-export async function listBonusAdvice(actor: Actor, status?: string): Promise<BonusAdviceRow[]> {
+/** The employee lines of one bonus (its advice), for View on Bonus Generate. */
+export async function getBonusLines(actor: Actor, id: string): Promise<BonusAdviceRow[]> {
   requireHr(actor);
+  const run = await db().bonusRun.findFirst({ where: { id, ...bonusScope(actor) }, select: { id: true } });
+  if (!run) throw notFound("Bonus");
   const lines = await db().bonusLine.findMany({
-    where: { bonusRun: { ...bonusScope(actor), ...statusWhere(status) } },
-    orderBy: [{ bonusRun: { bonusDate: "desc" } }, { employeeCode: "asc" }],
-    take: 2000,
+    where: { bonusRunId: id },
+    orderBy: { employeeCode: "asc" },
     include: { bonusRun: { select: { name: true, bonusDate: true, status: true } } },
   });
   return lines.map((l) => ({
@@ -68,14 +74,46 @@ export async function listBonusAdvice(actor: Actor, status?: string): Promise<Bo
     officeName: l.officeName,
     serviceMonths: l.serviceMonths,
     grossSalary: num(l.grossSalary),
+    baseSalary: l.baseSalary == null ? num(l.grossSalary) : num(l.baseSalary),
     amount: num(l.amount),
   }));
 }
 
-/** Generates the bonus for every eligible active employee: gross × percent, if served long enough by the bonus date. */
+/**
+ * The settings of an HR Governance › Bonus policy for a bonus of this office and
+ * date: the policy must be of that office (or every office) and in force by then.
+ */
+async function bonusPolicy(actor: Actor, id: string, officeId: string, bonusDate: string) {
+  const policy = await db().hrPolicyRecord.findFirst({ where: { id, tab: "bonus" }, select: { officeId: true, effectiveFrom: true, data: true } });
+  if (!policy) throw notFound("Bonus policy");
+  if (policy.officeId && policy.officeId !== officeId) throw badRequest("This bonus policy belongs to another office. Pick that office, or another policy.");
+  if (policy.officeId && !(await db().office.findFirst({ where: { id: policy.officeId, ...officeScope(actor) }, select: { id: true } }))) throw notFound("Bonus policy");
+  if (policy.effectiveFrom && isoDate(policy.effectiveFrom) > bonusDate) throw badRequest(`This bonus policy starts on ${isoDate(policy.effectiveFrom)}, after the bonus date.`);
+  const d = (policy.data ?? {}) as Record<string, unknown>;
+  const percent = Number(d.percent);
+  if (!(percent > 0)) throw badRequest("This bonus policy has no percent. Set it in HR Governance › Bonus.");
+  return {
+    name: typeof d.name === "string" ? d.name : "",
+    percentOfGross: percent,
+    minServiceMonths: Math.max(0, Math.trunc(Number(d.minServiceMonths) || 0)),
+    basis: d.basis === "Basic" ? ("Basic" as const) : ("Gross" as const),
+    proRata: d.proRata === true,
+  };
+}
+
+/**
+ * Generates the bonus for every eligible active employee: percent of the basis
+ * (gross or basic salary), if served long enough by the bonus date; with
+ * pro-rata, less than 12 months of service gets months / 12 of it. With a
+ * Bonus policy, its settings are used instead of the ones typed in.
+ */
 export async function createBonus(actor: Actor, input: BonusInput): Promise<{ id: string; employeeCount: number }> {
   requireHr(actor);
-  const data = bonusInputSchema.parse(input);
+  const parsed = bonusInputSchema.parse(input);
+  const policy = parsed.policyId ? await bonusPolicy(actor, parsed.policyId, parsed.officeId, parsed.bonusDate) : null;
+  const data = policy ? { ...parsed, ...policy, name: parsed.name || policy.name } : parsed;
+  if (!data.name) throw badRequest("Enter a bonus name.");
+  if (!(data.percentOfGross > 0)) throw badRequest("Enter a percentage above 0, or pick a bonus policy.");
   if (data.officeId && !(await db().office.findFirst({ where: { id: data.officeId, ...officeScope(actor) }, select: { id: true } }))) throw notFound("Office");
   const bonusDate = toDate(data.bonusDate);
   const employees = await db().employee.findMany({
@@ -84,18 +122,23 @@ export async function createBonus(actor: Actor, input: BonusInput): Promise<{ id
     include: { salary: true, office: { select: { name: true } } },
   });
   const lines = employees
-    .map((e) => ({ e, gross: grossOf(e.salary), months: serviceMonths(e.joiningDate, bonusDate) }))
-    .filter(({ gross, months }) => gross > 0 && months >= data.minServiceMonths)
-    .map(({ e, gross, months }) => ({
+    .map((e) => ({ e, gross: grossOf(e.salary), base: data.basis === "Basic" ? basicOf(e.salary) : grossOf(e.salary), months: serviceMonths(e.joiningDate, bonusDate) }))
+    .filter(({ base, months }) => base > 0 && months >= data.minServiceMonths)
+    .map(({ e, gross, base, months }) => ({
       employeeId: e.id,
       employeeCode: e.employeeCode,
       employeeName: e.name,
       officeName: e.office.name,
       serviceMonths: months,
       grossSalary: money(gross),
-      amount: money((gross * data.percentOfGross) / 100),
-    }));
-  if (lines.length === 0) throw badRequest("No employee is eligible for this bonus (salary set and enough service by the bonus date).");
+      baseSalary: money(base),
+      amount: money(((base * data.percentOfGross) / 100) * (data.proRata && months < 12 ? months / 12 : 1)),
+    }))
+    // Pro-rata gives nothing for less than a month of service.
+    .filter((l) => l.amount > 0);
+  if (lines.length === 0) {
+    throw badRequest(`No employee is eligible for this bonus (${data.basis === "Basic" ? "basic" : "gross"} salary set and enough service by the bonus date).`);
+  }
   const run = await db().bonusRun.create({
     data: {
       name: data.name,
@@ -103,6 +146,9 @@ export async function createBonus(actor: Actor, input: BonusInput): Promise<{ id
       bonusDate,
       percentOfGross: data.percentOfGross,
       minServiceMonths: data.minServiceMonths,
+      basis: data.basis,
+      proRata: data.proRata,
+      policyName: policy?.name || null,
       employeeCount: lines.length,
       totalAmount: money(lines.reduce((total, l) => total + l.amount, 0)),
       createdByName: decisionBy(actor),
@@ -126,11 +172,11 @@ export async function decideBonus(actor: Actor, id: string, status: "Approved" |
   });
 }
 
+/** Deletes a bonus in any status, with its employee lines (not tied to payroll payouts). */
 export async function deleteBonus(actor: Actor, id: string) {
   requireHr(actor);
-  const run = await db().bonusRun.findFirst({ where: { id, ...bonusScope(actor) }, select: { status: true } });
+  const run = await db().bonusRun.findFirst({ where: { id, ...bonusScope(actor) }, select: { id: true } });
   if (!run) throw notFound("Bonus");
-  if (run.status !== "Pending") throw badRequest("Only pending bonuses can be deleted.");
   await db().bonusRun.delete({ where: { id } });
 }
 

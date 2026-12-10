@@ -1,12 +1,12 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AppError, badRequest, conflict, notFound } from "@/lib/api/errors";
-import { assertCompanyAccess, canOn, type Actor } from "@/lib/auth/actor";
+import { assertCompanyAccess, canOn, canSeeOffice, type Actor } from "@/lib/auth/actor";
 import { approvalNote, clearApproval, currentStages, featureAliases, hasApprovalPipeline, recordApproval, recordRejection, resetApproval } from "@/lib/approval/engine";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { customerBalances, customerLedger } from "../../lib/receivables";
-import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds, officeFilter } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
 import { salesOrderNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
@@ -141,7 +141,7 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
   const scope: Prisma.SalesOrderWhereInput = {
     businessUnitId: { in: unitIds },
     ...(await customerInArea(actor)),
-    ...(query.officeId ? { officeId: query.officeId } : {}),
+    ...officeFilter(actor, query.officeId),
     ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
     ...(query.customerId ? { customerId: query.customerId } : {}),
     ...(query.holdReason ? { holdReason: query.holdReason } : {}),
@@ -268,6 +268,7 @@ export async function listApprovalQueue(actor: Actor, raw: unknown): Promise<Ord
     where: {
       businessUnitId: { in: unitIds },
       status: "PENDING_APPROVAL",
+      ...officeFilter(actor),
       ...(await customerInArea(actor)),
       ...(query.from || query.to
         ? { orderDate: { ...(query.from ? { gte: toDbDate(query.from) } : {}), ...(query.to ? { lte: toDbDate(query.to) } : {}) } }
@@ -472,6 +473,7 @@ async function loadOrder(actor: Actor, id: string): Promise<OrderRecord> {
   assertCompanyAccess(actor, record.businessUnit.companyId, "Sales order");
   await assertBusinessUnitAccess(actor, record.businessUnitId, "Sales order");
   await assertCustomerInArea(actor, record.customerId, "Sales order");
+  if (!canSeeOffice(actor, record.officeId)) throw notFound("Sales order");
   return record;
 }
 

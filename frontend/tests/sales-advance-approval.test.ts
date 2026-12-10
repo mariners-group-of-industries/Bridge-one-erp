@@ -2,11 +2,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { PrismaClient } from "@/generated/prisma/client";
 import { createPipeline } from "@/features/configuration/security/approval/server/approval.service";
 import { postPendingDocuments } from "@/lib/accounting/posting.service";
-import { approveAdvance, decideAdvance, cancelCollection, createAdvanceVoucher, createCollection, getCollection, listCollections, listLedger, rejectAdvance } from "@/features/sales/collections/services/collection.service";
+import { approveAdvance, decideAdvance, updateAdvance, cancelCollection, createAdvanceVoucher, createCollection, getCollection, listCollections, listLedger, rejectAdvance } from "@/features/sales/collections/services/collection.service";
 import { createCustomer } from "@/features/sales/masters/services/masters.service";
-import { SOURCES } from "@/features/approvals/server/summary.service";
+import { getApprovalSummary, getPendingDocuments, SOURCES } from "@/features/approvals/server/summary.service";
+import { readVoucherFile } from "@/features/approvals/server/voucher-details.service";
+import { approvalInbox } from "@/features/approvals/server/inbox.service";
+import { addCollectionAttachment } from "@/features/sales/collections/services/collection-attachment.service";
 import type { Actor } from "@/lib/auth/actor";
-import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
+import { setStorage } from "@/lib/storage";
+import { adminActor, businessUnitInput, companyInput, MemoryStorage, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb } from "./helpers/test-db";
 
 vi.mock("@/lib/prisma/client", async () => {
@@ -164,6 +168,104 @@ describe("advance collection approval (Account Officer → Manager → CEO)", ()
     expect(await prisma.journalVoucher.findUnique({ where: { sourceType_sourceId: { sourceType: "SALES_COLLECTION", sourceId: other.id } } })).toBeNull();
     await postPendingDocuments();
     expect(await prisma.journalVoucher.count()).toBe(1);
+  });
+
+  it("shows the approver the advance in full, with its files, in the Journal Voucher queue", async () => {
+    setStorage(new MemoryStorage());
+    const saved = await advance(20000);
+    const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
+    const file = await addCollectionAttachment(dsm, saved.id, { name: "bank slip.pdf", type: "application/pdf", size: pdf.byteLength, bytes: pdf });
+
+    const list = await getPendingDocuments(adminActor, "journal-voucher");
+    const details = list.documents[0].details!;
+    expect(details.fields).toEqual(expect.arrayContaining([{ label: "Customer", value: expect.stringContaining("Test_Customer") }]));
+    expect(details.lines.reduce((sum, l) => sum + l.debit, 0)).toBe(20000);
+    expect(details.stages.map((s) => [s.name, s.status])).toEqual([
+      ["Account Officer", "PENDING"],
+      ["Manager", "PENDING"],
+      ["CEO", "PENDING"],
+    ]);
+    expect(details.files).toEqual([expect.objectContaining({ id: file.id, name: "bank slip.pdf", mimeType: "application/pdf" })]);
+
+    const voucherId = list.documents[0].id;
+    expect((await readVoucherFile(adminActor, voucherId, file.id)).bytes).toEqual(pdf);
+    // Another document's file id is refused, as is a user without the journal grant.
+    await expect(readVoucherFile(adminActor, voucherId, "00000000-0000-0000-0000-000000000000")).rejects.toMatchObject({ status: 404 });
+    await expect(readVoucherFile({ ...dsm, grants: { all: false, keys: new Set<string>() } }, voucherId, file.id)).rejects.toThrow();
+  });
+
+  it("lists the advance only to the approver whose turn it is: Account Officer → Manager → CEO", async () => {
+    const saved = await advance(20000);
+    const sees = async (who: Actor) => {
+      const listed = (await getPendingDocuments(who, "journal-voucher")).documents.length === 1;
+      // The tile's count follows the list: no "1" on a stage that is not theirs yet.
+      const tile = (await getApprovalSummary(who)).categories.find((c) => c.id === "journal-voucher")!;
+      expect(tile.pending).toBe(listed ? 1 : 0);
+      return listed;
+    };
+    const queue = async () => [await sees(officer), await sees(manager), await sees(ceo)];
+    // The bell (approval inbox) needs the Journal page's View + Approve.
+    const inbox = (who: Actor) => approvalInbox({ ...who, grants: { all: true, keys: new Set<string>() } });
+
+    expect(await queue()).toEqual([true, false, false]);
+    expect((await inbox(officer)).items.map((i) => i.stage)).toEqual(["Account Officer"]);
+    expect((await inbox(manager)).total).toBe(0);
+
+    let step = await approveAdvance(officer, saved.id, { version: saved.updatedAt });
+    expect(await queue()).toEqual([false, true, false]);
+    // Once approved it leaves the Account Officer's list (as in Managerium).
+    expect((await inbox(officer)).total).toBe(0);
+    expect((await inbox(manager)).items.map((i) => i.stage)).toEqual(["Manager"]);
+
+    step = await approveAdvance(manager, saved.id, { version: step.updatedAt });
+    expect(await queue()).toEqual([false, false, true]);
+
+    await approveAdvance(ceo, saved.id, { version: step.updatedAt });
+    expect(await queue()).toEqual([false, false, false]);
+    expect(await ledger()).toMatchObject({ ledger: -20000 });
+
+    // A rejected advance leaves the list too.
+    const other = await advance(500);
+    expect(await sees(officer)).toBe(true);
+    await decideAdvance(officer, other.id, "reject", "Slip missing");
+    expect(await queue()).toEqual([false, false, false]);
+  });
+
+  it("lets its creator edit an advance until the first approval", async () => {
+    const saved = await advance(20000);
+    const voucher = (id: string) => prisma.journalVoucher.findUnique({ where: { sourceType_sourceId: { sourceType: "SALES_COLLECTION", sourceId: id } } });
+    expect((await getCollection(dsm, saved.id)).canModify).toBe(true);
+    // Nobody else (but the master account).
+    expect((await getCollection(officer, saved.id)).canModify).toBe(false);
+    expect((await listCollections(dsm, { kind: "ADVANCE" })).rows[0].canModify).toBe(true);
+
+    const employeeId = (await prisma.employee.create({ data: { officeId, employeeCode: "E-1", name: "DSM", joiningDate: new Date("2024-01-01") } })).id;
+    const edit = (version: string, amount: number) => ({ version, collectionDate: TODAY, employeeId, voucherType: "BANK_RECEIVE", cashAccountId: bankId, customerId, amount, remarks: "Slip 42" });
+    await expect(updateAdvance(officer, saved.id, edit(saved.updatedAt, 1))).rejects.toMatchObject({ status: 403 });
+    const edited = await updateAdvance(dsm, saved.id, edit(saved.updatedAt, 18000));
+    expect(edited).toMatchObject({ amount: 18000, number: saved.number, status: "DRAFT", remarks: "Slip 42" });
+    expect(Number((await voucher(saved.id))!.totalDebit)).toBe(18000);
+
+    // After the Account Officer approves, it is locked.
+    const step = await approveAdvance(officer, saved.id, { version: edited.updatedAt });
+    expect((await getCollection(dsm, saved.id)).canModify).toBe(false);
+    await expect(updateAdvance(dsm, saved.id, edit(step.updatedAt, 1))).rejects.toMatchObject({ status: 409 });
+
+    // A stale page is refused.
+    const other = await advance(500);
+    await expect(updateAdvance(dsm, other.id, edit("2000-01-01T00:00:00.000Z", 600))).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("starts the approval over when an advance is edited", async () => {
+    const saved = await advance(20000);
+    const employeeId = (await prisma.employee.create({ data: { officeId, employeeCode: "E-2", name: "DSM", joiningDate: new Date("2024-01-01") } })).id;
+    const edited = await updateAdvance(dsm, saved.id, { version: saved.updatedAt, collectionDate: TODAY, employeeId, voucherType: "CASH_RECEIVE", cashAccountId: bankId, customerId, amount: 900 });
+    expect(edited.approval.map((s) => s.status)).toEqual(["PENDING", "PENDING", "PENDING"]);
+    let step = await approveAdvance(officer, saved.id, { version: edited.updatedAt });
+    step = await approveAdvance(manager, saved.id, { version: step.updatedAt });
+    step = await approveAdvance(ceo, saved.id, { version: step.updatedAt });
+    expect(step.status).toBe("SUBMITTED");
+    expect(await ledger()).toMatchObject({ ledger: -900 });
   });
 
   it("counts at once when no Sales Collection pipeline applies", async () => {

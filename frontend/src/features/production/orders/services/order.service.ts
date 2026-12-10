@@ -454,7 +454,7 @@ export async function createOrder(actor: Actor, raw: unknown): Promise<OrderDeta
     const created = await tx.productionOrder.create({
       data: {
         businessUnitId,
-        number: await productionNumber(tx, businessUnitId, "PRODUCTION_ORDER", "PRO-", input.orderDate),
+        number: await productionNumber(tx, businessUnitId, office.id, "PRODUCTION_ORDER", "PRO-", input.orderDate),
         ...header(input, exploded),
         superApproverUserId: approval.superApproverUserId,
         createdBy: actor.id,

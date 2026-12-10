@@ -4,6 +4,7 @@ import { apiHandler } from "@/lib/api/handler";
 import { can, type Actor } from "@/lib/auth/actor";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { isPlaceInOrgScope, resolvePurchaseOrgScope } from "@/lib/purchase-store/governance";
+import { accountsInOffices, bankUnitWhere } from "@/lib/accounting/unit-scope";
 
 /** The accounts overview and reports read everything; other pages only their own data. */
 const REPORTS = ["/accounts", "/accounts/financial-reports", "/accounts/other-reports"];
@@ -61,16 +62,17 @@ async function handleGET(_request: Request, _context: unknown, actor: Actor) {
       fundTransfers,
       employees,
     ] = await Promise.all([
-      prisma.account.findMany({ orderBy: { code: "asc" } }),
+      // Shared heads plus this unit's own offices' accounts (not another unit's).
+      prisma.account.findMany({ where: buScoped ? accountsInOffices(allowedOfficeIds) : {}, orderBy: { code: "asc" } }),
       prisma.costCenter.findMany({ where: officeWhere, orderBy: { code: "asc" } }),
       may("budgets") ? prisma.budget.findMany({ where: officeWhere, include: { items: true }, orderBy: { createdAt: "desc" } }) : none,
       may("vouchers") ? prisma.journalVoucher.findMany({ where: officeWhere, include: { lines: true }, orderBy: [{ transactionDate: "desc" }, { createdAt: "desc" }] }) : none,
       may("coaPermissions") ? prisma.coaPermission.findMany({ orderBy: [{ employeeName: "asc" }, { accountHeadCode: "asc" }] }) : none,
-      may("bankAccounts") ? prisma.bankAccount.findMany({ orderBy: { bankName: "asc" } }) : none,
+      may("bankAccounts") ? prisma.bankAccount.findMany({ where: bankUnitWhere(actor), orderBy: { bankName: "asc" } }) : none,
       may("facilities") ? prisma.bankFacility.findMany({ where: officeWhere, orderBy: { createdAt: "desc" } }) : none,
-      may("chequeBooks") ? prisma.chequeBook.findMany({ orderBy: { createdAt: "desc" } }) : none,
-      may("chequeIssues") ? prisma.chequeIssue.findMany({ orderBy: { issueDate: "desc" } }) : none,
-      may("receivedCheques") ? prisma.receivedCheque.findMany({ orderBy: { receivedDate: "desc" } }) : none,
+      may("chequeBooks") ? prisma.chequeBook.findMany({ where: bankUnitWhere(actor), orderBy: { createdAt: "desc" } }) : none,
+      may("chequeIssues") ? prisma.chequeIssue.findMany({ where: bankUnitWhere(actor), orderBy: { issueDate: "desc" } }) : none,
+      may("receivedCheques") ? prisma.receivedCheque.findMany({ where: bankUnitWhere(actor), orderBy: { receivedDate: "desc" } }) : none,
       may("expenses") ? prisma.expenseRecord.findMany({ where: officeWhere, include: { lines: { orderBy: { lineNo: "asc" } } }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] }) : none,
       may("fundTransfers") ? prisma.fundTransfer.findMany({ where: transferWhere, orderBy: [{ requestDate: "desc" }, { createdAt: "desc" }] }) : none,
       prisma.employee.findMany({

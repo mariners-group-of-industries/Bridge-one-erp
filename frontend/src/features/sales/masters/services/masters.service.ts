@@ -86,8 +86,9 @@ export async function getSalesLookups(actor: Actor): Promise<SalesLookups> {
       orderBy: { name: "asc" },
     }),
     db().office.findMany({
-      where: { businessUnitId: { in: unitIds } },
-      select: { id: true, name: true, address: true, businessUnitId: true, businessUnit: { select: { name: true } } },
+      // Only the offices in the user's User Permission.
+      where: { businessUnitId: { in: unitIds }, ...(actor.officeAccess ? { id: { in: [...actor.officeAccess] } } : {}) },
+      select: { id: true, code: true, name: true, address: true, businessUnitId: true, businessUnit: { select: { name: true } } },
       orderBy: [{ businessUnit: { name: "asc" } }, { name: "asc" }],
     }),
     termsFor("SALES_QUOTATION"),
@@ -97,6 +98,7 @@ export async function getSalesLookups(actor: Actor): Promise<SalesLookups> {
     businessUnits,
     offices: offices.map((office) => ({
       id: office.id,
+      code: office.code,
       name: office.name,
       address: office.address,
       businessUnitId: office.businessUnitId,

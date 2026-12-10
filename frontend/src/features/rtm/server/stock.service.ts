@@ -6,6 +6,7 @@ import { db } from "@/lib/prisma/client";
 import ExcelJS from "exceljs";
 import { loadWorkbook } from "@/lib/excel/load-workbook";
 import { DATE, DISTRIBUTOR, actorName, dateRange, distributorStock, documentNumber, fromDbDate, num, postDistributorStock, r2, r3, requireDistributor, requireItems, toDbDate, unitIds, inOffice, distributorInOffice, selectedOffice, type Client, type Tx } from "./common";
+import { inSerialOrder } from "./item-serial-order";
 
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
 const itemSelect = { item: { select: { code: true, name: true, uom: true } } } as const;
@@ -46,7 +47,7 @@ export async function transferItemOptions(actor: Actor, f: { distributorId?: str
   const priced = new Set(prices.map((p) => p.itemId));
   for (const p of prices) if (p.dealerPrice !== null && !dealer.has(p.itemId)) dealer.set(p.itemId, num(p.dealerPrice));
   // Sales items only: those in Standard Price Setup, or already in the distributor's stock (not raw or packaging material).
-  const saleable = items.filter((i) => priced.has(i.id) || Math.abs(stock.get(i.id) ?? 0) > 1e-9);
+  const saleable = (await inSerialOrder(items, units)).filter((i) => priced.has(i.id) || Math.abs(stock.get(i.id) ?? 0) > 1e-9);
   const parent = new Map(categories.map((c) => [c.id, c.parentId]));
   const path = (id: string | null) => {
     const out: string[] = [];
@@ -142,7 +143,7 @@ export async function requestTransfer(actor: Actor, raw: unknown) {
       select: { id: true, number: true },
       data: {
         businessUnitId: from.businessUnitId,
-        number: await documentNumber(tx, from.businessUnitId, "TRANSFER", input.requestDate),
+        number: await documentNumber(tx, from.businessUnitId, from.id, "TRANSFER", input.requestDate),
         requestDate: toDbDate(input.requestDate),
         fromDistributorId: from.id,
         toDistributorId: to.id,
@@ -324,7 +325,7 @@ export async function saveAdjustment(tx: Tx, actor: Actor, d: { businessUnitId: 
   return tx.rtmStockAdjustment.create({
     data: {
       businessUnitId: d.businessUnitId,
-      number: await documentNumber(tx, d.businessUnitId, "ADJUSTMENT", d.date),
+      number: await documentNumber(tx, d.businessUnitId, d.distributorId, "ADJUSTMENT", d.date),
       adjustDate: day,
       distributorId: d.distributorId,
       reason: d.reason,

@@ -32,7 +32,8 @@ export async function getHomeFinance(actor: Actor, periodKey: HomeFinancePeriod)
   const from = periodKey === "year" ? new Date(Date.UTC(now.getUTCFullYear(), 0, 1)) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const [dash, trading] = await Promise.all([
     computeAccountsDashboard(db(), {
-      allowedOfficeIds: actor.businessUnitScope || allowed.length < offices.length ? allowed : null,
+      allowedOfficeIds: actor.businessUnitScope ? allowed : null,
+      businessUnitId: actor.businessUnitScope ?? null,
       fromDate: iso(from),
       toDate: iso(now),
     }),

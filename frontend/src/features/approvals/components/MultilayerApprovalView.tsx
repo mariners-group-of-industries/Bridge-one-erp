@@ -39,6 +39,7 @@ const nf = new Intl.NumberFormat("en-US");
 /** Categories with a full approval page of their own (as in Managerium); the rest open the queue dialog. */
 const QUEUE_PAGES: Record<string, string> = {
   "sales-order": "/approvals/sales-order",
+  "journal-voucher": "/approvals/journal-voucher",
 };
 
 export function MultilayerApprovalView() {

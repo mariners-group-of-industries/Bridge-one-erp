@@ -2,14 +2,25 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
 import { ensureStandardCoaHierarchy } from "@/lib/accounting/accounts-service";
+import type { Actor } from "@/lib/auth/actor";
+import { scopedOfficeIds } from "@/lib/auth/business-unit-scope";
+import { accountsInOffices, balancesFromVouchers } from "@/lib/accounting/unit-scope";
 
-async function handleGET() {
+async function handleGET(_request: Request, _context: unknown, actor: Actor) {
   try {
     const prisma = db();
+    const offices = actor.businessUnitScope ? await scopedOfficeIds(actor) : null;
     const accounts = await prisma.account.findMany({
+      where: accountsInOffices(offices),
       orderBy: [{ code: "asc" }],
     });
-    return NextResponse.json({ success: true, data: accounts });
+    if (!offices) return NextResponse.json({ success: true, data: accounts });
+    // One business unit picked: balances from its own offices' vouchers only.
+    const vouchers = await prisma.journalVoucher.findMany({
+      where: { officeId: { in: offices }, status: { in: ["POSTED", "APPROVED"] } },
+      select: { status: true, lines: { select: { accountId: true, debit: true, credit: true } } },
+    });
+    return NextResponse.json({ success: true, data: balancesFromVouchers(accounts, vouchers) });
   } catch (error) {
     console.error("Failed to fetch Chart of Accounts:", error);
     return NextResponse.json(

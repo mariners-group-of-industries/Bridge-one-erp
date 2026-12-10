@@ -101,8 +101,8 @@ export async function getWalletFormOptions(actor: Actor): Promise<WalletFormOpti
   const [businessUnits, offices, bankAccounts] = await Promise.all([
     db().businessUnit.findMany({ where: unitScope(actor), orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db().office.findMany({ where: { businessUnit: unitScope(actor) }, orderBy: { name: "asc" }, select: { id: true, name: true, businessUnitId: true } }),
-    // Bank accounts belong to Accounts and are shared by every business unit.
-    db().bankAccount.findMany({ where: { isActive: true }, orderBy: [{ bankName: "asc" }, { accountNumber: "asc" }], select: { id: true, accountNumber: true, bankName: true, branchName: true } }),
+    // Bank accounts belong to one business unit: only the one picked in the top bar.
+    db().bankAccount.findMany({ where: { isActive: true, ...(actor.businessUnitScope ? { businessUnitId: actor.businessUnitScope } : {}) }, orderBy: [{ bankName: "asc" }, { accountNumber: "asc" }], select: { id: true, accountNumber: true, bankName: true, branchName: true } }),
   ]);
   return { businessUnits, offices, bankAccounts };
 }

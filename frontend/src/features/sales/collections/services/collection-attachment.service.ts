@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { validateAttachment, type UploadedFile } from "@/features/configuration/entity-master-data/supplier/server/supplier.service";
-import { notFound } from "@/lib/api/errors";
+import { AppError, notFound } from "@/lib/api/errors";
 import { assertCompanyAccess, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { assertBusinessUnitAccess, assertCustomerInArea } from "../../lib/scope";
 import { getStorage } from "@/lib/storage";
-import type { CollectionAttachment } from "../schemas/collection.schema";
+import { MAX_COLLECTION_ATTACHMENT_BYTES, type CollectionAttachment } from "../schemas/collection.schema";
 
-// Sales collection attachments (the Advance Collection paperclip): PDF or images, 5 MB each,
+// Sales collection attachments (the Advance Collection paperclip): PDF or images, 2 MB each,
 // same rules and storage as customer / supplier attachments.
 
 const SELECT = { id: true, originalName: true, mimeType: true, size: true, createdAt: true } as const;
@@ -25,6 +25,7 @@ async function requireCollection(actor: Actor, collectionId: string) {
 
 export async function addCollectionAttachment(actor: Actor, collectionId: string, file: Required<UploadedFile>): Promise<CollectionAttachment> {
   await requireCollection(actor, collectionId);
+  if (file.size > MAX_COLLECTION_ATTACHMENT_BYTES) throw new AppError(413, "PAYLOAD_TOO_LARGE", "Attachments must be 2 MB or smaller.");
   const mimeType = validateAttachment(file);
   const storageKey = `sales-collections/${collectionId}/${randomUUID()}`;
   await getStorage().put(storageKey, file.bytes);

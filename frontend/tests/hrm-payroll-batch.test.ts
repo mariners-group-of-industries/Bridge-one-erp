@@ -189,7 +189,7 @@ describe("Salary generation", () => {
 
   it("saves a draft with a reference, lines, snapshot and audit event; submission does not approve it", async () => {
     const { id, reference } = await createPayrollBatch(hr, input());
-    expect(reference).toBe("PAY-2026-00001");
+    expect(reference).toBe("PAY-1100260900001");
     const batch = await getPayrollBatch(hr, id);
     expect(batch).toMatchObject({ status: "Draft", stale: false, eligibleCount: 3, totals: { employees: 2, net: 58000 }, can: { edit: true, submit: true, cancel: true, decide: false } });
     expect(batch.events.map((e) => [e.action, e.toStatus, e.actorName])).toEqual([["Generated", "Draft", "HR Officer"]]);
@@ -209,7 +209,7 @@ describe("Salary generation", () => {
     const results = await Promise.allSettled([createPayrollBatch(hr, input()), createPayrollBatch(adminActor, input())]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason.message).toMatch(/already exists/);
-    await expect(createPayrollBatch(hr, input())).rejects.toThrow(/PAY-2026-\d+ \(Draft\) already exists/);
+    await expect(createPayrollBatch(hr, input())).rejects.toThrow(/PAY-1100260900\d{3} \(Draft\) already exists/);
     expect((await previewPayroll(hr, input())).existing).toMatchObject({ status: "Draft" });
     expect(await testPrisma().payrollBatch.count()).toBe(1);
     // The database itself refuses a second live salary for the same employee and period.
@@ -333,10 +333,10 @@ describe("Salary generation", () => {
     const sept = await createPayrollBatch(hr, input());
 
     // Earlier months are closed, and October cannot be skipped.
-    await expect(createPayrollBatch(hr, forMonth("2026-08"))).rejects.toThrow(/already generated up to September 2026 \(PAY-2026-00001\).*next payroll is October 2026/);
+    await expect(createPayrollBatch(hr, forMonth("2026-08"))).rejects.toThrow(/already generated up to September 2026 \(PAY-1100260900001\).*next payroll is October 2026/);
     await expect(createPayrollBatch(hr, forMonth("2025-12"))).rejects.toThrow(/earlier month cannot be generated/);
     await expect(createPayrollBatch(hr, forMonth("2026-11"))).rejects.toThrow(/must be October 2026; November 2026 would skip a month/);
-    expect(await previewPayroll(hr, forMonth("2026-08"))).toMatchObject({ inSequence: false, sequence: { lastMonth: "2026-09", lastReference: "PAY-2026-00001", nextMonth: "2026-10" } });
+    expect(await previewPayroll(hr, forMonth("2026-08"))).toMatchObject({ inSequence: false, sequence: { lastMonth: "2026-09", lastReference: "PAY-1100260900001", nextMonth: "2026-10" } });
     expect(await previewPayroll(hr, forMonth("2026-10"))).toMatchObject({ inSequence: true, existing: null });
     expect(await payrollSequence(hr, officeId, "Monthly")).toMatchObject({ lastMonth: "2026-09", nextMonth: "2026-10" });
 
@@ -349,7 +349,7 @@ describe("Salary generation", () => {
     // A cancelled payroll does not count: cancelling October reopens October, not August.
     await cancelPayrollBatch(hr, oct.id, { version: 1, reason: "Wrong figures" });
     await expect(createPayrollBatch(hr, forMonth("2026-11"))).rejects.toThrow(/must be October 2026/);
-    expect((await createPayrollBatch(hr, forMonth("2026-10"))).reference).toBe("PAY-2026-00003");
+    expect((await createPayrollBatch(hr, forMonth("2026-10"))).reference).toBe("PAY-1100261000002");
     // Recalculating an existing payroll is not a new generation.
     await recalculatePayrollBatch(hr, sept.id, { version: 1 });
     // Another office has its own sequence.
@@ -377,7 +377,7 @@ describe("Salary generation", () => {
     await cancelPayrollBatch(hr, id, { version: 1, reason: "Wrong month" });
     expect(await getPayrollBatch(hr, id)).toMatchObject({ status: "Cancelled", cancelReason: "Wrong month", can: { edit: false } });
     const again = await createPayrollBatch(hr, input());
-    expect(again.reference).toBe("PAY-2026-00002");
+    expect(again.reference).toBe("PAY-1100260900002");
     expect((await listPayrollBatches(hr, { status: "Cancelled" })).total).toBe(1);
     expect((await listPayrollBatches(hr, {})).total).toBe(2);
   });
@@ -457,7 +457,10 @@ describe("Salary generation: attendance from the shared calculation", () => {
       data: { tab: "calendar-setup", officeId, data: { name: "Night", shortCode: "N", startTime: "22:00", endTime: "06:00", graceTime: "22:15", lastStartTime: "22:30" } },
     });
     await testPrisma().employeeCalendarDay.updateMany({ where: { employeeId: ids["E-2"], date: { in: [1, 2, 3].map((n) => new Date(`${day(n)}T00:00:00Z`)) } }, data: { code: "N" } });
+    // Punches are immutable in the database (trigger); the test setup lifts it to replace E-2's day punches.
+    await testPrisma().$executeRawUnsafe(`ALTER TABLE "attendance_punches" DISABLE TRIGGER trg_immutable_attendance_punches`);
     await testPrisma().attendancePunch.deleteMany({ where: { employeeId: ids["E-2"], punchTime: { gte: dhaka(day(1), "00:00"), lt: dhaka(day(4), "00:00") } } });
+    await testPrisma().$executeRawUnsafe(`ALTER TABLE "attendance_punches" ENABLE TRIGGER trg_immutable_attendance_punches`);
     await testPrisma().attendancePunch.createMany({
       data: [1, 2, 3].flatMap((n) => [
         { deviceId, deviceUserId: "E-2", employeeId: ids["E-2"], punchTime: dhaka(day(n), "22:05") },

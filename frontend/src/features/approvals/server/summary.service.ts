@@ -4,15 +4,18 @@ import type { Actor } from "@/lib/auth/actor";
 import { grantsAllow } from "@/lib/permissions/registry";
 import { db } from "@/lib/prisma/client";
 import { customerInArea, scopedBusinessUnitIds } from "@/features/sales/lib/scope";
-import { featureAliases } from "@/lib/approval/engine";
+import { featureAliases, type WaitingStage } from "@/lib/approval/engine";
 import { notFound } from "@/lib/api/errors";
-import type { ApprovalCategory, ApprovalStageLoad, ApprovalSummary, PendingDocument, PendingList } from "../types";
+import type { ApprovalCategory, ApprovalDocumentDetails, ApprovalStageLoad, ApprovalSummary, PendingDocument, PendingList } from "../types";
+import { advanceVoucherStages, isActorsTurn, journalVoucherDetails } from "./voucher-details.service";
 
 /**
  * Multilayer Approval summary. Each source is one document type that goes
  * through approval: its statuses are bucketed into pending / approved /
  * rejected, and its pipeline (Approval Setup feature) is looked up by name.
- * A category is shown only when the user may view the page it is approved on.
+ * A category is shown only to the people who approve it: a stage approver or
+ * the super approver of its pipeline. A category with no pipeline set up is
+ * shown to holders of Approve on its page. Masters see every category.
  */
 
 interface StatusRow {
@@ -49,6 +52,14 @@ export interface Source {
   counts: (units: string[], actor: Actor) => Promise<StatusRow[]>;
   /** Oldest pending documents first, at most `take`. */
   oldest: (units: string[], take: number, actor: Actor) => Promise<OldestRow[]>;
+  /** Full details of listed documents, for approvers to verify them on the Multilayer Approval page. */
+  details?: (ids: string[]) => Promise<Map<string, ApprovalDocumentDetails>>;
+  /**
+   * Stages of documents approved through another feature's pipeline (an advance's
+   * journal voucher goes through "Sales Collection"). Documents left out of the map
+   * use `pipelineFeature`.
+   */
+  ownStages?: (ids: string[]) => Promise<Map<string, WaitingStage>>;
 }
 
 const OLDEST_PER_SOURCE = 5;
@@ -369,19 +380,35 @@ export const SOURCES: readonly Source[] = [
     pending: ["PENDING"],
     approved: ["APPROVED", "POSTED"],
     rejected: ["REJECTED"],
-    counts: async (units) => {
+    counts: async (units, actor) => {
       const officeIds = (await db().office.findMany({ where: { businessUnitId: { in: units } }, select: { id: true } })).map((o) => o.id);
-      return rows(await db().journalVoucher.groupBy({ ...groupArgs, where: { officeId: { in: officeIds } } }));
+      const counted = rows(await db().journalVoucher.groupBy({ ...groupArgs, where: { officeId: { in: officeIds } } }));
+      // An advance's voucher counts as pending only for the approver whose stage it waits at.
+      const advances = await db().journalVoucher.findMany({
+        where: { officeId: { in: officeIds }, status: { in: spellings(["PENDING"]) }, sourceType: "SALES_COLLECTION" },
+        select: { id: true, status: true, sourceType: true, sourceId: true },
+      });
+      const stages = await advanceVoucherStages(advances);
+      for (const hidden of advances.filter((v) => !isActorsTurn(actor, stages.get(v.id)))) {
+        const row = counted.find((r) => r.status === hidden.status);
+        if (row) row.count -= 1;
+      }
+      return counted;
     },
-    oldest: async (units, take) => {
+    oldest: async (units, take, actor) => {
       const officeIds = (await db().office.findMany({ where: { businessUnitId: { in: units } }, select: { id: true } })).map((o) => o.id);
-      return (
-        await db().journalVoucher.findMany({
-          ...pick(take),
-          where: { officeId: { in: officeIds }, status: { in: spellings(["PENDING"]) } },
-          select: { id: true, officeId: true, totalDebit: true, voucherNumber: true, referenceNumber: true, sourceType: true, sourceId: true, createdAt: true },
-        })
-      ).map((r) => ({
+      const pending = await db().journalVoucher.findMany({
+        orderBy: { createdAt: "asc" },
+        where: { officeId: { in: officeIds }, status: { in: spellings(["PENDING"]) } },
+        select: { id: true, officeId: true, totalDebit: true, voucherNumber: true, referenceNumber: true, sourceType: true, sourceId: true, createdAt: true },
+      });
+      // An advance's voucher waits on one Sales Collection stage at a time (Account
+      // Officer → Manager → CEO): it is listed only to the approvers of that stage.
+      const stages = await advanceVoucherStages(pending);
+      return pending
+        .filter((r) => !stages.has(r.id) || isActorsTurn(actor, stages.get(r.id)))
+        .slice(0, take)
+        .map((r) => ({
         id: r.id,
         officeId: r.officeId,
         amount: Number(r.totalDebit),
@@ -390,6 +417,8 @@ export const SOURCES: readonly Source[] = [
         createdAt: r.createdAt,
       }));
     },
+    details: journalVoucherDetails,
+    ownStages: async (ids) => advanceVoucherStages(await db().journalVoucher.findMany({ where: { id: { in: ids } }, select: { id: true, sourceType: true, sourceId: true } })),
   },
   {
     id: "expense",
@@ -747,8 +776,41 @@ function tallyStages(current: Iterable<{ stageNo: number; name: string }>): Appr
   return [...byStage.values()].sort((a, b) => a.stageNo - b.stageNo);
 }
 
+/**
+ * Which categories the user approves in. Null means every category (master, or
+ * an actor without permission grants such as a system caller).
+ */
+async function approvableSourceIds(actor: Actor): Promise<Set<string> | null> {
+  if (actor.isMaster || !actor.grants) return null;
+  const grants = actor.grants;
+  const employeeIds = (await db().employee.findMany({ where: { userId: actor.id }, select: { id: true } })).map((e) => e.id);
+  const isMe = { OR: [{ userId: actor.id }, ...(employeeIds.length ? [{ employeeId: { in: employeeIds } }] : [])] };
+  const [configured, mine] = await Promise.all([
+    db().approvalPipeline.findMany({ select: { feature: true } }),
+    db().approvalPipeline.findMany({
+      where: {
+        OR: [
+          { superApproverUserId: actor.id },
+          ...(employeeIds.length ? [{ superApproverEmployeeId: { in: employeeIds } }] : []),
+          { stages: { some: { approvers: { some: isMe } } } },
+        ],
+      },
+      select: { feature: true },
+    }),
+  ]);
+  const expand = (rows: { feature: string }[]) => new Set(rows.flatMap((r) => [r.feature, ...featureAliases(r.feature)]));
+  const hasPipeline = expand(configured);
+  const approves = expand(mine);
+  return new Set(
+    SOURCES.filter((s) =>
+      s.pipelineFeature && hasPipeline.has(s.pipelineFeature) ? approves.has(s.pipelineFeature) : grantsAllow(grants, s.href, "approve"),
+    ).map((s) => s.id),
+  );
+}
+
 export async function getApprovalSummary(actor: Actor): Promise<ApprovalSummary> {
-  const visible = SOURCES.filter((s) => actor.isMaster || !actor.grants || grantsAllow(actor.grants, s.href, "view"));
+  const approvable = await approvableSourceIds(actor);
+  const visible = SOURCES.filter((s) => !approvable || approvable.has(s.id));
   const units = await scopedBusinessUnitIds(actor);
 
   const [pipelines, results] = await Promise.all([
@@ -837,12 +899,16 @@ export async function getApprovalSummary(actor: Actor): Promise<ApprovalSummary>
 /** Pending documents of one category, oldest first, for approving from the Multilayer Approval page. */
 export async function getPendingDocuments(actor: Actor, categoryId: string): Promise<PendingList> {
   const source = SOURCES.find((s) => s.id === categoryId);
-  if (!source || !(actor.isMaster || !actor.grants || grantsAllow(actor.grants, source.href, "view"))) throw notFound("Approval category");
+  if (!source) throw notFound("Approval category");
+  const approvable = await approvableSourceIds(actor);
+  if (approvable && !approvable.has(source.id)) throw notFound("Approval category");
   const units = await scopedBusinessUnitIds(actor);
   const docs = await source.oldest(units, LIST_LIMIT + 1, actor);
+  const listed = docs.slice(0, LIST_LIMIT);
+  const details = source.details ? await source.details(listed.map((d) => d.id)) : null;
   return {
     categoryId: source.id,
     truncated: docs.length > LIST_LIMIT,
-    documents: docs.slice(0, LIST_LIMIT).map((d) => ({ id: d.id, reference: d.reference, createdAt: d.createdAt.toISOString(), version: d.version ?? null })),
+    documents: listed.map((d) => ({ id: d.id, reference: d.reference, createdAt: d.createdAt.toISOString(), version: d.version ?? null, details: details?.get(d.id) ?? null })),
   };
 }

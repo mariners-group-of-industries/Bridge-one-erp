@@ -118,7 +118,7 @@ describe("sales collection", () => {
     await expect(createCollection(clerk, { ...receipt([{ deliveryId: a.id, amount: 100 }]), amount: 150 } as CollectionInput)).rejects.toThrow("must add up");
 
     const paid = await createCollection(clerk, receipt([{ deliveryId: a.id, amount: 1000 }, { deliveryId: b.id, amount: 200 }]));
-    expect(paid).toMatchObject({ number: "CR-MG260000001", kind: "INVOICE", amount: 1200, allocated: 1200, unallocated: 0, invoices: 2, createdBy: clerk.id });
+    expect(paid).toMatchObject({ number: "CR-1100261000001", kind: "INVOICE", amount: 1200, allocated: 1200, unallocated: 0, invoices: 2, createdBy: clerk.id });
     expect(await dueOf(a.id)).toBe(0);
     expect(await dueOf(b.id)).toBe(300);
 
@@ -163,7 +163,7 @@ describe("sales collection", () => {
     const b = await deliver(5, "2026-10-05");
     const c = await deliver(1, "2026-10-06");
     const bill = await createBill(clerk, { officeId, customerId, billDate: TODAY, deliveryIds: [a.id, b.id] }, TODAY);
-    expect(bill).toMatchObject({ number: "BL-2026-00001", billAmount: 1500, due: 1500, collected: 0, invoices: 2 });
+    expect(bill).toMatchObject({ number: "BL-1100261000001", billAmount: 1500, due: 1500, collected: 0, invoices: 2 });
     await expect(createBill(clerk, { officeId, customerId, billDate: TODAY, deliveryIds: [b.id] }, TODAY)).rejects.toMatchObject({ status: 409 });
     expect((await listDueInvoices(adminActor, { asOf: TODAY, notSubmitted: "true" })).map((row) => row.deliveryId)).toEqual([c.id]);
 
@@ -235,7 +235,7 @@ describe("sales collection", () => {
         { customerId: otherCustomer, allocations: [{ deliveryId: third.id, amount: 300 }] },
       ],
     });
-    expect(saved.map((row) => row.number)).toEqual(["CR-MG260000001", "CR-MG260000002"]);
+    expect(saved.map((row) => row.number)).toEqual(["CR-1100261000001", "CR-1100261000002"]);
     const receipt = await getCollection(adminActor, saved[0].id);
     expect(receipt).toMatchObject({ amount: 1200, moneyReceiptNo: "MR-77", adjustAccount: "1010 - Cash in Hand", deductionAmount: 25, deductions: [{ expense: "Bank charge", account: "6010 - Bank Charges", amount: 25 }] });
     expect((await getCollection(adminActor, saved[1].id)).deductionAmount).toBe(0);
@@ -300,6 +300,10 @@ describe("sales collection", () => {
     expect(await getCollection(adminActor, saved[0].id)).toMatchObject({ employeeName: "Md. Usuf Ali", attachments: [{ originalName: "slip.pdf" }] });
     expect((await readCollectionAttachment(clerk, saved[0].id, file.id)).bytes).toEqual(pdf);
     await expect(addCollectionAttachment(clerk, saved[0].id, { name: "x.pdf", type: "application/pdf", size: 4, bytes: new Uint8Array([1, 2, 3, 4]) })).rejects.toThrow("does not match its type");
+    // 2 MB at most: one byte over is refused.
+    const big = new Uint8Array(2 * 1024 * 1024 + 1);
+    big.set(pdf);
+    await expect(addCollectionAttachment(clerk, saved[0].id, { name: "big.pdf", type: "application/pdf", size: big.byteLength, bytes: big })).rejects.toMatchObject({ status: 413 });
     await expect(createAdvanceVoucher(clerk, { ...input, rows: [{ customerId, adjustmentAmount: 10, amount: 5 }], controlAmount: null })).rejects.toThrow();
   });
 

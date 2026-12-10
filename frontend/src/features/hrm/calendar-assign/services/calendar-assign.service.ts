@@ -2,8 +2,8 @@ import { notifyEmployees } from "@/lib/notifications/notify";
 import { badRequest } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
-import { calendarForCode, daysBetween, HOLIDAY_CODE, OFF_CODE, workCalendars } from "../../attendance/services/day-plan.service";
-import { employeeScope } from "../../shared/hr-access";
+import { calendarForCode, daysBetween, holidayTitles, HOLIDAY_CODE, offDayDates, OFF_CODE, workCalendars } from "../../attendance/services/day-plan.service";
+import { employeeScope, officeScope } from "../../shared/hr-access";
 import type {
   CalendarDefinition,
   EmployeeRosterItem,
@@ -21,7 +21,8 @@ export interface CalendarAssignMeta {
 }
 
 export interface CalendarAssignParams {
-  office?: string;
+  /** Office names; empty = every office in scope. */
+  offices?: string[];
   department?: string;
   departmentSection?: string;
   designation?: string;
@@ -32,11 +33,17 @@ export interface CalendarAssignParams {
   skipEmployees?: boolean;
 }
 
-export async function getCalendarAssignData(params?: CalendarAssignParams): Promise<{
+/**
+ * Employees and filter options for Calendar Assign, within the actor's scope:
+ * the top bar's business unit when one is picked, and their granted offices.
+ */
+export async function getCalendarAssignData(params?: CalendarAssignParams, actor?: Actor): Promise<{
   options: CalendarAssignMeta;
   employees: EmployeeRosterItem[];
   pagination: PaginationMeta;
 }> {
+  const inScope = actor ? employeeScope(actor) : {};
+  const officeWhere = actor ? officeScope(actor) : {};
   // 1. Fetch real filter options from DB
   const [
     offices,
@@ -47,18 +54,19 @@ export async function getCalendarAssignData(params?: CalendarAssignParams): Prom
     allEmployeesRaw,
   ] = await Promise.all([
     db().office.findMany({
+      where: officeWhere,
       select: { name: true },
       orderBy: { name: "asc" },
     }),
     db().employee.findMany({
       distinct: ["department"],
-      where: { department: { not: null }, isActive: true },
+      where: { ...inScope, department: { not: null }, isActive: true },
       select: { department: true },
       orderBy: { department: "asc" },
     }),
     db().employee.findMany({
       distinct: ["departmentSection"],
-      where: { departmentSection: { not: null }, isActive: true },
+      where: { ...inScope, departmentSection: { not: null }, isActive: true },
       select: { departmentSection: true },
       orderBy: { departmentSection: "asc" },
     }),
@@ -68,12 +76,12 @@ export async function getCalendarAssignData(params?: CalendarAssignParams): Prom
     }),
     db().employee.findMany({
       distinct: ["designation"],
-      where: { designation: { not: null }, isActive: true },
+      where: { ...inScope, designation: { not: null }, isActive: true },
       select: { designation: true },
       orderBy: { designation: "asc" },
     }),
     db().employee.findMany({
-      where: { isActive: true },
+      where: { ...inScope, isActive: true },
       select: {
         id: true,
         employeeCode: true,
@@ -95,18 +103,18 @@ export async function getCalendarAssignData(params?: CalendarAssignParams): Prom
   ).sort();
 
   // 2. Build where filter for real employees
-  const where: any = { isActive: true };
-  if (params?.office) where.office = { name: params.office };
+  const where: any = { ...inScope, isActive: true };
+  if (params?.offices?.length) where.office = { name: { in: params.offices } };
   if (params?.department) where.department = params.department;
   if (params?.departmentSection) where.departmentSection = params.departmentSection;
   if (params?.designation) where.designation = params.designation;
   if (params?.employeeId) where.id = params.employeeId;
   if (params?.search) {
-    where.OR = [
+    where.AND = [{ OR: [
       { employeeCode: { contains: params.search, mode: "insensitive" } },
       { name: { contains: params.search, mode: "insensitive" } },
       { attendanceId: { contains: params.search, mode: "insensitive" } },
-    ];
+    ] }];
   }
 
   // 3. Pagination calculation
@@ -202,14 +210,19 @@ const SPECIAL_CALENDARS: CalendarDefinition[] = [
   { id: "special-hol", office: "All", calendarName: "Holiday", shortCode: HOLIDAY_CODE, startTime: "-", endTime: "-", minWorkHour: 0, lastStartTime: "-", graceTime: "-", minInTime: "-", maxOutTime: "-", breakStartTime: "-", breakEndTime: "-", badgeBg: "bg-orange-100 dark:bg-orange-950/70", badgeText: "text-orange-700 dark:text-orange-300 font-bold", badgeBorder: "border-orange-300 dark:border-orange-800" },
 ];
 
-/** The calendars Calendar Assign offers: Calendar Setup's (by office, then start time), then Weekly Off and Holiday. */
-export async function calendarDefinitions(): Promise<CalendarDefinition[]> {
-  const [calendars, rows, offices] = await Promise.all([
+/**
+ * The calendars Calendar Assign offers: Calendar Setup's (by office, then start
+ * time), then Weekly Off and Holiday. With an actor, only the calendars of the
+ * offices they may see (the picked business unit's) and every-office ones.
+ */
+export async function calendarDefinitions(actor?: Actor): Promise<CalendarDefinition[]> {
+  const [all, rows, offices] = await Promise.all([
     workCalendars(),
     db().hrPolicyRecord.findMany({ where: { tab: "calendar-setup" }, select: { id: true, data: true } }),
-    db().office.findMany({ select: { id: true, name: true } }),
+    db().office.findMany({ where: actor ? officeScope(actor) : {}, select: { id: true, name: true } }),
   ]);
   const officeName = new Map(offices.map((o) => [o.id, o.name]));
+  const calendars = all.filter((c) => c.officeId === null || officeName.has(c.officeId));
   const extra = new Map(rows.map((r) => [r.id, (r.data ?? {}) as Record<string, unknown>]));
   const time = (v: unknown) => (typeof v === "string" && /^\d{2}:\d{2}$/.test(v) ? v : null);
   const list = calendars
@@ -245,16 +258,52 @@ export async function calendarDefinitions(): Promise<CalendarDefinition[]> {
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DAYS = 93;
 
-/** The saved codes of these employees for the range: employeeId → date → code. */
+/**
+ * The saved codes of these employees for the range: employeeId → date → code.
+ * A holiday of the employee's office (HR Governance › Holidays) shows as HOL
+ * on a day with nothing saved, as attendance already treats it.
+ */
 export async function loadCalendarDays(employeeIds: string[], from: string, to: string): Promise<RosterGridData> {
   if (!employeeIds.length || !ISO_DAY.test(from) || !ISO_DAY.test(to) || from > to) return {};
-  const rows = await db().employeeCalendarDay.findMany({
-    where: { employeeId: { in: employeeIds }, date: { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${to}T00:00:00Z`) } },
-    select: { employeeId: true, date: true, code: true },
-  });
+  const [rows, employees] = await Promise.all([
+    db().employeeCalendarDay.findMany({
+      where: { employeeId: { in: employeeIds }, date: { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${to}T00:00:00Z`) } },
+      select: { employeeId: true, date: true, code: true },
+    }),
+    db().employee.findMany({ where: { id: { in: employeeIds } }, select: { id: true, officeId: true } }),
+  ]);
   const grid: RosterGridData = {};
   for (const r of rows) (grid[r.employeeId] ??= {})[r.date.toISOString().slice(0, 10)] = r.code;
+  const holidays = await holidayTitles([...new Set(employees.map((e) => e.officeId))], from, to);
+  if (holidays.size) {
+    const days = daysBetween(from, to);
+    for (const e of employees) {
+      for (const date of days) {
+        if (grid[e.id]?.[date]) continue;
+        if (holidays.has(`${e.officeId}:${date}`) || holidays.has(`*:${date}`)) (grid[e.id] ??= {})[date] = HOLIDAY_CODE;
+      }
+    }
+  }
   return grid;
+}
+
+/** Who last changed each employee's Calendar Assign days, and when: employeeId → { by, at }. */
+export async function loadLastActions(employeeIds: string[]): Promise<Record<string, { by: string | null; at: string }>> {
+  if (!employeeIds.length) return {};
+  const rows = await db().employeeCalendarDay.findMany({
+    where: { employeeId: { in: employeeIds } },
+    distinct: ["employeeId"],
+    orderBy: [{ employeeId: "asc" }, { updatedAt: "desc" }],
+    select: { employeeId: true, updatedByName: true, updatedAt: true },
+  });
+  return Object.fromEntries(rows.map((r) => [r.employeeId, { by: r.updatedByName, at: r.updatedAt.toISOString() }]));
+}
+
+/** The weekly off days (HR Governance › Off Day; Friday without a rule) of these employees: employeeId → dates. */
+export async function loadOffDays(employeeIds: string[], from: string, to: string): Promise<Record<string, string[]>> {
+  if (!employeeIds.length || !ISO_DAY.test(from) || !ISO_DAY.test(to) || from > to) return {};
+  const employees = await db().employee.findMany({ where: { id: { in: employeeIds } }, select: { id: true, officeId: true } });
+  return offDayDates(employees, from, to);
 }
 
 export interface SaveCalendarDaysInput {

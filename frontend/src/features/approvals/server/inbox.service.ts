@@ -33,6 +33,15 @@ async function productionStages(docs: Doc[]): Promise<Map<string, WaitingStage>>
 
 async function stagesOf(source: Source, docs: Doc[]): Promise<Map<string, WaitingStage>> {
   if (source.id === "production-order") return productionStages(docs);
+  // Documents approved through another pipeline (an advance's journal voucher).
+  const own = source.ownStages ? await source.ownStages(docs.map((d) => d.id)) : new Map<string, WaitingStage>();
+  const rest = docs.filter((d) => !own.has(d.id));
+  if (rest.length === 0) return own;
+  const others = await pipelineStagesOf(source, rest);
+  return new Map([...others, ...own]);
+}
+
+async function pipelineStagesOf(source: Source, docs: Doc[]): Promise<Map<string, WaitingStage>> {
   if (!source.pipelineFeature) return new Map();
   const officeIds = [...new Set(docs.map((d) => d.officeId).filter((id): id is string => !!id))];
   const offices = officeIds.length ? await db().office.findMany({ where: { id: { in: officeIds } }, select: { id: true, businessUnitId: true } }) : [];

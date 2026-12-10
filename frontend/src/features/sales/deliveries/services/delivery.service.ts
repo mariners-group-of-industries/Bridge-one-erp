@@ -1,13 +1,13 @@
 import { Prisma } from "@/generated/prisma/client";
 import { badRequest, conflict, notFound } from "@/lib/api/errors";
-import { canOn, assertCompanyAccess, type Actor } from "@/lib/auth/actor";
+import { canOn, assertCompanyAccess, canSeeOffice, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { money } from "../../dashboard/lib/aggregate";
 import { fromDbDate, toDbDate } from "../../lib/dates";
 import { customerLedger } from "../../lib/receivables";
-import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
+import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds, officeFilter } from "../../lib/scope";
 import { territoryCustomerWhere } from "../../lib/territory";
-import { companyDocumentNumber } from "../../lib/sequence";
+import { officeDocumentNumber } from "../../lib/sequence";
 import { userNames } from "../../lib/users";
 import { orderLineAmounts, orderTotals } from "../../orders/lib/order-totals";
 import { round2 } from "../../quotations/lib/totals";
@@ -102,7 +102,7 @@ export async function listApprovedOrders(actor: Actor, raw: unknown): Promise<Ap
       businessUnitId: { in: unitIds },
       status: "APPROVED",
       ...(await customerInArea(actor)),
-      ...(query.officeId ? { officeId: query.officeId } : {}),
+      ...officeFilter(actor, query.officeId),
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(query.salesPersonId ? { salesPersonId: query.salesPersonId } : {}),
       ...(dateRange(query.from, query.to) ? { orderDate: dateRange(query.from, query.to) } : {}),
@@ -178,12 +178,13 @@ export async function listApprovedOrders(actor: Actor, raw: unknown): Promise<Ap
 async function loadOrderForAccess(actor: Actor, orderId: string) {
   const order = await db().salesOrder.findUnique({
     where: { id: orderId },
-    select: { businessUnitId: true, customerId: true, businessUnit: { select: { companyId: true } } },
+    select: { businessUnitId: true, customerId: true, officeId: true, businessUnit: { select: { companyId: true } } },
   });
   if (!order) throw notFound("Sales order");
   assertCompanyAccess(actor, order.businessUnit.companyId, "Sales order");
   await assertBusinessUnitAccess(actor, order.businessUnitId, "Sales order");
   await assertCustomerInArea(actor, order.customerId, "Sales order");
+  if (!canSeeOffice(actor, order.officeId)) throw notFound("Sales order");
   return order;
 }
 
@@ -344,7 +345,7 @@ export async function listDeliveries(actor: Actor, raw: unknown): Promise<Delive
   const where: Prisma.SalesDeliveryWhereInput = {
     businessUnitId: { in: unitIds },
     ...(await customerInArea(actor)),
-    officeId: query.officeId ? query.officeId : { not: null },
+    officeId: officeFilter(actor, query.officeId).officeId ?? { not: null },
     status: query.deleted ? "CANCELLED" : "SUBMITTED",
     ...(query.deliveryType ? { deliveryType: query.deliveryType } : {}),
     ...(query.confirmation ? { confirmation: query.confirmation } : {}),
@@ -636,6 +637,7 @@ async function loadDelivery(actor: Actor, id: string): Promise<DeliveryRecord> {
   assertCompanyAccess(actor, record.businessUnit.companyId, "Delivery");
   await assertBusinessUnitAccess(actor, record.businessUnitId, "Delivery");
   await assertCustomerInArea(actor, record.customerId, "Delivery");
+  if (!canSeeOffice(actor, record.officeId)) throw notFound("Delivery");
   return record;
 }
 
@@ -1028,7 +1030,7 @@ async function applyEffects(tx: Tx, actor: Actor, deliveryId: string, number: st
     await tx.salesCollection.create({
       data: {
         businessUnitId: p.businessUnitId,
-        number: await companyDocumentNumber(tx, p.businessUnitId, "SALES_COLLECTION", "CR-", fromDbDate(postingDate)),
+        number: await officeDocumentNumber(tx, { businessUnitId: p.businessUnitId, officeId: p.header.officeId, docType: "SALES_COLLECTION", prefix: "CR-", date: fromDbDate(postingDate) }),
         customerId: p.header.customerId,
         salesPersonId: p.header.salesPersonId ?? null,
         collectionDate: postingDate,
@@ -1097,15 +1099,15 @@ export async function createDelivery(actor: Actor, raw: unknown): Promise<Delive
 
   try {
     const id = await db().$transaction(async (tx) => {
-      // e.g. "SD-MG261000153" / "CH-MG261000153": prefix + company initials + 2-digit year + 7-digit serial.
-      const number = await companyDocumentNumber(tx, p.businessUnitId, "SALES_DELIVERY", "SD-", input.deliveryDate);
-      const challanNo = p.header.challanNo ?? (await companyDocumentNumber(tx, p.businessUnitId, "DELIVERY_CHALLAN", "CH-", input.deliveryDate));
+      // e.g. "SD-1104261200001" / "CH-1104261200001": prefix + office code + YY + MM + 5-digit serial.
+      const number = await officeDocumentNumber(tx, { businessUnitId: p.businessUnitId, officeId: p.header.officeId, docType: "SALES_DELIVERY", prefix: "SD-", date: input.deliveryDate });
+      const challanNo = p.header.challanNo ?? (await officeDocumentNumber(tx, { businessUnitId: p.businessUnitId, officeId: p.header.officeId, docType: "DELIVERY_CHALLAN", prefix: "CH-", date: input.deliveryDate }));
       let returnId: string | null = null;
       if (input.deliveryType === "EXCHANGE") {
         const salesReturn = await tx.salesReturn.create({
           data: {
             businessUnitId: p.businessUnitId,
-            number: await returnNumber(tx, p.businessUnitId, "SALES", "EXCHANGE", input.deliveryDate),
+            number: await returnNumber(tx, p.businessUnitId, p.header.officeId, "SALES", "EXCHANGE", input.deliveryDate),
             mode: "EXCHANGE",
             customerId: p.header.customerId,
             salesPersonId: p.header.salesPersonId ?? null,

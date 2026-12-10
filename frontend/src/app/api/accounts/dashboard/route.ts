@@ -32,7 +32,8 @@ async function handleGET(request: Request, _context: unknown, actor: Actor) {
 
     const data = await computeAccountsDashboard(prisma, {
       officeId,
-      allowedOfficeIds: actor.businessUnitScope || allowed.size < placed.length ? [...allowed] : null,
+      allowedOfficeIds: actor.businessUnitScope ? [...allowed] : null,
+      businessUnitId: actor.businessUnitScope ?? null,
       fromDate,
       toDate,
       year: year && Number.isFinite(year) ? year : undefined,

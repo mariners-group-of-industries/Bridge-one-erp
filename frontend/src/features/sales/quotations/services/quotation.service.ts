@@ -1,11 +1,11 @@
 import { Prisma } from "@/generated/prisma/client";
 import { AppError, badRequest, conflict, notFound } from "@/lib/api/errors";
-import { assertCompanyAccess, canOn, type Actor } from "@/lib/auth/actor";
+import { assertCompanyAccess, canOn, canSeeOffice, type Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { richTextToPlain, type RichTextNode } from "@/lib/rich-text";
 import { fromDbDate, toDbDate } from "../../lib/dates";
-import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds } from "../../lib/scope";
-import { companyDocumentNumber } from "../../lib/sequence";
+import { assertBusinessUnitAccess, assertCustomerInArea, customerInArea, requireOffice, scopedBusinessUnitIds, officeFilter } from "../../lib/scope";
+import { officeDocumentNumber } from "../../lib/sequence";
 import { assertMinPrices, salesPricing } from "../../pricing/services/pricing.service";
 import { quotationTotals } from "../lib/totals";
 import {
@@ -132,7 +132,7 @@ export async function listQuotations(actor: Actor, query: QuotationListQuery): P
     where: {
       businessUnitId: { in: unitIds },
       ...(await customerInArea(actor)),
-      ...(query.officeId ? { officeId: query.officeId } : {}),
+      ...officeFilter(actor, query.officeId),
       ...(query.from || query.to
         ? { quotationDate: { ...(query.from ? { gte: toDbDate(query.from) } : {}), ...(query.to ? { lte: toDbDate(query.to) } : {}) } }
         : {}),
@@ -177,6 +177,7 @@ async function loadQuotation(actor: Actor, id: string): Promise<QuotationRecord>
   assertCompanyAccess(actor, record.businessUnit.companyId, "Quotation");
   await assertBusinessUnitAccess(actor, record.businessUnitId, "Quotation");
   await assertCustomerInArea(actor, record.customerId, "Quotation");
+  if (!canSeeOffice(actor, record.officeId)) throw notFound("Quotation");
   return record;
 }
 
@@ -303,7 +304,7 @@ export async function createQuotation(actor: Actor, raw: QuotationInput | unknow
   const { businessUnitId, header, lines } = await prepare(actor, input);
 
   const created = await db().$transaction(async (tx) => {
-    const number = await companyDocumentNumber(tx, businessUnitId, DOC_TYPE, PREFIX, input.quotationDate);
+    const number = await officeDocumentNumber(tx, { businessUnitId, officeId: input.officeId, docType: DOC_TYPE, prefix: PREFIX, date: input.quotationDate });
     return tx.salesQuotation.create({
       data: { ...header, businessUnitId, number, createdBy: actor.id, lines: { create: lines } },
       select: { id: true },

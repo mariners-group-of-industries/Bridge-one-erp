@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { inPickedUnit } from "@/lib/accounting/unit-scope";
 import { db } from "@/lib/prisma/client";
 import { apiHandler } from "@/lib/api/handler";
 import { AppError } from "@/lib/api/errors";
@@ -24,7 +25,7 @@ async function handlePATCH(
     const prisma = db();
 
     const transfer = await prisma.fundTransfer.findUnique({ where: { id } });
-    if (!transfer) {
+    if (!transfer || !(await inPickedUnit(actor, transfer.fromOfficeId, transfer.toOfficeId))) {
       return NextResponse.json({ success: false, error: "Fund transfer not found" }, { status: 404 });
     }
 

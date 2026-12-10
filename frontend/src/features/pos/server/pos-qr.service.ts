@@ -4,7 +4,7 @@ import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
-import { companyDocumentNumber } from "@/features/sales/lib/sequence";
+import { officeDocumentNumber, warehouseOfficeId } from "@/features/sales/lib/sequence";
 import { dhakaToday } from "../lib/dhaka-date";
 import type { PosOrderDto } from "../schemas/pos-orders.schema";
 import {
@@ -29,8 +29,8 @@ const num = (value: unknown) => Number(value ?? 0);
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const today = () => dhakaToday();
 const actorName = (actor: Actor) => (actor.name ?? actor.id).slice(0, 150);
-/** The serial at the end of the number, without zeros: "QR-MG260000012" → "12". */
-const guestCode = (number: string) => number.slice(-7).replace(/^0+(?=\d)/, "");
+/** The serial at the end of the number, without zeros: "QR-1104261200012" → "12". */
+const guestCode = (number: string) => number.slice(-5).replace(/^0+(?=\d)/, "");
 
 /** Pending guest orders older than this are stale: staff no longer see them, guests may order again. */
 const PENDING_WINDOW_MS = 3 * 3_600_000;
@@ -73,7 +73,7 @@ export function readTableToken(token: string): { counterId: string; tableKey: st
 /** The counter and table a guest token points at; refuses inactive counters and removed tables. */
 async function guestTable(token: string) {
   const { counterId, tableKey } = readTableToken(token);
-  const counter = await db().posCounter.findUnique({ where: { id: counterId }, select: { id: true, name: true, businessUnitId: true, floorName: true, isActive: true } });
+  const counter = await db().posCounter.findUnique({ where: { id: counterId }, select: { id: true, name: true, businessUnitId: true, warehouseId: true, floorName: true, isActive: true } });
   if (!counter || !counter.isActive) throw badRequest("This restaurant is not taking orders here right now. Please ask the staff.");
   const table = (await tablesOfCounter(counter)).find((t) => t.id === tableKey);
   if (!table) throw badRequest(INVALID);
@@ -139,7 +139,7 @@ export async function placeGuestOrder(token: string, raw: unknown): Promise<Gues
     if (waiting.filter((o) => tablesOf(o.tables).some((t) => t.id === table.id)).length >= MAX_PENDING_PER_TABLE) {
       throw badRequest("Your earlier orders are still waiting for the staff. Please wait a moment.");
     }
-    const number = await companyDocumentNumber(tx, counter.businessUnitId, "POS_QR", "QR-", today());
+    const number = await officeDocumentNumber(tx, { businessUnitId: counter.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_QR", prefix: "QR-", date: today() });
     return tx.posOrder.create({
       data: {
         businessUnitId: counter.businessUnitId,

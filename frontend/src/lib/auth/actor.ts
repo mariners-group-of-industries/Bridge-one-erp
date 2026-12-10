@@ -7,6 +7,7 @@ import { resolveGrants } from "@/lib/permissions/resolve";
 import { db } from "@/lib/prisma/client";
 import { resolveTokenActor } from "./api-token";
 import { businessUnitCookie, resolveBusinessUnitScope } from "./business-unit-scope";
+import { userOfficeAccess } from "./office-access";
 import { moduleLabel, moduleOfApiPath } from "@/lib/navigation/business-unit-modules";
 
 export type Permission =
@@ -48,6 +49,12 @@ export interface Actor {
   businessUnitScope?: string;
   /** Modules the picked business unit has switched off (Configuration › Business Unit › Modules). */
   disabledModules?: readonly string[];
+  /**
+   * Offices this user may see (Employee › User Permission), signed-in users only.
+   * Undefined = not limited. Office-level data (employees, attendance, documents
+   * with an office) is narrowed to these, on top of businessUnitScope.
+   */
+  officeAccess?: readonly string[];
 }
 
 export const ALL_PERMISSIONS: readonly Permission[] = [
@@ -142,12 +149,17 @@ async function sessionActor(jti: string, userId: string): Promise<Actor | null> 
 export async function resolveActor(request: Request): Promise<Actor | null> {
   const actor = await resolveBaseActor(request);
   if (!actor || actor.via !== "session") return actor;
+  let scoped: Actor = actor;
   try {
     const scope = await resolveBusinessUnitScope(actor, businessUnitCookie(request));
-    return scope ? { ...actor, businessUnitScope: scope.id, disabledModules: scope.disabledModules } : actor;
+    if (scope) scoped = { ...actor, businessUnitScope: scope.id, disabledModules: scope.disabledModules };
   } catch {
-    return actor;
+    // Keep the unscoped actor.
   }
+  if (actor.isMaster) return scoped;
+  // Fails closed: a user whose office access cannot be read sees no office-level data.
+  const offices = await userOfficeAccess(actor.id).catch(() => [] as string[]);
+  return offices ? { ...scoped, officeAccess: offices } : scoped;
 }
 
 async function resolveBaseActor(request: Request): Promise<Actor | null> {
@@ -227,6 +239,20 @@ export async function requireActor(
     throw new AppError(403, "FORBIDDEN", "You do not have permission to perform this action.", check.required ? { required: check.required } : undefined);
   }
   return actor;
+}
+
+/** Whether the actor may see records of this office (always, when not limited by office). */
+export function canSeeOffice(actor: { officeAccess?: readonly string[] }, officeId: string | null | undefined): boolean {
+  return !actor.officeAccess || !officeId || actor.officeAccess.includes(officeId);
+}
+
+/**
+ * Prisma filter on `officeId` for a list: the office asked for (if the actor may
+ * see it, else nothing matches), or the actor's offices; empty when neither applies.
+ */
+export function officeFilter(actor: { officeAccess?: readonly string[] }, requested?: string | null): { officeId?: string | { in: string[] } } {
+  if (requested) return canSeeOffice(actor, requested) ? { officeId: requested } : { officeId: { in: [] } };
+  return actor.officeAccess ? { officeId: { in: [...actor.officeAccess] } } : {};
 }
 
 export function canAccessCompany(actor: Actor, companyId: string): boolean {

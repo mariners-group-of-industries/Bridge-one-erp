@@ -7,8 +7,9 @@ vi.mock("@/lib/prisma/client", async () => {
 import { createBusinessUnit } from "@/features/configuration/business-config/company-profile/server/business-unit.service";
 import { saveCompany } from "@/features/configuration/business-config/company-profile/server/company.service";
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
-import { createBonus, createIncrement, decideBonus, decideIncrement, listBonusAdvice, listIncrements } from "@/features/hrm/compensation/server/compensation.service";
+import { createBonus, createIncrement, decideBonus, decideIncrement, deleteBonus, getBonusLines, listBonusRuns, listIncrements } from "@/features/hrm/compensation/server/compensation.service";
 import { decidePending, pendingApprovals, policyGrid } from "@/features/hrm/governance/server/governance.service";
+import { createPolicyRecord } from "@/features/hrm/governance/server/policy-records.service";
 import { listPayroll, processPayroll, salarySheet, unprocessPayroll } from "@/features/hrm/payroll/server/payroll.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
@@ -87,10 +88,34 @@ describe("Bonus and increment", () => {
     const { id, employeeCount } = await createBonus(employee, { name: "Eid Bonus", bonusDate: "2026-10-01", percentOfGross: 50, minServiceMonths: 6 });
     // E-2 has only 0 months, E-3 no salary, E-4 has the salary on hold.
     expect(employeeCount).toBe(1);
-    expect(await listBonusAdvice(adminActor, "Pending")).toEqual([expect.objectContaining({ employeeCode: "E-1", amount: 15000, serviceMonths: 81 })]);
+    expect(await getBonusLines(adminActor, id)).toEqual([expect.objectContaining({ employeeCode: "E-1", amount: 15000, serviceMonths: 81, status: "Pending" })]);
     await decideBonus(adminActor, id, "Approved");
-    expect(await listBonusAdvice(adminActor, "Pending")).toEqual([]);
-    expect((await listBonusAdvice(adminActor, "Approved")).length).toBe(1);
+    expect(await listBonusRuns(adminActor, "Pending")).toEqual([]);
+    expect((await getBonusLines(adminActor, id))[0].status).toBe("Approved");
+    // An approved bonus can still be deleted, with its lines.
+    await deleteBonus(adminActor, id);
+    expect(await listBonusRuns(adminActor)).toEqual([]);
+  });
+
+  it("generates from an HR Governance bonus policy: its percent, basis and pro-rata", async () => {
+    // E-5: 6 months of service by the bonus date, gross 12,000.
+    const { id: e5 } = await testPrisma().employee.create({ data: { officeId, employeeCode: "E-5", name: "Employee E-5", joiningDate: new Date("2026-04-01") } });
+    await testPrisma().employeeSalary.create({ data: { employeeId: e5, salaryType: "regular", salaryOption: "gross", grossOnly: 12000, disbursementMode: "cash" } });
+    const policy = await createPolicyRecord(adminActor, "bonus", { officeId, effectiveFrom: "2026-01-01", data: { name: "Puja Bonus", festival: "Puja", basis: "Gross", percent: 10, minServiceMonths: 0, proRata: true } });
+
+    // The typed-in figures are ignored for the policy's; the name comes from the policy.
+    const { id } = await createBonus(employee, { officeId, bonusDate: "2026-10-01", percentOfGross: 99, policyId: policy.id });
+    const [run] = await listBonusRuns(adminActor);
+    expect(run).toMatchObject({ name: "Puja Bonus", percentOfGross: 10, basis: "Gross", proRata: true, policyName: "Puja Bonus" });
+    // E-1: 10% of 30,000. E-5: 10% of 12,000 × 6/12. E-2 (0 months) gets nothing under pro-rata.
+    expect((await getBonusLines(adminActor, id)).map((l) => [l.employeeCode, l.amount])).toEqual([["E-1", 3000], ["E-5", 600]]);
+
+    // A Basic policy needs a basic salary, which these gross-only salaries do not have.
+    const basic = await createPolicyRecord(adminActor, "bonus", { officeId, effectiveFrom: "2026-01-01", data: { name: "Basic Bonus", festival: "Other", basis: "Basic", percent: 50 } });
+    await expect(createBonus(employee, { officeId, bonusDate: "2026-10-01", policyId: basic.id })).rejects.toThrow(/basic salary set/);
+    // A policy that starts after the bonus date is refused.
+    const later = await createPolicyRecord(adminActor, "bonus", { officeId, effectiveFrom: "2027-01-01", data: { name: "Later", festival: "Other", basis: "Gross", percent: 5 } });
+    await expect(createBonus(employee, { officeId, bonusDate: "2026-10-01", policyId: later.id })).rejects.toThrow(/after the bonus date/);
   });
 
   it("raises the salary when an increment is approved, and goes through Pending Approval", async () => {

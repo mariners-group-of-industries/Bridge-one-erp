@@ -12,7 +12,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/cn";
-import { ACTION_LABELS, permissionFeatures, type PermissionAction, type PermissionFeature } from "@/lib/permissions/registry";
+import { ACTION_LABELS, PERMISSION_ADMIN_FEATURE, permissionFeatures, type PermissionAction, type PermissionFeature } from "@/lib/permissions/registry";
 import { TriCheckbox } from "@/features/configuration/security/access/components/PermissionMatrix";
 import type { OverrideInput, UserAccessDto } from "@/features/configuration/security/access/schemas/access.schema";
 import { userAccessApi } from "@/features/configuration/security/access/services/access.api";
@@ -42,8 +42,11 @@ const MODES: { id: Mode; label: string; hint: string }[] = [
 const cellKey = (featureKey: string, action: PermissionAction) => `${featureKey}|${action}`;
 
 export function EmployeePermissionView({ employeeId }: { employeeId: string }) {
+  const { can } = useSession();
+  // Logins and permissions are for permission administrators only (the server refuses everyone else).
+  const mayManage = can(PERMISSION_ADMIN_FEATURE, "manage");
   const profile = useResource(`personal-info:${employeeId}`, () => personalInfoApi.getPersonalInfo(employeeId));
-  const creds = useResource(`credentials:${employeeId}`, () => personalInfoApi.getCredentials(employeeId));
+  const creds = useResource(mayManage ? `credentials:${employeeId}` : null, () => personalInfoApi.getCredentials(employeeId));
   const name = profile.data?.name ?? "Employee";
   const breadcrumbs = [
     ...entityMasterDataBreadcrumbs(entityMasterDataPaths.employee),
@@ -64,7 +67,12 @@ export function EmployeePermissionView({ employeeId }: { employeeId: string }) {
           </Link>
         }
       />
-      {error ? (
+      {!mayManage ? (
+        <Notice tone="error">
+          You cannot give permissions: your account needs <strong>Manage Permissions</strong> on Identity &amp; Security › Permission Group.
+          Ask the master account to add it to your permission group.
+        </Notice>
+      ) : error ? (
         <section className="rounded border border-line bg-surface">
           <ErrorState message={error.message} onRetry={() => (profile.reload(), creds.reload())} />
         </section>
