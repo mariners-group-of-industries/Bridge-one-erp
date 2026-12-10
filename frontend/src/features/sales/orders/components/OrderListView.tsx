@@ -38,7 +38,6 @@ import {
   type OrderViewStatus,
 } from "../schemas/order.schema";
 import { changeOrderStatus, downloadOrdersExcel, fetchOrders, orderPdfUrl } from "../services/order.api";
-import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 type Filters = Record<
   "officeId" | "territoryId" | "customerGroupId" | "salesPersonId" | "createdBy" | "status" | "pendingReasonId" | "from" | "to" | "paymentMethod" | "zoneId" | "routeId" | "sectionId",
@@ -302,7 +301,6 @@ function OrderList({ today }: { today: string }) {
           }}
         >
           <form onSubmit={view} className="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
-            <SalesUnitField officeId={filters.officeId} />
             <SelectField label="Office" options={[all, ...offices.map((office) => ({ value: office.id, label: office.name }))]} {...field("officeId")} />
             <SelectField label="Base" options={areaOptions("TERRITORY")} {...field("territoryId")} />
             <SelectField label="Customer Group" options={[all, ...groups.map((group) => ({ value: group.id, label: group.name }))]} {...field("customerGroupId")} />

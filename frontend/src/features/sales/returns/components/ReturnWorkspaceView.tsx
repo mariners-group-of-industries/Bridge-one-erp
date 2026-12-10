@@ -43,7 +43,6 @@ import {
   type ReturnStatus,
 } from "../schemas/return.schema";
 import { downloadReturnExcel, fetchReturnableDeliveries, fetchReturns, returnChallanPdfUrl } from "../services/return.api";
-import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 type Tab = "deliveries" | "returns" | "market";
 const TABS: { id: Tab; label: string }[] = [
@@ -237,7 +236,6 @@ function DeliveriesTab({ today, search, onQuery }: { today: string; search: stri
   return (
     <>
       <FilterForm onSubmit={view} error={filterError} loading={list.loading}>
-        <SalesUnitField officeId={filters.officeId} />
         <SelectField label="Office" options={filterLists.offices} value={filters.officeId} onChange={(event) => setFilters({ ...filters, officeId: event.target.value })} />
         <TextField label="From Date" type="date" value={filters.from} onChange={(event) => setFilters({ ...filters, from: event.target.value })} />
         <TextField label="To Date" type="date" value={filters.to} onChange={(event) => setFilters({ ...filters, to: event.target.value })} />
@@ -401,7 +399,6 @@ function ReturnsTab({ market, today, search, onQuery }: { market: boolean; today
   return (
     <>
       <FilterForm onSubmit={view} error={filterError} loading={list.loading}>
-        <SalesUnitField officeId={filters.officeId} />
         <SelectField label="Office" options={filterLists.offices} {...field("officeId")} />
         {!market && <SelectField label="Customer Group" options={filterLists.groups} {...field("customerGroupId")} />}
         {!market && <SelectField label="Base" options={filterLists.areaOptions("TERRITORY")} {...field("territoryId")} />}

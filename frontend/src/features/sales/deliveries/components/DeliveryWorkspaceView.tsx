@@ -44,7 +44,6 @@ import {
 import { orderPdfUrl } from "../../orders/services/order.api";
 import { deliveryPrintMenu } from "./delivery-print-menu";
 import { addPendingNote, downloadDeliveryExcel, fetchApprovedOrders, fetchDeliveries, fetchPendingNotes, fetchVehicles, setPendingReason } from "../services/delivery.api";
-import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 type Tab = "approved" | "deliveries" | "exchanges" | "challans";
 const TABS: { id: Tab; label: string }[] = [
@@ -398,7 +397,6 @@ function ApprovedOrdersTab({ today, search, onQuery }: { today: string; search: 
           </Button>
         }
       >
-        <SalesUnitField officeId={filters.officeId} />
         <SelectField label="Office" options={filterLists.offices} {...field("officeId")} />
         <SelectField label="Customer Group" options={filterLists.groups} {...field("customerGroupId")} />
         <SelectField label="Base" options={filterLists.areaOptions("TERRITORY")} {...field("territoryId")} />
@@ -695,7 +693,6 @@ function DeliveriesTab({ tab, today, search, onQuery }: { tab: Exclude<Tab, "app
           )
         }
       >
-        <SalesUnitField officeId={filters.officeId} />
         <SelectField label="Office" options={filterLists.offices} {...field("officeId")} />
         {!challans && (
           <SelectField

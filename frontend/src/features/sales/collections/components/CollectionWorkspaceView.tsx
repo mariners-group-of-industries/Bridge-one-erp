@@ -36,7 +36,6 @@ import {
 } from "../schemas/collection.schema";
 import { collectionAttachmentUrl, exportTable, fetchBills, fetchCollections, fetchDueInvoices, fetchDueList, fetchLedger } from "../services/collection.api";
 import { AdvanceCollectionDialog } from "./AdvanceCollectionForm";
-import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 /** The header search, applied to whichever tab is open. */
 const SearchContext = createContext("");
@@ -254,7 +253,6 @@ function DueTab({ today, onExport }: { today: string; onExport: (table: TableExp
         }}
         loading={list.loading}
       >
-        <SalesUnitField officeId={officeId} />
         <SelectField label="Office" options={offices} value={officeId} onChange={(event) => setOfficeId(event.target.value)} />
       </FilterForm>
       <Results resource={list}>
@@ -352,7 +350,6 @@ function BillsTab({ today, onExport }: { today: string; onExport: (table: TableE
         }}
         loading={list.loading}
       >
-        <SalesUnitField officeId={officeId} />
         <SelectField label="Office" options={offices} value={officeId} onChange={(event) => setOfficeId(event.target.value)} />
       </FilterForm>
       <Results resource={list}>
@@ -551,7 +548,6 @@ function CollectionsTab({ kind, today, onExport }: { kind: "INVOICE" | "ADVANCE"
           <SelectField label="Customer" options={customers} value={filters.customerId} onChange={(event) => setFilters({ ...filters, customerId: event.target.value })} />
         ) : (
           <>
-            <SalesUnitField officeId={filters.officeId} />
             <SelectField label="Office" options={offices} value={filters.officeId} onChange={(event) => setFilters({ ...filters, officeId: event.target.value })} />
             <SelectField label="Collect By" options={persons} value={filters.salesPersonId} onChange={(event) => setFilters({ ...filters, salesPersonId: event.target.value })} />
           </>
@@ -705,7 +701,6 @@ function DueInvoicesTab({ today, onExport }: { today: string; onExport: (table: 
       >
         <TextField label="From Date" type="date" value={filters.from} onChange={(event) => setFilters({ ...filters, from: event.target.value })} />
         <TextField label="To Date" type="date" value={filters.to} onChange={(event) => setFilters({ ...filters, to: event.target.value })} />
-        <SalesUnitField officeId={filters.officeId} />
         <SelectField label="Office" options={offices} value={filters.officeId} onChange={(event) => setFilters({ ...filters, officeId: event.target.value })} />
         <SelectField label="Customer" options={customers} value={filters.customerId} onChange={(event) => setFilters({ ...filters, customerId: event.target.value })} />
         <SelectField label="Sales Force" options={persons} value={filters.salesPersonId} onChange={(event) => setFilters({ ...filters, salesPersonId: event.target.value })} />

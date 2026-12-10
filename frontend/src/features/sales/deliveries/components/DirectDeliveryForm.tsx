@@ -33,7 +33,6 @@ import { directDeliverySchema, exchangeSchema, type DeliveryDetail, type Warehou
 import { createDelivery, fetchDelivery, fetchVehicles, fetchWarehouses, updateDelivery } from "../services/delivery.api";
 import { DeliverySummary, blankHeader, headerFromDelivery, headerInput, nowTime, type HeaderValues } from "./DeliveryFormParts";
 import { VehicleSection } from "./DeliveryVehicle";
-import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 type Mode = "DIRECT" | "EXCHANGE";
 
@@ -378,7 +377,6 @@ function DirectEditor({
             </div>
             <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
               <TextField label="Create Date" type="date" required {...field("deliveryDate")} />
-              <SalesUnitField officeId={header.officeId} emptyLabel="Business Unit" />
               <SelectField
                 label="Office"
                 required

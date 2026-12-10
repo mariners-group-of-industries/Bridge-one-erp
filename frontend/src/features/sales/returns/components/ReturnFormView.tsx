@@ -42,7 +42,6 @@ import {
 } from "../schemas/return.schema";
 import { createReturn, fetchDeliveryForReturn, fetchReturn, updateReturn } from "../services/return.api";
 import { BatchItemMark } from "@/components/ui/batch-mark";
-import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 const toNumber = (value: string) => {
   const parsed = Number(value);
@@ -448,7 +447,6 @@ function ReferencedEditor({
               salesPersons={setup.data?.salesPersons ?? []}
               officeField={
                 <>
-                  <SalesUnitField officeId={delivery.officeId} emptyLabel="Business Unit" />
                   <TextField label="Office" value={delivery.officeName} readOnly tabIndex={-1} />
                 </>
               }
@@ -783,7 +781,6 @@ function WithoutReferenceEditor({ today, lookups, warehouses, existing }: { toda
               salesPersons={masters.data?.setup.salesPersons ?? []}
               officeField={
                 <>
-                  <SalesUnitField officeId={header.officeId} emptyLabel="Business Unit" />
                   <SelectField
                   label="Office"
                     required

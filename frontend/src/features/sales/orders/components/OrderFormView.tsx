@@ -64,7 +64,6 @@ import {
 } from "../schemas/order.schema";
 import { addOrderAttachment, createOrder, deleteOrderAttachment, fetchOrder, orderAttachmentUrl, updateOrder } from "../services/order.api";
 import { OrderStatusIndicator } from "./OrderStatusIndicator";
-import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 // ─── Entry points ────────────────────────────────────────────────────────────
 
@@ -690,7 +689,6 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
 
             <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <TextField label="Create Date" type="date" required value={values.orderDate} error={err("orderDate")} onChange={(event) => set("orderDate", event.target.value)} />
-              <SalesUnitField officeId={values.officeId} emptyLabel="Business Unit" />
               <SelectField
                 label="Office"
                 required

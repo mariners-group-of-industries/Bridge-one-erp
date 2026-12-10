@@ -32,7 +32,6 @@ import { DEFAULT_QUOTATION_TYPE, QUOTATION_TYPES, quotationInputSchema, type Quo
 import { createQuotation, fetchQuotation, updateQuotation } from "../services/quotation.api";
 import { NativeDateInput } from "@/components/ui/date-input";
 import { BatchItemMark } from "@/components/ui/batch-mark";
-import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 /** Customers listed at once in the picker; typing narrows the rest. */
 const CUSTOMER_PAGE = 50;
@@ -552,7 +551,6 @@ function QuotationForm({ today, lookups, source, copy }: { today: string; lookup
           <CheckboxField label="Including VAT" hint="Unit prices already include VAT." checked={values.includingVat} onChange={(event) => set({ includingVat: event.target.checked })} />
           <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
             <TextField label="Create Date" required type="date" value={values.quotationDate} error={errors.quotationDate} onChange={(event) => set({ quotationDate: event.target.value })} />
-            <SalesUnitField officeId={values.officeId} emptyLabel="Business Unit" />
             <SelectField
               label="Office"
               required

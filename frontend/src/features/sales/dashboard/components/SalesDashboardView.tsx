@@ -27,7 +27,6 @@ import { fetchSalesDashboard } from "../services/dashboard.api";
 import { fetchSalesLookups } from "../../masters/services/masters.api";
 import { OverdueWidget, RankedWidget, StatTile, TargetWidget } from "./DashboardWidgets";
 import { NativeDateInput } from "@/components/ui/date-input";
-import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 /** Sales Dashboard. Waits for the browser's date (see useToday) before loading. */
 export function SalesDashboardView() {
@@ -223,8 +222,7 @@ function Dashboard({ today }: { today: string }) {
           </div>
         </div>
 
-        <form onSubmit={view} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-          <SalesUnitField officeId={form.officeId} />
+        <form onSubmit={view} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
           <div className="flex flex-col gap-1">
             <label htmlFor="dashboard-office" className="text-xs font-medium text-ink-muted">
               Office

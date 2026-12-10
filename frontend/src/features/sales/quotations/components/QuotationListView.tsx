@@ -20,7 +20,6 @@ import { paths } from "../../paths";
 import { QUOTATION_PAGE_SIZES, STATUS_LABELS, displayStatus, quotationListQuerySchema, type QuotationListQuery, type QuotationListRow } from "../schemas/quotation.schema";
 import { downloadQuotationsExcel, fetchQuotations } from "../services/quotation.api";
 import { QuotationStatusIndicator } from "./QuotationStatusIndicator";
-import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
 /** Managerium's status filter (Approved, Pending, Reject) plus the other stages. */
 const STATUS_OPTIONS = [
@@ -166,8 +165,7 @@ function QuotationList({ today, search, onQuery }: { today: string; search: stri
   return (
     <div className="flex flex-col gap-4">
       <Card className="p-4">
-        <form onSubmit={view} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto]">
-          <SalesUnitField officeId={filters.officeId} />
+        <form onSubmit={view} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
           <SelectField
             label="Office"
             value={filters.officeId}
@@ -183,7 +181,7 @@ function QuotationList({ today, search, onQuery }: { today: string; search: stri
             View
           </Button>
           {filterError && (
-            <p role="alert" className="text-xs text-danger sm:col-span-2 lg:col-span-5">
+            <p role="alert" className="text-xs text-danger sm:col-span-2 lg:col-span-4">
               {filterError}
             </p>
           )}
