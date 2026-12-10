@@ -3,6 +3,7 @@ import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { DATE, distributorInOffice, num, r2, toDbDate, unitIds } from "./common";
+import { outletInScope } from "./sr-scope";
 import { areaUnder } from "./retail-order.service";
 import { outletBalances } from "./sales.service";
 
@@ -101,7 +102,7 @@ export async function collectionSheet(actor: Actor, raw: unknown) {
 /** Cancels a collection taken by mistake: the outlet owes that amount again. */
 export async function cancelCollection(actor: Actor, id: string) {
   const units = await unitIds(actor);
-  const row = await db().rtmCollection.findFirst({ where: { id, businessUnitId: { in: units } }, select: { id: true, number: true, status: true } });
+  const row = await db().rtmCollection.findFirst({ where: { id, businessUnitId: { in: units }, ...(await outletInScope(actor)) }, select: { id: true, number: true, status: true } });
   if (!row) throw notFound("Collection");
   if (row.status === "CANCELLED") throw badRequest(`${row.number} is already cancelled.`);
   await db().rtmCollection.update({ where: { id }, data: { status: "CANCELLED" } });

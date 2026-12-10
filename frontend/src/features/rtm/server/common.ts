@@ -6,6 +6,7 @@ import { db } from "@/lib/prisma/client";
 import { fromDbDate, toDbDate } from "@/features/sales/lib/dates";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { officeDocumentNumber } from "@/features/sales/lib/sequence";
+import { outletsInScope } from "./sr-scope";
 
 export type Tx = Prisma.TransactionClient;
 export type Client = Tx | ReturnType<typeof db>;
@@ -89,7 +90,8 @@ export async function requireDistributor(actor: Actor, id: string, client: Clien
 export async function requireOutlet(actor: Actor, id: string, client: Client = db()) {
   const units = await unitIds(actor);
   const o = await client.rtmOutlet.findFirst({
-    where: { id, businessUnitId: { in: units } },
+    // A signed-in SR: only outlets in their Sales Setup Base Points.
+    where: { id, businessUnitId: { in: units }, ...(await outletsInScope(actor)) },
     select: { id: true, name: true, code: true, businessUnitId: true, distributorId: true, channelId: true, routeId: true, isActive: true, approvalStatus: true },
   });
   if (!o) throw notFound("Outlet");

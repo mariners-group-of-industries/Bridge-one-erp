@@ -9,12 +9,16 @@ import { markNoOrder, previewRetailOrder, retailOrderForm, retailOrderSheet } fr
 import { deliverySheet, deliveryDistributors, directDeliveryForm, directDeliverySheet } from "@/features/rtm/server/delivery.service";
 import { cancelCollection, collectionOutlets, collectionSheet } from "@/features/rtm/server/collection.service";
 import { cancelReturn, createReturn, returnSheet } from "@/features/rtm/server/return.service";
-import { createCollection, createOrder, deliverOrders, directDelivery, outletBalances } from "@/features/rtm/server/sales.service";
+import { cancelOrder, createCollection, createOrder, deliverOrders, directDelivery, listCollections, listDeliveries, listOrders, outletBalances } from "@/features/rtm/server/sales.service";
 import { adjustmentTemplate, bulkAdjust, cancelTransfer, createAdjustment, issueTransfer, listAdjustments, listTransfers, requestTransfer, reviewAdjustment, reviewTransfer, rollbackAdjustment, transferItemOptions } from "@/features/rtm/server/stock.service";
 import ExcelJS from "exceljs";
 import { withOffice } from "@/features/rtm/server/common";
 import { distributorStockOptions, distributorStockReport } from "@/features/rtm/server/distributor-stock.service";
 import { territoryFilters } from "@/features/rtm/server/territory.service";
+import { ledgerOutlets, outletLedgerSummary } from "@/features/rtm/server/outlet-ledger.service";
+import { rtmSalesReport, rtmSalesReportOptions } from "@/features/rtm/server/sales-analytics.service";
+import { geoSalesOutlets, geoSalesReport, outletReport } from "@/features/rtm/server/geo-sales.service";
+import { deliveryReport } from "@/features/rtm/server/delivery-report.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
 
@@ -112,7 +116,7 @@ describe("Retail Order list", () => {
     expect(rows[0]).toMatchObject({ status: "PENDING", srId, itemQty: 0 });
     // A whole base point lists the outlets of all its markets.
     expect(await retailOrderSheet(adminActor, { date: DATE, basePointId: node["BP-BADDA"] })).toHaveLength(3);
-    await expect(retailOrderSheet(adminActor, { date: DATE })).rejects.toThrow(/national, division and territory/);
+    await expect(retailOrderSheet(adminActor, { date: DATE })).rejects.toThrow(/Pick the base point/);
   });
 });
 
@@ -160,6 +164,61 @@ describe("Create Retail Order", () => {
     // Ordering after "No Order" replaces it.
     await createOrder(adminActor, { outletId: outlet["O-2"], orderDate: DATE, lines: [{ itemId: item.TRINK, qty: 24 }] });
     expect(await testPrisma().rtmNoOrder.count()).toBe(0);
+  });
+});
+
+describe("SR area: Retail Order, Delivery, Collection, Sales Return, Direct Delivery", () => {
+  it("shows a signed-in SR only the outlets and documents of their own Base Point", async () => {
+    const db = testPrisma();
+    // Another Base Point with its own route, market and outlet.
+    const layerOf = async (code: string) => (await db.salesTerritoryLayer.findFirstOrThrow({ where: { businessUnitId: bu, code } })).id;
+    const otherRoute = (await db.salesTerritoryNode.create({ data: { businessUnitId: bu, layerId: await layerOf("RTE"), parentId: node["BP-OTHER"], code: "RTE-OTHER", name: "RTE-OTHER" } })).id;
+    const otherMarket = (await db.salesTerritoryNode.create({ data: { businessUnitId: bu, layerId: await layerOf("MKT"), parentId: otherRoute, code: "MKT-OTHER", name: "MKT-OTHER" } })).id;
+    const away = (await db.rtmOutlet.create({ data: { businessUnitId: bu, code: "O-9", name: "Outlet O-9", distributorId, createdBy: "test", areas: { create: [{ nodeId: otherMarket, lineNo: 1 }] } } })).id;
+    const own = await createOrder(adminActor, { outletId: outlet["O-1"], orderDate: DATE, lines: [{ itemId: item.ATTA, qty: 1 }] });
+    const foreign = await createOrder(adminActor, { outletId: away, orderDate: DATE, lines: [{ itemId: item.ATTA, qty: 1 }] });
+
+    // The SR (on BP-BADDA) logs in.
+    const user = await db.user.create({ data: { name: "Sumon SR", phone: "01700000901", passwordHash: "x", erpAccess: true } });
+    await db.employee.update({ where: { id: srId }, data: { userId: user.id } });
+    const sr = { ...adminActor, id: user.id, isMaster: false, via: "session" as const };
+
+    // Filters: only their Base Point (the Territory above stays as the way down to it).
+    const t = await territoryFilters(sr);
+    expect(t.basePoints.map((b) => b.id)).toEqual([node["BP-BADDA"]]);
+    expect(t.routes.map((r) => r.id).sort()).toEqual([node["RTE-NORTH"], node["RTE-SOUTH"]].sort());
+    expect(t.salesForce.map((s) => s.id)).toEqual([srId]);
+
+    // Lists by area: the other Base Point is unknown; the Territory lists only their outlets.
+    await expect(retailOrderSheet(sr, { date: DATE, basePointId: node["BP-OTHER"] })).rejects.toThrow(/Unknown base point/);
+    expect((await retailOrderSheet(sr, { date: DATE, aboveId: node["TER-1"] })).map((r) => r.outletCode).sort()).toEqual(["O-1", "O-2", "O-3"]);
+    expect((await collectionOutlets(sr, { aboveId: node["TER-1"] })).map((o) => o.code).sort()).toEqual(["O-1", "O-2", "O-3"]);
+    await expect(deliverySheet(sr, { basePointId: node["BP-OTHER"], from: DATE, to: DATE })).rejects.toThrow(/Unknown base point/);
+    await expect(directDeliverySheet(sr, { basePointId: node["BP-OTHER"], date: DATE })).rejects.toThrow(/Unknown base point/);
+    await expect(returnSheet(sr, { basePointId: node["BP-OTHER"], date: DATE })).rejects.toThrow(/Unknown base point/);
+
+    // Document lists, one outlet and one document: nothing outside their Base Point.
+    expect((await listOrders(sr)).map((o) => o.id)).toEqual([own!.id]);
+    expect(await listOrders(sr, { outletId: away })).toEqual([]);
+    expect(await listDeliveries(sr, { outletId: away })).toEqual([]);
+    expect(await listCollections(sr, { outletId: away })).toEqual([]);
+    await expect(retailOrderForm(sr, { outletId: away, date: DATE })).rejects.toMatchObject({ status: 404 });
+    await expect(directDeliveryForm(sr, { outletId: away, date: DATE })).rejects.toMatchObject({ status: 404 });
+    await expect(createOrder(sr, { outletId: away, orderDate: "2026-12-04", lines: [{ itemId: item.ATTA, qty: 1 }] })).rejects.toMatchObject({ status: 404 });
+    await expect(markNoOrder(sr, { outletId: away, orderDate: "2026-12-04", reason: "Closed" })).rejects.toMatchObject({ status: 404 });
+    await expect(createCollection(sr, { outletId: away, collectionDate: DATE, amount: 1 })).rejects.toMatchObject({ status: 404 });
+    await expect(cancelOrder(sr, foreign!.id)).rejects.toMatchObject({ status: 404 });
+    await expect(deliverOrders(sr, { orderIds: [foreign!.id], deliveryDate: DATE })).rejects.toMatchObject({ status: 404 });
+
+    // Outlet Ledger: Outlet, From and To only; the SR's outlet list is their Base Point's.
+    expect((await ledgerOutlets(sr)).map((o) => o.code).sort()).toEqual(["O-1", "O-2", "O-3"]);
+    expect((await ledgerOutlets(adminActor)).map((o) => o.code)).toContain("O-9");
+    expect((await outletLedgerSummary(sr, { outletId: outlet["O-1"], from: DATE, to: DATE })).map((r) => r.outletCode)).toEqual(["O-1"]);
+    await expect(outletLedgerSummary(sr, { outletId: away, from: DATE, to: DATE })).rejects.toThrow(/Outlet not found/);
+    await expect(outletLedgerSummary(sr, { from: DATE, to: DATE })).rejects.toThrow(/Select the outlet/);
+
+    // The admin and the TSM above the Base Point are not limited.
+    expect((await listOrders(adminActor)).map((o) => o.id).sort()).toEqual([own!.id, foreign!.id].sort());
   });
 });
 
@@ -234,6 +293,204 @@ describe("Retail Collection", () => {
     // One outlet only, and a Sales Force filter that covers nobody here.
     expect((await collectionSheet(adminActor, { ...area(), date: DATE, outletId: outlet["O-2"] })).map((r) => r.outletCode)).toEqual(["O-2"]);
     expect(await collectionSheet(adminActor, { ...area(), date: DATE, srId: tsmId })).toEqual([]);
+  });
+});
+
+describe("RTM Sales Reports", () => {
+  it("reports sales, returns, net and collection by item, outlet, SR and distributor for one office", async () => {
+    const db = testPrisma();
+    const office = await db.office.findFirstOrThrow({ where: { businessUnitId: bu } });
+    const group = await db.customerGroup.create({ data: { businessUnitId: bu, name: "Dhaka Division" } });
+    await db.customer.update({ where: { id: distributorId }, data: { officeId: office.id, customerGroupId: group.id } });
+    // Sales Setup is kept per office (the report's area lists follow the picked office).
+    await db.salesTerritoryNode.updateMany({ where: { businessUnitId: bu }, data: { officeId: office.id } });
+    await db.rtmStockEntry.create({ data: { businessUnitId: bu, distributorId, itemId: item.ATTA, qty: 20, source: "OPENING", postingDate: day("2026-11-01"), createdBy: "test" } });
+    await directDelivery(adminActor, { outletId: outlet["O-1"], deliveryDate: DATE, srId, lines: [{ itemId: item.ATTA, qty: 10 }] }); // 495 after 10%
+    await directDelivery(adminActor, { outletId: outlet["O-3"], deliveryDate: DATE, lines: [{ itemId: item.ATTA, qty: 4 }] }); // 198
+    const delivered = await db.rtmDelivery.findFirstOrThrow({ where: { outletId: outlet["O-1"] } });
+    await createReturn(adminActor, { deliveryId: delivered.id, returnDate: DATE, reason: "Damaged", lines: [{ itemId: item.ATTA, qty: 2 }] }); // 99
+    await createCollection(adminActor, { outletId: outlet["O-1"], collectionDate: DATE, srId, amount: 100 });
+
+    const report = (f: Record<string, string>) => withOffice({ officeId: office.id, businessUnitId: bu }, () => rtmSalesReport(adminActor, { from: DATE, to: DATE, ...f }));
+    const pick = (rows: { code: string; sales: number; returns: number; net: number; collection: number }[]) => rows.map((r) => [r.code, r.sales, r.returns, r.net, r.collection]);
+
+    const items = await report({ reportType: "ITEM" });
+    expect(items.rows.map((r) => [r.code, r.salesQty, r.sales, r.returnQty, r.returns, r.netQty, r.net, r.outlets])).toEqual([["ATTA", 14, 693, 2, 99, 12, 594, 2]]);
+    expect(pick((await report({ reportType: "OUTLET" })).rows)).toEqual([["O-1", 495, 99, 396, 100], ["O-3", 198, 0, 198, 0]]);
+    expect(pick((await report({ reportType: "SR" })).rows)).toEqual([["SR-1", 495, 99, 396, 100], ["—", 198, 0, 198, 0]]);
+    const byDistributor = await report({ reportType: "DISTRIBUTOR", customerGroupId: group.id });
+    expect(byDistributor.rows.map((r) => [r.code, r.extra, r.outlets, r.net, r.collection])).toEqual([["D-001", "Dhaka Division", 2, 594, 100]]);
+
+    // Distributor Stock Report: opening, secondary sales and returns, balance at TP.
+    const stock = await report({ reportType: "DISTRIBUTOR_STOCK" });
+    const atta = stock.stock.find((r) => r.itemCode === "ATTA");
+    expect(atta).toMatchObject({ distributorCode: "D-001", opening: 20, stock: 0, adjustment: 0, secondarySales: 14, secondaryReturn: 2, balance: 8, tpRate: 55, stockValue: 440 });
+    expect((await report({ reportType: "DISTRIBUTOR_STOCK", itemId: item.ATTA })).stock.map((r) => r.itemCode)).toEqual(["ATTA"]);
+
+    // GEO Achievement: Route Wise targets of the month against each route's net sales.
+    await db.rtmTarget.createMany({ data: [
+      { businessUnitId: bu, month: "2026-12", routeNodeId: node["RTE-SOUTH"], targetValue: 1000, createdBy: "test" },
+      { businessUnitId: bu, month: "2026-12", routeNodeId: node["RTE-NORTH"], targetValue: 400, createdBy: "test" },
+      { businessUnitId: bu, month: "2026-11", routeNodeId: node["RTE-SOUTH"], targetValue: 9999, createdBy: "test" },
+    ] });
+    const geo = (await report({ reportType: "GEO" })).geo;
+    expect(geo.layers).toEqual(["Territory", "Base Point", "Route"]);
+    expect(geo.months).toEqual(["2026-12"]);
+    expect(geo.rows.map((r) => [...r.geo, r.target, r.achievement, r.percent, r.deviation])).toEqual([
+      ["TER-1", "BP-BADDA", "RTE-NORTH", 400, 198, 49.5, -202],
+      ["TER-1", "BP-BADDA", "RTE-SOUTH", 1000, 396, 39.6, -604],
+    ]);
+    // Narrowed to a route; November alone has only the November target.
+    expect((await report({ reportType: "GEO", basePointId: node["BP-BADDA"] })).geo.rows).toHaveLength(2);
+    expect((await report({ reportType: "GEO", from: "2026-11-01", to: "2026-11-30" })).geo.rows.map((r) => [r.target, r.achievement])).toEqual([[9999, 0]]);
+
+    // Filters: the area (a route), the item (no collection then), and another period.
+    expect(pick((await report({ reportType: "OUTLET", basePointId: node["BP-BADDA"], aboveId: "" })).rows).map((r) => r[0])).toEqual(["O-1", "O-3"]);
+    expect((await report({ reportType: "OUTLET", itemId: item.TRINK })).rows).toEqual([]);
+    expect((await report({ reportType: "OUTLET", itemId: item.ATTA })).withCollection).toBe(false);
+    expect((await report({ reportType: "ITEM", from: "2026-11-01", to: "2026-11-30" })).rows).toEqual([]);
+    // Another customer group, no office, no report type.
+    expect((await report({ reportType: "DISTRIBUTOR", customerGroupId: (await db.customerGroup.create({ data: { businessUnitId: bu, name: "Other" } })).id })).rows).toEqual([]);
+    await expect(rtmSalesReport(adminActor, { reportType: "ITEM", from: DATE, to: DATE })).rejects.toThrow(/Select the office/);
+    await expect(report({ reportType: "" })).rejects.toThrow(/Select the report type/);
+
+    // Lists for the office: the distributor with its group, and the items.
+    const lists = await withOffice({ officeId: office.id, businessUnitId: bu }, () => rtmSalesReportOptions(adminActor));
+    expect(lists.customerGroups.map((g) => g.name)).toEqual(["Dhaka Division"]);
+    expect(lists.distributors).toEqual([{ id: distributorId, code: "D-001", name: "Rahman Distribution", customerGroupId: group.id }]);
+
+    // A signed-in SR sees only their Base Point's outlets.
+    await db.salesTerritoryEmployee.deleteMany({ where: { employeeId: srId } });
+    await db.salesTerritoryEmployee.create({ data: { nodeId: node["RTE-SOUTH"], employeeId: srId } });
+    const user = await db.user.create({ data: { name: "Sumon SR", phone: "01700000902", passwordHash: "x", erpAccess: true } });
+    await db.employee.update({ where: { id: srId }, data: { userId: user.id } });
+    const other = (await db.rtmOutlet.create({ data: { businessUnitId: bu, code: "O-8", name: "Outlet O-8", distributorId, createdBy: "test", areas: { create: [{ nodeId: node["BP-OTHER"], lineNo: 1 }] } } })).id;
+    await db.rtmStockEntry.create({ data: { businessUnitId: bu, distributorId, itemId: item.ATTA, qty: 5, source: "OPENING", postingDate: day("2026-11-01"), createdBy: "test" } });
+    await directDelivery(adminActor, { outletId: other, deliveryDate: DATE, lines: [{ itemId: item.ATTA, qty: 1 }] });
+    const sr = { ...adminActor, id: user.id, isMaster: false, via: "session" as const };
+    const mine = await withOffice({ officeId: office.id, businessUnitId: bu }, () => rtmSalesReport(sr, { reportType: "OUTLET", from: DATE, to: DATE }));
+    expect(mine.rows.map((r) => r.code)).toEqual(["O-1", "O-3"]);
+    // Distributor Stock: a distributor serving only another Base Point is left out for the SR.
+    const away = (await db.customer.create({ data: { businessUnitId: bu, code: "D-002", name: "Away Distribution", customerType: "DISTRIBUTOR", officeId: office.id } })).id;
+    await db.rtmOutlet.create({ data: { businessUnitId: bu, code: "O-7", name: "Outlet O-7", distributorId: away, createdBy: "test", areas: { create: [{ nodeId: node["BP-OTHER"], lineNo: 1 }] } } });
+    const stockFor = (actor: typeof adminActor) => withOffice({ officeId: office.id, businessUnitId: bu }, () => rtmSalesReport(actor, { reportType: "DISTRIBUTOR_STOCK", from: DATE, to: DATE }));
+    expect([...new Set((await stockFor(sr)).stock.map((r) => r.distributorCode))]).toEqual(["D-001"]);
+    expect([...new Set((await stockFor(adminActor)).stock.map((r) => r.distributorCode))].sort()).toEqual(["D-001", "D-002"]);
+    expect((await report({ reportType: "OUTLET" })).rows.map((r) => r.code).sort()).toEqual(["O-1", "O-3", "O-8"]);
+  });
+});
+
+describe("Delivery Report", () => {
+  it("lists the period's orders, newest first, with ordered and delivered qty and value", async () => {
+    const db = testPrisma();
+    const office = await db.office.findFirstOrThrow({ where: { businessUnitId: bu } });
+    await db.customer.update({ where: { id: distributorId }, data: { officeId: office.id } });
+    await db.salesTerritoryNode.updateMany({ where: { businessUnitId: bu }, data: { officeId: office.id } });
+    await db.rtmOutlet.update({ where: { id: outlet["O-1"] }, data: { phone: "01712845287" } });
+    await db.rtmStockEntry.create({ data: { businessUnitId: bu, distributorId, itemId: item.ATTA, qty: 20, source: "OPENING", postingDate: day("2026-12-01"), createdBy: "test" } });
+
+    const delivered = await createOrder(adminActor, { outletId: outlet["O-1"], orderDate: "2026-12-02", srId, lines: [{ itemId: item.ATTA, qty: 12 }] }); // 594
+    const pending = await createOrder(adminActor, { outletId: outlet["O-3"], orderDate: DATE, lines: [{ itemId: item.TRINK, qty: 10 }] }); // 39.6
+    const cancelled = await createOrder(adminActor, { outletId: outlet["O-2"], orderDate: DATE, lines: [{ itemId: item.TRINK, qty: 1 }] });
+    await cancelOrder(adminActor, cancelled!.id);
+    await createOrder(adminActor, { outletId: outlet["O-2"], orderDate: "2026-11-30", lines: [{ itemId: item.TRINK, qty: 1 }] }); // before the period
+    await deliverOrders(adminActor, { orderIds: [delivered!.id], deliveryDate: DATE });
+
+    const run = (f: Record<string, string>) => withOffice({ officeId: office.id, businessUnitId: bu }, () => deliveryReport(adminActor, { from: "2026-12-01", to: "2026-12-31", ...f }));
+    const rows = await run({});
+    expect(rows.map((r) => [r.orderNo, r.date, r.enrollNo, r.retailerName, r.retailContact, r.orderQty, r.orderValue, r.deliveryQty, r.deliveryValue])).toEqual([
+      [pending!.number, DATE, null, "Outlet O-3", null, 10, 39.6, 0, 0],
+      [delivered!.number, "2026-12-02", "SR-1", "Outlet O-1", "01712845287", 12, 594, 12, 594],
+    ]);
+    expect(rows[1].deliveries).toHaveLength(1);
+    expect(rows[1].lines).toMatchObject([{ itemCode: "ATTA", qty: 12, deliveredQty: 12 }]);
+
+    // Area, sales force and period narrow it; the dates must be in order.
+    expect((await run({ marketId: node["MKT-SOUTH"], routeId: node["RTE-SOUTH"], basePointId: node["BP-BADDA"] })).map((r) => r.orderNo)).toEqual([delivered!.number]);
+    expect((await run({ aboveId: node["TER-1"] })).map((r) => r.orderNo)).toHaveLength(2);
+    expect((await run({ srId })).map((r) => r.orderNo)).toEqual([delivered!.number]);
+    expect((await run({ from: "2026-11-01", to: "2026-11-30" })).map((r) => r.orderQty)).toEqual([1]);
+    await expect(run({ from: "2026-12-31", to: "2026-12-01" })).rejects.toThrow(/To Date must be on or after/);
+
+    // A signed-in SR of another Base Point sees none of these.
+    const away = (await db.employee.create({ data: { officeId: office.id, employeeCode: "SR-2", attendanceId: "SR-2", name: "Other SR", joiningDate: day("2024-01-01") } })).id;
+    await db.salesTerritoryEmployee.create({ data: { nodeId: node["BP-OTHER"], employeeId: away } });
+    const user = await db.user.create({ data: { name: "Other SR", phone: "01700000904", passwordHash: "x", erpAccess: true } });
+    await db.employee.update({ where: { id: away }, data: { userId: user.id } });
+    const sr = { ...adminActor, id: user.id, isMaster: false, via: "session" as const };
+    expect(await withOffice({ officeId: office.id, businessUnitId: bu }, () => deliveryReport(sr, { from: "2026-12-01", to: "2026-12-31" }))).toEqual([]);
+    await expect(withOffice({ officeId: office.id, businessUnitId: bu }, () => deliveryReport(sr, { from: "2026-12-01", to: "2026-12-31", basePointId: node["BP-BADDA"] }))).rejects.toThrow(/Unknown base point/);
+  });
+});
+
+describe("GEO Sales Report and Outlet Report", () => {
+  it("lists a market's orders of the day in time order, with km and minutes from the SR's previous order", async () => {
+    const db = testPrisma();
+    const office = await db.office.findFirstOrThrow({ where: { businessUnitId: bu } });
+    await db.customer.update({ where: { id: distributorId }, data: { officeId: office.id } });
+    await db.salesTerritoryNode.updateMany({ where: { businessUnitId: bu }, data: { officeId: office.id } });
+    await db.rtmOutlet.update({ where: { id: outlet["O-1"] }, data: { latitude: 23.78, longitude: 90.42 } });
+    await db.rtmOutlet.update({ where: { id: outlet["O-3"] }, data: { latitude: 23.79, longitude: 90.42 } });
+
+    // The SR's day (Dhaka time): O-3 at 10:00 (another market), O-1 at 10:30, O-2 at 11:15.
+    const at = async (code: string, iso: string, lines: { itemId: string; qty: number }[]) => {
+      const o = await createOrder(adminActor, { outletId: outlet[code], orderDate: DATE, srId, lines });
+      await db.rtmOrder.update({ where: { id: o!.id }, data: { createdAt: new Date(iso) } });
+      return o!;
+    };
+    await at("O-3", "2026-12-03T04:00:00Z", [{ itemId: item.ATTA, qty: 1 }]);
+    const first = await at("O-1", "2026-12-03T04:30:00Z", [{ itemId: item.ATTA, qty: 2 }, { itemId: item.TRINK, qty: 10 }]);
+    await at("O-2", "2026-12-03T05:15:00Z", [{ itemId: item.TRINK, qty: 5 }]);
+    // GPS of the visit at O-1 (a little south of O-3); O-2 has no place at all.
+    await db.rtmVisit.create({ data: { businessUnitId: bu, employeeId: srId, outletId: outlet["O-1"], kind: "VISIT", visitedAt: new Date("2026-12-03T04:31:00Z"), latitude: 23.781, longitude: 90.42, createdBy: "test" } });
+
+    const market = { basePointId: node["BP-BADDA"], routeId: node["RTE-SOUTH"], marketId: node["MKT-SOUTH"] };
+    const run = <T,>(fn: () => Promise<T>) => withOffice({ officeId: office.id, businessUnitId: bu }, fn);
+    expect((await run(() => geoSalesOutlets(adminActor, market))).map((o) => o.code)).toEqual(["O-1", "O-2"]);
+
+    const rows = await run(() => geoSalesReport(adminActor, { ...market, date: DATE }));
+    expect(rows.map((r) => [r.outletCode, r.fromPrevMinutes, r.qty, r.amount, r.salesForce, r.location?.source ?? null])).toEqual([
+      ["O-1", 30, 12, first.total, "Sumon SR (SR-1)", "VISIT"],
+      ["O-2", 45, 5, 19.8, "Sumon SR (SR-1)", null],
+    ]);
+    expect(rows[0].distanceKm).toBeCloseTo(1.001, 3); // 0.009° of latitude
+    expect(rows[1].distanceKm).toBeNull();
+    expect(rows[0].lines.map((l) => [l.itemCode, l.qty])).toEqual([["ATTA", 2], ["TRINK", 10]]);
+
+    // One outlet; an outlet of another market; the filters it needs; another day.
+    expect((await run(() => geoSalesReport(adminActor, { ...market, outletId: outlet["O-2"], date: DATE }))).map((r) => r.outletCode)).toEqual(["O-2"]);
+    await expect(run(() => geoSalesReport(adminActor, { ...market, outletId: outlet["O-3"], date: DATE }))).rejects.toThrow(/not in the picked market/);
+    await expect(run(() => geoSalesReport(adminActor, { ...market, marketId: "", date: DATE }))).rejects.toThrow(/Select the market/);
+    await expect(run(() => geoSalesReport(adminActor, { ...market, date: "" }))).rejects.toThrow(/Order Date/);
+    expect(await run(() => geoSalesReport(adminActor, { ...market, date: "2026-12-04" }))).toEqual([]);
+    // Outlet Report: every outlet of the market with its order, No Order or pending.
+    const extra = async (code: string) => (await db.rtmOutlet.create({ data: { businessUnitId: bu, code, name: `Outlet ${code}`, ownerName: "Karim", address: "Badda Link Road", distributorId, createdBy: "test", areas: { create: [{ nodeId: node["MKT-SOUTH"], lineNo: 1 }] } } })).id;
+    await markNoOrder(adminActor, { outletId: await extra("O-4"), orderDate: DATE, srId, reason: "Shop closed" });
+    await extra("O-5");
+    const outletRows = await run(() => outletReport(adminActor, { ...market, date: DATE }));
+    expect(outletRows.map((r) => [r.outletCode, r.status, r.orderNumber !== null, r.qty, r.amount, r.noOrderReason, r.visitedAt !== null])).toEqual([
+      ["O-1", "ORDERED", true, 12, first.total, null, true],
+      ["O-2", "ORDERED", true, 5, 19.8, null, false],
+      ["O-4", "NO_ORDER", false, 0, 0, "Shop closed", false],
+      ["O-5", "PENDING", false, 0, 0, null, false],
+    ]);
+    expect(outletRows[2]).toMatchObject({ ownerName: "Karim", address: "Badda Link Road", distributor: "Rahman Distribution", salesForce: "Sumon SR (SR-1)" });
+    expect((await run(() => outletReport(adminActor, { ...market, outletId: outlet["O-1"], date: DATE }))).map((r) => r.outletCode)).toEqual(["O-1"]);
+    await expect(run(() => outletReport(adminActor, { ...market, outletId: outlet["O-3"], date: DATE }))).rejects.toThrow(/not in the picked market/);
+    await expect(run(() => outletReport(adminActor, { ...market, routeId: "", date: DATE }))).rejects.toThrow(/Select the route/);
+
+    // A cancelled order drops out, and the next one measures from the one before it.
+    await cancelOrder(adminActor, first.id);
+    expect((await run(() => geoSalesReport(adminActor, { ...market, date: DATE }))).map((r) => [r.outletCode, r.fromPrevMinutes])).toEqual([["O-2", 75]]);
+
+    // An SR of another Base Point cannot open this market.
+    const away = (await db.employee.create({ data: { officeId: office.id, employeeCode: "SR-2", attendanceId: "SR-2", name: "Other SR", joiningDate: day("2024-01-01") } })).id;
+    await db.salesTerritoryEmployee.create({ data: { nodeId: node["BP-OTHER"], employeeId: away } });
+    const user = await db.user.create({ data: { name: "Other SR", phone: "01700000903", passwordHash: "x", erpAccess: true } });
+    await db.employee.update({ where: { id: away }, data: { userId: user.id } });
+    const sr = { ...adminActor, id: user.id, isMaster: false, via: "session" as const };
+    await expect(run(() => geoSalesReport(sr, { ...market, date: DATE }))).rejects.toThrow(/Unknown base point/);
+    await expect(run(() => outletReport(sr, { ...market, date: DATE }))).rejects.toThrow(/Unknown base point/);
   });
 });
 

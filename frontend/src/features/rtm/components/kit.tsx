@@ -28,8 +28,11 @@ export const options = <T,>(rows: readonly T[] | undefined, label: (r: T) => str
   ...(rows ?? []).map((r) => ({ value: value(r), label: label(r) })),
 ];
 
-/** Page frame for an RTM page: title and description come from its menu link; the Office filter sits in its header. */
-export function RtmPage({ page, actions, children }: { page: NavLink; actions?: ReactNode; children: ReactNode }) {
+/**
+ * Page frame for an RTM page: title and description come from its menu link; the Office
+ * filter sits in its header (`noOfficeFilter`: the page has its own Office field instead).
+ */
+export function RtmPage({ page, actions, noOfficeFilter = false, children }: { page: NavLink; actions?: ReactNode; noOfficeFilter?: boolean; children: ReactNode }) {
   return (
     <PageContainer full>
       <PageHead
@@ -37,7 +40,7 @@ export function RtmPage({ page, actions, children }: { page: NavLink; actions?: 
         subtitle={page.description}
         actions={
           <>
-            <OfficeFilter />
+            {!noOfficeFilter && <OfficeFilter />}
             {actions}
           </>
         }

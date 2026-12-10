@@ -28,6 +28,7 @@ import { logOrderVisit } from "./field-day.service";
 import { assertMayCreateAsSr, branchFeature } from "./branch-config.service";
 import { assertActiveFieldDay, assertOrderable, orderableStock } from "./order-stock";
 import { salesForceScope } from "./territory.service";
+import { outletInScope } from "./sr-scope";
 
 const optUuid = z.preprocess((v) => (v === "" ? undefined : v), z.guid().optional());
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
@@ -98,7 +99,7 @@ export async function listOrders(actor: Actor, f: ListFilters = {}) {
   const units = await unitIds(actor);
   const rows = await db().rtmOrder.findMany({
     where: {
-      businessUnitId: { in: units }, ...distributorInOffice(),
+      businessUnitId: { in: units }, ...distributorInOffice(), ...(await outletInScope(actor)),
       ...(f.from || f.to ? { orderDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
       ...(f.outletId ? { outletId: f.outletId } : {}),
@@ -195,7 +196,7 @@ export async function createOrder(actor: Actor, raw: unknown) {
 
 export async function cancelOrder(actor: Actor, id: string) {
   const units = await unitIds(actor);
-  const order = await db().rtmOrder.findFirst({ where: { id, businessUnitId: { in: units } }, include: { lines: true } });
+  const order = await db().rtmOrder.findFirst({ where: { id, businessUnitId: { in: units }, ...(await outletInScope(actor)) }, include: { lines: true } });
   if (!order) throw notFound("Order");
   if (order.status !== "PENDING" || order.lines.some((l) => num(l.deliveredQty) > 0)) throw badRequest(`${order.number} has deliveries and cannot be cancelled.`);
   await db().rtmOrder.update({ where: { id }, data: { status: "CANCELLED" } });
@@ -215,7 +216,7 @@ export async function listDeliveries(actor: Actor, f: ListFilters & { direct?: b
   const units = await unitIds(actor);
   const rows = await db().rtmDelivery.findMany({
     where: {
-      businessUnitId: { in: units }, ...distributorInOffice(),
+      businessUnitId: { in: units }, ...distributorInOffice(), ...(await outletInScope(actor)),
       ...(f.direct === undefined ? {} : { isDirect: f.direct }),
       ...(f.from || f.to ? { deliveryDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
@@ -298,6 +299,9 @@ export async function deliverOrders(actor: Actor, raw: unknown) {
 
 /** Branch Config › Order Create Above SR Level, for the units of the orders (checked before the transaction). */
 async function assertMayDeliver(actor: Actor, units: string[], orderIds: string[]) {
+  // A signed-in SR delivers only orders of outlets in their Base Points.
+  const scope = await outletInScope(actor);
+  if (scope.outlet && (await db().rtmOrder.count({ where: { id: { in: orderIds }, businessUnitId: { in: units }, ...scope } })) !== new Set(orderIds).size) throw notFound("Order");
   const orders = await db().rtmOrder.findMany({ where: { id: { in: orderIds }, businessUnitId: { in: units } }, distinct: ["businessUnitId"], select: { businessUnitId: true } });
   for (const o of orders) await assertMayCreateAsSr(actor, o.businessUnitId, "deliveries");
 }
@@ -432,7 +436,7 @@ export async function listCollections(actor: Actor, f: ListFilters = {}) {
   const units = await unitIds(actor);
   const rows = await db().rtmCollection.findMany({
     where: {
-      businessUnitId: { in: units }, ...distributorInOffice(),
+      businessUnitId: { in: units }, ...distributorInOffice(), ...(await outletInScope(actor)),
       ...(f.from || f.to ? { collectionDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
       ...(f.outletId ? { outletId: f.outletId } : {}),
@@ -505,7 +509,7 @@ export async function listReturns(actor: Actor, f: ListFilters & { deliveryType?
   const viaDelivery = { ...type, ...sr };
   const rows = await db().rtmReturn.findMany({
     where: {
-      businessUnitId: { in: units }, ...distributorInOffice(),
+      businessUnitId: { in: units }, ...distributorInOffice(), ...(await outletInScope(actor)),
       ...(f.from || f.to ? { returnDate: dateRange(f.from, f.to) } : {}),
       ...(f.distributorId ? { distributorId: f.distributorId } : {}),
       ...(f.outletId ? { outletId: f.outletId } : {}),

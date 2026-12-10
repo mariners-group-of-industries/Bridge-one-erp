@@ -5,6 +5,7 @@ import { db } from "@/lib/prisma/client";
 import { DATE, inOffice, num, r2, r3, toDbDate, unitIds } from "./common";
 import { areaUnder, pricedItems } from "./retail-order.service";
 import { inSerialOrder } from "./item-serial-order";
+import { srAreaScope } from "./sr-scope";
 
 /**
  * Distributor Stock (as Managerium's Distributor Stock Report): per distributor
@@ -80,9 +81,11 @@ export async function distributorStockReport(actor: Actor, raw: unknown): Promis
   const units = await unitIds(actor);
 
   // Distributors of the filters; an area keeps those whose base point, territory or outlets lie in it.
+  // A signed-in SR with no area picked: their own Base Points (areaUnder is limited already).
+  const allowed = await srAreaScope(actor);
   let inArea: { OR: object[] } | undefined;
-  if (f.aboveId || f.basePointId || f.routeId || f.marketId) {
-    const { under } = await areaUnder(actor, f);
+  if (f.aboveId || f.basePointId || f.routeId || f.marketId || allowed) {
+    const { under } = f.aboveId || f.basePointId || f.routeId || f.marketId ? await areaUnder(actor, f) : { under: [...allowed!] };
     const territories = await db().salesTerritoryNode.findMany({ where: { id: { in: under }, salesAreaId: { not: null } }, select: { salesAreaId: true } });
     inArea = {
       OR: [

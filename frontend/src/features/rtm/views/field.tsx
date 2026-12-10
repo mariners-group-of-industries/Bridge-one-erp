@@ -18,7 +18,7 @@ import { useFeaturePermissions } from "@/lib/permissions/useFeaturePermissions";
 import { rtmPaths } from "../paths";
 import { employeeTracking, outletTracking, salesLayerTransfer, srCalendarSetup, tourPlanSetup } from "../navigation";
 import { monthStart, rtmApi, today, type Lookups, type TerritoryFilters } from "../services/rtm.api";
-import { DateRange, FilterBar, RtmPage, SimpleTable, StatusBadge, options, useAction, useLookups } from "../components/kit";
+import { DateRange, FilterBar, RtmPage, SimpleTable, StatusBadge, options, useAction } from "../components/kit";
 import { EMPTY_TERRITORY, LayerFields, TerritoryFields, deepestNode, nodeOf, useTerritory, type TerritoryValue } from "../components/sales-filters";
 import { AttendanceDayWise } from "../components/attendance-day-wise";
 import { MyFieldDay } from "../components/my-field-day";
@@ -86,26 +86,25 @@ const CALENDAR_STATUS = [
 ];
 
 /**
- * SR Calendar Setup (as on Managerium): SR calendars by area (National › Division ›
- * Territory › Base Point, as on Sales Setup), Employee and Status. Each select lists
- * only what is under the picks above it, and nothing is listed until an area is picked.
+ * SR Calendar Setup (as on Managerium): SR calendars by Base Point (from Sales Setup),
+ * Employee and Status. Nothing is listed until a Base Point is picked.
  * Create / Edit open the month calendar.
  */
 export function SrCalendarSetupView() {
-  const lookups = useLookups();
-  const territory = useTerritory();
+  const can = useFeaturePermissions(rtmPaths.srCalendarSetup);
+  const territory = useResource("rtm-sr-calendar-options", () => rtmApi.get<TerritoryFilters>("sr-calendar-setup/options"));
   const empty: { area: TerritoryValue; employeeId: string; status: string } = { area: EMPTY_TERRITORY, employeeId: "", status: "ACTIVE" };
   const [draft, setDraft] = useState(empty);
   const [applied, setApplied] = useState(empty);
   const appliedNode = nodeOf(applied.area);
   const query = { nodeId: appliedNode, employeeId: applied.employeeId, status: applied.status };
   const list = useResource(appliedNode ? `rtm-calendars-${JSON.stringify(query)}` : null, () => rtmApi.get<CalendarRow[]>("sr-calendar-setup/list", query));
-  const [open, setOpen] = useState<{ employeeId: string } | null>(null);
+  const [open, setOpen] = useState<{ employeeId: string; name?: string; code?: string } | null>(null);
 
   // Employees placed under the picked area in Sales Setup.
   const draftNode = nodeOf(draft.area);
   const under = new Set((territory.data?.salesForce ?? []).filter((s) => s.nodeIds.includes(draftNode)).map((s) => s.id));
-  const employees = draftNode ? (lookups.data?.srs ?? []).filter((s) => under.has(s.id)) : [];
+  const employees = draftNode ? (territory.data?.salesForce ?? []).filter((s) => under.has(s.id)) : [];
   const statusLabel = CALENDAR_STATUS.find((s) => s.value === applied.status)?.label;
   const same = JSON.stringify(draft) === JSON.stringify(applied);
 
@@ -119,8 +118,8 @@ export function SrCalendarSetupView() {
       id: "action",
       header: "Action",
       cell: (row) => (
-        <Button variant="ghost" size="sm" onClick={() => setOpen({ employeeId: row.employeeId })}>
-          Edit
+        <Button variant="ghost" size="sm" onClick={() => setOpen({ employeeId: row.employeeId, name: row.name, code: row.code })}>
+          {can.edit ? "Edit" : "View"}
         </Button>
       ),
     },
@@ -130,7 +129,7 @@ export function SrCalendarSetupView() {
     <RtmPage
       page={srCalendarSetup}
       actions={
-        !open && (
+        !open && can.create && (
         <Button variant="primary" onClick={() => setOpen({ employeeId: "" })}>
           <Plus aria-hidden="true" />
           SR Calendar Create
@@ -146,7 +145,7 @@ export function SrCalendarSetupView() {
           Filter By {statusLabel && <Badge variant="primary">Status: {statusLabel}</Badge>}
         </span>
         <TerritoryFields
-          toBasePoint
+          basePointOnly
           withSr={false}
           territory={territory.data}
           value={draft.area}
@@ -158,17 +157,23 @@ export function SrCalendarSetupView() {
           value={draft.employeeId}
           disabled={!draftNode}
           onChange={(e) => setDraft((d) => ({ ...d, employeeId: e.target.value }))}
-          options={options(employees, (s) => `${s.name} (${s.code})`, (s) => s.id, !draftNode ? "Pick an area first" : employees.length ? "All employees" : "No employees here")}
+          options={options(employees, (s) => `${s.name} (${s.code})`, (s) => s.id, !draftNode ? "Pick a base point first" : employees.length ? "All employees" : "No employees here")}
         />
         <SelectField label="Status" className="w-44" value={draft.status} onChange={(e) => setDraft((d) => ({ ...d, status: e.target.value }))} options={CALENDAR_STATUS} />
-        <Button variant="primary" disabled={!draftNode} title={draftNode ? undefined : "Pick an area first"} loading={list.loading && same} onClick={() => (same ? list.reload() : setApplied(draft))}>
+        <Button variant="primary" disabled={!draftNode} title={draftNode ? undefined : "Pick a base point first"} loading={list.loading && same} onClick={() => (same ? list.reload() : setApplied(draft))}>
           View
         </Button>
       </FilterBar>
 
-      {!appliedNode ? (
+      {territory.error ? (
+        <ErrorState message={territory.error.message} onRetry={territory.reload} />
+      ) : !territory.data ? (
+        <LoadingState />
+      ) : !territory.data.layers.some((layer) => layer.nodes.length) ? (
+        <Card><EmptyState title="No Sales Setup area available" /></Card>
+      ) : !appliedNode ? (
         <Card>
-          <EmptyState title="Pick an area">Choose the {territory.data?.layers[0]?.name ?? "National"} (and Division, Territory or Base Point to narrow it), then View.</EmptyState>
+          <EmptyState title="Pick a base point">Choose the Base Point, then View.</EmptyState>
         </Card>
       ) : list.error ? (
         <ErrorState message={list.error.message} onRetry={list.reload} />
@@ -176,7 +181,7 @@ export function SrCalendarSetupView() {
         <LoadingState />
       ) : list.data.length === 0 ? (
         <Card>
-          <EmptyState title="No Data Found">Try changing the filters, or add one with SR Calendar Create.</EmptyState>
+          <EmptyState title="No Data Found">{can.create ? "Try changing the filters, or add one with SR Calendar Create." : "Try changing the filters."}</EmptyState>
         </Card>
       ) : (
         <DataTable sheet rows={list.data} getRowId={(row) => row.employeeId} getRowLabel={(row) => row.name} columns={columns} />
@@ -187,7 +192,10 @@ export function SrCalendarSetupView() {
       {open && (
         <SrCalendarForm
           employeeId={open.employeeId}
-          srs={lookups.data?.srs ?? []}
+          canSave={open.employeeId ? can.edit : can.create}
+          srs={open.name && !territory.data?.salesForce.some((s) => s.id === open.employeeId)
+            ? [...(territory.data?.salesForce ?? []), { id: open.employeeId, name: open.name, code: open.code ?? "", designation: null }]
+            : territory.data?.salesForce ?? []}
           territory={territory.data}
           onBack={() => setOpen(null)}
           onSaved={() => {
@@ -211,12 +219,14 @@ const DAY_NAME = (weekday: string) => weekday.charAt(0) + weekday.slice(1).toLow
 function SrCalendarForm({
   employeeId: initial,
   srs,
+  canSave,
   territory,
   onBack,
   onSaved,
 }: {
   employeeId: string;
   srs: Lookups["srs"];
+  canSave: boolean;
   territory: TerritoryFilters | undefined;
   onBack: () => void;
   onSaved: () => void;
@@ -277,20 +287,22 @@ function SrCalendarForm({
   }
 
   async function save() {
+    if (!canSave) return;
     if (!generated || !loaded.data) {
       toast.error("Select the base point and employee, then Generate.");
       return;
     }
     setSaving(true);
+    const submit = creating ? rtmApi.post : rtmApi.put;
     try {
       if (generated.weekly) {
-        const result = await rtmApi.put<{ from: string; to: string }>("sr-calendar-setup", {
+        const result = await submit<{ from: string; to: string }>("sr-calendar-setup", {
           employeeId: generated.employeeId,
           routes: week.map((w) => ({ weekday: w.weekday, routeNodeId: routeOfWeekday(w) || undefined })),
         });
         toast.success(`SR calendar saved: the routes repeat every week from ${DATE_DMY(result.from)} to ${DATE_DMY(result.to)}.`);
       } else {
-        await rtmApi.put("sr-calendar-setup", {
+        await submit("sr-calendar-setup", {
           employeeId: generated.employeeId,
           days: days.map((d) => ({ day: d.day, dayType: rowOf(d).dayType, routeNodeId: (rowOf(d).dayType === "WORKING" && rowOf(d).routeNodeId) || undefined })),
         });
@@ -305,7 +317,7 @@ function SrCalendarForm({
   }
 
   const routeSelect = (label: string, value: string, onChange: (id: string) => void, savedName: string | null, disabled = false) => (
-    <select aria-label={label} value={disabled ? "" : value} disabled={disabled} title={disabled ? "No route on a weekend, holiday or leave" : undefined} onChange={(e) => onChange(e.target.value)} className={cn(CONTROL, "h-8 w-full")}>
+    <select aria-label={label} value={disabled ? "" : value} disabled={disabled || !canSave} title={disabled ? "No route on a weekend, holiday or leave" : undefined} onChange={(e) => onChange(e.target.value)} className={cn(CONTROL, "h-8 w-full")}>
       <option value="">{disabled ? "—" : "Select Route"}</option>
       {/* A saved route that is no longer under this base point still shows. */}
       {value && !routes.some((r) => r.id === value) && <option value={value}>{savedName ?? "Saved route"}</option>}
@@ -324,10 +336,10 @@ function SrCalendarForm({
           <Button variant="ghost" size="icon" aria-label="Back to SR Calendar Setup" onClick={onBack} disabled={saving}>
             <ArrowLeft />
           </Button>
-          <h2 className="text-base font-semibold text-ink">{creating ? "Create SR Calendar Setup" : "Edit SR Calendar Setup"}</h2>
-          <Button variant="primary" className="ml-auto" loading={saving} disabled={!loaded.data} onClick={save}>
+          <h2 className="text-base font-semibold text-ink">{creating ? "Create SR Calendar Setup" : canSave ? "Edit SR Calendar Setup" : "View SR Calendar"}</h2>
+          {canSave && <Button variant="primary" className="ml-auto" loading={saving} disabled={!loaded.data} onClick={save}>
             Save
-          </Button>
+          </Button>}
         </div>
       </Card>
 
@@ -345,7 +357,7 @@ function SrCalendarForm({
           />
           <div className="flex flex-wrap items-end gap-3">
             <TerritoryFields
-              toBasePoint
+              basePointOnly
               required
               withSr={false}
               territory={territory}
@@ -374,7 +386,7 @@ function SrCalendarForm({
                 setEmployeeId(e.target.value);
                 setGenerated(null);
               }}
-              options={options(employees, (s) => `${s.name} (${s.code})`, (s) => s.id, !picked ? "Pick an area first" : employees.length ? "Select Employee" : "No employees here")}
+              options={options(employees, (s) => `${s.name} (${s.code})`, (s) => s.id, !picked ? "Pick a base point first" : employees.length ? "Select Employee" : "No employees here")}
             />
             {!repeated && (
               <>
@@ -444,6 +456,7 @@ function SrCalendarForm({
                         <select
                           aria-label={`Category for ${DATE_DMY(d.day)}`}
                           value={row.dayType}
+                          disabled={!canSave}
                           onChange={(e) => setRows((current) => ({ ...current, [d.day]: { dayType: e.target.value, routeNodeId: e.target.value === "WORKING" ? row.routeNodeId : "" } }))}
                           className={cn(CONTROL, "h-8 w-full", DAY_TYPE_CLASSES[row.dayType])}
                         >

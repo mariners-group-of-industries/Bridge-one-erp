@@ -7,6 +7,7 @@ import { logOrderVisit } from "./field-day.service";
 import { branchFeature } from "./branch-config.service";
 import { orderableStock } from "./order-stock";
 import { territoryFilters } from "./territory.service";
+import { outletInScope, srAreaScope } from "./sr-scope";
 import { randomUUID } from "node:crypto";
 import { validateAttachment, type UploadedFile } from "@/features/configuration/entity-master-data/supplier/server/supplier.service";
 import { getStorage } from "@/lib/storage";
@@ -147,12 +148,14 @@ export type SheetStatus = "PENDING" | "ORDERED" | "NO_ORDER";
 export async function areaUnder(actor: Actor, f: { basePointId?: string; routeId?: string; marketId?: string; aboveId?: string }) {
   // The most specific pick: market › route › base point › territory (or a layer above).
   const nodeId = f.marketId || f.routeId || f.basePointId || f.aboveId;
-  if (!nodeId) throw badRequest("Pick the national, division and territory.");
+  if (!nodeId) throw badRequest("Pick the base point.");
   const territory = await territoryFilters(actor);
   const path = new Map<string, string[]>();
   for (const l of territory.layers) for (const n of l.nodes) path.set(n.id, n.path);
   if (!path.has(nodeId)) throw badRequest("Unknown base point, route or market.");
-  return { territory, nodeId, under: [...path].filter(([, p]) => p.includes(nodeId)).map(([id]) => id) };
+  // A signed-in SR: only their Base Points and what is under them (territoryFilters is already limited).
+  const allowed = await srAreaScope(actor);
+  return { territory, nodeId, under: [...path].filter(([id, p]) => p.includes(nodeId) && (!allowed || allowed.has(id))).map(([id]) => id) };
 }
 
 /** Outlets (approved or not) whose area in Outlet Setup is the picked node or below it. */
@@ -405,7 +408,7 @@ export async function markNoOrder(actor: Actor, raw: unknown, image?: Required<U
 
 /** The photo taken with a No Order. */
 export async function readNoOrderImage(actor: Actor, id: string) {
-  const row = await db().rtmNoOrder.findFirst({ where: { id, businessUnitId: { in: await unitIds(actor) } }, select: { imageKey: true, imageName: true, imageType: true } });
+  const row = await db().rtmNoOrder.findFirst({ where: { id, businessUnitId: { in: await unitIds(actor) }, ...(await outletInScope(actor)) }, select: { imageKey: true, imageName: true, imageType: true } });
   if (!row?.imageKey) throw notFound("No Order photo");
   const bytes = await getStorage().get(row.imageKey);
   if (!bytes) throw notFound("No Order photo");
@@ -415,7 +418,7 @@ export async function readNoOrderImage(actor: Actor, id: string) {
 /** Undo "No Order" so the outlet is Pending again. */
 export async function clearNoOrder(actor: Actor, id: string) {
   const units = await unitIds(actor);
-  const row = await db().rtmNoOrder.findFirst({ where: { id, businessUnitId: { in: units } }, select: { id: true, orderDate: true, imageKey: true } });
+  const row = await db().rtmNoOrder.findFirst({ where: { id, businessUnitId: { in: units }, ...(await outletInScope(actor)) }, select: { id: true, orderDate: true, imageKey: true } });
   if (!row) throw notFound("No Order");
   await db().rtmNoOrder.delete({ where: { id } });
   if (row.imageKey) await getStorage().delete(row.imageKey).catch(() => undefined);

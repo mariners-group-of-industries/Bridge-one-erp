@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { badRequest, notFound } from "@/lib/api/errors";
+import { AppError, badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { decideWithPipeline } from "@/lib/approval/engine";
 import { db, type Prisma } from "@/lib/prisma/client";
+import { calendarAreaScope } from "./calendar-territory.service";
 import { fieldPlacement, salesForceScope, territoryFilters } from "./territory.service";
 import { dhakaDay, dhakaDayBounds } from "./field-day.service";
 import { DATE, MONTH, actorName, dateRange, documentNumber, fromDbDate, num, requireDistributor, requireEmployee, requireOutlet, toDbDate, unitIds, inOffice, distributorInOffice, employeeInOffice, selectedOffice } from "./common";
@@ -41,35 +42,45 @@ export async function getCalendarRange(actor: Actor, employeeId: string, from: s
   if (to < from) throw badRequest("To Date must be on or after From Date.");
   const count = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
   if (count > MAX_DAYS) throw badRequest(`Pick at most ${MAX_DAYS} days.`);
-  await requireEmployee(actor, employeeId);
+  const allowed = await calendarEmployeeScope(actor, employeeId);
   const unit = await employeeUnit(employeeId);
   const weekly = (await getSettings(unit)).weeklyHoliday;
   const saved = await db().rtmSrCalendarDay.findMany({
     where: { employeeId, day: { gte: toDbDate(from), lte: toDbDate(to) } },
     include: { route: { select: { name: true } } },
   });
-  const byDay = new Map(saved.map((d) => [fromDbDate(d.day), d]));
-  const basePointId = await calendarBasePoint(employeeId);
+  const byDay = new Map(saved.filter((d) => !allowed || !d.routeNodeId || allowed.has(d.routeNodeId)).map((d) => [fromDbDate(d.day), d]));
+  const basePointId = await calendarBasePoint(employeeId, allowed);
   return Array.from({ length: count }, (_, i) => {
     const day = addDays(from, i);
     const weekday = weekdayOf(day);
     const s = byDay.get(day);
+    const showRoute = !allowed || (s?.routeNodeId && allowed.has(s.routeNodeId));
     return {
       day,
       weekday,
       dayType: s?.dayType ?? (weekday === weekly ? "WEEKEND" : "WORKING"),
       remarks: s?.remarks ?? "",
-      routeNodeId: s?.routeNodeId ?? "",
-      routeName: s?.route?.name ?? null,
+      routeNodeId: showRoute ? s?.routeNodeId ?? "" : "",
+      routeName: showRoute ? s?.route?.name ?? null : null,
       saved: !!s,
       basePointId,
     };
   });
 }
 
+async function calendarEmployeeScope(actor: Actor, employeeId: string) {
+  await requireEmployee(actor, employeeId);
+  const allowed = await calendarAreaScope(actor);
+  if (allowed && !await db().salesTerritoryEmployee.findFirst({
+    where: { employeeId, nodeId: { in: [...allowed] } }, select: { nodeId: true },
+  })) throw new AppError(403, "FORBIDDEN", "This employee is outside your Sales Setup Base Point.");
+  return allowed;
+}
+
 /** The Base Point the SR's routes hang under (the latest saved route). */
-async function calendarBasePoint(employeeId: string) {
-  const lastRoute = await db().rtmSrCalendarDay.findFirst({ where: { employeeId, routeNodeId: { not: null } }, orderBy: { day: "desc" }, select: { route: { select: { parentId: true } } } });
+async function calendarBasePoint(employeeId: string, allowed?: Set<string>) {
+  const lastRoute = await db().rtmSrCalendarDay.findFirst({ where: { employeeId, routeNodeId: allowed ? { in: [...allowed] } : { not: null } }, orderBy: { day: "desc" }, select: { route: { select: { parentId: true } } } });
   return lastRoute?.route?.parentId ?? null;
 }
 
@@ -81,32 +92,34 @@ const calendarSchema = z.object({
 });
 
 /** Routes must be territory nodes of the SR's business unit. */
-async function requireRoutes(unit: string, ids: (string | undefined | null)[]) {
+async function requireRoutes(unit: string, ids: (string | undefined | null)[], allowed?: Set<string>) {
   const routeIds = [...new Set(ids.filter((id): id is string => !!id))];
+  if (allowed && routeIds.some((id) => !allowed.has(id))) throw new AppError(403, "FORBIDDEN", "A route is outside your Sales Setup Base Point.");
   if (routeIds.length && (await db().salesTerritoryNode.count({ where: { id: { in: routeIds }, businessUnitId: unit } })) !== routeIds.length) {
     throw badRequest("A route is not in this employee's business unit.");
   }
 }
 
 /** Saves the days shown (a month, or any From – To range): type and route of each date. */
-export async function saveCalendar(actor: Actor, raw: unknown) {
+export async function saveCalendar(actor: Actor, raw: unknown, mode?: "create" | "edit") {
   const input = calendarSchema.parse(raw);
-  await requireEmployee(actor, input.employeeId);
+  const allowed = await calendarEmployeeScope(actor, input.employeeId);
   const unit = await employeeUnit(input.employeeId);
   if (input.month && input.days.some((d) => !d.day.startsWith(input.month!))) throw badRequest("All days must be in the chosen month.");
   if (new Set(input.days.map((d) => d.day)).size !== input.days.length) throw badRequest("A date is listed twice.");
-  await requireRoutes(unit, input.days.map((d) => d.routeNodeId));
+  await requireRoutes(unit, input.days.map((d) => d.routeNodeId), allowed);
   // Only working days have a route.
   for (const d of input.days) if (d.dayType !== "WORKING") d.routeNodeId = undefined;
-  await db().$transaction(
-    input.days.map((d) =>
-      db().rtmSrCalendarDay.upsert({
+  await db().$transaction(async (tx) => {
+    await checkCalendarWrite(tx, input.employeeId, input.days.map((d) => toDbDate(d.day)), allowed, mode);
+    await Promise.all(input.days.map((d) =>
+      tx.rtmSrCalendarDay.upsert({
         where: { employeeId_day: { employeeId: input.employeeId, day: toDbDate(d.day) } },
         create: { businessUnitId: unit, employeeId: input.employeeId, day: toDbDate(d.day), dayType: d.dayType, remarks: d.remarks ?? null, routeNodeId: d.routeNodeId ?? null },
         update: { dayType: d.dayType, remarks: d.remarks ?? null, routeNodeId: d.routeNodeId ?? null },
       }),
-    ),
-  );
+    ));
+  }, { isolationLevel: "Serializable" });
   if (input.month) return getCalendar(actor, input.employeeId, input.month);
   const sorted = input.days.map((d) => d.day).sort();
   return sorted.length ? getCalendarRange(actor, input.employeeId, sorted[0], sorted.at(-1)!) : [];
@@ -122,14 +135,15 @@ export const REPEAT_DAYS = 365;
  * next saved date from today (else the latest before today).
  */
 export async function getWeeklyRoutes(actor: Actor, employeeId: string, today = dhakaDay()) {
-  await requireEmployee(actor, employeeId);
+  const allowed = await calendarEmployeeScope(actor, employeeId);
   const near = async (where: Prisma.RtmSrCalendarDayWhereInput, order: "asc" | "desc") =>
     db().rtmSrCalendarDay.findMany({ where: { employeeId, ...where }, orderBy: { day: order }, take: 7 * 8, include: { route: { select: { name: true } } } });
   const rows = [...(await near({ day: { gte: toDbDate(today) } }, "asc")), ...(await near({ day: { lt: toDbDate(today) } }, "desc"))];
-  const basePointId = await calendarBasePoint(employeeId);
+  const basePointId = await calendarBasePoint(employeeId, allowed);
   return DAY_NAMES.map((weekday, index) => {
     const hit = rows.find((r) => weekdayOf(fromDbDate(r.day)) === weekday && r.dayType === "WORKING");
-    return { index: index + 1, weekday, routeNodeId: hit?.routeNodeId ?? "", routeName: hit?.route?.name ?? null, basePointId };
+    const showRoute = !allowed || (hit?.routeNodeId && allowed.has(hit.routeNodeId));
+    return { index: index + 1, weekday, routeNodeId: showRoute ? hit?.routeNodeId ?? "" : "", routeName: showRoute ? hit?.route?.name ?? null : null, basePointId };
   });
 }
 
@@ -143,12 +157,12 @@ const weeklySchema = z.object({
  * same route comes back every 7 days. Dates already marked Holiday or Leave keep that;
  * a weekday with no route is the weekly holiday (Weekend) or a working day without a route.
  */
-export async function saveWeeklyRoutes(actor: Actor, raw: unknown, today = dhakaDay()) {
+export async function saveWeeklyRoutes(actor: Actor, raw: unknown, today = dhakaDay(), mode?: "create" | "edit") {
   const input = weeklySchema.parse(raw);
   if (new Set(input.routes.map((r) => r.weekday)).size !== 7) throw badRequest("Give each weekday once.");
-  await requireEmployee(actor, input.employeeId);
+  const allowed = await calendarEmployeeScope(actor, input.employeeId);
   const unit = await employeeUnit(input.employeeId);
-  await requireRoutes(unit, input.routes.map((r) => r.routeNodeId));
+  await requireRoutes(unit, input.routes.map((r) => r.routeNodeId), allowed);
   const weekly = (await getSettings(unit)).weeklyHoliday;
   const routeOf = new Map(input.routes.map((r) => [r.weekday, r.routeNodeId ?? null]));
   const to = addDays(today, REPEAT_DAYS - 1);
@@ -157,7 +171,9 @@ export async function saveWeeklyRoutes(actor: Actor, raw: unknown, today = dhaka
   );
   const days = Array.from({ length: REPEAT_DAYS }, (_, i) => addDays(today, i)).filter((day) => !kept.has(day));
   await db().$transaction(async (tx) => {
-    await tx.rtmSrCalendarDay.deleteMany({ where: { employeeId: input.employeeId, day: { in: days.map(toDbDate) } } });
+    const dates = days.map(toDbDate);
+    await checkCalendarWrite(tx, input.employeeId, dates, allowed, mode);
+    await tx.rtmSrCalendarDay.deleteMany({ where: { employeeId: input.employeeId, day: { in: dates } } });
     await tx.rtmSrCalendarDay.createMany({
       data: days.map((day) => {
         const weekday = weekdayOf(day);
@@ -165,8 +181,21 @@ export async function saveWeeklyRoutes(actor: Actor, raw: unknown, today = dhaka
         return { businessUnitId: unit, employeeId: input.employeeId, day: toDbDate(day), dayType: routeNodeId || weekday !== weekly ? "WORKING" : "WEEKEND", routeNodeId };
       }),
     });
-  }, { timeout: 30_000 });
+  }, { timeout: 30_000, isolationLevel: "Serializable" });
   return { from: today, to, days: days.length, kept: kept.size };
+}
+
+async function checkCalendarWrite(tx: Prisma.TransactionClient, employeeId: string, dates: Date[], allowed: Set<string> | undefined, mode: "create" | "edit" | undefined) {
+  if (mode === "edit" && !await tx.rtmSrCalendarDay.findFirst({ where: { employeeId }, select: { day: true } })) {
+    throw badRequest("Use SR Calendar Create to set up this employee's calendar.");
+  }
+  if (mode === "create" && await tx.rtmSrCalendarDay.findFirst({ where: { employeeId, day: { in: dates } }, select: { day: true } })) {
+    throw badRequest("Some selected dates already have a calendar. Open it with Edit.");
+  }
+  if (allowed && await tx.rtmSrCalendarDay.findFirst({
+    where: { employeeId, day: { in: dates }, routeNodeId: { not: null, notIn: [...allowed] } },
+    select: { day: true },
+  })) throw new AppError(403, "FORBIDDEN", "The selected dates include a route outside your Sales Setup Base Point.");
 }
 
 const calendarListSchema = z.object({
@@ -185,10 +214,16 @@ const calendarListSchema = z.object({
 export async function listCalendars(actor: Actor, raw: unknown) {
   const f = calendarListSchema.parse(raw);
   const area = f.nodeId ?? f.basePointId;
+  const allowed = await calendarAreaScope(actor);
+  if (allowed && (!allowed.size || (area && !allowed.has(area)))) return [];
   const units = await unitIds(actor);
   const withDays = await db().rtmSrCalendarDay.groupBy({
     by: ["employeeId"],
-    where: { businessUnitId: { in: units }, ...(f.employeeId ? { employeeId: f.employeeId } : {}) },
+    where: {
+      businessUnitId: { in: units },
+      ...(f.employeeId ? { employeeId: f.employeeId } : {}),
+      ...(allowed ? { employee: { territoryAssignments: { some: { nodeId: { in: [...allowed] } } } }, OR: [{ routeNodeId: null }, { routeNodeId: { in: [...allowed] } }] } : {}),
+    },
     _min: { day: true },
     _max: { day: true },
   });
@@ -216,8 +251,8 @@ export async function listCalendars(actor: Actor, raw: unknown) {
   return employees
     .map((e) => {
       const places = [
-        ...assigned.filter((a) => a.employeeId === e.id).map((a) => ancestors(a.nodeId)),
-        ...routed.filter((r) => r.employeeId === e.id).map((r) => ancestors(r.routeNodeId!)),
+        ...assigned.filter((a) => a.employeeId === e.id && (!allowed || allowed.has(a.nodeId))).map((a) => ancestors(a.nodeId)),
+        ...routed.filter((r) => r.employeeId === e.id && (!allowed || allowed.has(r.routeNodeId!))).map((r) => ancestors(r.routeNodeId!)),
       ];
       const territories = [...new Set(places.map((path) => path.find((id) => isTerritory.has(byId.get(id)!.layerId))).filter(Boolean).map((id) => byId.get(id!)!.name))];
       return {

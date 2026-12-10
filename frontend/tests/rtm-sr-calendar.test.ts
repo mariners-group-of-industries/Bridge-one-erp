@@ -4,11 +4,21 @@ vi.mock("@/lib/prisma/client", async () => {
   const { testPrisma } = await import("./helpers/test-db");
   return { db: testPrisma };
 });
+vi.mock("@/lib/auth/actor", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/auth/actor")>(),
+  requireActor: vi.fn(),
+}));
+
 import { createBusinessUnit } from "@/features/configuration/business-config/company-profile/server/business-unit.service";
 import { saveCompany } from "@/features/configuration/business-config/company-profile/server/company.service";
 import { createOffice } from "@/features/configuration/business-config/company-profile/server/office.service";
 import { createNode } from "@/features/configuration/sales-config/territory/server/territory.service";
 import { getCalendar, getCalendarRange, getWeeklyRoutes, listCalendars, reviewTourPlanMonth, saveCalendar, saveTourPlanMonth, saveWeeklyRoutes, tourPlanMonthList, tourPlanTsms } from "@/features/rtm/server/field.service";
+import { GET as calendarOptions } from "@/app/api/rtm/sr-calendar-setup/options/route";
+import { requireActor } from "@/lib/auth/actor";
+import { calendarAreaScope, calendarTerritoryFilters } from "@/features/rtm/server/calendar-territory.service";
+import { checkApiAccess } from "@/lib/permissions/api-rules";
+import { grantsFromList, permissionKey } from "@/lib/permissions/registry";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { resetTestDb, startTestDb, stopTestDb, testPrisma } from "./helpers/test-db";
 
@@ -36,6 +46,94 @@ const create = async (employeeId: string, month = "2026-12") =>
   saveCalendar(adminActor, { employeeId, month, days: (await getCalendar(adminActor, employeeId, month)).map((d) => ({ day: d.day, dayType: d.dayType })) });
 
 describe("SR Calendar Setup list", () => {
+  it("keeps a signed-in SR inside their assigned base point in options, lists and calendar details", async () => {
+    const territory = await node(await node(await node("", "Bangladesh"), "Dhaka"), "Gazipur");
+    const own = await node(territory, "Tongi");
+    const other = await node(territory, "Uttara");
+    const ownRoute = await node(own, "Tongi Bazar");
+    const otherRoute = await node(other, "Uttara Bazar");
+    const sr = await employee("401", "Sales Representative");
+    const colleague = await employee("402", "Sales Representative");
+    const outsider = await employee("403", "Sales Representative");
+    const prisma = testPrisma();
+    const user = await prisma.user.create({ data: { name: sr.name, phone: "01700000401", passwordHash: "x", erpAccess: true } });
+    await prisma.employee.update({ where: { id: sr.id }, data: { userId: user.id } });
+    await prisma.salesTerritoryEmployee.createMany({ data: [
+      { nodeId: ownRoute, employeeId: sr.id },
+      { nodeId: own, employeeId: colleague.id },
+      { nodeId: other, employeeId: outsider.id },
+    ] });
+    await create(colleague.id);
+    await create(outsider.id);
+    const actor = { ...adminActor, id: user.id, isMaster: false, via: "session" as const };
+    vi.mocked(requireActor).mockResolvedValueOnce(actor);
+    const response = await calendarOptions(new Request(`http://localhost/api/rtm/sr-calendar-setup/options?officeId=${officeId}`), undefined);
+    expect(response.status).toBe(200);
+    const { data: filters } = await response.json() as { data: Awaited<ReturnType<typeof import("@/features/rtm/server/calendar-territory.service").calendarTerritoryFilters>> };
+    expect(filters.basePoints.map((n) => n.id)).toEqual([own]);
+    expect(filters.routes.map((n) => n.id)).toEqual([ownRoute]);
+    expect(filters.layers.flatMap((layer) => layer.nodes.map((n) => n.id))).toEqual([own, ownRoute]);
+    expect((await listCalendars(actor, {})).map((row) => row.employeeId)).toEqual([colleague.id]);
+    expect(await listCalendars(actor, { nodeId: other })).toEqual([]);
+    expect(await listCalendars(actor, { nodeId: territory })).toEqual([]);
+    await expect(getCalendar(actor, outsider.id, "2026-12")).rejects.toMatchObject({ status: 403 });
+    await expect(getWeeklyRoutes(actor, outsider.id)).rejects.toMatchObject({ status: 403 });
+    await expect(saveCalendar(actor, { employeeId: colleague.id, days: [
+      { day: "2026-12-08", dayType: "WORKING", routeNodeId: otherRoute },
+    ] }, "edit")).rejects.toMatchObject({ status: 403 });
+    await expect(saveCalendar(actor, { employeeId: colleague.id, days: [
+      { day: "2026-12-08", dayType: "WORKING", routeNodeId: ownRoute },
+    ] }, "create")).rejects.toThrow(/already have a calendar/);
+  });
+
+  it("gives an SR placed above the Base Point layer every Base Point under their place, and nothing else", async () => {
+    const division = await node(await node("", "Bangladesh"), "Dhaka");
+    const gazipur = await node(division, "Gazipur");
+    const savar = await node(division, "Savar");
+    const tongi = await node(gazipur, "Tongi");
+    const uttara = await node(gazipur, "Uttara");
+    const hemayetpur = await node(savar, "Hemayetpur");
+    const tongiRoute = await node(tongi, "Tongi Bazar");
+    const sr = await employee("501", "SR");
+    const colleague = await employee("502", "Sales Representative");
+    const outsider = await employee("503", "Sales Representative");
+    const prisma = testPrisma();
+    const user = await prisma.user.create({ data: { name: sr.name, phone: "01700000501", passwordHash: "x", erpAccess: true } });
+    await prisma.employee.update({ where: { id: sr.id }, data: { userId: user.id } });
+    await prisma.salesTerritoryEmployee.createMany({ data: [
+      { nodeId: gazipur, employeeId: sr.id },
+      { nodeId: uttara, employeeId: colleague.id },
+      { nodeId: hemayetpur, employeeId: outsider.id },
+    ] });
+    await create(colleague.id);
+    await create(outsider.id);
+    const actor = { ...adminActor, id: user.id, isMaster: false, via: "session" as const };
+    const allowed = await calendarAreaScope(actor);
+    expect([...allowed!].sort()).toEqual([tongi, uttara, tongiRoute].sort());
+    const filters = await calendarTerritoryFilters(actor);
+    expect(filters.basePoints.map((n) => n.id).sort()).toEqual([tongi, uttara].sort());
+    expect((await listCalendars(actor, {})).map((row) => row.employeeId)).toEqual([colleague.id]);
+    expect(await listCalendars(actor, { nodeId: hemayetpur })).toEqual([]);
+    await expect(getCalendar(actor, outsider.id, "2026-12")).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("requires Create for POST and Edit for PUT even with write access to other RTM pages", () => {
+    const path = "/rtm/sr-calendar-setup";
+    const url = "/api" + path;
+    const view = permissionKey(path, "view");
+    const viewer = grantsFromList([view, permissionKey("/rtm/tour-plan-setup", "create")]);
+    expect(checkApiAccess(viewer, "GET", url + "/list").allowed).toBe(true);
+    expect(checkApiAccess(viewer, "GET", url + "/options").allowed).toBe(true);
+    expect(checkApiAccess(viewer, "POST", url).allowed).toBe(false);
+    expect(checkApiAccess(viewer, "PUT", url).allowed).toBe(false);
+    const creator = grantsFromList([view, permissionKey(path, "create")]);
+    const editor = grantsFromList([view, permissionKey(path, "edit")]);
+    expect(checkApiAccess(creator, "POST", url).allowed).toBe(true);
+    expect(checkApiAccess(creator, "PUT", url).allowed).toBe(false);
+    expect(checkApiAccess(editor, "POST", url).allowed).toBe(false);
+    expect(checkApiAccess(editor, "PUT", url).allowed).toBe(true);
+  });
+
   it("lists SRs with a calendar, with position and territory, filtered by base point, employee and status", async () => {
     // National › Dhaka (division) › Gazipur (territory) › Tongi (base point); › Savar (territory) › Hemayetpur (base point)
     const dhaka = await node(await node("", "Bangladesh"), "Dhaka");
