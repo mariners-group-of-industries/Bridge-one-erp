@@ -9,6 +9,8 @@
  *     and customer group are set from the file, and it is marked Is Distributor.
  *  2. A customer of the file not in the database: created with the office and type of a
  *     customer of the same group, marked Is Distributor (address, Sub Group, Base: set by hand).
+ *     With no distributor in the database: the --office office (default HO-Sales and
+ *     Marketing) and type GENERAL.
  *  3. A customer in the database not in the file: deleted, only if nothing refers to
  *     it (no orders, deliveries, ledger lines, outlets …); otherwise it is reported.
  *
@@ -31,6 +33,8 @@ const UNIT = "Mariners Group";
 const GROUP_ALIAS: Record<string, string> = { "barisal division": "Barishal Division" };
 const file = process.argv.slice(2).find((arg) => !arg.startsWith("--"));
 const apply = process.argv.includes("--apply");
+/** Office of new customers when the database has no distributor to take it from. */
+const officeName = process.argv.find((a) => a.startsWith("--office="))?.slice(9) ?? "HO-Sales and Marketing";
 
 const cell = (v: unknown): unknown => (v && typeof v === "object" && "result" in v ? (v as { result: unknown }).result : v && typeof v === "object" && "text" in v ? (v as { text: unknown }).text : v);
 const clean = (v: unknown) => String(cell(v) ?? "").replace(/\s+/g, " ").trim();
@@ -119,6 +123,10 @@ async function main() {
       console.log(`  - ${c.code}  ${c.name}  — delete`);
     }
   }
+  const office = await db().office.findFirst({ where: { businessUnitId: unit.id, name: officeName }, select: { id: true } });
+  if (!office) throw new Error(`No office "${officeName}" in ${UNIT}.`);
+  const fallback = { officeId: office.id as string | null, customerType: "GENERAL" as const };
+  if (creates.length && !customers.some((c) => c.isDistributor)) console.log(`\nNo distributor in the database: new customers go to office "${officeName}", type GENERAL.`);
   if (!apply) return console.log("\nDRY RUN — nothing written. Run again with --apply.");
 
   await db().$transaction(async (tx) => {
@@ -127,8 +135,8 @@ async function main() {
       const gid = groupId(r.group);
       // Only the office and type of another distributor of the same group: never its
       // billing name / phone, district, thana, territory, sub group, price list or Base.
-      const like = customers.find((c) => c.customerGroupId === gid && c.isDistributor) ?? customers.find((c) => c.isDistributor);
-      if (!like) throw new Error("No distributor to copy settings from.");
+      // With no distributor in the database yet: the --office office and the default type.
+      const like = customers.find((c) => c.customerGroupId === gid && c.isDistributor) ?? customers.find((c) => c.isDistributor) ?? fallback;
       await tx.customer.create({
         data: { businessUnitId: unit.id, officeId: like.officeId, customerType: like.customerType, code: r.code, name: r.name, billingName: r.name, customerGroupId: gid ?? null, isDistributor: true, remarks: "Created from a Managerium customer list: set the address, Sub Group and Base on the Customer Profile." },
       });

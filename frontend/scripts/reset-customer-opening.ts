@@ -4,8 +4,10 @@
  * Replaces the customer ledgers imported from Managerium (JournalVoucher.sourceType
  * "CUSTOMER_LEDGER_IMPORT") with one Opening voucher per customer, taking the
  * "Closing Balance" column of a Managerium customer list (the same file as
- * sync-customers-from-excel.ts). In Accounts › Financial Report the customers then
- * show that balance as Opening, with no Debit / Credit.
+ * sync-customers-from-excel.ts), or of a folder of per-customer "General Ledger Of
+ * (Customer)" exports (last row's balance; customer matched on the name). In
+ * Accounts › Financial Report the customers then show that balance as Opening,
+ * with no Debit / Credit.
  *
  *  1. Writes every imported voucher with its lines to the --backup JSON file.
  *  2. Deletes the imported vouchers and takes their effect off Account.currentBalance.
@@ -19,11 +21,12 @@
  *   npx esbuild scripts/reset-customer-opening.ts --bundle --platform=node --format=cjs --packages=external \
  *     --define:import.meta.url=__u --banner:js="const __u = require('url').pathToFileURL(__filename).href;" \
  *     --outfile=node_modules/.cache/reset-customer-opening.cjs
- *   node --env-file=.env node_modules/.cache/reset-customer-opening.cjs "<file.xlsx>" --date=2025-12-31 --backup="<backup.json>" [--office="HO-Sales and Marketing"] [--apply]
+ *   node --env-file=.env node_modules/.cache/reset-customer-opening.cjs "<file.xlsx | ledger folder>" --date=2025-12-31 --backup="<backup.json>" [--office="HO-Sales and Marketing"] [--apply]
  * ─────────────────────────────────────────────────────────────────────────────
  */
 import "dotenv/config";
-import { writeFileSync } from "node:fs";
+import { readdirSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import ExcelJS from "exceljs";
 import { fiscalYearOf } from "../src/lib/accounting/posting-rules";
 import { db } from "../src/lib/prisma/client";
@@ -42,10 +45,13 @@ const cell = (v: unknown): unknown => (v && typeof v === "object" && "result" in
 const clean = (v: unknown) => String(cell(v) ?? "").replace(/\s+/g, " ").trim();
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-async function main() {
-  if (!file || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !backup) throw new Error('Pass the .xlsx path, --date=YYYY-MM-DD and --backup="<file.json>".');
+type Row = { code: string; name: string; closing: number };
+const norm = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** A Managerium customer list: "Customer Code" + "Customer Name" + "Closing Balance" columns. */
+async function readCustomerList(path: string): Promise<Row[]> {
   const book = new ExcelJS.Workbook();
-  await book.xlsx.readFile(file);
+  await book.xlsx.readFile(path);
   const sheet = book.worksheets[0];
   let headerRow = 0;
   sheet.eachRow((row, n) => {
@@ -57,7 +63,7 @@ async function main() {
   const cCode = codeCols[codeCols.length - 1]; // the long Partner Code
   const [cName, cClose] = [header.indexOf("customer name"), header.indexOf("closing balance")];
   if (cClose < 0) throw new Error('No "Closing Balance" column.');
-  const rows: { code: string; name: string; closing: number }[] = [];
+  const rows: Row[] = [];
   sheet.eachRow((row, n) => {
     if (n <= headerRow) return;
     const name = clean(row.getCell(cName).value);
@@ -66,12 +72,62 @@ async function main() {
     if (!Number.isFinite(closing)) throw new Error(`Closing Balance of ${name} is not a number.`);
     rows.push({ code: clean(row.getCell(cCode).value), name, closing: round2(closing) });
   });
+  return rows;
+}
 
+/**
+ * A folder of Managerium "General Ledger Of (Customer)" exports, one file per customer:
+ * the customer name is the title's last line, the balance the last row's "Closing Balance"
+ * (checked against Debit − Credit). A file with no rows has a balance of 0. The customer
+ * code comes from the database, matched on the name.
+ */
+async function readLedgerFolder(folder: string, unitId: string): Promise<Row[]> {
+  const ledgers: { name: string; closing: number }[] = [];
+  for (const f of readdirSync(folder).filter((x) => x.toLowerCase().endsWith(".xlsx")).sort()) {
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.readFile(join(folder, f));
+    const sheet = book.worksheets[0];
+    let name = "";
+    let header = 0;
+    let debit = 0;
+    let credit = 0;
+    let closing = 0;
+    sheet.eachRow((row, n) => {
+      const v = Array.from({ length: 9 }, (_, i) => cell(row.getCell(i + 1).value));
+      if (!name && String(v[0] ?? "").includes("General Ledger Of")) name = clean(String(v[0]).split("\n").pop());
+      if (!header && clean(v[0]) === "Date" && clean(v[8]) === "Closing Balance") return void (header = n);
+      if (!header || !clean(v[0])) return;
+      debit += Number(v[6]) || 0;
+      credit += Number(v[7]) || 0;
+      closing = Number(v[8]);
+      if (!Number.isFinite(closing)) throw new Error(`${f}: Closing Balance on row ${n} is not a number.`);
+    });
+    if (!name || !header) throw new Error(`${f}: not a "General Ledger Of (Customer)" export.`);
+    if (Math.abs(round2(debit - credit) - round2(closing)) >= 0.01) throw new Error(`${f}: Closing Balance ${closing} ≠ Debit − Credit ${round2(debit - credit)}.`);
+    ledgers.push({ name, closing: round2(closing) });
+  }
+  const customers = await db().customer.findMany({ where: { businessUnitId: unitId }, select: { code: true, name: true } });
+  const problems: string[] = [];
+  const rows = ledgers.flatMap((l) => {
+    const hits = customers.filter((c) => norm(c.name) === norm(l.name));
+    if (hits.length !== 1) problems.push(`${l.name} (${hits.length ? `${hits.length} customers have this name` : "not in the database"})`);
+    return hits.length === 1 ? [{ code: hits[0].code, name: l.name, closing: l.closing }] : [];
+  });
+  if (problems.length) throw new Error(`Cannot match: ${problems.join(", ")}`);
+  return rows;
+}
+
+async function main() {
+  if (!file || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !backup) throw new Error('Pass the .xlsx path (or ledger folder), --date=YYYY-MM-DD and --backup="<file.json>".');
   const unit = await db().businessUnit.findFirstOrThrow({ where: { name: UNIT }, select: { id: true } });
+  const rows = statSync(file).isDirectory() ? await readLedgerFolder(file, unit.id) : await readCustomerList(file);
+
   const customers = await db().customer.findMany({ where: { businessUnitId: unit.id, code: { in: rows.map((r) => r.code) } }, select: { id: true, code: true, name: true } });
   const byCode = new Map(customers.map((c) => [c.code, c]));
   const missing = rows.filter((r) => !byCode.has(r.code));
   if (missing.length) throw new Error(`Not in the database: ${missing.map((r) => `${r.code} ${r.name}`).join(", ")}`);
+  const taken = await db().journalVoucher.findMany({ where: { voucherNumber: { in: rows.map((r) => `OB-${date.replace(/-/g, "")}-${r.code}`) } }, select: { voucherNumber: true } });
+  if (taken.length) throw new Error(`Opening vouchers already exist: ${taken.map((v) => v.voucherNumber).join(", ")}`);
   const office = await db().office.findFirstOrThrow({ where: { businessUnitId: unit.id, name: officeName }, select: { id: true, name: true } });
   const [ar, oldBalance] = await Promise.all([
     db().account.findUniqueOrThrow({ where: { code: "1200" } }),
