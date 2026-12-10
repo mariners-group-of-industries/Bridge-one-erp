@@ -194,6 +194,8 @@ async function handleGET(req: Request, actor: Actor) {
       auditLogs: auditRes.rows,
       recentLogs: logsRes.rows,
       settings: settingsRes.rows[0] || null,
+      // Supervisors may reassign cards and set the shared Kanban WIP limits.
+      canManageBoard: can(actor, connectPaths.tasks, "approve"),
     });
   } catch (error) {
     console.error("Error in GET /api/connect/tasks:", error);
@@ -208,6 +210,7 @@ async function handleGET(req: Request, actor: Actor) {
 function actionAllowed(actor: Actor, action: string): boolean {
   if (action === "REVIEW_EXTENSION_REQUEST") return can(actor, connectPaths.tasks, "approve");
   if (action === "UPDATE_SETTINGS") return can(actor, connectPaths.monitoring, "approve");
+  if (action === "UPDATE_WIP_LIMITS") return can(actor, connectPaths.tasks, "approve");
   return true; // Create on the tasks page, checked by apiHandler.
 }
 
@@ -760,6 +763,22 @@ async function handlePOST(req: Request, actor: Actor) {
         ]
       );
       return NextResponse.json({ success: true, settings: res.rows[0] });
+    }
+
+    // 8. Kanban Flow WIP limits (team-wide). Only known lanes, whole numbers 1-999; anything else is dropped.
+    if (action === "UPDATE_WIP_LIMITS") {
+      const lanes = ["NOT_STARTED", "IN_PROGRESS", "BLOCKED", "SUBMITTED_FOR_APPROVAL"];
+      const raw = body.limits && typeof body.limits === "object" ? (body.limits as Record<string, unknown>) : {};
+      const limits: Record<string, number> = {};
+      for (const lane of lanes) {
+        const n = Math.floor(Number(raw[lane]));
+        if (Number.isFinite(n) && n >= 1 && n <= 999) limits[lane] = n;
+      }
+      const res = await pool.query(
+        `UPDATE connect_task_settings SET kanban_wip_limits = $1::jsonb, updated_at = NOW() WHERE id = 'global' RETURNING kanban_wip_limits`,
+        [JSON.stringify(limits)]
+      );
+      return NextResponse.json({ success: true, wipLimits: res.rows[0]?.kanban_wip_limits ?? limits });
     }
 
     return NextResponse.json({ success: false, error: "Unsupported action" }, { status: 400 });

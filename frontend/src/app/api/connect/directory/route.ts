@@ -26,6 +26,8 @@ async function handleGET(req: Request) {
         NULLIF(COALESCE(e.mobile, e."officialContact"), '') AS phone,
         NULLIF(e.email, '') AS email,
         o.name AS "officeName",
+        -- Who this person reports to (Connect task forms prefill "Reporting to" from it).
+        COALESCE(NULLIF(e.supervisor, ''), NULLIF(e."lineManager", '')) AS supervisor,
         e."isActive" AS "isActive"
       FROM employees e
       LEFT JOIN offices o ON o.id = e."officeId"

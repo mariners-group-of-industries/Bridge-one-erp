@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useId } from "react";
+import React, { useEffect, useState, useId } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -75,17 +75,72 @@ export const PROJECTS_BY_COMPANY: Record<string, string[]> = {
   ],
 };
 
-export const STAFF_DIRECTORY = [
-  { id: "emp-legal-01", name: "Adv. Rafiqul Islam", department: "Legal", designation: "Senior Legal Counsel", company: "Mariners", supervisor: "Barrister Kamal Hossain (Head of Legal)" },
-  { id: "emp-acc-01", name: "Nusrat Jahan", department: "Accounts", designation: "Senior Manager, Accounts", company: "Mariners", supervisor: "Shafiqur Rahman (CFO)" },
-  { id: "emp-acc-02", name: "Sajid Hasan", department: "Accounts", designation: "Accounts Executive", company: "Marinozz", supervisor: "Shafiqur Rahman (CFO)" },
-  { id: "emp-sales-01", name: "Tanvir Ahmed", department: "Sales", designation: "AGM, Corporate Sales", company: "Mariners", supervisor: "Mahmudul Hasan (Director Sales)" },
-  { id: "emp-sales-02", name: "Farhana Yeasmin", department: "Sales", designation: "Retail Operations Executive", company: "Marinozz", supervisor: "Mahmudul Hasan (Director Sales)" },
-  { id: "emp-ops-01", name: "Capt. Tareq Mahmud", department: "Operations", designation: "Head of Marine Operations", company: "Mariners", supervisor: "Managing Director" },
-  { id: "emp-proc-01", name: "Engr. Ashraful Alam", department: "Procurement", designation: "Procurement Manager", company: "Mariners", supervisor: "Managing Director" },
-  { id: "emp-hr-01", name: "Sabrina Karim", department: "HR", designation: "HR & Admin Manager", company: "Marinozz", supervisor: "Managing Director" },
-  { id: "emp-it-01", name: "Mehedi Hasan", department: "IT", designation: "Lead Systems Engineer", company: "Mariners", supervisor: "Central Monitoring Officer" },
-];
+/** A real employee from the ERP directory, as the Connect task forms use it. */
+export interface StaffMember {
+  id: string;
+  name: string;
+  department: string;
+  designation: string;
+  /** Office name (the ERP's company / site). */
+  company: string;
+  /** Supervisor or line manager from the employee record; empty when not set. */
+  supervisor: string;
+}
+
+let staffDirectoryRequest: Promise<StaffMember[]> | null = null;
+
+/** Loads active employees once per page session; a failed load is retried on the next call. */
+function loadStaffDirectory(): Promise<StaffMember[]> {
+  if (!staffDirectoryRequest) {
+    staffDirectoryRequest = fetch("/api/connect/directory?limit=1000", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!json?.success || !Array.isArray(json.employees)) throw new Error("directory");
+        return (json.employees as Array<Record<string, unknown>>)
+          .filter((e) => e.isActive !== false)
+          .map((e) => ({
+            id: String(e.id),
+            name: String(e.name ?? ""),
+            department: String(e.department ?? "General"),
+            designation: String(e.designation ?? "Staff Member"),
+            company: String(e.officeName ?? ""),
+            supervisor: String(e.supervisor ?? ""),
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+      })
+      .catch((err) => {
+        staffDirectoryRequest = null;
+        throw err;
+      });
+  }
+  return staffDirectoryRequest;
+}
+
+/** Real employee directory for task forms (replaces the old hard-coded demo staff list). */
+export function useStaffDirectory(): { staff: StaffMember[]; loading: boolean; error: string | null } {
+  const [state, setState] = useState<{ staff: StaffMember[]; loading: boolean; error: string | null }>({
+    staff: [],
+    loading: true,
+    error: null,
+  });
+  useEffect(() => {
+    let active = true;
+    loadStaffDirectory()
+      .then((staff) => active && setState({ staff, loading: false, error: null }))
+      .catch(() => active && setState({ staff: [], loading: false, error: "Could not load the employee list." }));
+    return () => {
+      active = false;
+    };
+  }, []);
+  return state;
+}
+
+/** Placeholder <option> text for staff selects while the directory loads / if it fails. */
+export function staffPlaceholder(dir: { loading: boolean; error: string | null; staff: StaffMember[] }): string {
+  if (dir.loading) return "Loading staff…";
+  if (dir.error) return "Employee list unavailable";
+  return dir.staff.length === 0 ? "No employees found" : "Select staff…";
+}
 
 export const TASK_NAV_ITEMS = [
   { label: "My Dashboard", href: connectPaths.myDashboard, icon: LayoutDashboard },

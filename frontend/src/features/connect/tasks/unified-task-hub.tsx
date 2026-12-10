@@ -15,7 +15,8 @@ import {
   COMPANIES,
   DEPARTMENTS,
   PROJECTS_BY_COMPANY,
-  STAFF_DIRECTORY,
+  staffPlaceholder,
+  useStaffDirectory,
   InteractiveEmployeeTaskCard,
   StatusBadge,
   PriorityBadge,
@@ -90,8 +91,9 @@ export function UnifiedTaskHub() {
   const [assignProject, setAssignProject] = useState(PROJECTS_BY_COMPANY["Mariners"][0]);
   const [assignTitle, setAssignTitle] = useState("");
   const [assignDesc, setAssignDesc] = useState("");
-  const [assignStaff, setAssignStaff] = useState("Adv. Rafiqul Islam");
-  const [assignSupervisor, setAssignSupervisor] = useState("Barrister Kamal Hossain");
+  const staffDir = useStaffDirectory();
+  const [assignStaff, setAssignStaff] = useState("");
+  const [assignSupervisor, setAssignSupervisor] = useState("");
   const [assignDeadline, setAssignDeadline] = useState(() => {
     const d = new Date(Date.now() + 48 * 3600 * 1000);
     return d.toISOString().slice(0, 16);
@@ -102,7 +104,7 @@ export function UnifiedTaskHub() {
   const [isSubmittingTask, setIsSubmittingTask] = useState(false);
 
   // Filters for My Tasks
-  const [selectedStaff, setSelectedStaff] = useState<string>("Adv. Rafiqul Islam");
+  const [selectedStaff, setSelectedStaff] = useState<string>("All");
 
   // Filters for All Tasks
   const [companyFilter, setCompanyFilter] = useState("All Companies");
@@ -304,7 +306,12 @@ export function UnifiedTaskHub() {
   const handleSubmitDailyReport = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmittingReport(true);
-    const emp = STAFF_DIRECTORY.find((s) => s.name === selectedStaff) || STAFF_DIRECTORY[0];
+    const emp = staffDir.staff.find((s) => s.name === selectedStaff);
+    if (!emp) {
+      setActionNotice("Choose the employee this daily report is for.");
+      setIsSubmittingReport(false);
+      return;
+    }
     try {
       const res = await fetch("/api/connect/tasks", {
         method: "POST",
@@ -337,7 +344,12 @@ export function UnifiedTaskHub() {
     e.preventDefault();
     if (!assignTitle.trim()) return;
     setIsSubmittingTask(true);
-    const emp = STAFF_DIRECTORY.find((s) => s.name === assignStaff) || STAFF_DIRECTORY[0];
+    const emp = staffDir.staff.find((s) => s.name === assignStaff);
+    if (!emp) {
+      setActionNotice("Choose the employee to assign this task to.");
+      setIsSubmittingTask(false);
+      return;
+    }
     try {
       const res = await fetch("/api/connect/tasks", {
         method: "POST",
@@ -605,12 +617,12 @@ export function UnifiedTaskHub() {
                   onChange={(e) => setSelectedStaff(e.target.value)}
                   className="h-8 min-w-0 flex-1 truncate rounded-lg border border-line bg-control/40 px-2 font-semibold text-ink sm:max-w-md sm:flex-none"
                 >
-                  {STAFF_DIRECTORY.map((s) => (
+                  <option value="All">All Staff (Combined View)</option>
+                  {staffDir.staff.map((s) => (
                     <option key={s.id} value={s.name}>
-                      {s.name} ({s.company} · {s.department})
+                      {s.name} ({s.company ? `${s.company} · ` : ""}{s.department})
                     </option>
                   ))}
-                  <option value="All">All Staff (Combined View)</option>
                 </select>
               </div>
               <span className="text-ink-muted">
@@ -931,9 +943,15 @@ export function UnifiedTaskHub() {
                     id={`${formId}-report-emp`}
                     value={selectedStaff}
                     onChange={(e) => setSelectedStaff(e.target.value)}
-                    className="w-full h-8 rounded-lg border border-line bg-control/40 px-2 font-semibold text-ink"
+                    required
+                    disabled={staffDir.loading}
+                    className="w-full h-8 rounded-lg border border-line bg-control/40 px-2 font-semibold text-ink disabled:opacity-60"
                   >
-                    {STAFF_DIRECTORY.map((s) => (
+                    {/* "All" (the portal's combined view) is not a person: ask for one */}
+                    <option value="All" disabled>
+                      {staffDir.loading || staffDir.error ? staffPlaceholder(staffDir) : "Select employee…"}
+                    </option>
+                    {staffDir.staff.map((s) => (
                       <option key={s.id} value={s.name}>
                         {s.name} ({s.department})
                       </option>
@@ -1273,17 +1291,23 @@ export function UnifiedTaskHub() {
                     onChange={(e) => {
                       const name = e.target.value;
                       setAssignStaff(name);
-                      const match = STAFF_DIRECTORY.find((s) => s.name === name);
-                      if (match) setAssignSupervisor(match.supervisor);
+                      const match = staffDir.staff.find((s) => s.name === name);
+                      if (match?.supervisor) setAssignSupervisor(match.supervisor);
                     }}
-                    className="w-full h-8 rounded-lg border border-line bg-control/40 px-2 font-semibold text-ink"
+                    required
+                    disabled={staffDir.loading}
+                    className="w-full h-8 rounded-lg border border-line bg-control/40 px-2 font-semibold text-ink disabled:opacity-60"
                   >
-                    {STAFF_DIRECTORY.map((s) => (
+                    <option value="" disabled>
+                      {staffPlaceholder(staffDir)}
+                    </option>
+                    {staffDir.staff.map((s) => (
                       <option key={s.id} value={s.name}>
-                        {s.name} ({s.company} · {s.department})
+                        {s.name} ({s.company ? `${s.company} · ` : ""}{s.department})
                       </option>
                     ))}
                   </select>
+                  {staffDir.error && <p className="mt-1 text-[11px] text-danger">{staffDir.error} Refresh the page to try again.</p>}
                 </div>
 
                 <div>

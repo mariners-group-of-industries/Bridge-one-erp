@@ -12,7 +12,8 @@ import {
   type ActiveUserRole,
   COMPANIES,
   DEPARTMENTS,
-  STAFF_DIRECTORY,
+  staffPlaceholder,
+  useStaffDirectory,
   TaskModuleHeader,
   StatusBadge,
   PriorityBadge,
@@ -708,7 +709,8 @@ export function RecurringTasksView() {
   const [department, setDepartment] = useState("Accounts");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [assignedToName, setAssignedToName] = useState("Nusrat Jahan");
+  const staffDir = useStaffDirectory();
+  const [assignedToName, setAssignedToName] = useState("");
   const [frequency, setFrequency] = useState("DAILY");
   const [scheduleLabel, setScheduleLabel] = useState("Every Working Day at 9:30 AM");
   const [priority, setPriority] = useState<TaskPriority>("HIGH");
@@ -719,7 +721,12 @@ export function RecurringTasksView() {
     e.preventDefault();
     setIsCreating(true);
     setSpawnBanner(null);
-    const emp = STAFF_DIRECTORY.find((s) => s.name === assignedToName);
+    const emp = staffDir.staff.find((s) => s.name === assignedToName);
+    if (!emp) {
+      setSpawnBanner("Choose the responsible staff member from the list.");
+      setIsCreating(false);
+      return;
+    }
     try {
       const res = await fetch("/api/connect/tasks", {
         method: "POST",
@@ -731,9 +738,9 @@ export function RecurringTasksView() {
           projectName: `${companyName} Routine Operations`,
           title,
           description,
-          assignedToId: emp?.id || "emp-staff",
-          assignedToName,
-          reportingToName: emp?.supervisor || "Department Head",
+          assignedToId: emp.id,
+          assignedToName: emp.name,
+          reportingToName: emp.supervisor || "Department Head",
           priority,
           frequency,
           scheduleLabel,
@@ -833,15 +840,25 @@ export function RecurringTasksView() {
             <select
               id={`${formId}-emp`}
               value={assignedToName}
-              onChange={(e) => setAssignedToName(e.target.value)}
-              className="w-full h-8 rounded border border-line bg-control/40 px-2 font-semibold text-ink"
+              onChange={(e) => {
+                setAssignedToName(e.target.value);
+                const emp = staffDir.staff.find((s) => s.name === e.target.value);
+                if (emp) setDepartment(emp.department);
+              }}
+              required
+              disabled={staffDir.loading}
+              className="w-full h-8 rounded border border-line bg-control/40 px-2 font-semibold text-ink disabled:opacity-60"
             >
-              {STAFF_DIRECTORY.map((s) => (
+              <option value="" disabled>
+                {staffPlaceholder(staffDir)}
+              </option>
+              {staffDir.staff.map((s) => (
                 <option key={s.id} value={s.name}>
-                  {s.name}
+                  {s.name} ({s.department})
                 </option>
               ))}
             </select>
+            {staffDir.error && <p className="mt-1 text-[11px] text-danger">{staffDir.error} Refresh the page to try again.</p>}
           </div>
           <div>
             <label htmlFor={`${formId}-freq`} className="block font-bold text-ink mb-1">
@@ -1172,6 +1189,7 @@ export function ManagementDashboardView() {
   const { data, isLoading, fetchAll, activeRole, setActiveRole } = useGovernanceData();
   const [selectedCompany, setSelectedCompany] = useState("All Companies");
   const [selectedDept, setSelectedDept] = useState("All Departments");
+  const staffDir = useStaffDirectory();
   const [selectedEmployee, setSelectedEmployee] = useState("All Employees");
 
   // MD Executive Decision Input for Golden Report #3
@@ -1305,9 +1323,9 @@ export function ManagementDashboardView() {
               className="h-8 rounded border border-line bg-control/40 px-2.5 font-semibold text-ink"
             >
               <option value="All Employees">All Employees</option>
-              {STAFF_DIRECTORY.map((emp) => (
+              {staffDir.staff.map((emp) => (
                 <option key={emp.id} value={emp.name}>
-                  {emp.name} ({emp.company})
+                  {emp.name} ({emp.company || emp.department})
                 </option>
               ))}
             </select>

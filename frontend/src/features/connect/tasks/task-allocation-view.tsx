@@ -16,7 +16,9 @@ import {
   ChevronsUpDown,
   Circle,
   Clock,
+  Columns3,
   Download,
+  Gauge,
   GripVertical,
   History,
   Kanban,
@@ -27,6 +29,8 @@ import {
   Plus,
   RefreshCw,
   Repeat,
+  Rows3,
+  UserRound,
   Search,
   Trash2,
   Users,
@@ -160,6 +164,10 @@ interface LoadedTaskData {
   tasks?: ConnectTaskRecord[];
   currentUser?: CurrentUserInfo;
   members?: DirectoryMember[];
+  /** Team-wide Kanban WIP limits (from task settings). */
+  wipLimits?: WipLimits;
+  /** May reassign cards and edit WIP limits (supervisor). */
+  canManageBoard?: boolean;
   error?: string;
 }
 
@@ -176,7 +184,13 @@ async function fetchTaskData(): Promise<LoadedTaskData> {
     if (!tasksRes.ok || !tasksJson?.success || !Array.isArray(tasksJson.tasks)) {
       return { members, error: tasksJson?.error || "Could not load tasks." };
     }
-    return { tasks: tasksJson.tasks, currentUser: tasksJson.currentUser ?? undefined, members };
+    return {
+      tasks: tasksJson.tasks,
+      currentUser: tasksJson.currentUser ?? undefined,
+      members,
+      wipLimits: parseWipLimits(tasksJson.settings?.kanban_wip_limits),
+      canManageBoard: Boolean(tasksJson.canManageBoard),
+    };
   } catch {
     return { error: "Could not reach the server." };
   }
@@ -273,12 +287,96 @@ const LANE_ACCENT: Partial<Record<TaskStatus, string>> = {
   VERIFIED_COMPLETED: "border-t-emerald-500",
 };
 
+/** Soft status tint for each lane's header, so lanes read apart at a glance. */
+const LANE_HEAD_TINT: Partial<Record<TaskStatus, string>> = {
+  NOT_STARTED: "bg-slate-500/[0.06]",
+  IN_PROGRESS: "bg-blue-500/[0.06]",
+  BLOCKED: "bg-rose-500/[0.06]",
+  SUBMITTED_FOR_APPROVAL: "bg-amber-500/[0.07]",
+  VERIFIED_COMPLETED: "bg-emerald-500/[0.06]",
+};
+
+/** Due date as a tinted pill: red when late, amber when close. */
+const DUE_PILL: Record<"late" | "soon" | "normal", string> = {
+  late: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  soon: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  normal: "bg-control text-ink-muted",
+};
+
 /** Slim scrollbars for the board, its lanes and the list (Firefox + Chromium). */
 const THIN_SCROLL =
   "[scrollbar-width:thin] [scrollbar-color:var(--color-line-strong,#cbd5e1)_transparent] [&::-webkit-scrollbar]:size-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-track]:bg-transparent";
 
 /** The Done lane shows this many cards until "Show all" is pressed, so the board stays light. */
 const DONE_LANE_LIMIT = 15;
+
+type BoardLayout = "lanes" | "people";
+type WipLimits = Partial<Record<TaskStatus, number>>;
+
+const LAYOUT_STORAGE_KEY = "connect.kanban.layout";
+/** Shown until the team-wide limits load from the server. */
+const DEFAULT_WIP_LIMITS: WipLimits = { IN_PROGRESS: 10, BLOCKED: 5 };
+
+/** Server JSON -> WIP limits, keeping only positive whole numbers. */
+function parseWipLimits(raw: unknown): WipLimits | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out: WipLimits = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const n = Math.floor(Number(v));
+    if (Number.isFinite(n) && n > 0) out[k as TaskStatus] = n;
+  }
+  return out;
+}
+
+/** Small form inside a lane's WIP popover. Empty or 0 = no limit. */
+function WipLimitForm({ label, initial, onSave }: { label: string; initial?: number; onSave: (limit: number | null) => Promise<boolean> }) {
+  const [value, setValue] = useState(initial ? String(initial) : "");
+  const [saving, setSaving] = useState<"save" | "remove" | null>(null);
+  async function run(kind: "save" | "remove", limit: number | null) {
+    setSaving(kind);
+    const ok = await onSave(limit);
+    if (!ok) setSaving(null); // on success the popover closes
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const n = Number.parseInt(value, 10);
+        void run("save", Number.isFinite(n) && n > 0 ? n : null);
+      }}
+      className="flex flex-col gap-2.5"
+    >
+      <div>
+        <p className="text-sm font-semibold text-ink">WIP limit · {label}</p>
+        <p className="mt-0.5 text-xs text-ink-muted">Applies to the whole team. The lane turns red when it holds more cards than this. Leave empty for no limit.</p>
+      </div>
+      <Input
+        type="number"
+        min={1}
+        max={999}
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder="No limit"
+        aria-label={`WIP limit for ${label}`}
+        className="h-8"
+        autoFocus
+      />
+      <div className="flex justify-end gap-2">
+        {initial ? (
+          <Button type="button" size="sm" variant="ghost" disabled={saving !== null} onClick={() => void run("remove", null)}>
+            {saving === "remove" && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+            Remove limit
+          </Button>
+        ) : null}
+        <Button type="submit" size="sm" disabled={saving !== null}>
+          {saving === "save" && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+          {saving === "save" ? "Saving…" : "Save"}
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation" | "kanban" } = {}) {
   const isKanbanMode = mode === "kanban";
@@ -341,6 +439,56 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
   const [activeTaskId, setActiveTaskId] = useState<string | null>(() => (isKanbanMode ? null : initialTaskParam));
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
+  // Kanban layout (lanes vs. one swimlane per person) and per-lane WIP limits, remembered on this device.
+  const [boardLayout, setBoardLayout] = useState<BoardLayout>("lanes");
+  const [wipLimits, setWipLimits] = useState<WipLimits>(DEFAULT_WIP_LIMITS);
+  const [wipEditing, setWipEditing] = useState<TaskStatus | null>(null);
+  const [canManageBoard, setCanManageBoard] = useState(false);
+  const [dragOverPerson, setDragOverPerson] = useState<string | null>(null);
+  const [swimCollapsed, setSwimCollapsed] = useState<Record<string, boolean>>({});
+
+  // Restore the saved layout after mount (localStorage is browser-only).
+  useEffect(() => {
+    const saved = window.localStorage.getItem(LAYOUT_STORAGE_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after mount (no localStorage on the server)
+    if (saved === "people" || saved === "lanes") setBoardLayout(saved);
+  }, []);
+
+  function changeBoardLayout(next: BoardLayout) {
+    setBoardLayout(next);
+    try {
+      window.localStorage.setItem(LAYOUT_STORAGE_KEY, next);
+    } catch {
+      /* storage full / private mode — layout still changes for this visit */
+    }
+  }
+
+  /** Saves one lane's limit for the whole team. Returns false (and keeps the popover open) on failure. */
+  async function saveWipLimit(status: TaskStatus, limit: number | null): Promise<boolean> {
+    const next = { ...wipLimits };
+    if (limit) next[status] = limit;
+    else delete next[status];
+    try {
+      const res = await fetch("/api/connect/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "UPDATE_WIP_LIMITS", limits: next }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        toast.error(json?.error || "Could not save the WIP limit.");
+        return false;
+      }
+      setWipLimits(parseWipLimits(json.wipLimits) ?? next);
+      announceTasksChanged();
+      toast.success(limit ? `WIP limit for this lane set to ${limit} for the whole team.` : "WIP limit removed.");
+      return true;
+    } catch {
+      toast.error("Could not reach the server. The WIP limit was not saved.");
+      return false;
+    }
+  }
+
   /** Tasks with a save in flight (card shows a spinner, move buttons are locked). */
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [refreshing, setRefreshing] = useState(false);
@@ -370,6 +518,8 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
       setLoadError(null);
       setLastSyncedAt(new Date());
       if (data.currentUser) setCurrentUser(data.currentUser);
+      if (data.wipLimits) setWipLimits(data.wipLimits);
+      setCanManageBoard(Boolean(data.canManageBoard));
     }
     if (data.members) setMembers(data.members);
     setLoading(false);
@@ -721,7 +871,8 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
     ro.observe(el);
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => ro.disconnect();
-  }, [loading]);
+    // Re-observe when the board content element changes (layout toggle).
+  }, [loading, boardLayout]);
 
   /** While dragging a card near the board's left/right edge, scroll the board that way. */
   function autoScrollWhileDragging(e: React.DragEvent<HTMLDivElement>) {
@@ -781,6 +932,28 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
               <span className="block h-full rounded-full bg-blue-500" style={{ width: `${kpis.avgProgress}%` }} />
             </span>
             <strong className="font-semibold tabular-nums text-ink">{kpis.avgProgress}%</strong>
+          </span>
+          <span role="group" aria-label="Board layout" className="inline-flex rounded-md border border-line bg-control p-0.5">
+            {(
+              [
+                { value: "lanes", label: "Lanes", icon: Columns3 },
+                { value: "people", label: "By person", icon: Rows3 },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={boardLayout === opt.value}
+                onClick={() => changeBoardLayout(opt.value)}
+                className={cn(
+                  "inline-flex h-6 items-center gap-1 rounded px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20",
+                  boardLayout === opt.value ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink"
+                )}
+              >
+                <opt.icon className={cn("size-3.5", boardLayout === opt.value && "text-blue-600")} aria-hidden="true" />
+                {opt.label}
+              </button>
+            ))}
           </span>
           <span className="hidden items-center gap-1 sm:inline-flex">
             <button
@@ -851,20 +1024,573 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
     </form>
   );
 
+  /**
+   * Moves a card to another person (supervisors only), then to the target stage if that differs.
+   * Optimistic: the card jumps rows at once and snaps back if the server refuses.
+   */
+  async function reassignTask(task: ConnectTaskRecord, to: { id: string; name: string }, targetStatus: TaskStatus) {
+    if (!canManageBoard) {
+      toast.error("Only supervisors can reassign tasks. Move it within your own row, or ask your supervisor.");
+      return;
+    }
+    if (pendingIds.has(task.id)) return;
+    const revert = () => setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)));
+    setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, assignedToId: to.id, assignedToName: to.name } : t)));
+    setPending(task.id, true);
+    let saved: ConnectTaskRecord | null = null;
+    try {
+      const res = await fetch(`/api/connect/tasks/${task.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mutationType: "REASSIGN", assignedToId: to.id }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        revert();
+        toast.error(json?.error || "Could not reassign the task.");
+        return;
+      }
+      const updated = json.task as ConnectTaskRecord;
+      saved = updated;
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
+      announceTasksChanged();
+      toast.success(`${task.taskCode} reassigned to ${updated.assignedToName}.`);
+    } catch {
+      revert();
+      toast.error("Could not reach the server. The task was not reassigned.");
+      return;
+    } finally {
+      setPending(task.id, false);
+    }
+    if (saved && columnOf(saved.status) !== targetStatus) {
+      void patchTask(saved.id, { status: targetStatus, progressPercent: progressFor(targetStatus, saved.progressPercent) });
+    }
+  }
+
+  /**
+   * Drag-and-drop handlers for anything that takes a card: a lane (status only), or a cell in a
+   * person's swimlane (status + that person, which reassigns the card when it came from someone else).
+   */
+  const dropZoneProps = (status: TaskStatus, person?: { id: string; name: string }) => ({
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      if (dragOverStatus !== status) setDragOverStatus(status);
+      const personKey = person?.id ?? null;
+      if (dragOverPerson !== personKey) setDragOverPerson(personKey);
+    },
+    onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+      // Ignore leaving into a child element; only clear when the pointer leaves the zone.
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+        setDragOverStatus(null);
+        setDragOverPerson(null);
+      }
+    },
+    onDrop: (e: React.DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      setDragOverStatus(null);
+      setDragOverPerson(null);
+      const id = e.dataTransfer.getData("text/plain") || dragTaskId;
+      setDragTaskId(null);
+      const dragged = id ? tasks.find((t) => t.id === id) : undefined;
+      if (!dragged) return;
+      const ownerKey = dragged.assignedToId || dragged.assignedToName;
+      if (person && person.id !== ownerKey) void reassignTask(dragged, person, status);
+      else moveTaskTo(dragged, status);
+    },
+  });
+
+  /** Lane header: name, count against its WIP limit, share-of-total bar, WIP setting, and "+" on To Do. */
+  const renderLaneHeader = (col: (typeof STATUS_COLUMNS)[number], count: number) => {
+    const limit = wipLimits[col.status];
+    const over = limit ? count - limit : 0;
+    return (
+      <header className={cn("relative flex items-center justify-between gap-2 border-b border-line bg-surface px-3 pt-2.5 pb-3", LANE_HEAD_TINT[col.status])}>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className={cn("size-2 rounded-full ring-2 ring-surface", col.dot)} aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-ink">{col.label}</h2>
+            <span
+              className={cn(
+                "rounded-full border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
+                over > 0 ? "border-rose-300 bg-rose-500/10 text-rose-700 dark:border-rose-800 dark:text-rose-300" : "border-line bg-surface text-ink"
+              )}
+              title={limit ? `${count} of WIP limit ${limit}` : undefined}
+            >
+              {count}
+              {limit ? <span className={cn("font-medium", over > 0 ? "opacity-70" : "text-ink-faint")}>/{limit}</span> : null}
+            </span>
+          </div>
+          <p className={cn("mt-0.5 truncate text-[11px]", over > 0 ? "font-medium text-rose-700 dark:text-rose-300" : "text-ink-muted")}>
+            {over > 0 ? `${over} over WIP limit — finish before starting more` : col.hint}
+          </p>
+        </div>
+        {/* Share of all tasks sitting in this lane */}
+        <span className="absolute inset-x-0 bottom-0 h-0.5" aria-hidden="true">
+          <span
+            className={cn("block h-full transition-[width] duration-500 motion-reduce:transition-none", over > 0 ? "bg-rose-500" : col.dot)}
+            style={{ width: `${kpis.total > 0 ? Math.min(100, (count / kpis.total) * 100) : 0}%` }}
+          />
+        </span>
+        <div className="flex shrink-0 items-center">
+          {col.status !== "VERIFIED_COMPLETED" && canManageBoard && (
+            <Popover open={wipEditing === col.status} onOpenChange={(o) => setWipEditing(o ? col.status : null)}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`Set WIP limit for ${col.label}`}
+                  title={limit ? `WIP limit: ${limit}` : "Set a WIP limit"}
+                  className={cn(
+                    "inline-flex size-7 items-center justify-center rounded-md transition-colors hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20",
+                    over > 0 ? "text-rose-600 dark:text-rose-400" : limit ? "text-ink-muted" : "text-ink-faint"
+                  )}
+                >
+                  <Gauge className="size-3.5" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-3">
+                <WipLimitForm
+                  label={col.label}
+                  initial={limit}
+                  onSave={async (next) => {
+                    const ok = await saveWipLimit(col.status, next);
+                    if (ok) setWipEditing(null);
+                    return ok;
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+          )}
+          {col.status === "NOT_STARTED" && (
+            <Button variant="ghost" size="icon-sm" onClick={() => openAllocateFor([])} aria-label="Allocate a detailed task" title="Allocate a detailed task">
+              <Plus className="size-4" />
+            </Button>
+          )}
+        </div>
+      </header>
+    );
+  };
+
+  /** Owner + collaborators as an overlapping avatar stack (owner first, up to 3, then "+N"). */
+  const renderPeople = (task: ConnectTaskRecord, showOwnerName: boolean) => {
+    const people = [
+      { id: task.assignedToId, name: task.assignedToName },
+      ...task.collaborators.filter((c) => c.id !== task.assignedToId),
+    ];
+    const shown = people.slice(0, 3);
+    const extra = people.length - shown.length;
+    const names = people.map((p) => p.name).join(", ");
+    return (
+      <div className="flex min-w-0 items-center gap-1.5" title={names}>
+        {showOwnerName && <span className="truncate text-xs text-ink-muted">{task.assignedToName}</span>}
+        <span className="sr-only">{people.length > 1 ? `Assigned to ${task.assignedToName}, with ${people.slice(1).map((p) => p.name).join(", ")}` : `Assigned to ${task.assignedToName}`}</span>
+        <div className="flex shrink-0 -space-x-1.5" aria-hidden="true">
+          {shown.map((p, i) => (
+            <Avatar key={`${p.id}-${i}`} className="size-6 ring-2 ring-surface" style={{ zIndex: shown.length - i }}>
+              <AvatarFallback className={cn("text-[10px] font-semibold", avatarTone(p.name))}>{initials(p.name)}</AvatarFallback>
+            </Avatar>
+          ))}
+          {extra > 0 && (
+            <span className="relative flex size-6 items-center justify-center rounded-full bg-control text-[10px] font-semibold tabular-nums text-ink-muted ring-2 ring-surface">
+              +{extra}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  /** One task card. Shared by the lane board and the by-person swimlanes. */
+  const renderTaskCard = (task: ConnectTaskRecord, colIdx: number, opts: { showOwnerName: boolean }) => {
+    const col = STATUS_COLUMNS[colIdx];
+    const prevCol = colIdx > 0 ? STATUS_COLUMNS[colIdx - 1] : null;
+    const nextCol = colIdx < STATUS_COLUMNS.length - 1 ? STATUS_COLUMNS[colIdx + 1] : null;
+    const pri = PRIORITY_BADGE[task.priority] ?? PRIORITY_BADGE.MEDIUM;
+    const pending = pendingIds.has(task.id);
+    const doneChecks = task.checklist.filter((c) => c.done).length;
+    const due = dueInfo(task);
+    return (
+      <article
+        key={task.id}
+        id={`task-card-${task.id}`}
+        draggable={!pending}
+        onDragStart={(e) => {
+          e.dataTransfer.setData("text/plain", task.id);
+          e.dataTransfer.effectAllowed = "move";
+          setDragTaskId(task.id);
+        }}
+        onDragEnd={() => {
+          setDragTaskId(null);
+          setDragOverStatus(null);
+          setDragOverPerson(null);
+        }}
+        onClick={() => setActiveTaskId(task.id)}
+        aria-busy={pending || undefined}
+        className={cn(
+          "group relative flex shrink-0 cursor-pointer flex-col gap-2 overflow-hidden rounded-lg border border-line bg-surface py-2.5 pr-2.5 pl-3.5 shadow-2xs transition hover:-translate-y-px motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+          "before:absolute before:inset-y-0 before:left-0 before:w-1 hover:border-line-strong hover:shadow-xs",
+          PRIORITY_STRIPE[task.priority] ?? PRIORITY_STRIPE.MEDIUM,
+          col.status === "VERIFIED_COMPLETED" && "bg-surface/70 opacity-80 hover:opacity-100",
+          initialTaskParam === task.id && "border-blue-400 ring-2 ring-blue-500/30 dark:border-blue-600",
+          dragTaskId === task.id && "opacity-50",
+          pending && "cursor-progress"
+        )}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="font-mono text-[11px] font-semibold text-ink-faint">{task.taskCode}</span>
+            {task.status === "REJECTED" && (
+              <Badge variant="destructive" className="text-[11px]">
+                Returned
+              </Badge>
+            )}
+            {task.isOverdue && col.status !== "VERIFIED_COMPLETED" && (
+              <Badge variant="destructive" className="text-[11px]">
+                Overdue
+              </Badge>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {pending ? (
+              <Loader2 className="size-3.5 animate-spin text-ink-muted" aria-label="Saving" />
+            ) : (
+              <GripVertical className="size-3.5 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+            )}
+            <Badge variant={pri.variant} className="text-[11px]">
+              {pri.label}
+            </Badge>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setActiveTaskId(task.id);
+          }}
+          className="rounded text-left text-sm font-semibold leading-snug text-ink line-clamp-2 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 dark:hover:text-blue-300"
+        >
+          {task.title}
+        </button>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={cn("max-w-40 truncate rounded-full border px-1.5 text-[11px] font-medium", projectPillClass(task.projectName))}>
+            {task.projectName}
+          </span>
+          {task.checklist.length > 0 && (
+            <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
+              <ListTodo className="size-3" aria-hidden="true" />
+              {doneChecks}/{task.checklist.length}
+            </span>
+          )}
+        </div>
+
+        {task.status === "BLOCKED" && task.blockerReason && (
+          <p className="flex items-start gap-1.5 rounded-md bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+            <OctagonAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
+            <span className="line-clamp-2">{task.blockerReason}</span>
+          </p>
+        )}
+
+        <div className="flex items-center gap-2">
+          <Progress value={task.progressPercent} aria-label={`Progress ${task.progressPercent}%`} indicatorClassName={progressTone(task.status)} />
+          <span className="w-8 text-right text-[11px] font-medium tabular-nums text-ink-muted">{task.progressPercent}%</span>
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium tabular-nums", DUE_PILL[due.tone])}
+            title={`Due ${formatDueDate(task.deadline)}`}
+          >
+            <Calendar className="size-3" aria-hidden="true" />
+            {due.label}
+          </span>
+          {renderPeople(task, opts.showOwnerName)}
+        </div>
+
+        {/* Move controls: always visible on touch; on mouse devices they fade in on hover / keyboard focus */}
+        <div
+          className="flex items-center justify-between gap-2 border-t border-line/60 pt-2 transition-opacity motion-reduce:transition-none [@media(hover:hover)]:opacity-60 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {prevCol ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => moveTaskTo(task, prevCol.status)}
+              aria-label={`Move back to ${prevCol.label}`}
+              title={`Move back to ${prevCol.label}`}
+              className="inline-flex size-7 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-40"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+          ) : (
+            <span />
+          )}
+          {nextCol ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => moveTaskTo(task, nextCol.status)}
+              className="inline-flex h-7 items-center gap-1 rounded-md bg-blue-50 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-40 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-950/70"
+            >
+              {nextCol.label}
+              <ChevronRight className="size-3.5" aria-hidden="true" />
+            </button>
+          ) : (
+            <span className="inline-flex h-7 items-center gap-1 text-xs font-medium text-success">
+              <CheckCircle2 className="size-3.5" aria-hidden="true" />
+              Completed
+            </span>
+          )}
+        </div>
+      </article>
+    );
+  };
+
+  /** Lane layout: one tall column per stage. */
+  const laneBoard = (
+    <div className="flex min-w-max items-start gap-3">
+      {STATUS_COLUMNS.map((col, colIdx) => {
+        const colTasks = columnTasks(col.status);
+        const isDropTarget = dragOverStatus === col.status;
+        const limit = wipLimits[col.status];
+        const overLimit = !!limit && colTasks.length > limit;
+
+        return (
+          <section
+            key={col.status}
+            id={`lane-${col.status}`}
+            aria-label={`${col.label} (${colTasks.length})`}
+            {...dropZoneProps(col.status)}
+            className={cn(
+              "flex w-[85vw] max-w-[20rem] shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-t-[3px] transition-colors sm:w-[18.5rem]",
+              overLimit ? "border-t-rose-500" : LANE_ACCENT[col.status],
+              isDropTarget
+                ? "border-blue-400 bg-blue-50/70 ring-2 ring-blue-500/20 dark:border-blue-700 dark:bg-blue-950/30"
+                : overLimit
+                  ? "scroll-mx-6 border-rose-200 bg-rose-500/[0.03] dark:border-rose-900/60"
+                  : laneParam === col.status
+                    ? "scroll-mx-6 border-blue-300 bg-canvas/70 dark:border-blue-800"
+                    : "scroll-mx-6 border-line bg-canvas/70"
+            )}
+          >
+            {renderLaneHeader(col, colTasks.length)}
+
+            <div className={cn("flex max-h-[calc(100dvh-17rem)] min-h-72 flex-col gap-2 overflow-y-auto overscroll-contain p-2.5", THIN_SCROLL)}>
+              {col.status === "NOT_STARTED" && quickAddForm("board")}
+
+              {/* Drop placeholder at the top of a non-empty lane while a card hovers over it */}
+              {isDropTarget && colTasks.length > 0 && !colTasks.some((t) => t.id === dragTaskId) && (
+                <div
+                  className="flex h-12 shrink-0 items-center justify-center rounded-lg border-2 border-dashed border-blue-400 bg-blue-500/5 text-xs font-medium text-blue-700 dark:border-blue-700 dark:text-blue-300"
+                  aria-hidden="true"
+                >
+                  Drop to move to {col.label}
+                </div>
+              )}
+
+              {loading && [0, 1].map((i) => <div key={i} className="h-28 animate-pulse rounded-lg border border-line bg-surface" aria-hidden="true" />)}
+
+              {!loading &&
+                (col.status === "VERIFIED_COMPLETED" && !showAllDone ? colTasks.slice(0, DONE_LANE_LIMIT) : colTasks).map((task) =>
+                  renderTaskCard(task, colIdx, { showOwnerName: true })
+                )}
+
+              {!loading && col.status === "VERIFIED_COMPLETED" && colTasks.length > DONE_LANE_LIMIT && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllDone((v) => !v)}
+                  className="h-8 rounded-md text-xs font-medium text-ink-muted hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                >
+                  {showAllDone ? "Show fewer" : `Show all ${colTasks.length} done`}
+                </button>
+              )}
+
+              {!loading && colTasks.length === 0 && (
+                <div
+                  className={cn(
+                    "flex flex-col items-center gap-1.5 rounded-lg border border-dashed py-8 text-center text-xs",
+                    isDropTarget ? "border-blue-400 text-blue-700 dark:text-blue-300" : "border-line text-ink-faint"
+                  )}
+                >
+                  <Circle className="size-5 opacity-60" aria-hidden="true" />
+                  {isDropTarget ? `Drop to move to ${col.label}` : "No tasks here"}
+                  {!isDropTarget && <span className="text-[11px]">Drag a card here</span>}
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+
+  /** People on the board, busiest (most open work) first. */
+  const swimlanePeople = useMemo(() => {
+    const byPerson = new Map<string, { id: string; name: string; designation: string; tasks: ConnectTaskRecord[] }>();
+    for (const t of filteredTasks) {
+      const key = t.assignedToId || t.assignedToName;
+      const row = byPerson.get(key) ?? { id: key, name: t.assignedToName || "Unassigned", designation: t.assignedToDesignation, tasks: [] };
+      row.tasks.push(t);
+      byPerson.set(key, row);
+    }
+    const open = (r: { tasks: ConnectTaskRecord[] }) => r.tasks.filter((t) => t.status !== "VERIFIED_COMPLETED").length;
+    return [...byPerson.values()].sort((a, b) => open(b) - open(a) || a.name.localeCompare(b.name));
+  }, [filteredTasks]);
+
+  const SWIM_GRID = "grid grid-cols-[repeat(5,minmax(16rem,18.5rem))] gap-3";
+  const SWIM_DONE_LIMIT = 3;
+
+  /** Swimlane layout: one row per person, the five stages as columns. */
+  const swimlaneBoard = (
+    <div className="min-w-max">
+      {/* Stage headers stay visible while scrolling down through people */}
+      <div className={cn(SWIM_GRID, "sticky top-0 z-20 mb-3 bg-canvas pb-1")}>
+        {STATUS_COLUMNS.map((col) => (
+          <div
+            key={col.status}
+            id={`lane-${col.status}`}
+            className={cn(
+              "scroll-mx-6 overflow-hidden rounded-xl border border-line border-t-[3px] bg-surface shadow-2xs",
+              wipLimits[col.status] && columnTasks(col.status).length > (wipLimits[col.status] ?? 0) ? "border-t-rose-500" : LANE_ACCENT[col.status]
+            )}
+          >
+            {renderLaneHeader(col, columnTasks(col.status).length)}
+          </div>
+        ))}
+      </div>
+
+      {loading && <div className="h-40 animate-pulse rounded-xl border border-line bg-surface" aria-hidden="true" />}
+
+      {!loading && swimlanePeople.length === 0 && (
+        <div className="flex flex-col items-center gap-1.5 rounded-xl border border-dashed border-line py-12 text-center text-xs text-ink-faint">
+          <Circle className="size-5 opacity-60" aria-hidden="true" />
+          No tasks match these filters
+        </div>
+      )}
+
+      <div className="flex flex-col gap-3">
+        {!loading &&
+          swimlanePeople.map((person) => {
+            const isCollapsed = !!swimCollapsed[person.id];
+            const openTasks = person.tasks.filter((t) => t.status !== "VERIFIED_COMPLETED");
+            const overdue = openTasks.filter((t) => t.isOverdue).length;
+            const avg = person.tasks.length ? Math.round(person.tasks.reduce((s, t) => s + t.progressPercent, 0) / person.tasks.length) : 0;
+            return (
+              <section key={person.id} aria-label={`${person.name}: ${openTasks.length} open`} className="rounded-xl border border-line bg-canvas/70">
+                <button
+                  type="button"
+                  onClick={() => setSwimCollapsed((prev) => ({ ...prev, [person.id]: !prev[person.id] }))}
+                  aria-expanded={!isCollapsed}
+                  className="sticky left-0 flex w-fit max-w-[calc(100vw-3rem)] items-center gap-2.5 rounded-t-xl px-3 py-2 text-left transition-colors hover:bg-control/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                >
+                  <ChevronDown className={cn("size-4 shrink-0 text-ink-muted transition-transform motion-reduce:transition-none", isCollapsed && "-rotate-90")} aria-hidden="true" />
+                  <Avatar className="size-7">
+                    <AvatarFallback className={cn("text-[11px] font-semibold", avatarTone(person.name))}>{initials(person.name)}</AvatarFallback>
+                  </Avatar>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-ink">{person.name}</span>
+                    {person.designation && <span className="block truncate text-[11px] text-ink-muted">{person.designation}</span>}
+                  </span>
+                  <span className="ml-2 flex shrink-0 items-center gap-1.5 text-[11px]">
+                    <span className="rounded-full border border-line bg-surface px-1.5 py-0.5 font-semibold tabular-nums text-ink">{openTasks.length} open</span>
+                    {overdue > 0 && <span className="rounded-full bg-rose-500/10 px-1.5 py-0.5 font-semibold tabular-nums text-rose-700 dark:text-rose-300">{overdue} overdue</span>}
+                  </span>
+                  <span className="ml-2 hidden shrink-0 items-center gap-1.5 text-[11px] text-ink-muted sm:inline-flex">
+                    <span className="h-1.5 w-16 overflow-hidden rounded-full bg-control" aria-hidden="true">
+                      <span className="block h-full rounded-full bg-blue-500" style={{ width: `${avg}%` }} />
+                    </span>
+                    <span className="tabular-nums">{avg}%</span>
+                  </span>
+                </button>
+
+                {!isCollapsed && (
+                  <div className={cn(SWIM_GRID, "p-2.5 pt-1")}>
+                    {STATUS_COLUMNS.map((col, colIdx) => {
+                      const cellTasks = sortTasks(
+                        person.tasks.filter((t) => columnOf(t.status) === col.status),
+                        sortKey
+                      );
+                      const isDone = col.status === "VERIFIED_COMPLETED";
+                      const shown = isDone && !showAllDone ? cellTasks.slice(0, SWIM_DONE_LIMIT) : cellTasks;
+                      const isDropTarget = dragOverStatus === col.status && dragOverPerson === person.id;
+                      const dragged = dragTaskId ? tasks.find((t) => t.id === dragTaskId) : undefined;
+                      const isReassign = isDropTarget && !!dragged && (dragged.assignedToId || dragged.assignedToName) !== person.id;
+                      return (
+                        <div
+                          key={col.status}
+                          {...dropZoneProps(col.status, { id: person.id, name: person.name })}
+                          aria-label={`${person.name} · ${col.label} (${cellTasks.length})`}
+                          className={cn(
+                            "flex min-h-16 flex-col gap-2 rounded-lg p-1 transition-colors",
+                            isDropTarget
+                              ? isReassign && !canManageBoard
+                                ? "bg-rose-500/5 ring-2 ring-rose-500/20 ring-inset"
+                                : "bg-blue-500/5 ring-2 ring-blue-500/20 ring-inset"
+                              : "bg-transparent"
+                          )}
+                        >
+                          {isReassign && (
+                            <div
+                              className={cn(
+                                "flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border-2 border-dashed px-2 text-center text-[11px] font-medium",
+                                canManageBoard
+                                  ? "border-blue-400 bg-blue-500/5 text-blue-700 dark:border-blue-700 dark:text-blue-300"
+                                  : "border-rose-300 bg-rose-500/5 text-rose-700 dark:border-rose-800 dark:text-rose-300"
+                              )}
+                              aria-hidden="true"
+                            >
+                              <UserRound className="size-3.5 shrink-0" />
+                              <span className="truncate">{canManageBoard ? `Reassign to ${person.name}` : "Only supervisors can reassign"}</span>
+                            </div>
+                          )}
+                          {shown.map((task) => renderTaskCard(task, colIdx, { showOwnerName: false }))}
+                          {isDone && cellTasks.length > SWIM_DONE_LIMIT && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAllDone((v) => !v)}
+                              className="h-7 rounded-md text-xs font-medium text-ink-muted hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                            >
+                              {showAllDone ? "Show fewer" : `+${cellTasks.length - SWIM_DONE_LIMIT} more done`}
+                            </button>
+                          )}
+                          {cellTasks.length === 0 && !isReassign && (
+                            <div
+                              className={cn(
+                                "flex flex-1 items-center justify-center rounded-lg border border-dashed text-[11px]",
+                                isDropTarget ? "border-blue-400 text-blue-700 dark:text-blue-300" : "border-line/70 text-ink-faint"
+                              )}
+                            >
+                              {isDropTarget ? `Drop to move to ${col.label}` : "—"}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+      </div>
+    </div>
+  );
+
   const kanbanFlowBoard = (
     <div className="relative">
       {/* Fades hint that more lanes are off-screen */}
       <div
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-linear-to-r from-canvas to-transparent transition-opacity",
+          "pointer-events-none absolute inset-y-0 left-0 z-30 w-10 bg-linear-to-r from-canvas to-transparent transition-opacity",
           boardEdges.left ? "opacity-100" : "opacity-0"
         )}
       />
       <div
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-linear-to-l from-canvas to-transparent transition-opacity",
+          "pointer-events-none absolute inset-y-0 right-0 z-30 w-10 bg-linear-to-l from-canvas to-transparent transition-opacity",
           boardEdges.right ? "opacity-100" : "opacity-0"
         )}
       />
@@ -873,251 +1599,14 @@ export function TaskAllocationView({ mode = "allocation" }: { mode?: "allocation
         onScroll={updateBoardEdges}
         onDragOver={autoScrollWhileDragging}
         tabIndex={0}
-        aria-label="Kanban lanes — scroll sideways for more"
+        aria-label={boardLayout === "people" ? "Kanban by person — scroll sideways for more stages" : "Kanban lanes — scroll sideways for more"}
         className={cn(
-          "-mx-4 snap-x snap-mandatory overflow-x-auto scroll-px-4 px-4 pb-3 focus-visible:outline-none sm:snap-none md:-mx-6 md:scroll-px-6 md:px-6",
+          "-mx-4 overflow-x-auto scroll-px-4 px-4 pb-3 focus-visible:outline-none md:-mx-6 md:scroll-px-6 md:px-6",
+          boardLayout === "people" ? "max-h-[calc(100dvh-14rem)] overflow-y-auto overscroll-contain" : "snap-x snap-mandatory sm:snap-none",
           THIN_SCROLL
         )}
       >
-        <div className="flex min-w-max items-start gap-3">
-          {STATUS_COLUMNS.map((col, colIdx) => {
-            const colTasks = columnTasks(col.status);
-            const prevCol = colIdx > 0 ? STATUS_COLUMNS[colIdx - 1] : null;
-            const nextCol = colIdx < STATUS_COLUMNS.length - 1 ? STATUS_COLUMNS[colIdx + 1] : null;
-            const isDropTarget = dragOverStatus === col.status;
-
-            return (
-              <section
-                key={col.status}
-                id={`lane-${col.status}`}
-                aria-label={`${col.label} (${colTasks.length})`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = "move";
-                  if (dragOverStatus !== col.status) setDragOverStatus(col.status);
-                }}
-                onDragLeave={(e) => {
-                  // Ignore leaving into a child element; only clear when the pointer leaves the lane.
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOverStatus(null);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragOverStatus(null);
-                  const id = e.dataTransfer.getData("text/plain") || dragTaskId;
-                  setDragTaskId(null);
-                  const dragged = id ? tasks.find((t) => t.id === id) : undefined;
-                  if (dragged) moveTaskTo(dragged, col.status);
-                }}
-                className={cn(
-                  "flex w-[85vw] max-w-[20rem] shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-t-[3px] transition-colors sm:w-[18.5rem]",
-                  LANE_ACCENT[col.status],
-                  isDropTarget
-                    ? "border-blue-400 bg-blue-50/70 ring-2 ring-blue-500/20 dark:border-blue-700 dark:bg-blue-950/30"
-                    : laneParam === col.status
-                      ? "scroll-mx-6 border-blue-300 bg-canvas/70 dark:border-blue-800"
-                      : "scroll-mx-6 border-line bg-canvas/70"
-                )}
-              >
-                <header className="flex items-center justify-between gap-2 border-b border-line bg-surface/80 px-3 py-2.5 backdrop-blur-sm">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className={cn("size-2 rounded-full", col.dot)} aria-hidden="true" />
-                      <h2 className="text-sm font-semibold text-ink">{col.label}</h2>
-                      <span className="rounded-full bg-control px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink">
-                        {colTasks.length}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-[11px] text-ink-faint">{col.hint}</p>
-                  </div>
-                  {col.status === "NOT_STARTED" && (
-                    <Button variant="ghost" size="icon-sm" onClick={() => openAllocateFor([])} aria-label="Allocate a detailed task" title="Allocate a detailed task">
-                      <Plus className="size-4" />
-                    </Button>
-                  )}
-                </header>
-
-                <div
-                  className={cn(
-                    "flex max-h-[calc(100dvh-17rem)] min-h-72 flex-col gap-2 overflow-y-auto overscroll-contain p-2.5",
-                    THIN_SCROLL
-                  )}
-                >
-                  {col.status === "NOT_STARTED" && quickAddForm("board")}
-
-                  {loading &&
-                    [0, 1].map((i) => <div key={i} className="h-28 animate-pulse rounded-lg border border-line bg-surface" aria-hidden="true" />)}
-
-                  {!loading &&
-                    (col.status === "VERIFIED_COMPLETED" && !showAllDone ? colTasks.slice(0, DONE_LANE_LIMIT) : colTasks).map((task) => {
-                      const pri = PRIORITY_BADGE[task.priority] ?? PRIORITY_BADGE.MEDIUM;
-                      const pending = pendingIds.has(task.id);
-                      const doneChecks = task.checklist.filter((c) => c.done).length;
-                      return (
-                        <article
-                          key={task.id}
-                          id={`task-card-${task.id}`}
-                          draggable={!pending}
-                          onDragStart={(e) => {
-                            e.dataTransfer.setData("text/plain", task.id);
-                            e.dataTransfer.effectAllowed = "move";
-                            setDragTaskId(task.id);
-                          }}
-                          onDragEnd={() => {
-                            setDragTaskId(null);
-                            setDragOverStatus(null);
-                          }}
-                          onClick={() => setActiveTaskId(task.id)}
-                          aria-busy={pending || undefined}
-                          className={cn(
-                            "group relative flex shrink-0 cursor-pointer flex-col gap-2 overflow-hidden rounded-lg border border-line bg-surface py-2.5 pr-2.5 pl-3.5 shadow-2xs transition hover:-translate-y-px motion-reduce:transition-none motion-reduce:hover:translate-y-0",
-                            "before:absolute before:inset-y-0 before:left-0 before:w-1 hover:border-line-strong hover:shadow-xs",
-                            PRIORITY_STRIPE[task.priority] ?? PRIORITY_STRIPE.MEDIUM,
-                            initialTaskParam === task.id && "border-blue-400 ring-2 ring-blue-500/30 dark:border-blue-600",
-                            dragTaskId === task.id && "opacity-50",
-                            pending && "cursor-progress"
-                          )}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="font-mono text-[11px] font-semibold text-ink-faint">{task.taskCode}</span>
-                              {task.status === "REJECTED" && (
-                                <Badge variant="destructive" className="text-[11px]">
-                                  Returned
-                                </Badge>
-                              )}
-                              {task.isOverdue && col.status !== "VERIFIED_COMPLETED" && (
-                                <Badge variant="destructive" className="text-[11px]">
-                                  Overdue
-                                </Badge>
-                              )}
-                            </div>
-                            <div className="flex shrink-0 items-center gap-1">
-                              {pending ? (
-                                <Loader2 className="size-3.5 animate-spin text-ink-muted" aria-label="Saving" />
-                              ) : (
-                                <GripVertical className="size-3.5 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
-                              )}
-                              <Badge variant={pri.variant} className="text-[11px]">
-                                {pri.label}
-                              </Badge>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveTaskId(task.id);
-                            }}
-                            className="rounded text-left text-sm font-medium leading-snug text-ink line-clamp-2 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 dark:hover:text-blue-300"
-                          >
-                            {task.title}
-                          </button>
-
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className={cn("max-w-40 truncate rounded-full border px-1.5 text-[11px] font-medium", projectPillClass(task.projectName))}>
-                              {task.projectName}
-                            </span>
-                            {task.checklist.length > 0 && (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
-                                <ListTodo className="size-3" aria-hidden="true" />
-                                {doneChecks}/{task.checklist.length}
-                              </span>
-                            )}
-                          </div>
-
-                          {task.status === "BLOCKED" && task.blockerReason && (
-                            <p className="flex items-start gap-1.5 rounded-md bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
-                              <OctagonAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
-                              <span className="line-clamp-2">{task.blockerReason}</span>
-                            </p>
-                          )}
-
-                          <div className="flex items-center gap-2">
-                            <Progress
-                              value={task.progressPercent}
-                              aria-label={`Progress ${task.progressPercent}%`}
-                              indicatorClassName={progressTone(task.status)}
-                            />
-                            <span className="w-8 text-right text-[11px] font-medium tabular-nums text-ink-muted">{task.progressPercent}%</span>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2">
-                            <span className={cn("inline-flex items-center gap-1 text-xs", DUE_TONE[dueInfo(task).tone])} title={`Due ${formatDueDate(task.deadline)}`}>
-                              <Calendar className="size-3" aria-hidden="true" />
-                              {dueInfo(task).label}
-                            </span>
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="truncate text-xs text-ink-muted">{task.assignedToName}</span>
-                              <Avatar className="size-6">
-                                <AvatarFallback className={cn("text-[11px]", avatarTone(task.assignedToName))}>{initials(task.assignedToName)}</AvatarFallback>
-                              </Avatar>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2 border-t border-line/60 pt-2" onClick={(e) => e.stopPropagation()}>
-                            {prevCol ? (
-                              <button
-                                type="button"
-                                disabled={pending}
-                                onClick={() => moveTaskTo(task, prevCol.status)}
-                                aria-label={`Move back to ${prevCol.label}`}
-                                title={`Move back to ${prevCol.label}`}
-                                className="inline-flex size-7 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-40"
-                              >
-                                <ChevronLeft className="size-4" />
-                              </button>
-                            ) : (
-                              <span />
-                            )}
-                            {nextCol ? (
-                              <button
-                                type="button"
-                                disabled={pending}
-                                onClick={() => moveTaskTo(task, nextCol.status)}
-                                className="inline-flex h-7 items-center gap-1 rounded-md bg-blue-50 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-40 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-950/70"
-                              >
-                                {nextCol.label}
-                                <ChevronRight className="size-3.5" aria-hidden="true" />
-                              </button>
-                            ) : (
-                              <span className="inline-flex h-7 items-center gap-1 text-xs font-medium text-success">
-                                <CheckCircle2 className="size-3.5" aria-hidden="true" />
-                                Completed
-                              </span>
-                            )}
-                          </div>
-                        </article>
-                      );
-                    })}
-
-                  {!loading && col.status === "VERIFIED_COMPLETED" && colTasks.length > DONE_LANE_LIMIT && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAllDone((v) => !v)}
-                      className="h-8 rounded-md text-xs font-medium text-ink-muted hover:bg-control hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
-                    >
-                      {showAllDone ? "Show fewer" : `Show all ${colTasks.length} done`}
-                    </button>
-                  )}
-
-                  {!loading && colTasks.length === 0 && (
-                    <div
-                      className={cn(
-                        "flex flex-col items-center gap-1.5 rounded-lg border border-dashed py-8 text-center text-xs",
-                        isDropTarget ? "border-blue-400 text-blue-700 dark:text-blue-300" : "border-line text-ink-faint"
-                      )}
-                    >
-                      <Circle className="size-5 opacity-60" aria-hidden="true" />
-                      {isDropTarget ? `Drop to move to ${col.label}` : "No tasks here"}
-                      {!isDropTarget && <span className="text-[11px]">Drag a card here</span>}
-                    </div>
-                  )}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+        {boardLayout === "people" ? swimlaneBoard : laneBoard}
       </div>
     </div>
   );

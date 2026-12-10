@@ -59,7 +59,7 @@ async function handleGET(_req: Request, context: TaskContext, actor: Actor) {
  * Who may run each mutation, from the signed-in user's page permissions. The
  * client-supplied role is only a label; it never grants anything.
  */
-const SUPERVISOR_MUTATIONS = new Set(["SUPERVISOR_VERIFY", "SUPERVISOR_REJECT", "VERIFY_BLOCKER", "GOVERNANCE_EDIT"]);
+const SUPERVISOR_MUTATIONS = new Set(["SUPERVISOR_VERIFY", "SUPERVISOR_REJECT", "VERIFY_BLOCKER", "GOVERNANCE_EDIT", "REASSIGN"]);
 
 function mutationAllowed(actor: Actor, mutationType: string): boolean {
   if (SUPERVISOR_MUTATIONS.has(mutationType)) return can(actor, connectPaths.tasks, "approve");
@@ -571,9 +571,53 @@ async function handlePATCH(req: Request, context: TaskContext, actor: Actor) {
 
       const reason = String(body.reason || "Administrative adjustment").trim();
       const newDeadline = body.deadline ? new Date(body.deadline).toISOString() : null;
-      const newAssignedToName = body.assignedToName ? String(body.assignedToName).trim() : null;
       const newPriority = body.priority ? (String(body.priority).toUpperCase() as TaskPriority) : null;
       const cancelTask = Boolean(body.cancelTask);
+
+      // Reassignment changes the owner's id, name and designation together, so the task really
+      // moves to the new person (their list, permissions, notifications), not just its label.
+      // Prefer assignedToId; a name alone is accepted only when it matches exactly one employee.
+      let newAssignee: { id: string; name: string; designation: string } | null = null;
+      const requestedId = body.assignedToId ? String(body.assignedToId).trim() : "";
+      const requestedName = body.assignedToName ? String(body.assignedToName).trim() : "";
+      if (requestedId || requestedName) {
+        const empRes = requestedId
+          ? await pool.query(
+              `SELECT id, name, COALESCE(designation, 'Staff Member') AS designation FROM employees WHERE id::text = $1 LIMIT 1`,
+              [requestedId]
+            )
+          : await pool.query(
+              `SELECT id, name, COALESCE(designation, 'Staff Member') AS designation FROM employees WHERE lower(name) = lower($1) LIMIT 2`,
+              [requestedName]
+            );
+        const unchanged = requestedId
+          ? requestedId === String(current.assigned_to_id)
+          : requestedName.toLowerCase() === String(current.assigned_to_name).toLowerCase();
+        if (!unchanged) {
+          if (empRes.rows.length !== 1) {
+            return NextResponse.json(
+              {
+                success: false,
+                error:
+                  empRes.rows.length === 0
+                    ? "That person is not in the employee directory. Pick someone from the list."
+                    : "More than one employee has that name. Pick the person from the list.",
+              },
+              { status: 400 }
+            );
+          }
+          const emp = empRes.rows[0];
+          if (String(emp.id) !== String(current.assigned_to_id)) {
+            newAssignee = { id: String(emp.id), name: String(emp.name), designation: String(emp.designation) };
+          }
+        }
+      }
+      const newAssignedToName = newAssignee?.name ?? null;
+      const nextCollaborators = newAssignee
+        ? (Array.isArray(current.collaborators) ? current.collaborators : []).filter(
+            (c: { id?: string }) => String(c?.id) !== newAssignee.id
+          )
+        : null;
 
       if (newDeadline && newDeadline !== new Date(current.deadline).toISOString()) {
         await pool.query(
@@ -597,7 +641,7 @@ async function handlePATCH(req: Request, context: TaskContext, actor: Actor) {
         );
       }
 
-      if (newAssignedToName && newAssignedToName !== current.assigned_to_name) {
+      if (newAssignee) {
         await pool.query(
           `
           INSERT INTO connect_task_audit_logs (
@@ -648,17 +692,124 @@ async function handlePATCH(req: Request, context: TaskContext, actor: Actor) {
           assigned_to_name = COALESCE($2, assigned_to_name),
           priority = COALESCE($3, priority),
           status = CASE WHEN $4 THEN 'CANCELLED' ELSE status END,
+          assigned_to_id = COALESCE($6, assigned_to_id),
+          assigned_to_designation = COALESCE($7, assigned_to_designation),
+          collaborators = COALESCE($8::jsonb, collaborators),
           updated_at = NOW()
         WHERE id = $5
         RETURNING *
         `,
-        [newDeadline, newAssignedToName, newPriority, cancelTask, current.id]
+        [
+          newDeadline,
+          newAssignedToName,
+          newPriority,
+          cancelTask,
+          current.id,
+          newAssignee?.id ?? null,
+          newAssignee?.designation ?? null,
+          nextCollaborators ? JSON.stringify(nextCollaborators) : null,
+        ]
       );
+
+      if (newAssignee) {
+        try {
+          await broadcastToUsers(await taskPartyUserIds(updatedRes.rows[0]), "new-message", {
+            id: randomUUID(),
+            conversationId: "task-alerts",
+            senderId: actorId,
+            senderName: actorName,
+            content: `Task Reassigned: [${current.task_code}] ${current.title} — now with ${newAssignee.name}`,
+            createdAt: new Date().toISOString(),
+          });
+        } catch {
+          // Ignore offline Pusher errors
+        }
+      }
 
       return NextResponse.json({
         success: true,
         task: mapTaskRow(updatedRes.rows[0]),
       });
+    }
+
+    // 8. Reassign (Kanban "By person": drag a card into someone else's row). The new owner is
+    // looked up in the employee directory; the client only sends the id. Audited + notified.
+    if (mutationType === "REASSIGN") {
+      const newAssigneeId = String(body.assignedToId || "").trim();
+      if (!newAssigneeId) {
+        return NextResponse.json({ success: false, error: "Choose who to reassign the task to." }, { status: 400 });
+      }
+      const empRes = await pool.query(
+        `SELECT id, name, COALESCE(designation, 'Staff Member') AS designation FROM employees WHERE id::text = $1 LIMIT 1`,
+        [newAssigneeId]
+      );
+      const emp = empRes.rows[0];
+      if (!emp) {
+        return NextResponse.json({ success: false, error: "That person is not in the employee directory." }, { status: 404 });
+      }
+      if (String(emp.id) === String(current.assigned_to_id)) {
+        return NextResponse.json({ success: true, task: mapTaskRow(current) });
+      }
+
+      // The new owner no longer needs to be listed as a collaborator.
+      const collaborators = (Array.isArray(current.collaborators) ? current.collaborators : []).filter(
+        (c: { id?: string }) => String(c?.id) !== String(emp.id)
+      );
+      const reason = String(body.reason || "Reassigned on Kanban Flow").trim().slice(0, 500);
+
+      const updatedRes = await pool.query(
+        `
+        UPDATE connect_tasks
+        SET assigned_to_id = $1, assigned_to_name = $2, assigned_to_designation = $3, collaborators = $4::jsonb, updated_at = NOW()
+        WHERE id = $5
+        RETURNING *
+        `,
+        [String(emp.id), String(emp.name), String(emp.designation), JSON.stringify(collaborators), current.id]
+      );
+
+      await pool.query(
+        `
+        INSERT INTO connect_task_audit_logs (
+          id, task_id, task_code, actor_id, actor_name, actor_role,
+          audit_action, field_changed, old_value, new_value, reason
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'ASSIGNMENT_CHANGE', 'assigned_to', $7, $8, $9)
+        `,
+        [randomUUID(), current.id, current.task_code, actorId, actorName, actorRole, current.assigned_to_name, String(emp.name), reason]
+      );
+      await pool.query(
+        `
+        INSERT INTO connect_task_logs (
+          id, task_id, actor_id, actor_name, actor_role, action_type,
+          previous_status, new_status, progress_percent, remarks
+        ) VALUES ($1, $2, $3, $4, $5, 'REASSIGNED', $6, $6, $7, $8)
+        `,
+        [
+          randomUUID(),
+          current.id,
+          actorId,
+          actorName,
+          actorRole,
+          current.status,
+          Number(current.progress_percent) || 0,
+          `Reassigned from ${current.assigned_to_name} to ${emp.name}`,
+        ]
+      );
+
+      try {
+        const updatedRow = updatedRes.rows[0];
+        await broadcastToUsers(await taskPartyUserIds(updatedRow), "new-message", {
+          id: randomUUID(),
+          conversationId: "task-alerts",
+          senderId: actorId,
+          senderName: actorName,
+          content: `Task Reassigned: [${current.task_code}] ${current.title} — now with ${emp.name}`,
+          createdAt: new Date().toISOString(),
+        });
+      } catch {
+        // Ignore offline Pusher errors
+      }
+
+      return NextResponse.json({ success: true, task: mapTaskRow(updatedRes.rows[0]) });
     }
 
     return NextResponse.json({ success: false, error: "Unsupported mutationType" }, { status: 400 });

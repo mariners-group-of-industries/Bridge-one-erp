@@ -17,7 +17,8 @@ import {
   COMPANIES,
   DEPARTMENTS,
   PROJECTS_BY_COMPANY,
-  STAFF_DIRECTORY,
+  staffPlaceholder,
+  useStaffDirectory,
   TaskModuleHeader,
   InteractiveEmployeeTaskCard,
   StatusBadge,
@@ -102,7 +103,8 @@ export function useTasksPortalData(queryParams = "") {
  */
 export function MyDashboardView() {
   const { data, isLoading, fetchAll, activeRole, setActiveRole } = useTasksPortalData();
-  const [selectedStaff, setSelectedStaff] = useState<string>("Adv. Rafiqul Islam");
+  const staffDir = useStaffDirectory();
+  const [selectedStaff, setSelectedStaff] = useState<string>("All");
 
   const tasks = data?.tasks || [];
   const myTasks = tasks.filter(
@@ -140,12 +142,12 @@ export function MyDashboardView() {
             onChange={(e) => setSelectedStaff(e.target.value)}
             className="h-8 rounded border border-line bg-control/50 px-2.5 text-xs font-semibold text-ink"
           >
-            {STAFF_DIRECTORY.map((emp) => (
+            <option value="All">All Employees (Combined View)</option>
+            {staffDir.staff.map((emp) => (
               <option key={emp.id} value={emp.name}>
-                {emp.name} — {emp.designation} ({emp.company} · {emp.department})
+                {emp.name} — {emp.designation} ({emp.company ? `${emp.company} · ` : ""}{emp.department})
               </option>
             ))}
-            <option value="All">All Employees (Combined View)</option>
           </select>
         </div>
 
@@ -280,10 +282,11 @@ export function AssignTaskView() {
   const [projectName, setProjectName] = useState("Mariners Fleet & Logistics");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [assignedToName, setAssignedToName] = useState("Adv. Rafiqul Islam");
-  const [collaboratorNames, setCollaboratorNames] = useState<string[]>(["Nusrat Jahan"]);
+  const staffDir = useStaffDirectory();
+  const [assignedToName, setAssignedToName] = useState("");
+  const [collaboratorNames, setCollaboratorNames] = useState<string[]>([]);
   const [assignedByName, setAssignedByName] = useState("Managing Director");
-  const [reportingToName, setReportingToName] = useState("Barrister Kamal Hossain (Head of Legal)");
+  const [reportingToName, setReportingToName] = useState("");
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 16));
   const [deadline, setDeadline] = useState(() => {
     const d = new Date(Date.now() + 6 * 3600 * 1000);
@@ -306,11 +309,12 @@ export function AssignTaskView() {
 
   const handleAssigneeChange = (name: string) => {
     setAssignedToName(name);
-    const found = STAFF_DIRECTORY.find((s) => s.name === name);
+    const found = staffDir.staff.find((s) => s.name === name);
     if (found) {
       setDepartment(found.department);
-      setReportingToName(found.supervisor);
+      if (found.supervisor) setReportingToName(found.supervisor);
     }
+    setCollaboratorNames((prev) => prev.filter((n) => n !== name));
   };
 
   const toggleCollaborator = (name: string) => {
@@ -327,9 +331,8 @@ export function AssignTaskView() {
     setDescription(
       "Draft commercial plot allotment agreement with stamp duty schedule, power of attorney clause, and bank mortgage NOC verification."
     );
-    setAssignedToName("Adv. Rafiqul Islam");
+    // Assignee / reporting line stay as chosen: the sample only fills the task text.
     setAssignedByName("Managing Director");
-    setReportingToName("Barrister Kamal Hossain (Head of Legal)");
     setPriority("HIGH");
     setVerificationRequired(true);
     setRecurringType("ONE_TIME");
@@ -342,10 +345,15 @@ export function AssignTaskView() {
     setErrorMsg(null);
     setCreatedTask(null);
 
-    const empObj = STAFF_DIRECTORY.find((s) => s.name === assignedToName);
-    const collabObjects = collaboratorNames.map((name) => {
-      const c = STAFF_DIRECTORY.find((s) => s.name === name);
-      return { id: c?.id || name, name, department: c?.department || "General" };
+    const empObj = staffDir.staff.find((s) => s.name === assignedToName);
+    if (!empObj) {
+      setErrorMsg("Choose the responsible employee from the list.");
+      setIsSubmitting(false);
+      return;
+    }
+    const collabObjects = collaboratorNames.flatMap((name) => {
+      const c = staffDir.staff.find((s) => s.name === name);
+      return c ? [{ id: c.id, name: c.name, department: c.department }] : [];
     });
 
     try {
@@ -359,9 +367,9 @@ export function AssignTaskView() {
           projectName,
           title,
           description,
-          assignedToId: empObj?.id || "emp-assigned",
-          assignedToName,
-          assignedToDesignation: empObj?.designation || "Executive",
+          assignedToId: empObj.id,
+          assignedToName: empObj.name,
+          assignedToDesignation: empObj.designation,
           collaborators: collabObjects,
           assignedByName,
           assignedByRole: activeRole,
@@ -577,14 +585,20 @@ export function AssignTaskView() {
               name="assignedToName"
               value={assignedToName}
               onChange={(e) => handleAssigneeChange(e.target.value)}
-              className="w-full h-9 rounded-md border border-line bg-control/40 px-3 text-xs font-semibold text-ink"
+              required
+              disabled={staffDir.loading}
+              className="w-full h-9 rounded-md border border-line bg-control/40 px-3 text-xs font-semibold text-ink disabled:opacity-60"
             >
-              {STAFF_DIRECTORY.map((emp) => (
+              <option value="" disabled>
+                {staffPlaceholder(staffDir)}
+              </option>
+              {staffDir.staff.map((emp) => (
                 <option key={emp.id} value={emp.name}>
-                  {emp.name} ({emp.department} · {emp.company})
+                  {emp.name} ({emp.department}{emp.company ? ` · ${emp.company}` : ""})
                 </option>
               ))}
             </select>
+            {staffDir.error && <p className="mt-1 text-[11px] text-danger">{staffDir.error} Refresh the page to try again.</p>}
           </div>
 
           <div>
@@ -623,8 +637,13 @@ export function AssignTaskView() {
           <legend className="text-xs font-bold text-ink">
             Supporting Collaborator Staff (Optional — Primary accountability remains with Assigned Employee)
           </legend>
+          <p className="text-[11px] text-ink-muted">
+            {assignedToName ? `Showing colleagues in ${department}.` : "Choose the responsible employee first to see their colleagues."}
+          </p>
           <div className="flex flex-wrap gap-2">
-            {STAFF_DIRECTORY.filter((s) => s.name !== assignedToName).map((emp) => {
+            {staffDir.staff.filter(
+              (s) => s.name !== assignedToName && (collaboratorNames.includes(s.name) || (!!assignedToName && s.department === department))
+            ).map((emp) => {
               const checked = collaboratorNames.includes(emp.name);
               return (
                 <label
@@ -857,6 +876,7 @@ export function AssignTaskView() {
  */
 export function MyTasksView() {
   const { data, isLoading, fetchAll, activeRole, setActiveRole } = useTasksPortalData();
+  const staffDir = useStaffDirectory();
   const [selectedEmployee, setSelectedEmployee] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
 
@@ -895,7 +915,7 @@ export function MyTasksView() {
             className="h-8 rounded border border-line bg-control/40 px-2.5 text-xs font-semibold text-ink"
           >
             <option value="All">All Staff Members ({data?.tasks?.length || 0})</option>
-            {STAFF_DIRECTORY.map((emp) => (
+            {staffDir.staff.map((emp) => (
               <option key={emp.id} value={emp.name}>
                 {emp.name} ({emp.department})
               </option>
@@ -1168,7 +1188,11 @@ export function AllTasksView() {
 
   // Governance Edit Modal (tracks Deadline Change, Assignment Change, Task Cancel in Audit History)
   const [editingTask, setEditingTask] = useState<ConnectTaskRecord | null>(null);
+  /** Employee id of the chosen owner (real directory, not the demo staff list). */
   const [editAssignee, setEditAssignee] = useState("");
+  const staffDir = useStaffDirectory();
+  const directory = staffDir.loading ? null : staffDir.staff;
+  const directoryError = staffDir.error ? `${staffDir.error} Reassignment is unavailable right now.` : null;
   const [editDeadline, setEditDeadline] = useState("");
   const [editReason, setEditReason] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
@@ -1193,7 +1217,7 @@ export function AllTasksView() {
 
   const openGovernanceModal = (task: ConnectTaskRecord) => {
     setEditingTask(task);
-    setEditAssignee(task.assignedToName);
+    setEditAssignee(task.assignedToId);
     setEditDeadline(new Date(task.deadline).toISOString().slice(0, 16));
     setEditReason("");
     setEditError(null);
@@ -1212,7 +1236,7 @@ export function AllTasksView() {
           mutationType: "GOVERNANCE_EDIT",
           actorName: activeRole,
           actorRole: activeRole,
-          assignedToName: editAssignee,
+          assignedToId: editAssignee,
           deadline: editDeadline,
           cancelTask,
           reason: editReason || "Administrative governance update",
@@ -1349,14 +1373,28 @@ export function AllTasksView() {
               <select
                 value={editAssignee}
                 onChange={(e) => setEditAssignee(e.target.value)}
-                className="w-full h-8 rounded border border-line bg-control/40 px-2 text-ink font-semibold"
+                disabled={!directory}
+                aria-describedby={directoryError ? "gov-directory-error" : undefined}
+                className="w-full h-8 rounded border border-line bg-control/40 px-2 text-ink font-semibold disabled:opacity-60"
               >
-                {STAFF_DIRECTORY.map((s) => (
-                  <option key={s.id} value={s.name}>
+                {/* Current owner first, so the select is never blank while the list loads or if they left the directory */}
+                {!directory?.some((s) => s.id === editingTask.assignedToId) && (
+                  <option value={editingTask.assignedToId}>
+                    {editingTask.assignedToName}
+                    {directory ? " (current)" : " — loading staff…"}
+                  </option>
+                )}
+                {(directory ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>
                     {s.name} ({s.department})
                   </option>
                 ))}
               </select>
+              {directoryError && (
+                <p id="gov-directory-error" className="mt-1 text-[11px] text-danger">
+                  {directoryError}
+                </p>
+              )}
             </div>
             <div>
               <label className="block font-bold text-ink mb-1">Modify Official Deadline</label>
@@ -1493,9 +1531,10 @@ export function DailyWorkReportView() {
   const { data, isLoading, fetchAll, activeRole, setActiveRole } = useTasksPortalData();
   const formId = useId();
 
-  const [employeeName, setEmployeeName] = useState("Adv. Rafiqul Islam");
-  const [companyName, setCompanyName] = useState("Mariners");
-  const [department, setDepartment] = useState("Legal");
+  const staffDir = useStaffDirectory();
+  const [employeeName, setEmployeeName] = useState("");
+  const [companyName, setCompanyName] = useState("");
+  const [department, setDepartment] = useState("");
   const [hoursLogged, setHoursLogged] = useState("8.5");
   const [tasksWorkedCount, setTasksWorkedCount] = useState("2");
   const [tasksCompletedCount, setTasksCompletedCount] = useState("1");
@@ -1509,7 +1548,7 @@ export function DailyWorkReportView() {
 
   const handleStaffSelect = (name: string) => {
     setEmployeeName(name);
-    const emp = STAFF_DIRECTORY.find((s) => s.name === name);
+    const emp = staffDir.staff.find((s) => s.name === name);
     if (emp) {
       setCompanyName(emp.company);
       setDepartment(emp.department);
@@ -1520,7 +1559,11 @@ export function DailyWorkReportView() {
     e.preventDefault();
     setIsSubmitting(true);
     setSubmittedBanner(false);
-    const emp = STAFF_DIRECTORY.find((s) => s.name === employeeName);
+    const emp = staffDir.staff.find((s) => s.name === employeeName);
+    if (!emp) {
+      setIsSubmitting(false);
+      return; // the required select blocks this; guard anyway
+    }
     try {
       const res = await fetch(`/api/connect/tasks`, {
         method: "POST",
@@ -1599,14 +1642,20 @@ export function DailyWorkReportView() {
               id={`${formId}-emp`}
               value={employeeName}
               onChange={(e) => handleStaffSelect(e.target.value)}
-              className="w-full h-8 rounded border border-line bg-control/40 px-2 font-semibold text-ink"
+              required
+              disabled={staffDir.loading}
+              className="w-full h-8 rounded border border-line bg-control/40 px-2 font-semibold text-ink disabled:opacity-60"
             >
-              {STAFF_DIRECTORY.map((s) => (
+              <option value="" disabled>
+                {staffPlaceholder(staffDir)}
+              </option>
+              {staffDir.staff.map((s) => (
                 <option key={s.id} value={s.name}>
-                  {s.name} ({s.company} · {s.department})
+                  {s.name} ({s.company ? `${s.company} · ` : ""}{s.department})
                 </option>
               ))}
             </select>
+            {staffDir.error && <p className="mt-1 text-[11px] text-danger">{staffDir.error} Refresh the page to try again.</p>}
           </div>
           <div>
             <label htmlFor={`${formId}-hrs`} className="block font-bold text-ink mb-1">

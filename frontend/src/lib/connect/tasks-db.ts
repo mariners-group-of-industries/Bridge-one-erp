@@ -379,6 +379,11 @@ export async function ensureTasksSchema(): Promise<void> {
     );
   `);
 
+  // Kanban Flow WIP limits per lane (e.g. {"IN_PROGRESS":10}); shared by the whole team.
+  await pool.query(
+    `ALTER TABLE connect_task_settings ADD COLUMN IF NOT EXISTS kanban_wip_limits JSONB NOT NULL DEFAULT '{"IN_PROGRESS":10,"BLOCKED":5}'::jsonb;`
+  );
+
   // Ensure settings row exists
   await pool.query(`
     INSERT INTO connect_task_settings (id)
