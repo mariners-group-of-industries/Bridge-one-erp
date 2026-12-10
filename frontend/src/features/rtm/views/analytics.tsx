@@ -16,8 +16,23 @@ import { money, qty, rtmApi, today, type TerritoryFilters } from "../services/rt
 import { rtmOfficeId } from "../services/rtm-office";
 import { RtmPage, options } from "../components/kit";
 import { EMPTY_TERRITORY, OutletPicker, TerritoryFields, nodeOf, useListExport, type TerritoryValue } from "../components/sales-filters";
+import { ChannelOrderDeliveryReport } from "./channel-order-delivery";
+import { DateWiseSalesReport } from "./date-wise-sales";
 import { DeliveryReport } from "./delivery-report";
+import { ItemTargetReport } from "./item-target";
+import { PrimarySecondaryReport } from "./primary-secondary";
+import { RtmSummaryReport } from "./rtm-summary";
+import { SrMonthlyReport } from "./sr-monthly";
+import { SrPerformanceReport } from "./sr-performance";
 import { GeoSalesReport } from "./geo-sales";
+import { ItemOrderDeliveryReport } from "./item-order-delivery";
+import { RouteTargetDeliveryReport } from "./route-target-delivery";
+import { TargetAchievementReport } from "./target-achievement";
+import { DivisionWiseReport } from "./division-wise";
+import { ItemCategorySalesReport } from "./item-category-sales";
+import { ItemOrderStatusReport } from "./item-order-status";
+import { RankingReport } from "./ranking";
+import { RouteCollectionReport } from "./route-collection";
 
 /**
  * RTM Sales Reports (as on Managerium's RTM Sales Analytics): the Report Type on top,
@@ -28,14 +43,30 @@ import { GeoSalesReport } from "./geo-sales";
  */
 
 const REPORT_TYPES = [
+  { value: "CHANNEL_ORDER_DELIVERY", label: "Channel Wise Order Vs Delivery Report" },
+  { value: "DATE_WISE", label: "Date Wise Sales Report" },
   { value: "DELIVERY_REPORT", label: "Delivery Report" },
   { value: "DISTRIBUTOR_STOCK", label: "Distributor Stock Report" },
+  { value: "DISTRIBUTOR_TARGET", label: "Distributor Target VS Achievement" },
   { value: "DISTRIBUTOR", label: "Distributor Wise Sales" },
+  { value: "DIVISION_WISE", label: "Division Wise Report" },
+  { value: "EMPLOYEE_TARGET", label: "Employee Target VS Achievement" },
   { value: "GEO", label: "GEO Achievement" },
   { value: "GEO_SALES", label: "GEO Sales Report" },
+  { value: "ITEM_CATEGORY_SALES", label: "Item Category Wise Sales" },
+  { value: "ITEM_ORDER_DELIVERY", label: "Item Wise Order & Delivery Report" },
+  { value: "ITEM_ORDER_STATUS", label: "Item Wise Order Status Report" },
   { value: "ITEM", label: "Item Wise Sales" },
+  { value: "ITEM_TARGET", label: "Item Wise Target & Achievement Report" },
   { value: "OUTLET_REPORT", label: "Outlet Report" },
   { value: "OUTLET", label: "Outlet Wise Sales" },
+  { value: "PRIMARY_SECONDARY", label: "Primary Vs Secondary Report" },
+  { value: "RANKING", label: "Ranking Report" },
+  { value: "ROUTE_COLLECTION", label: "Route Wise Collection" },
+  { value: "ROUTE_TARGET", label: "Route Wise Target & Delivery Report" },
+  { value: "RTM_SUMMARY", label: "RTM Summary Report" },
+  { value: "SR_PERFORMANCE", label: "SR Performance Daily Report" },
+  { value: "SR_MONTHLY", label: "SR Performance Monthly Report" },
   { value: "SR", label: "SR Wise Sales" },
 ] as const;
 type ReportType = (typeof REPORT_TYPES)[number]["value"];
@@ -86,6 +117,22 @@ function specsFor(type: ReportType, withCollection: boolean, geoLayers: string[]
     case "GEO_SALES":
     case "OUTLET_REPORT":
     case "DELIVERY_REPORT":
+    case "DATE_WISE":
+    case "ITEM_TARGET":
+    case "SR_PERFORMANCE":
+    case "SR_MONTHLY":
+    case "RTM_SUMMARY":
+    case "PRIMARY_SECONDARY":
+    case "CHANNEL_ORDER_DELIVERY":
+    case "EMPLOYEE_TARGET":
+    case "DISTRIBUTOR_TARGET":
+    case "ITEM_ORDER_DELIVERY":
+    case "ROUTE_TARGET":
+    case "DIVISION_WISE":
+    case "ITEM_CATEGORY_SALES":
+    case "ITEM_ORDER_STATUS":
+    case "RANKING":
+    case "ROUTE_COLLECTION":
       return []; // its own screen (./geo-sales)
     case "GEO":
       // One column per Sales Setup layer down to the Route (National, Region, Territory, Base Point, Route).
@@ -314,6 +361,95 @@ export function SalesAnalyticsView() {
     return (
       <RtmPage page={salesAnalytics} noOfficeFilter>
         <DeliveryReport key={officeId} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  // Date Wise Sales Report: area (optional), Year / Month, From – To, with the target summary.
+  if (draft.reportType === "DATE_WISE")
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <DateWiseSalesReport key={officeId} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  // Item Wise Target & Achievement Report: area (optional), Target Basis, Year / Month, From – To.
+  if (draft.reportType === "ITEM_TARGET")
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <ItemTargetReport key={officeId} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  // SR Performance Daily Report: area (optional) and one Date.
+  if (draft.reportType === "SR_PERFORMANCE")
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <SrPerformanceReport key={officeId} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  // SR Performance Monthly Report: area (optional), Year / Month, From – To.
+  if (draft.reportType === "SR_MONTHLY")
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <SrMonthlyReport key={officeId} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  // RTM Summary Report: area, Item and Distributor (optional), Year / Month, From – To.
+  if (draft.reportType === "RTM_SUMMARY")
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <RtmSummaryReport key={officeId} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  // Primary Vs Secondary Report: area (optional), Year / Month, From – To.
+  if (draft.reportType === "PRIMARY_SECONDARY")
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <PrimarySecondaryReport key={officeId} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  // Channel Wise Order Vs Delivery Report: area (optional), Year / Month, From – To.
+  if (draft.reportType === "CHANNEL_ORDER_DELIVERY")
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <ChannelOrderDeliveryReport key={officeId} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  // Employee / Distributor Target VS Achievement: area (optional), Year* / Month*, Employee or Distributor, Quantity Wise.
+  if (draft.reportType === "EMPLOYEE_TARGET" || draft.reportType === "DISTRIBUTOR_TARGET") {
+    const basis = draft.reportType === "EMPLOYEE_TARGET" ? "EMPLOYEE" : "DISTRIBUTOR";
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <TargetAchievementReport key={`${basis}-${officeId}`} basis={basis} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  }
+  // Item Wise Order & Delivery Report: area, Distributor, Item, Year / Month, From* – To*, Distributor Wise / Outlet Wise.
+  if (draft.reportType === "ITEM_ORDER_DELIVERY")
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <ItemOrderDeliveryReport key={officeId} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  // Route Wise Target & Delivery Report: area (optional), Year* / Month*.
+  if (draft.reportType === "ROUTE_TARGET")
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <RouteTargetDeliveryReport key={officeId} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  // Division Wise Report, Item Wise Order Status Report, Ranking Report and Route Wise Collection: their own filters and tables.
+  const ownScreen = { DIVISION_WISE: DivisionWiseReport, ITEM_ORDER_STATUS: ItemOrderStatusReport, RANKING: RankingReport, ROUTE_COLLECTION: RouteCollectionReport } as const;
+  if (draft.reportType in ownScreen) {
+    const Screen = ownScreen[draft.reportType as keyof typeof ownScreen];
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <Screen key={`${draft.reportType}-${officeId}`} officeId={officeId} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
+      </RtmPage>
+    );
+  }
+  // Item Category Wise Sales: picks the Office itself (kept on an office change).
+  if (draft.reportType === "ITEM_CATEGORY_SALES")
+    return (
+      <RtmPage page={salesAnalytics} noOfficeFilter>
+        <ItemCategorySalesReport officeId={officeId} offices={offices.data} onOffice={(id) => set({ officeId: id })} reportType={reportTypeField} territory={territory} canExport={!!can.export} />
       </RtmPage>
     );
   return (

@@ -284,20 +284,22 @@ async function geoAchievement(actor: Actor, f: z.infer<typeof reportSchema>): Pr
  */
 export async function rtmSalesReportOptions(actor: Actor) {
   const office = selectedOffice();
-  if (!office) return { customerGroups: [], distributors: [], items: [] };
+  if (!office) return { customerGroups: [], distributors: [], items: [], categories: [] };
   const units = await unitIds(actor);
-  const [distributors, items] = await Promise.all([
+  const [distributors, items, categories] = await Promise.all([
     db().customer.findMany({
       where: { businessUnitId: { in: units }, AND: [DISTRIBUTOR], officeId: office },
       select: { id: true, code: true, name: true, customerGroup: { select: { id: true, name: true } } },
       orderBy: { name: "asc" },
     }),
     db().item.findMany({ where: { businessUnitId: { in: units }, isActive: true }, select: { id: true, code: true, name: true, uom: true }, orderBy: { name: "asc" } }),
+    db().itemCategory.findMany({ where: { businessUnitId: { in: units } }, select: { id: true, name: true, level: true, parentId: true }, orderBy: [{ level: "asc" }, { name: "asc" }] }),
   ]);
   const groups = new Map(distributors.flatMap((d) => (d.customerGroup ? [[d.customerGroup.id, d.customerGroup] as const] : [])));
   return {
     customerGroups: [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)),
     distributors: distributors.map((d) => ({ id: d.id, code: d.code, name: d.name, customerGroupId: d.customerGroup?.id ?? null })),
     items,
+    categories,
   };
 }
