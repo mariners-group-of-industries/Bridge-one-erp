@@ -118,6 +118,23 @@ export function TerritoryFields({ value, onChange, territory, withSr = true, req
         // National, Division and Territory are required (or the Base Point, when the selects
         // start there); Route and Market narrow further.
         const isRequired = required && (kind === "above" || (startAtBase && kind === "basePoint"));
+        const placeholder = !open ? `Pick a ${shown[i - 1]?.name.toLowerCase()} first` : nodes.length ? (isRequired ? `Select ${layer.name.toLowerCase()}` : `All`) : `None here`;
+        // Base Point: a long list, so you can type to find one (name or code).
+        if (kind === "basePoint")
+          return (
+            <SearchSelect
+              key={layer.id}
+              label={layer.name}
+              className={selectClassName}
+              required={isRequired}
+              value={pickedOn(layer)}
+              disabled={!open}
+              placeholder={placeholder}
+              noun={layer.name.toLowerCase()}
+              onChange={(id) => pick(i, id)}
+              items={nodes}
+            />
+          );
         return (
           <SelectField
             key={layer.id}
@@ -128,7 +145,7 @@ export function TerritoryFields({ value, onChange, territory, withSr = true, req
             disabled={!open}
             title={open ? undefined : `Pick a ${shown[i - 1]?.name.toLowerCase()} first`}
             onChange={(e) => pick(i, e.target.value)}
-            options={options(nodes, (n) => n.name, (n) => n.id, !open ? `Pick a ${shown[i - 1]?.name.toLowerCase()} first` : nodes.length ? (isRequired ? `Select ${layer.name.toLowerCase()}` : `All`) : `None here`)}
+            options={options(nodes, (n) => n.name, (n) => n.id, placeholder)}
           />
         );
       })}
@@ -142,6 +159,81 @@ export function TerritoryFields({ value, onChange, territory, withSr = true, req
         />
       )}
     </>
+  );
+}
+
+/**
+ * A select you can type into (name or code), for long lists such as Base Points. The first
+ * entry, shown until you type, clears the pick and reads `placeholder` ("All", "Select …").
+ */
+export function SearchSelect({ label, value, onChange, items, placeholder, noun, required = false, disabled = false, className }: {
+  label: string;
+  value: string;
+  onChange: (id: string) => void;
+  items: readonly { id: string; code: string; name: string }[];
+  placeholder: string;
+  /** What is picked ("base point"), for the search and empty texts. */
+  noun: string;
+  required?: boolean;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const id = useId();
+  const picked = items.find((n) => n.id === value);
+  const q = query.trim().toLowerCase();
+  const matches = (q ? items.filter((n) => `${n.name} ${n.code}`.toLowerCase().includes(q)) : items).slice(0, PICKER_LIMIT);
+  const choose = (next: string) => {
+    onChange(next);
+    setOpen(false);
+    setQuery("");
+  };
+  return (
+    <div className={cn("flex flex-col gap-1", className)}>
+      <label htmlFor={id} className="text-xs font-semibold text-ink-muted">
+        {label}
+        {required && (
+          <span className="ml-0.5 text-danger" aria-hidden="true">
+            *
+          </span>
+        )}
+      </label>
+      <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery(""); }}>
+        <PopoverTrigger asChild>
+          <button id={id} type="button" disabled={disabled} title={disabled ? placeholder : undefined} className={cn(CONTROL, "flex h-8 items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:h-11")}>
+            <span className={cn("truncate", !picked && "text-ink-muted")}>{picked ? picked.name : placeholder}</span>
+            <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-faint" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0">
+          <Command shouldFilter={false}>
+            <CommandInput placeholder={`Search ${noun} name or code…`} value={query} onValueChange={setQuery} />
+            <CommandList>
+              <CommandEmpty>No {noun} found.</CommandEmpty>
+              <CommandGroup>
+                {!q && (
+                  <CommandItem value="__none" onSelect={() => choose("")}>
+                    <Check className={cn("size-3.5", !value ? "opacity-100" : "opacity-0")} />
+                    <span className="text-ink-muted">{placeholder}</span>
+                  </CommandItem>
+                )}
+                {matches.map((n) => (
+                  <CommandItem key={n.id} value={n.id} onSelect={() => choose(n.id)}>
+                    <Check className={cn("size-3.5 shrink-0", value === n.id ? "opacity-100" : "opacity-0")} />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-ink">{n.name}</span>
+                      <span className="truncate font-mono text-[11px] text-ink-faint">{n.code}</span>
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+              {matches.length === PICKER_LIMIT && <p className="px-2 py-1.5 text-[11px] text-ink-faint">Showing the first {PICKER_LIMIT}. Type to narrow.</p>}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
 

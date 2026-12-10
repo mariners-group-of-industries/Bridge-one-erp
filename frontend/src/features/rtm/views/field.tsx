@@ -264,7 +264,10 @@ function SrCalendarForm({
   const picked = nodeOf(shownArea);
   const under = new Set((territory?.salesForce ?? []).filter((s) => picked && s.nodeIds.includes(picked)).map((s) => s.id));
   const employees = srs.filter((s) => under.has(s.id) || (!creating && s.id === employeeId));
-  const routes = (territory?.routes ?? []).filter((r) => r.parentId === effectivePoint);
+  // The SR's own routes (Sales Setup: on the base point, or the routes they are placed on), in Sales Setup order (code).
+  const assigned = new Set(territory?.salesForce.find((s) => s.id === employeeId)?.nodeIds ?? []);
+  const atPoint = (territory?.routes ?? []).filter((r) => r.parentId === effectivePoint);
+  const routes = (atPoint.some((r) => assigned.has(r.id)) ? atPoint.filter((r) => assigned.has(r.id)) : atPoint).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
   const rowOf = (d: CalendarDay) => rows[d.day] ?? { dayType: d.dayType, routeNodeId: d.routeNodeId };
   const routeOfWeekday = (w: WeeklyRoute) => weekRoutes[w.weekday] ?? w.routeNodeId;
   const loaded = generated?.weekly ? weekly : calendar;
@@ -316,18 +319,23 @@ function SrCalendarForm({
     }
   }
 
-  const routeSelect = (label: string, value: string, onChange: (id: string) => void, savedName: string | null, disabled = false) => (
+  /** `taken`: routes already set on another weekday (Is Repeated), left out so each route is used once a week. */
+  const routeSelect = (label: string, value: string, onChange: (id: string) => void, savedName: string | null, disabled = false, taken: ReadonlySet<string> = new Set()) => (
     <select aria-label={label} value={disabled ? "" : value} disabled={disabled || !canSave} title={disabled ? "No route on a weekend, holiday or leave" : undefined} onChange={(e) => onChange(e.target.value)} className={cn(CONTROL, "h-8 w-full")}>
       <option value="">{disabled ? "—" : "Select Route"}</option>
       {/* A saved route that is no longer under this base point still shows. */}
       {value && !routes.some((r) => r.id === value) && <option value={value}>{savedName ?? "Saved route"}</option>}
-      {routes.map((r) => (
-        <option key={r.id} value={r.id}>
-          {r.name}
-        </option>
-      ))}
+      {routes
+        .filter((r) => r.id === value || !taken.has(r.id))
+        .map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.name}
+          </option>
+        ))}
     </select>
   );
+  /** Routes set on the other weekdays than `weekday`. */
+  const takenBesides = (weekday: string) => new Set(week.filter((w) => w.weekday !== weekday).map(routeOfWeekday).filter(Boolean));
 
   return (
     <div className="flex flex-col gap-3">
@@ -427,7 +435,7 @@ function SrCalendarForm({
                   <tr key={w.weekday}>
                     <td className="px-3 py-1.5 text-center tabular-nums">{w.index}</td>
                     <td className="px-3 py-1.5 text-center">{DAY_NAME(w.weekday)}</td>
-                    <td className="px-3 py-1">{routeSelect(`Route for every ${DAY_NAME(w.weekday)}`, routeOfWeekday(w), (id) => setWeekRoutes((cur) => ({ ...cur, [w.weekday]: id })), w.routeName)}</td>
+                    <td className="px-3 py-1">{routeSelect(`Route for every ${DAY_NAME(w.weekday)}`, routeOfWeekday(w), (id) => setWeekRoutes((cur) => ({ ...cur, [w.weekday]: id })), w.routeName, false, takenBesides(w.weekday))}</td>
                   </tr>
                 ))}
               </tbody>
