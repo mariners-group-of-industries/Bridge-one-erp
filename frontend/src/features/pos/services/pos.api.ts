@@ -22,6 +22,7 @@ export interface CatalogItem {
 }
 
 export interface SalePayload {
+  clientRef?: string;
   counterId: string;
   customerName?: string;
   customerMobile?: string;
@@ -36,7 +37,7 @@ export interface SalePayload {
   redeemOtp?: string;
   managerPin?: string;
   orderType?: import("../schemas/pos-orders.schema").PosOrderType;
-  lines: { itemId: string; qty: number; rate: number; discount: number }[];
+  lines: { itemId: string; qty: number; rate: number; discount: number; modifiers?: { groupId: string; optionId: string }[] }[];
 }
 
 export type QuotePayload = Omit<SalePayload, "paymentMethod" | "paidAmount">;
@@ -70,6 +71,18 @@ export const posApi = {
   reportOptions: () => apiRequest<PosReportOptions>("/api/pos/reports/options"),
   report: (q: { tab: PosReportTab; type: string; from: string; to: string; businessUnitId?: string; counterId?: string; viewBy?: string }) =>
     apiRequest<ReportResult>(`/api/pos/reports?${query(q)}`),
+  aiInsights: (q?: { businessUnitId?: string; q?: string }) =>
+    apiRequest<import("../server/pos-ai-bi.service").PosAiInsightsPayload>(`/api/pos/ai-insights?${query(q ?? {})}`),
+  wastages: (businessUnitId?: string) =>
+    apiRequest<import("../server/pos-inventory-smart.service").PosWastageDto[]>(`/api/pos/wastage?${query({ businessUnitId })}`),
+  recordWastage: (input: { counterId: string; itemId: string; qty: number; reason: string; note?: string }) =>
+    apiRequest<import("../server/pos-inventory-smart.service").PosWastageDto>("/api/pos/wastage", json("POST", input)),
+  paymentIntents: (businessUnitId?: string) =>
+    apiRequest<import("../server/pos-payment-gateway.service").PosPaymentIntentDto[]>(`/api/pos/terminal/payment-intent?${query({ businessUnitId })}`),
+  createPaymentIntent: (input: { counterId: string; provider: string; amount: number; reference?: string; saleId?: string; saleNumber?: string }) =>
+    apiRequest<import("../server/pos-payment-gateway.service").PosPaymentIntentDto>("/api/pos/terminal/payment-intent", json("POST", input)),
+  updatePaymentIntent: (input: { intentId: string; action: "CONFIRM" | "FAIL" | "REFUND"; providerTxnId?: string; fee?: number; note?: string }) =>
+    apiRequest<import("../server/pos-payment-gateway.service").PosPaymentIntentDto>("/api/pos/terminal/payment-intent", json("PATCH", input)),
 };
 
 export interface DeleteHistoryRow {

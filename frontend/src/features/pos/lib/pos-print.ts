@@ -1,4 +1,13 @@
-import { PAYMENT_LABELS, type PosSale } from "../schemas/pos.schema";
+import type { PosSale } from "../schemas/pos.schema";
+import { isSerialPrinterConnected, padCols, writeEscPosTicket } from "./pos-escpos";
+import { resolvePaymentSplits } from "./payment-splits";
+
+export {
+  connectThermalPrinter,
+  disconnectThermalPrinter,
+  isSerialPrintSupported,
+  isSerialPrinterConnected,
+} from "./pos-escpos";
 
 const escapeHtml = (value: string | null | undefined) =>
   String(value ?? "")
@@ -228,77 +237,173 @@ export interface ReceiptPrintOptions {
   binNumber?: string | null;
 }
 
-/** Prints an 80mm thermal customer bill/receipt (with optional NBR Mushak 6.3 header) for a completed POS sale. */
-export function printPosReceipt(sale: PosSale, options: ReceiptPrintOptions = {}): void {
-  const brand = options.brandName ?? "MARINOZZ";
-  const counterLabel = options.counterName || sale.counterName;
-  const footer = options.footer || "Thank you for dining at Marinozz! Please visit again.";
-  const payLabel = PAYMENT_LABELS[sale.paymentMethod] ?? sale.paymentMethod;
-  const splitRows =
-    sale.paymentSplits && sale.paymentSplits.length > 1
-      ? sale.paymentSplits
-          .map((sp) => `<tr><td>Paid (${escapeHtml(PAYMENT_LABELS[sp.method] ?? sp.method)})</td><td class="num">${money(sp.amount)}</td></tr>`)
-          .join("")
-      : `<tr><td>Paid (${escapeHtml(payLabel)})</td><td class="num">${money(sale.paidAmount)}</td></tr>`;
+/** Logo printed on top of the bill, by business unit name (files in /public/business-units). */
+const RECEIPT_LOGOS: Record<string, string> = {
+  marinozz: "/business-units/marinozz-group.png",
+  "marinozz group": "/business-units/marinozz-group.png",
+  "mariners group": "/business-units/mariners-group.png",
+  "mohs group": "/business-units/mohs-group.png",
+  mohs: "/business-units/mohs-group.png",
+};
 
-  const linesHtml = sale.lines
+/** "08-Dec-26" and "5:42 PM", in Bangladesh time. */
+function receiptDateTime(iso: string) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "2-digit", hour: "numeric", minute: "2-digit", hour12: true })
+      .formatToParts(new Date(iso))
+      .map((p) => [p.type, p.value]),
+  );
+  return { date: `${parts.day}-${parts.month}-${parts.year}`, time: `${parts.hour}:${parts.minute} ${String(parts.dayPeriod ?? "").toUpperCase()}` };
+}
+
+const RECEIPT_CSS = `
+  @page { size: 80mm auto; margin: 2mm 3mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 74mm; font-family: "Courier New", ui-monospace, Consolas, monospace; font-size: 11.5px; line-height: 1.3; color: #000; background: #fff; }
+  .c { text-align: center; }
+  .r { text-align: right; white-space: nowrap; }
+  .logo { display: block; margin: 0 auto 2px; max-width: 46mm; max-height: 16mm; object-fit: contain; filter: grayscale(1) contrast(1.4); }
+  .outlet { font-size: 14px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.15; }
+  .addr { font-size: 11px; white-space: pre-line; }
+  .dash { border-top: 1px dashed #000; margin: 5px 0; }
+  .dbl { border-top: 3px double #000; margin: 5px 0; }
+  .big { font-size: 15px; font-weight: 700; letter-spacing: 0.12em; line-height: 1.25; }
+  .big span { display: inline-block; min-width: 23mm; }
+  .row { display: flex; justify-content: space-between; gap: 6px; }
+  .status { text-align: right; padding-right: 14mm; margin: 1px 0 3px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 1px 0; vertical-align: top; font-weight: 400; }
+  th { text-align: left; padding: 3px 0; }
+  .q { width: 6mm; white-space: nowrap; }
+  .p { width: 15mm; text-align: right; white-space: nowrap; }
+  .t { width: 17mm; text-align: right; white-space: nowrap; }
+  .sum td { padding: 3px 0; font-size: 12.5px; }
+  .notes { margin-top: 4px; }
+  .notes div { padding-left: 2mm; }
+  .void { border: 2px solid #000; display: inline-block; padding: 1px 10px; font-weight: 700; letter-spacing: 0.1em; }
+`;
+
+/** Prints the 80mm customer bill for a completed POS sale, laid out like the restaurant's paid bill. */
+export function printPosReceipt(sale: PosSale, options: ReceiptPrintOptions = {}): void {
+  const outlet = sale.outlet;
+  const outletName = outlet?.name || options.brandName || options.counterName || sale.counterName;
+  const bin = outlet?.binNumber || options.binNumber;
+  const logo = RECEIPT_LOGOS[(outlet?.businessUnitName ?? options.brandName ?? "").trim().toLowerCase()];
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const { date, time } = receiptDateTime(sale.soldAt);
+  // QR-menu orders are "taken" by the guest's table, not by a waiter.
+  const waiter = sale.waiterName && !sale.waiterName.startsWith("QR guest") ? sale.waiterName : null;
+
+  // Ticket total = items at menu price; every discount (offers, line, bill) shows on its own row.
+  const ticketTotal = sale.lines.reduce((t, l) => t + l.qty * l.rate, 0);
+  const lineDiscounts = sale.lines.reduce((t, l) => t + l.discount, 0);
+  const discount = lineDiscounts + sale.discount;
+  const netTotal = sale.subtotal - sale.discount;
+  const otherPaid = sale.voucherAmount + sale.pointsAmount;
+
+  // What each method paid after change was handed back (sums to the amount due).
+  const payments = resolvePaymentSplits(sale.paymentSplits, sale.paymentMethod, sale.paidAmount, sale.amountDue).netSplits;
+  const PAY_NAMES: Record<string, string> = { CASH: "Cash", CARD: "Card", MFS: "MFS", VOUCHER: "Voucher", DUE: "Due" };
+  const totalPayment = payments.reduce((t, p) => t + p.amount, 0) + otherPaid;
+
+  const lineRows = sale.lines
     .map(
-      (l) => `
-      <tr>
-        <td>
-          <div class="item-name">${escapeHtml(l.itemName)}</div>
-          <div class="item-sub">${l.qty} × ${money(l.rate)}${l.discount > 0 ? ` (−${money(l.discount)})` : ""}</div>
-        </td>
-        <td class="num bold">${money(l.amount)}</td>
-      </tr>`,
+      (l) => `<tr><td class="q">-${l.qty}</td><td>${escapeHtml(l.itemName)}</td><td class="p">${money(l.rate)}</td><td class="t">${money(l.qty * l.rate)}-</td></tr>`,
     )
     .join("");
+  const sumRow = (label: string, value: string) => `<tr><td>${label}</td><td class="r">${value}</td></tr>`;
 
   const html = `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Receipt ${escapeHtml(sale.number)}</title>
-  <style>${BASE_THERMAL_CSS}</style>
+  <title>Bill ${escapeHtml(sale.number)}</title>
+  <style>${RECEIPT_CSS}</style>
 </head>
 <body>
-  <div class="center">
-    ${options.mushakEnabled ? `<div class="sub bold">TAX INVOICE · MUSHAK 6.3</div>` : ""}
-    <div class="brand">${escapeHtml(brand)}</div>
-    <div class="sub">${escapeHtml(counterLabel)}</div>
-    ${options.mushakEnabled && options.binNumber ? `<div class="sub">BIN: ${escapeHtml(options.binNumber)}</div>` : ""}
-    ${sale.status === "VOIDED" ? `<div class="badge">VOIDED</div>` : ""}
+  <div class="c">
+    ${logo ? `<img class="logo" src="${origin}${logo}" alt="" />` : ""}
+    <div class="outlet">${escapeHtml(outletName)}</div>
+    ${outlet?.address ? `<div class="addr">${escapeHtml(outlet.address)}</div>` : ""}
+    ${outlet?.phone ? `<div>Phone# ${escapeHtml(outlet.phone)}</div>` : ""}
+    ${bin ? `<div>BIN:-${escapeHtml(bin)}</div>` : ""}
+    ${options.mushakEnabled ? `<div>Mushak-6.3</div>` : ""}
   </div>
-  <div class="rule"></div>
-  <div class="meta"><span>Bill No:</span><span class="bold">${escapeHtml(sale.number)}</span></div>
-  <div class="meta"><span>Date:</span><span>${escapeHtml(formatDateTime(sale.soldAt))}</span></div>
-  <div class="meta"><span>Cashier:</span><span>${escapeHtml(sale.createdBy)}</span></div>
-  ${sale.tableRef ? `<div class="meta"><span>Table:</span><span class="bold">${escapeHtml(sale.tableRef)}</span></div>` : ""}
-  ${sale.customerName ? `<div class="meta"><span>Guest:</span><span>${escapeHtml(sale.customerName)}</span></div>` : ""}
-  ${sale.customerMobile ? `<div class="meta"><span>Mobile:</span><span>${escapeHtml(sale.customerMobile)}</span></div>` : ""}
-  <div class="rule"></div>
+  <div class="dash"></div>
+  ${sale.tableRef ? `<div class="big"><span>Table</span>:${escapeHtml(sale.tableRef)}</div>` : ""}
+  ${waiter ? `<div class="big"><span>Waiter</span>:${escapeHtml(waiter)}</div>` : ""}
+  <div class="status">${sale.status === "VOIDED" ? `<span class="void">VOIDED</span>` : "Paid Bill"}</div>
+  <div class="row"><span>Date:${date}</span><span>Time:${time}</span></div>
+  <div class="row"><span>Invoice No:${escapeHtml(sale.number)}</span><span>Number Of Guests:${sale.guestCount ?? 0}</span></div>
+  ${sale.customerName || sale.customerMobile ? `<div>Customer:${escapeHtml([sale.customerName, sale.customerMobile].filter(Boolean).join(", "))}</div>` : ""}
+  <div class="dash"></div>
   <table>
-    <thead>
-      <tr>
-        <th>Item</th>
-        <th class="num">Amount</th>
-      </tr>
-    </thead>
-    <tbody>${linesHtml}</tbody>
+    <tr><th colspan="2">Qty Item Name</th><th class="p">Price</th><th class="t">T.Price</th></tr>
   </table>
-  <div class="rule"></div>
-  <table class="totals">
-    <tr><td>Subtotal</td><td class="num">${money(sale.subtotal)}</td></tr>
-    ${sale.discount > 0 ? `<tr><td>Discount</td><td class="num">−${money(sale.discount)}</td></tr>` : ""}
-    ${sale.vatAmount > 0 ? `<tr><td>VAT (${sale.vatPercent}%)</td><td class="num">${money(sale.vatAmount)}</td></tr>` : ""}
-    <tr class="grand"><td>TOTAL (BDT)</td><td class="num">${money(sale.total)}</td></tr>
-    ${splitRows}
-    ${sale.changeAmount > 0 ? `<tr><td class="bold">Change</td><td class="num bold">${money(sale.changeAmount)}</td></tr>` : ""}
+  <div class="dash"></div>
+  <table>${lineRows}</table>
+  <div class="dash"></div>
+  <table class="sum">
+    ${sumRow("Ticket Total:", money(ticketTotal))}
   </table>
-  <div class="rule"></div>
-  <div class="footer">${escapeHtml(footer)}</div>
+  <div class="dash"></div>
+  <table class="sum">
+    ${discount > 0.004 ? sumRow("Discount:", `-${money(discount)}`) : ""}
+    ${sumRow("Net Total:", money(netTotal))}
+  </table>
+  <div class="dash"></div>
+  <table class="sum">
+    ${sale.vatAmount > 0 ? sumRow(`Vat-${sale.vatPercent.toFixed(2)}%:`, money(sale.vatAmount)) : ""}
+    ${sumRow("Gross Total:", money(sale.total))}
+  </table>
+  <div class="dbl"></div>
+  <div>Payments:</div>
+  <table class="sum">
+    ${payments.map((p) => sumRow(`-${PAY_NAMES[p.method] ?? p.method}:`, money(p.amount))).join("")}
+    ${sale.voucherAmount > 0 ? sumRow("-Voucher:", money(sale.voucherAmount)) : ""}
+    ${sale.pointsAmount > 0 ? sumRow("-Points:", money(sale.pointsAmount)) : ""}
+    ${sumRow("-TOTAL PAYMENT:", money(totalPayment))}
+    ${sumRow("-RETURNED AMOUNT:", money(sale.changeAmount))}
+  </table>
+  <div class="dbl"></div>
+  <div class="notes">
+    <span>Notes:</span>
+    <div>${escapeHtml(options.footer || "THANK YOU,COME AGAIN")}</div>
+    <div>In association with; MARINERS GROUP - IT</div>
+  </div>
 </body>
 </html>`;
+
+  if (isSerialPrinterConnected()) {
+    const escLines = [
+      `        ${outletName.toUpperCase()}`,
+      ...(outlet?.address ? [`  ${outlet.address}`] : []),
+      ...(bin ? [`  BIN: ${bin}`] : []),
+      ...(options.mushakEnabled ? [`  Mushak-6.3`] : []),
+      "------------------------------------------",
+      padCols(`Inv: ${sale.number}`, `${date} ${time}`),
+      ...(sale.tableRef ? [`Table: ${sale.tableRef}`] : []),
+      ...(sale.customerName || sale.customerMobile
+        ? [`Guest: ${[sale.customerName, sale.customerMobile].filter(Boolean).join(", ")}`]
+        : []),
+      "------------------------------------------",
+      ...sale.lines.map((l) => padCols(`${l.qty}x ${l.itemName}`, money(l.qty * l.rate))),
+      "------------------------------------------",
+      padCols("Net Total:", money(netTotal)),
+      ...(discount > 0.004 ? [padCols("Discount:", `-${money(discount)}`)] : []),
+      ...(sale.vatAmount > 0 ? [padCols(`VAT (${sale.vatPercent.toFixed(1)}%):`, money(sale.vatAmount))] : []),
+      padCols("GROSS TOTAL:", money(sale.total)),
+      "------------------------------------------",
+      ...payments.map((p) => padCols(PAY_NAMES[p.method] ?? p.method, money(p.amount))),
+      padCols("Change:", money(sale.changeAmount)),
+      "------------------------------------------",
+      options.footer || "THANK YOU, COME AGAIN",
+    ];
+    void writeEscPosTicket(escLines, payments.some((p) => p.method === "CASH")).then((ok) => {
+      if (!ok) printHtmlDocument(html);
+    });
+    return;
+  }
 
   printHtmlDocument(html);
 }
@@ -393,20 +498,40 @@ export interface KotPrintInput {
   counterName?: string;
   createdBy?: string;
   createdAt?: string;
-  lines: { itemName: string; qty: number; note?: string | null }[];
+  lines: { itemName: string; qty: number; note?: string | null; category?: string | null }[];
 }
 
-/** Prints an 80mm Kitchen Order Ticket (KOT) slip. */
+const BEVERAGE_CAT_RE = /\b(drink|drinks|beverage|beverages|coffee|juice|shake|smoothie|lemonade|tea|soda|lassi|mocktail|mojito|cold)\b/i;
+
+function kotStationOf(category: string | null | undefined): "BAR / BEVERAGE" | "KITCHEN" {
+  return BEVERAGE_CAT_RE.test(category ?? "") ? "BAR / BEVERAGE" : "KITCHEN";
+}
+
+/** Prints an 80mm Kitchen Order Ticket (KOT) slip grouped by Kitchen vs Bar/Beverage station. */
 export function printPosKot(ticket: KotPrintInput): void {
-  const rows = ticket.lines
-    .map(
-      (l) => `
+  const kitchenLines = ticket.lines.filter((l) => kotStationOf(l.category) === "KITCHEN");
+  const barLines = ticket.lines.filter((l) => kotStationOf(l.category) === "BAR / BEVERAGE");
+  const hasBoth = kitchenLines.length > 0 && barLines.length > 0;
+  const stationLabel = hasBoth ? "KITCHEN + BAR ORDER" : barLines.length > 0 ? "BAR / BEVERAGE ORDER" : "KITCHEN ORDER";
+
+  const renderGroup = (title: string | null, group: KotPrintInput["lines"]) => {
+    if (group.length === 0) return "";
+    const heading = title ? `<div class="badge" style="margin-top:6px;">${escapeHtml(title)}</div>` : "";
+    const itemsHtml = group
+      .map(
+        (l) => `
       <div class="kot-item">
         <div>${l.qty} × ${escapeHtml(l.itemName)}</div>
         ${l.note ? `<div class="kot-note">NOTE: ${escapeHtml(l.note)}</div>` : ""}
       </div>`,
-    )
-    .join("");
+      )
+      .join("");
+    return `${heading}${itemsHtml}`;
+  };
+
+  const rows = hasBoth
+    ? `${renderGroup("KITCHEN", kitchenLines)}${renderGroup("BAR / BEVERAGE", barLines)}`
+    : renderGroup(null, ticket.lines);
 
   const html = `<!doctype html>
 <html>
@@ -417,7 +542,7 @@ export function printPosKot(ticket: KotPrintInput): void {
 </head>
 <body>
   <div class="center">
-    <div class="brand">KITCHEN ORDER</div>
+    <div class="brand">${escapeHtml(stationLabel)}</div>
     <div class="sub">${escapeHtml(ticket.counterName ?? "Marinozz Kitchen")}</div>
   </div>
   <div class="kot-banner">
@@ -434,6 +559,28 @@ export function printPosKot(ticket: KotPrintInput): void {
   <div class="center sub">Total items: ${ticket.lines.reduce((t, l) => t + l.qty, 0)}</div>
 </body>
 </html>`;
+
+  if (isSerialPrinterConnected()) {
+    const escLines = [
+      `        ${stationLabel}`,
+      `   ${ticket.tableRef ? `TABLE ${ticket.tableRef}` : ticket.orderType}`,
+      padCols(`KOT: ${ticket.number}`, `Ord: ${ticket.orderNumber}`),
+      "------------------------------------------",
+      ...(hasBoth
+        ? [
+            "[KITCHEN]",
+            ...kitchenLines.flatMap((l) => [`${l.qty}x ${l.itemName}`, ...(l.note ? [`  NOTE: ${l.note}`] : [])]),
+            "[BAR / BEVERAGE]",
+            ...barLines.flatMap((l) => [`${l.qty}x ${l.itemName}`, ...(l.note ? [`  NOTE: ${l.note}`] : [])]),
+          ]
+        : ticket.lines.flatMap((l) => [`${l.qty}x ${l.itemName}`, ...(l.note ? [`  NOTE: ${l.note}`] : [])])),
+      "------------------------------------------",
+    ];
+    void writeEscPosTicket(escLines, false).then((ok) => {
+      if (!ok) printHtmlDocument(html);
+    });
+    return;
+  }
 
   printHtmlDocument(html);
 }

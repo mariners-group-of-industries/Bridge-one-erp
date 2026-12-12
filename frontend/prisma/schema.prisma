@@ -5362,12 +5362,138 @@ model PosSale {
   warehouse    Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   session      PosSession?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   lines        PosSaleLine[]
+  returns      PosSaleReturn[]
 
   @@unique([businessUnitId, number])
   @@index([businessUnitId, saleDate])
   @@index([counterId])
   @@index([sessionId])
   @@map("pos_sales")
+}
+
+/// A return of part of a completed POS bill (credit note). The bill itself never changes:
+/// the refund, stock and accounts reverse through this document.
+model PosSaleReturn {
+  id             String           @id @default(uuid()) @db.Uuid
+  businessUnitId String           @db.Uuid
+  counterId      String           @db.Uuid
+  saleId         String           @db.Uuid
+  /// Cash session the refund was paid from (drawer count).
+  sessionId      String?          @db.Uuid
+  number         String           @db.VarChar(30)
+  returnDate     DateTime         @db.Date
+  refundMethod   PosPaymentMethod
+  /// Share of the bill being returned: line amounts after discounts, VAT, and the refund the customer gets.
+  subtotal       Decimal          @db.Decimal(14, 2)
+  vatAmount      Decimal          @default(0) @db.Decimal(14, 2)
+  total          Decimal          @db.Decimal(14, 2)
+  refundAmount   Decimal          @db.Decimal(14, 2)
+  /// Cost of the goods put back on the shelf (reverses COGS); cooked food is not restocked.
+  restockCost    Decimal          @default(0) @db.Decimal(14, 2)
+  reason         String           @db.VarChar(300)
+  createdBy      String           @db.VarChar(150)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+
+  sale  PosSale             @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  lines PosSaleReturnLine[]
+
+  @@unique([businessUnitId, number])
+  @@index([saleId])
+  @@index([sessionId])
+  @@index([businessUnitId, returnDate])
+  @@map("pos_sale_returns")
+}
+
+model PosSaleReturnLine {
+  id         String  @id @default(uuid()) @db.Uuid
+  returnId   String  @db.Uuid
+  saleLineId String  @db.Uuid
+  itemId     String  @db.Uuid
+  qty        Decimal @db.Decimal(14, 3)
+  amount     Decimal @db.Decimal(14, 2)
+  restocked  Boolean @default(false)
+
+  return PosSaleReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+
+  @@index([returnId])
+  @@index([saleLineId])
+  @@map("pos_sale_return_lines")
+}
+
+/// A prepaid gift card / store credit sold or issued at the POS. The balance is a liability
+/// until it is spent; every change is a row in PosGiftCardTxn.
+model PosGiftCard {
+  id             String    @id @default(uuid()) @db.Uuid
+  businessUnitId String    @db.Uuid
+  code           String    @db.VarChar(30)
+  initialValue   Decimal   @db.Decimal(14, 2)
+  balance        Decimal   @db.Decimal(14, 2)
+  /// ACTIVE | BLOCKED
+  status         String    @default("ACTIVE") @db.VarChar(12)
+  customerName   String?   @db.VarChar(150)
+  customerMobile String?   @db.VarChar(30)
+  expiresOn      DateTime? @db.Date
+  createdBy      String    @db.VarChar(150)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  txns PosGiftCardTxn[]
+
+  @@unique([businessUnitId, code])
+  @@index([businessUnitId, customerMobile])
+  @@map("pos_gift_cards")
+}
+
+model PosGiftCardTxn {
+  id             String            @id @default(uuid()) @db.Uuid
+  businessUnitId String            @db.Uuid
+  cardId         String            @db.Uuid
+  counterId      String?           @db.Uuid
+  sessionId      String?           @db.Uuid
+  /// ISSUE (sold: money in) | REDEEM (spent on a bill) | RESTORE (bill voided) | REFUND (store credit for a return)
+  type           String            @db.VarChar(12)
+  /// Positive adds to the balance, negative spends it.
+  amount         Decimal           @db.Decimal(14, 2)
+  /// How an ISSUE was paid for.
+  paymentMethod  PosPaymentMethod?
+  saleId         String?           @db.Uuid
+  returnId       String?           @db.Uuid
+  reference      String?           @db.VarChar(60)
+  createdBy      String            @db.VarChar(150)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+
+  card PosGiftCard @relation(fields: [cardId], references: [id], onDelete: Restrict)
+
+  @@index([cardId])
+  @@index([saleId])
+  @@index([businessUnitId, type, createdAt])
+  @@index([sessionId])
+  @@map("pos_gift_card_txns")
+}
+
+/// A table booked for a guest at a time. The floor shows the table Reserved shortly before.
+model PosReservation {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessUnitId String   @db.Uuid
+  counterId      String?  @db.Uuid
+  /// POS setup TABLE record id and its name at booking time.
+  tableId        String?  @db.VarChar(64)
+  tableName      String?  @db.VarChar(100)
+  guestName      String   @db.VarChar(150)
+  mobile         String?  @db.VarChar(30)
+  guests         Int      @default(2)
+  reservedFor    DateTime @db.Timestamptz(3)
+  durationMin    Int      @default(90)
+  /// BOOKED | SEATED | CANCELLED | NO_SHOW
+  status         String   @default("BOOKED") @db.VarChar(12)
+  note           String?  @db.VarChar(300)
+  createdBy      String   @db.VarChar(150)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([businessUnitId, reservedFor])
+  @@index([businessUnitId, status])
+  @@map("pos_reservations")
 }
 
 model PosSaleLine {

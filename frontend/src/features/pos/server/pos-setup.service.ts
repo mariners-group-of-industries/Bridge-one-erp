@@ -3,6 +3,7 @@ import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
+import { hashManagerPin, isHashedPin } from "./manager-pin";
 
 /**
  * POS setup data that the setup screens edit as lists (discounts & offers, vouchers, points,
@@ -37,6 +38,13 @@ export const POS_SETUP_KINDS = [
   // World-class POS: dish recipes/food cost BOM & global terminal/Mushak/PIN config
   "RECIPE",
   "POS_CONFIG",
+  // Restaurant & Retail expansion: modifiers, combos, multi-outlet overrides, wastage, payment txns, guest feedback
+  "MODIFIER_GROUP",
+  "COMBO_MEAL",
+  "OUTLET_OVERRIDE",
+  "POS_WASTAGE",
+  "PAYMENT_TXN",
+  "CUSTOMER_FEEDBACK",
 ] as const;
 export type PosSetupKind = (typeof POS_SETUP_KINDS)[number];
 
@@ -88,6 +96,39 @@ function rowToItem(row: { recordKey: string; data: Prisma.JsonValue }): SetupIte
   return { ...data, id: row.recordKey };
 }
 
+const hasText = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+
+/** What a setup screen may see of a POS config entry: whether a manager PIN is set, never the PIN. */
+function publicConfigItem(item: SetupItem): SetupItem {
+  const { managerPin, managerPinHash, ...rest } = item;
+  return { ...rest, id: item.id, hasManagerPin: hasText(managerPinHash) || hasText(managerPin) };
+}
+
+/**
+ * A POS config entry as saved. `managerPin` typed → stored as a hash; `clearManagerPin: true` →
+ * no PIN; neither → the stored PIN stays (the screen never has it, so it cannot send it back).
+ */
+function applyManagerPin(fields: Record<string, unknown>, prev: Record<string, unknown> | undefined): void {
+  const typed = typeof fields.managerPin === "string" ? fields.managerPin.trim() : "";
+  const clear = fields.clearManagerPin === true;
+  delete fields.managerPin;
+  delete fields.managerPinHash;
+  delete fields.clearManagerPin;
+  delete fields.hasManagerPin;
+  if (clear) return;
+  if (typed) {
+    if (typed.length < 4 || typed.length > 20) throw badRequest("The Manager PIN must be 4 to 20 characters.");
+    fields.managerPinHash = hashManagerPin(typed);
+    return;
+  }
+  if (hasText(prev?.managerPinHash)) fields.managerPinHash = prev!.managerPinHash;
+  else if (hasText(prev?.managerPin)) {
+    // An older save may already have hashed it (argon2) into managerPin; a plain PIN is hashed now.
+    const old = String(prev!.managerPin).trim();
+    fields.managerPinHash = isHashedPin(old) ? old : hashManagerPin(old);
+  }
+}
+
 export async function listSetupRecords(actor: Actor, kind: PosSetupKind, businessUnitId?: string | null): Promise<SetupItem[]> {
   const unitId = await resolveSetupUnit(actor, businessUnitId);
   const rows = await db().posSetupRecord.findMany({
@@ -95,7 +136,8 @@ export async function listSetupRecords(actor: Actor, kind: PosSetupKind, busines
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     select: { recordKey: true, data: true },
   });
-  return rows.map(rowToItem);
+  const items = rows.map(rowToItem);
+  return kind === "POS_CONFIG" ? items.map(publicConfigItem) : items;
 }
 
 /** Active records of one kind for a business unit (server-side use: the terminal, reports). */
@@ -170,6 +212,8 @@ export async function replaceSetupRecords(
       for (const f of serverFields) {
         if (prev && f in prevData) fields[f] = prevData[f];
       }
+      // One config entry per unit: if the screen renamed it, the PIN carries over from the stored one.
+      if (kind === "POS_CONFIG") applyManagerPin(fields, (prev ?? existing[0])?.data as Record<string, unknown> | undefined);
       const data = fields as Prisma.InputJsonObject;
       if (!prev) {
         fresh.push({ businessUnitId: unitId, kind, recordKey, sortOrder, data, createdBy: by, updatedBy: by });

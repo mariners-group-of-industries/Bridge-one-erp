@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ClipboardList, Eye, Loader2, Printer, RefreshCw, XCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { dhakaToday } from "@/features/pos/lib/dhaka-date";
 import { useToast } from "@/components/ui/toast";
@@ -25,14 +26,14 @@ const VIEWS = [
 ] as const;
 
 const STATUS_TONE: Record<PosOrderDto["status"], string> = {
-  OPEN: "bg-blue-500/10 text-blue-700 dark:text-blue-300",
-  BILLING: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  HELD: "bg-slate-500/10 text-slate-700 dark:text-slate-300",
-  BILLED: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  CANCELLED: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
-  PENDING: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  MERGED: "bg-slate-500/10 text-slate-700 dark:text-slate-300",
-  REJECTED: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  OPEN: "bg-accent-soft text-accent-strong",
+  BILLING: "bg-warning/10 text-warning",
+  HELD: "bg-control text-ink-muted",
+  BILLED: "bg-success/10 text-success",
+  CANCELLED: "bg-danger/10 text-danger",
+  PENDING: "bg-warning/10 text-warning",
+  MERGED: "bg-control text-ink-muted",
+  REJECTED: "bg-danger/10 text-danger",
 };
 const STATUS_LABEL: Record<PosOrderDto["status"], string> = { OPEN: "Running", BILLING: "Billing", HELD: "Held", BILLED: "Billed", CANCELLED: "Cancelled", PENDING: "Guest · waiting", MERGED: "Guest · added", REJECTED: "Guest · declined" };
 const KITCHEN_LABEL = { QUEUED: "Queued", PREPARING: "Preparing", READY: "Ready", SERVED: "Served", CANCELLED: "Cancelled" } as const;
@@ -128,11 +129,11 @@ export default function RunningOrdersPage() {
     <div className="min-h-[calc(100vh-3.5rem)] space-y-4 bg-canvas p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="flex size-8 items-center justify-center rounded-lg border border-blue-500/15 bg-blue-500/10 text-blue-600 dark:text-blue-400" aria-hidden="true">
+          <span className="flex size-8 items-center justify-center rounded-lg border border-accent-line bg-accent-soft text-accent-strong" aria-hidden="true">
             <ClipboardList className="size-4" />
           </span>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">Running Orders</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Running Orders</h1>
             <p className="text-sm text-ink-muted">Pay Later, dine-in and held orders from the POS counters.</p>
           </div>
         </div>
@@ -141,7 +142,7 @@ export default function RunningOrdersPage() {
             aria-label="Counter"
             value={counterId}
             onChange={(e) => setCounterId(e.target.value)}
-            className="h-9 rounded-md border border-line bg-surface px-2.5 text-xs text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+            className="h-9 rounded-lg border border-line bg-surface px-2.5 text-xs text-ink focus:border-primary focus:outline-none"
           >
             <option value="">All counters</option>
             {counters.map((c) => (
@@ -150,15 +151,10 @@ export default function RunningOrdersPage() {
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            onClick={() => void reload()}
-            disabled={loading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-60"
-          >
-            {loading ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-3.5" aria-hidden="true" />}
+          <Button variant="secondary" loading={loading} onClick={() => void reload()} className="h-9">
+            <RefreshCw className="size-3.5" aria-hidden="true" />
             Refresh
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -247,7 +243,7 @@ export default function RunningOrdersPage() {
                           onClick={() => setDetail(o)}
                           aria-label={`View ${o.number}`}
                           title="View items"
-                          className="inline-flex size-7 items-center justify-center rounded text-ink-muted hover:bg-control hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                          className="inline-flex size-7 items-center justify-center rounded-md text-ink-muted hover:bg-control hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
                         >
                           <Eye className="size-4" />
                         </button>
@@ -257,7 +253,7 @@ export default function RunningOrdersPage() {
                             onClick={() => printPreBill(o)}
                             aria-label={`Print pre-bill for ${o.number}`}
                             title="Print Pre-Bill"
-                            className="inline-flex size-7 items-center justify-center rounded text-ink-muted hover:bg-control hover:text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                            className="inline-flex size-7 items-center justify-center rounded-md text-ink-muted hover:bg-control hover:text-success focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
                           >
                             <Printer className="size-4" />
                           </button>
@@ -270,7 +266,7 @@ export default function RunningOrdersPage() {
                               setCancelling(o);
                             }}
                             aria-label={`Cancel ${o.number}`}
-                            className="inline-flex size-7 items-center justify-center rounded text-ink-muted hover:bg-rose-500/10 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                            className="inline-flex size-7 items-center justify-center rounded-md text-ink-muted hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
                           >
                             <XCircle className="size-4" />
                           </button>
@@ -293,21 +289,13 @@ export default function RunningOrdersPage() {
         footer={
           detail && (
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => printPreBill(detail)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
-              >
+              <Button variant="secondary" onClick={() => printPreBill(detail)} className="h-9">
                 <Printer className="size-3.5" aria-hidden="true" />
                 Print Pre-Bill
-              </button>
-              <button
-                type="button"
-                onClick={() => setDetail(null)}
-                className="h-9 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"
-              >
+              </Button>
+              <Button variant="primary" onClick={() => setDetail(null)} className="h-9">
                 Close
-              </button>
+              </Button>
             </div>
           )
         }
@@ -336,7 +324,7 @@ export default function RunningOrdersPage() {
                   <tr key={l.id}>
                     <td className="p-2">
                       {l.itemName}
-                      {l.note && <span className="block text-amber-700 dark:text-amber-300">{l.note}</span>}
+                      {l.note && <span className="block text-warning">{l.note}</span>}
                     </td>
                     <td className="p-2 text-right tabular-nums">{l.qty}</td>
                     <td className="p-2 text-right tabular-nums">{money(l.rate)}</td>
@@ -355,7 +343,7 @@ export default function RunningOrdersPage() {
                 </tr>
               </tfoot>
             </table>
-            {detail.cancelReason && <p className="text-rose-700 dark:text-rose-300">Cancelled: {detail.cancelReason}</p>}
+            {detail.cancelReason && <p className="text-danger">Cancelled: {detail.cancelReason}</p>}
           </div>
         )}
       </Dialog>
@@ -367,23 +355,12 @@ export default function RunningOrdersPage() {
         size="md"
         footer={
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setCancelling(null)}
-              disabled={saving}
-              className="h-9 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
-            >
+            <Button variant="secondary" onClick={() => setCancelling(null)} disabled={saving} className="h-9">
               Keep order
-            </button>
-            <button
-              type="button"
-              onClick={() => void confirmCancel()}
-              disabled={saving || !reason.trim()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/20 disabled:opacity-60"
-            >
-              {saving && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+            </Button>
+            <Button variant="danger" loading={saving} disabled={!reason.trim()} onClick={() => void confirmCancel()} className="h-9">
               Cancel order
-            </button>
+            </Button>
           </div>
         }
       >

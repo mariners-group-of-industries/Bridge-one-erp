@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AlertTriangle, BadgePercent, Ban, ChefHat, Clock, LogOut, RefreshCw, Store, TrendingDown, TrendingUp, Wallet, WifiOff } from "lucide-react";
+import { AlertTriangle, BadgePercent, Ban, BellRing, ChefHat, Clock, LogOut, RefreshCw, Star, Store, TrendingDown, TrendingUp, Wallet, WifiOff } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { PosTerminal } from "@/components/icons/pos-terminal";
 import { api, ApiError, BusinessUnitPicker, Centered, isModuleClosed, focusRing, IconButton, LoginScreen, PrimaryButton, Screen, Spinner, TopBar, tk } from "../_mobile/ui";
@@ -74,6 +74,7 @@ export default function OwnerApp() {
   const [date, setDate] = useState("");
   const [unitId, setUnitId] = useState("");
   const [data, setData] = useState<OwnerOverview | null>(null);
+  const [feedbacks, setFeedbacks] = useState<{ id: string; name: string; payload?: { actionType?: string; tableName?: string; rating?: number | null; comment?: string | null; createdAt?: string } }[]>([]);
   const [loading, setLoading] = useState(false);
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState("");
@@ -105,6 +106,14 @@ export default function OwnerApp() {
         if (forUnit) q.set("businessUnitId", forUnit);
         const next = await api<OwnerOverview>(`/api/pos/owner?${q}`);
         setData(next);
+        const fbUnit = forUnit || next.units[0]?.id || "";
+        if (fbUnit) {
+          api<{ id: string; name: string; payload?: { actionType?: string; tableName?: string; rating?: number | null; comment?: string | null; createdAt?: string } }[]>(
+            `/api/pos/setup?kind=CUSTOMER_FEEDBACK&businessUnitId=${encodeURIComponent(fbUnit)}`,
+          )
+            .then((rows) => setFeedbacks(Array.isArray(rows) ? rows.slice(-8).reverse() : []))
+            .catch(() => setFeedbacks([]));
+        }
         setOffline(false);
         setPhase("app");
       } catch (err) {
@@ -402,6 +411,30 @@ export default function OwnerApp() {
             </ul>
           )}
         </Card>
+
+        {/* Guest Feedback & Table Requests */}
+        {feedbacks.length > 0 && (
+          <Card title={`Guest Pulse (${feedbacks.length})`} icon={<BellRing />}>
+            <ul className="flex flex-col divide-y divide-line">
+              {feedbacks.map((f) => {
+                const p = f.payload ?? {};
+                return (
+                  <li key={f.id} className="flex items-start justify-between gap-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-ink">{f.name}</p>
+                      {p.comment && <p className="text-xs text-ink-muted">{p.comment}</p>}
+                    </div>
+                    {typeof p.rating === "number" && (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-bold text-amber-700">
+                        <Star className="size-3 fill-amber-400 text-amber-400" aria-hidden="true" /> {p.rating}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        )}
 
         {/* Counters and cash */}
         <Card title="Counters and cash" icon={<Store />}>

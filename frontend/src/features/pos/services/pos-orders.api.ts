@@ -13,6 +13,7 @@ const qs = (q: Record<string, string | number | undefined>) => {
 const deviceHeaders = (deviceToken?: string | null) => (deviceToken ? { "x-pos-device": deviceToken } : undefined);
 
 export interface CreateOrderPayload {
+  clientRef?: string;
   counterId: string;
   orderType: PosOrderType;
   tables?: { id: string; name: string }[];
@@ -40,6 +41,7 @@ export interface UpdateOrderPayload {
 }
 
 export interface BillOrderPayload {
+  clientRef?: string;
   discount: number;
   vatPercent: number;
   paymentMethod: PosPaymentMethod;
@@ -114,4 +116,13 @@ export const posOrdersApi = {
     apiRequest<PosTicketDto>(`/api/pos/terminal/kitchen/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
   displayLink: (counterId: string, includeDineIn: boolean) =>
     apiRequest<DisplayLink>("/api/pos/terminal/display-link", { method: "POST", body: JSON.stringify({ counterId, includeDineIn }) }),
+  syncOffline: (
+    input: { counterId: string; sales: import("../schemas/pos-offline.schema").OfflineSaleInput[] },
+    deviceToken?: string | null,
+  ) =>
+    apiRequest<import("../schemas/pos-offline.schema").OfflineSyncResult[]>("/api/pos/terminal/sync", {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: deviceHeaders(deviceToken),
+    }),
 };

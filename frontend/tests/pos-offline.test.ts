@@ -10,9 +10,12 @@ vi.mock("@/lib/prisma/client", async () => {
 
 import { createItem } from "@/features/sales/masters/services/masters.service";
 import { closeSession, openSession } from "@/features/pos/server/pos-orders.service";
-import { offlineTotals, syncOfflineSales } from "@/features/pos/server/pos-offline.service";
+import { assertOfflineBillAllowed, OFFLINE_MAX_AGE_MS, offlineTotals, syncOfflineSales } from "@/features/pos/server/pos-offline.service";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
 import { startTestDb, stopTestDb } from "./helpers/test-db";
+
+/** A bill made offline an hour ago (bills older than a week are refused). */
+const SOLD_AT = new Date(Math.floor((Date.now() - 3_600_000) / 1000) * 1000).toISOString();
 
 /** Offline POS: bills the till made without the server are uploaded later, once each. */
 describe("POS offline sync", () => {
@@ -25,7 +28,7 @@ describe("POS offline sync", () => {
   const bill = (over: Record<string, unknown> = {}) => ({
     clientRef: randomUUID(),
     offlineNumber: "OFF-11-0001",
-    soldAt: "2026-01-05T09:15:00.000Z",
+    soldAt: SOLD_AT,
     orderType: "PICKUP",
     cashier: "Rahim",
     discount: 10,
@@ -67,6 +70,22 @@ describe("POS offline sync", () => {
     expect(offlineTotals({ lines: [{ itemId: "x", qty: 1, rate: 30 }], discount: 99, vatPercent: 0 }).total).toBe(0);
   });
 
+  it("refuses what a till could not have done offline: old bills, short payment, big discounts behind a PIN", () => {
+    const now = Date.parse("2026-12-12T10:00:00.000Z");
+    const figures = { subtotal: 1000, discount: 100, total: 900 };
+    const ok = { soldAt: "2026-12-12T09:00:00.000Z", paidAmount: 900 };
+    expect(() => assertOfflineBillAllowed(ok, figures, { hasManagerPin: true, now })).not.toThrow();
+    const old = new Date(now - OFFLINE_MAX_AGE_MS - 60_000).toISOString();
+    expect(() => assertOfflineBillAllowed({ ...ok, soldAt: old }, figures, { hasManagerPin: false, now })).toThrow(/more than 7 days old/);
+    expect(() => assertOfflineBillAllowed({ ...ok, paidAmount: 500 }, figures, { hasManagerPin: false, now })).toThrow(/not paid in full/);
+    const big = { subtotal: 1000, discount: 200, total: 800 };
+    expect(() => assertOfflineBillAllowed({ ...ok, paidAmount: 800 }, big, { hasManagerPin: true, now })).toThrow(/above 15%/);
+    // Line discounts count toward the 15% as well.
+    expect(() => assertOfflineBillAllowed({ ...ok, paidAmount: 800 }, { subtotal: 800, discount: 0, lineDiscount: 200, total: 800 }, { hasManagerPin: true, now })).toThrow(/above 15%/);
+    // Without a manager PIN the till allows any discount, and so does the server.
+    expect(() => assertOfflineBillAllowed({ ...ok, paidAmount: 800 }, big, { hasManagerPin: false, now })).not.toThrow();
+  });
+
   it("saves an offline bill as charged, in its session, with the time it was sold", async () => {
     const session = await openSession(adminActor, { counterId, openingCash: 1000 });
     const b = bill({ sessionId: session.id });
@@ -77,7 +96,7 @@ describe("POS offline sync", () => {
     const sale = await prisma.posSale.findUniqueOrThrow({ where: { id: res.saleId! }, include: { lines: true } });
     expect(sale.clientRef).toBe(b.clientRef);
     expect(sale.sessionId).toBe(session.id);
-    expect(sale.soldAt.toISOString()).toBe("2026-01-05T09:15:00.000Z");
+    expect(sale.soldAt.toISOString()).toBe(SOLD_AT);
     expect(Number(sale.total)).toBe(157.5);
     expect(Number(sale.changeAmount)).toBe(342.5);
     expect(sale.createdBy).toBe("Rahim");

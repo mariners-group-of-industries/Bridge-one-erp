@@ -56,6 +56,12 @@ export interface PosSessionTotals {
   cashIn?: number;
   cashOut?: number;
   dueCashCollected?: number;
+  /** Part returns (credit notes) refunded in this session; cash/card/MFS refunds are already netted out of byMethod. */
+  returnCount?: number;
+  returnTotal?: number;
+  /** Gift cards sold in this session; the money is included in byMethod. */
+  giftCardCount?: number;
+  giftCardTotal?: number;
   cashMovements?: PosCashMovementDto[];
 }
 
@@ -104,6 +110,8 @@ const tableList = z
 const guestCount = z.number().int().min(0).max(500).optional().nullable();
 
 export const createOrderSchema = z.object({
+  /** The terminal chooses the order id before sending, making lost-response retries safe. */
+  clientRef: z.guid().optional(),
   counterId: z.guid("Select a counter."),
   orderType: z.enum(POS_ORDER_TYPES).default("DINE_IN"),
   tables: tableList.default([]),
@@ -144,12 +152,48 @@ export const updateOrderSchema = z.object({
   sendToKitchen: z.boolean().default(false),
 });
 
+/** Merge another running order (a second table of the same party) into this one. */
+export const mergeOrderSchema = z.object({ sourceOrderId: z.guid("Pick the order to merge.") });
+
+export const reservationSchema = z.object({
+  counterId: z.guid("Select a counter."),
+  /** POS setup TABLE id; blank = any table (staff seat the guests). */
+  tableId: z.string().trim().max(64).optional(),
+  guestName: z.string().trim().min(1, "Enter the guest's name.").max(150),
+  mobile: z.string().trim().max(30).optional(),
+  guests: z.number().int().min(1).max(500).default(2),
+  /** ISO date-time of the booking. */
+  reservedFor: z.iso.datetime({ offset: true, message: "Pick the booking date and time." }),
+  durationMin: z.number().int().min(15).max(720).default(90),
+  note: z.string().trim().max(300).optional(),
+});
+
+export const reservationStatusSchema = z.object({
+  status: z.enum(["BOOKED", "SEATED", "CANCELLED", "NO_SHOW"]),
+});
+
+export interface PosReservationDto {
+  id: string;
+  counterId: string | null;
+  tableId: string | null;
+  tableName: string | null;
+  guestName: string;
+  mobile: string | null;
+  guests: number;
+  reservedFor: string;
+  durationMin: number;
+  status: "BOOKED" | "SEATED" | "CANCELLED" | "NO_SHOW";
+  note: string | null;
+  createdBy: string;
+}
+
 export const cancelOrderSchema = z.object({
   reason: z.string().trim().min(1, "Enter why the order is cancelled.").max(300),
   managerPin: text(20),
 });
 
 export const billOrderSchema = z.object({
+  clientRef: z.string().trim().regex(/^[A-Za-z0-9-]{8,64}$/, "Bad bill request id.").optional(),
   discount: z.number().finite().min(0).default(0),
   vatPercent: z.number().finite().min(0).max(100).default(0),
   paymentMethod: z.enum(POS_PAYMENT_METHODS),
@@ -158,6 +202,7 @@ export const billOrderSchema = z.object({
   voucherCode: text(60),
   redeemPoints: z.number().int().min(0).max(10_000_000).optional(),
   redeemOtp: text(12),
+  giftCardCode: text(30),
   customerName: text(150),
   customerMobile: text(30),
   managerPin: text(20),
@@ -244,6 +289,7 @@ export type PosTicketStatus = (typeof POS_TICKET_STATUSES)[number];
 export const ticketStatusSchema = z.object({ status: z.enum(POS_TICKET_STATUSES) });
 
 export interface PosTicketDto {
+  printClaimId?: string;
   id: string;
   number: string;
   status: PosTicketStatus;
@@ -268,8 +314,10 @@ export interface PosTableStatus {
   tableName: string;
   floorName: string;
   capacity: number;
-  /** FREE | OCCUPIED | READY (food ready to serve) | RESERVED (set in POS setup) */
+  /** FREE | OCCUPIED | READY (food ready to serve) | RESERVED (set in POS setup, or a booking within the hour) */
   state: "FREE" | "OCCUPIED" | "READY" | "RESERVED";
+  /** The next booking of this table today (shown on the floor), if any. */
+  reservation?: { id: string; guestName: string; guests: number; at: string } | null;
   orderId: string | null;
   orderNumber: string | null;
   orderTotal: number;

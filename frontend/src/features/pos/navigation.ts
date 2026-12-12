@@ -91,7 +91,7 @@ export const posWorkspace: Workspace = {
   label: "POS",
   icon: PosTerminal,
   href: paths.dashboard,
-  description: "Point of sale operations, counter & offer setup, recipe & costing (R&C), and retail sales reporting.",
+  description: "Point of sale operations, counter & offer setup, dish recipes & food cost, and retail sales reporting.",
   status: "active",
   shortcuts: [posDashboard, posTerminal, posSetup, posReports],
   cards: [

@@ -9,6 +9,8 @@ export const POSTING_KEYS = {
   RECEIVABLE: "Accounts receivable (customers)",
   SALES_REVENUE: "Sales revenue",
   POS_SALES_REVENUE: "POS sales revenue",
+  POS_VOUCHER_LIABILITY: "POS gift voucher liability / redemption clearing",
+  POS_LOYALTY_EXPENSE: "POS loyalty redemption expense",
   VAT_PAYABLE: "VAT payable",
   PAYABLE: "Accounts payable (suppliers)",
   INVENTORY: "Inventory",
@@ -93,6 +95,7 @@ export function saleLines(input: {
   cost: number;
   debitKey?: PostingKey;
   debitLines?: { key: PostingKey; amount: number }[];
+  redemptionLines?: { key: PostingKey; amount: number }[];
   revenueKey?: PostingKey;
 }): RuleLine[] {
   const revenueKey = input.revenueKey ?? "SALES_REVENUE";
@@ -102,6 +105,7 @@ export function saleLines(input: {
       : [dr(input.debitKey ?? "RECEIVABLE", input.total)];
   return clean([
     ...debits,
+    ...(input.redemptionLines ?? []).map((d) => dr(d.key, d.amount)),
     cr("VAT_PAYABLE", input.vat),
     cr(revenueKey, input.total - input.vat),
     dr("COGS", input.cost),

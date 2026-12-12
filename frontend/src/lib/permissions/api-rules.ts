@@ -218,6 +218,9 @@ export const API_RULES: Record<string, ApiRule> = {
   // Guest QR orders: accepted / declined from the QR Menu page, Running Orders, the Waiter App or a till.
   "/api/pos/qr-menu/orders": { feature: "/pos/qr-menu", alsoFeatures: ["/pos/orders", "/pos/waiter", "/pos/terminal"] },
 
+  // Executive summary (sales, approvals, bank balances per unit): anyone who can view an accounts page.
+  "/api/executive/summary": { read: { anyViewIn: ["account"] } },
+
   // ── Accounts (every accounts page loads the shared store; all-data filters by page itself) ──
   "/api/accounts/all-data": { read: { anyViewIn: ["account"] } },
   "/api/accounts/dashboard": { feature: "/accounts", read: { anyViewIn: ["account"] } },

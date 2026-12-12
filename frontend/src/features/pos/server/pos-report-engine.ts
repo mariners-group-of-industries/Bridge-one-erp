@@ -7,6 +7,10 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { type PosAppliedPromotion } from "../schemas/pos.schema";
 import { formatSalePaymentLabel, saleMethodBreakdown } from "../lib/payment-splits";
 import { LOG_TYPE_LABELS } from "./pos-activity.service";
+import { dueLedgerForUnit } from "./pos-config.service";
+import { dhakaDayEnd, dhakaDayStart } from "../lib/dhaka-date";
+import { getRecipeVariance, getReorderSuggestions } from "./pos-inventory-smart.service";
+import { getSettlementReconciliation } from "./pos-payment-gateway.service";
 
 /**
  * POS reports, one per report type of each tab (the iPOS report list). Every report
@@ -61,10 +65,16 @@ export const REPORT_TYPES: Record<PosReportTab, { id: string; label: string }[]>
     { id: "FOOD_COST_MARGIN", label: "Dish Recipe Food Cost & Margin" },
     { id: "CHANNEL_PERFORMANCE", label: "Order Channel & Delivery Commission" },
     { id: "WAITER_PERFORMANCE", label: "Waiter & Staff Performance" },
+    { id: "KITCHEN_PERFORMANCE", label: "Kitchen Prep Time & Late Tokens" },
+    { id: "KITCHEN_DISH_TIMES", label: "Kitchen Time by Dish" },
+    { id: "GIFT_CARDS", label: "Gift Cards & Store Credit" },
+    { id: "SETTLEMENT_RECONCILIATION", label: "Payment Settlement Reconciliation" },
     { id: "INVOICE", label: "Invoice Report" },
   ],
   INVENTORY_REPORT: [
     { id: "ITEM_HISTORY", label: "Item History" },
+    { id: "RECIPE_VARIANCE", label: "Recipe Consumption & Wastage Variance" },
+    { id: "REORDER_SUGGESTION", label: "Low Stock Reorder Suggestions" },
     { id: "SELLING_PRICE_UPDATE", label: "Selling Price Update" },
     { id: "SUPPLIER_PARTNER", label: "Supplier Analysis Report(Partner)" },
     { id: "SUPPLIER_INTERNAL", label: "Supplier Analysis Report(Internal)" },
@@ -156,6 +166,9 @@ function groupBy<T, V>(list: T[], key: (t: T) => string, init: () => V, add: (ac
   return map;
 }
 
+/** A kitchen token not ready within this many minutes is late (the till's default alarm limit). */
+const KITCHEN_LATE_MINUTES = 20;
+
 /** Wall-clock parts in Bangladesh time. */
 function dhaka(d: Date) {
   const p = Object.fromEntries(
@@ -204,6 +217,8 @@ interface StoredPromotions {
   amountDue?: number;
   orderType?: string;
   recipeCost?: number;
+  stockCost?: number;
+  costByItem?: Record<string, number>;
   exemptItemIds?: string[];
 }
 const promoOf = (s: Sale): StoredPromotions => (s.promotions && typeof s.promotions === "object" && !Array.isArray(s.promotions) ? (s.promotions as StoredPromotions) : {});
@@ -220,6 +235,13 @@ const customerKey = (s: Sale) => (s.customerMobile?.trim() || s.customerName?.tr
 const customerLabel = (s: Sale) => [s.customerName?.trim(), s.customerMobile?.trim()].filter(Boolean).join(" · ") || "Walk-in";
 const outletOf = (s: Sale) => s.counter.warehouse.office.name;
 const paidBy = (s: Sale) => formatSalePaymentLabel(s);
+
+function lineCost(s: Sale, l: Line, fallback: number): number {
+  const snapshot = promoOf(s).costByItem?.[l.itemId];
+  if (snapshot === undefined) return fallback;
+  const qty = s.lines.filter((line) => line.itemId === l.itemId).reduce((sum, line) => sum + num(line.qty), 0);
+  return qty > 0 ? snapshot * num(l.qty) / qty : 0;
+}
 
 /** VAT of one line: the sale's VAT shared by line amount, none on VAT-discounted lines. */
 function lineVat(s: Sale, l: Line): number {
@@ -294,7 +316,7 @@ async function itemSalesRows(ctx: ReportContext) {
       acc.discount += num(l.discount) + billDisc;
       acc.net += num(l.amount) - billDisc;
       acc.vat += lineVat(s, l);
-      acc.cost += num(l.qty) * num(l.item.purchasePrice);
+      acc.cost += lineCost(s, l, num(l.qty) * num(l.item.purchasePrice));
       acc.invoices.add(s.id);
     },
   );
@@ -309,24 +331,84 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
       return result(
         [col("code", "Item Code"), col("name", "Item Name"), col("category", "Category"), col("qty", "Qty", "number"), col("sales", "Net Sales", "money"), col("cost", "Cost (purchase price)", "money"), col("profit", "Profit/Loss", "money"), col("margin", "Margin %", "percent")],
         rows,
-        "Cost is the item's purchase price in the item master.",
+        "Cost is captured when sold; older bills use the current item purchase price.",
       );
     }
     case "EXCHANGE_RETURN": {
       const voided = (await ctx.sales()).filter((s) => s.status === "VOIDED");
+      const credits = await db().posSaleReturn.findMany({
+        where: {
+          businessUnitId: { in: ctx.unitIds },
+          ...(ctx.q.counterId ? { counterId: ctx.q.counterId } : {}),
+          returnDate: { gte: toDbDate(ctx.q.from), lte: toDbDate(ctx.q.to) },
+        },
+        select: {
+          number: true,
+          createdAt: true,
+          refundAmount: true,
+          refundMethod: true,
+          reason: true,
+          createdBy: true,
+          counterId: true,
+          lines: { select: { qty: true } },
+          sale: { select: { number: true, customerName: true, customerMobile: true } },
+        },
+      });
+      const counterNames = new Map(
+        (await db().posCounter.findMany({ where: { id: { in: [...new Set(credits.map((c) => c.counterId))] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]),
+      );
       return result(
-        [col("date", "Date"), col("number", "Invoice"), col("counter", "Counter"), col("customer", "Customer"), col("qty", "Qty", "number"), col("amount", "Amount", "money"), col("reason", "Reason"), col("by", "Returned By")],
-        voided.map((s) => ({
-          date: s.voidedAt ? dhaka(s.voidedAt).time : fromDbDate(s.saleDate),
-          number: s.number,
-          counter: s.counter.name,
-          customer: customerLabel(s),
-          qty: r3(s.lines.reduce((t, l) => t + num(l.qty), 0)),
-          amount: num(s.total),
-          reason: s.voidReason ?? "",
-          by: s.voidedBy ?? "",
+        [col("date", "Date"), col("kind", "Type"), col("number", "Invoice"), col("creditNote", "Credit Note"), col("counter", "Counter"), col("customer", "Customer"), col("qty", "Qty", "number"), col("amount", "Amount", "money"), col("refund", "Refund By"), col("reason", "Reason"), col("by", "Returned By")],
+        [
+          ...voided.map((s) => ({
+            date: s.voidedAt ? dhaka(s.voidedAt).time : fromDbDate(s.saleDate),
+            kind: "Void",
+            number: s.number,
+            creditNote: "",
+            counter: s.counter.name,
+            customer: customerLabel(s),
+            qty: r3(s.lines.reduce((t, l) => t + num(l.qty), 0)),
+            amount: num(s.total),
+            refund: "",
+            reason: s.voidReason ?? "",
+            by: s.voidedBy ?? "",
+          })),
+          ...credits.map((c) => ({
+            date: dhaka(c.createdAt).time,
+            kind: "Part return",
+            number: c.sale.number,
+            creditNote: c.number,
+            counter: counterNames.get(c.counterId) ?? "",
+            customer: c.sale.customerName || c.sale.customerMobile || "Walk-in",
+            qty: r3(c.lines.reduce((t, l) => t + num(l.qty), 0)),
+            amount: num(c.refundAmount),
+            refund: c.refundMethod === "VOUCHER" ? "Store credit" : c.refundMethod,
+            reason: c.reason,
+            by: c.createdBy,
+          })),
+        ].sort((a, b) => String(a.date).localeCompare(String(b.date))),
+        "A voided sale returns all its items to stock. A part return (credit note) refunds its share of the bill; cooked food is not restocked.",
+      );
+    }
+    case "GIFT_CARDS": {
+      const cards = await db().posGiftCard.findMany({
+        where: { businessUnitId: { in: ctx.unitIds } },
+        select: { code: true, initialValue: true, balance: true, status: true, customerName: true, customerMobile: true, expiresOn: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      });
+      return result(
+        [col("code", "Card"), col("customer", "Customer"), col("issued", "Issued"), col("expires", "Expires"), col("status", "Status"), col("initial", "Value", "money"), col("used", "Spent", "money"), col("balance", "Balance (Owed)", "money")],
+        cards.map((c) => ({
+          code: c.code,
+          customer: c.customerName || c.customerMobile || "",
+          issued: dhaka(c.createdAt).date,
+          expires: c.expiresOn ? fromDbDate(c.expiresOn) : "",
+          status: c.status,
+          initial: num(c.initialValue),
+          used: r2(num(c.initialValue) - num(c.balance)),
+          balance: num(c.balance),
         })),
-        "A voided sale returns all its items to stock.",
+        "All gift cards and store credit of the unit (not limited to the dates). The balance is owed to card holders.",
       );
     }
     case "PAYMENT_BY_COUNTER":
@@ -601,13 +683,55 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
         [...g.values()].sort((x, y) => y.amount - x.amount).map((a) => ({ ...a, qty: r3(a.qty), discount: r2(a.discount), amount: r2(a.amount), avg: r2(a.amount / a.invoices), share: pct(a.amount, total) })),
       );
     }
-    case "CUSTOMER_CREDIT":
-      return unavailable("POS sales are paid at the counter; the ERP POS does not sell on credit.");
+    case "CUSTOMER_CREDIT": {
+      // Due / Credit given in the period, beside each customer's outstanding balance today.
+      const key = (v: string) => v.replace(/\s+/g, "").toLowerCase();
+      const period = new Map<string, { bills: number; due: number }>();
+      for (const s of await ctx.completed()) {
+        const due = saleMethodBreakdown(s).DUE;
+        if (due <= 0.004) continue;
+        const k = key(s.customerMobile?.trim() || s.customerName?.trim() || "");
+        if (!k) continue;
+        const cur = period.get(k) ?? { bills: 0, due: 0 };
+        cur.bills += 1;
+        cur.due += due;
+        period.set(k, cur);
+      }
+      const ledger = (await Promise.all(ctx.unitIds.map((id) => dueLedgerForUnit(id)))).flat();
+      return result(
+        [
+          col("name", "Customer"),
+          col("mobile", "Mobile"),
+          col("bills", "Due Bills (period)", "number"),
+          col("periodDue", "Due Given (period)", "money"),
+          col("dueTotal", "Total Due Given", "money"),
+          col("collected", "Total Collected", "money"),
+          col("balance", "Outstanding", "money"),
+          col("lastSale", "Last Due Bill"),
+        ],
+        ledger
+          .filter((c) => c.balance > 0.004 || period.has(key(c.mobile)))
+          .map((c) => {
+            const p = period.get(key(c.mobile));
+            return {
+              name: c.name,
+              mobile: /\d/.test(c.mobile) ? c.mobile : "",
+              bills: p?.bills ?? 0,
+              periodDue: r2(p?.due ?? 0),
+              dueTotal: r2(c.dueTotal),
+              collected: r2(c.collectedTotal),
+              balance: r2(c.balance),
+              lastSale: dhaka(new Date(c.lastSaleAt)).time,
+            };
+          }),
+        ctx.q.counterId ? "Balances are per business unit (all counters); the period columns follow the counter filter." : undefined,
+      );
+    }
     case "DAILY_SALES_COLLECTION": {
       const g = groupBy(
         await ctx.sales(),
         (s) => fromDbDate(s.saleDate),
-        () => ({ invoices: 0, voided: 0, gross: 0, discount: 0, vat: 0, total: 0, cash: 0, card: 0, mfs: 0, voucher: 0 }),
+        () => ({ invoices: 0, voided: 0, gross: 0, discount: 0, vat: 0, total: 0, cash: 0, card: 0, mfs: 0, voucher: 0, due: 0 }),
         (a, s) => {
           if (s.status !== "COMPLETED") {
             a.voided += 1;
@@ -624,11 +748,12 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
           a.card += b.CARD;
           a.mfs += b.MFS;
           a.voucher += b.VOUCHER + num(p.voucherAmount) + num(p.pointsAmount);
+          a.due += b.DUE;
         },
       );
       return result(
-        [col("date", "Date"), col("invoices", "Invoices", "number"), col("voided", "Voided", "number"), col("gross", "Gross", "money"), col("discount", "Discount", "money"), col("vat", "VAT", "money"), col("total", "Net Sales", "money"), col("cash", "Cash", "money"), col("card", "Card", "money"), col("mfs", "MFS", "money"), col("voucher", "Voucher / Points", "money")],
-        [...g].sort(([a], [b]) => a.localeCompare(b)).map(([date, a]) => ({ date, invoices: a.invoices, voided: a.voided, gross: r2(a.gross), discount: r2(a.discount), vat: r2(a.vat), total: r2(a.total), cash: r2(a.cash), card: r2(a.card), mfs: r2(a.mfs), voucher: r2(a.voucher) })),
+        [col("date", "Date"), col("invoices", "Invoices", "number"), col("voided", "Voided", "number"), col("gross", "Gross", "money"), col("discount", "Discount", "money"), col("vat", "VAT", "money"), col("total", "Net Sales", "money"), col("cash", "Cash", "money"), col("card", "Card", "money"), col("mfs", "MFS", "money"), col("voucher", "Voucher / Points", "money"), col("due", "Due / Credit", "money")],
+        [...g].sort(([a], [b]) => a.localeCompare(b)).map(([date, a]) => ({ date, invoices: a.invoices, voided: a.voided, gross: r2(a.gross), discount: r2(a.discount), vat: r2(a.vat), total: r2(a.total), cash: r2(a.cash), card: r2(a.card), mfs: r2(a.mfs), voucher: r2(a.voucher), due: r2(a.due) })),
       );
     }
     case "ITEM_PERFORMANCE": {
@@ -706,7 +831,7 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
           const unitCost = dishUnitCost.get(l.itemId) ?? num(l.item.purchasePrice);
           cur.qty += q;
           cur.net += num(l.amount) - lineBillDiscount(s, l);
-          cur.cost += q * unitCost;
+          cur.cost += lineCost(s, l, q * unitCost);
           g.set(l.itemId, cur);
         }
       }
@@ -784,8 +909,8 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
       );
     }
     case "WAITER_PERFORMANCE": {
-      const fromAt = new Date(`${ctx.q.from}T00:00:00`);
-      const toAt = new Date(`${ctx.q.to}T23:59:59.999`);
+      const fromAt = dhakaDayStart(ctx.q.from);
+      const toAt = new Date(dhakaDayEnd(ctx.q.to).getTime() - 1);
       const [orders, sales] = await Promise.all([
         db().posOrder.findMany({
           where: {
@@ -824,6 +949,120 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
         [...staff.values()]
           .map((r) => ({ ...r, sales: r2(r.sales), avgTicket: r.billed > 0 ? r2(r.sales / r.billed) : 0 }))
           .sort((a, b) => b.sales - a.sales),
+      );
+    }
+    case "KITCHEN_PERFORMANCE":
+    case "KITCHEN_DISH_TIMES": {
+      // Kitchen tokens made in the period, with their Queued → Preparing → Ready → Served times.
+      const fromAt = dhakaDayStart(ctx.q.from);
+      const toAt = new Date(dhakaDayEnd(ctx.q.to).getTime() - 1);
+      const tickets = await db().posKitchenTicket.findMany({
+        where: {
+          businessUnitId: { in: ctx.unitIds },
+          ...(ctx.q.counterId ? { counterId: ctx.q.counterId } : {}),
+          createdAt: { gte: fromAt, lte: toAt },
+          status: { not: "CANCELLED" },
+        },
+        select: {
+          createdAt: true,
+          startedAt: true,
+          readyAt: true,
+          servedAt: true,
+          lines: { select: { itemId: true, qty: true } },
+        },
+      });
+      const mins = (a: Date | null, b: Date | null) => (a && b && b >= a ? (b.getTime() - a.getTime()) / 60000 : null);
+      const avg = (xs: number[]) => (xs.length ? r2(xs.reduce((t, x) => t + x, 0) / xs.length) : 0);
+      const LATE_MIN = KITCHEN_LATE_MINUTES;
+      // Not ready yet counts as late once it is older than the limit.
+      const isLate = (t: (typeof tickets)[number]) => {
+        const ready = mins(t.createdAt, t.readyAt);
+        return ready != null ? ready > LATE_MIN : Date.now() - t.createdAt.getTime() > LATE_MIN * 60000;
+      };
+
+      if (type === "KITCHEN_PERFORMANCE") {
+        const days = new Map<string, { date: string; tokens: number; wait: number[]; cook: number[]; ready: number[]; pickup: number[]; late: number }>();
+        for (const t of tickets) {
+          const date = dhaka(t.createdAt).date;
+          const d = days.get(date) ?? { date, tokens: 0, wait: [], cook: [], ready: [], pickup: [], late: 0 };
+          d.tokens += 1;
+          const w = mins(t.createdAt, t.startedAt);
+          const c = mins(t.startedAt, t.readyAt);
+          const r = mins(t.createdAt, t.readyAt);
+          const p = mins(t.readyAt, t.servedAt);
+          if (w != null) d.wait.push(w);
+          if (c != null) d.cook.push(c);
+          if (r != null) d.ready.push(r);
+          if (p != null) d.pickup.push(p);
+          if (isLate(t)) d.late += 1;
+          days.set(date, d);
+        }
+        return result(
+          [
+            col("date", "Date"),
+            col("tokens", "Tokens", "number"),
+            col("avgWait", "Avg Wait to Start (min)", "number", true),
+            col("avgCook", "Avg Cooking (min)", "number", true),
+            col("avgReady", "Avg Order → Ready (min)", "number", true),
+            col("avgPickup", "Avg Ready → Served (min)", "number", true),
+            col("late", `Late (> ${LATE_MIN} min)`, "number"),
+            col("latePct", "Late %", "number", true),
+          ],
+          [...days.values()]
+            .sort((a, b) => a.date.localeCompare(b.date))
+            .map((d) => ({
+              date: d.date,
+              tokens: d.tokens,
+              avgWait: avg(d.wait),
+              avgCook: avg(d.cook),
+              avgReady: avg(d.ready),
+              avgPickup: avg(d.pickup),
+              late: d.late,
+              latePct: d.tokens ? r2((d.late / d.tokens) * 100) : 0,
+            })),
+          `Times come from the Kitchen screen buttons (Start, Ready, Served). Tokens never marked Ready are counted late after ${LATE_MIN} min.`,
+        );
+      }
+
+      // Per dish: how long the tokens that carried it took to be ready.
+      const itemIds = [...new Set(tickets.flatMap((t) => t.lines.map((l) => l.itemId)))];
+      const items = await db().item.findMany({ where: { id: { in: itemIds } }, select: { id: true, code: true, name: true } });
+      const itemById = new Map(items.map((i) => [i.id, i]));
+      const dishes = new Map<string, { qty: number; tokens: number; ready: number[]; late: number }>();
+      for (const t of tickets) {
+        const r = mins(t.createdAt, t.readyAt);
+        const late = isLate(t);
+        for (const itemId of new Set(t.lines.map((l) => l.itemId))) {
+          const d = dishes.get(itemId) ?? { qty: 0, tokens: 0, ready: [], late: 0 };
+          d.tokens += 1;
+          d.qty += t.lines.filter((l) => l.itemId === itemId).reduce((s, l) => s + num(l.qty), 0);
+          if (r != null) d.ready.push(r);
+          if (late) d.late += 1;
+          dishes.set(itemId, d);
+        }
+      }
+      return result(
+        [
+          col("code", "Code"),
+          col("item", "Dish"),
+          col("qty", "Qty Sent", "number"),
+          col("tokens", "Tokens", "number"),
+          col("avgReady", "Avg Order → Ready (min)", "number", true),
+          col("maxReady", "Slowest (min)", "number", true),
+          col("late", `Late Tokens (> ${LATE_MIN} min)`, "number"),
+        ],
+        [...dishes]
+          .map(([itemId, d]) => ({
+            code: itemById.get(itemId)?.code ?? "",
+            item: itemById.get(itemId)?.name ?? "Deleted item",
+            qty: r2(d.qty),
+            tokens: d.tokens,
+            avgReady: avg(d.ready),
+            maxReady: d.ready.length ? r2(Math.max(...d.ready)) : 0,
+            late: d.late,
+          }))
+          .sort((a, b) => b.avgReady - a.avgReady),
+        "A dish shares its token's time with the other dishes on the same token. Slowest dishes are listed first.",
       );
     }
     case "INVOICE": {
@@ -1303,6 +1542,44 @@ async function misReport(ctx: ReportContext, type: string): Promise<ReportResult
 
 export async function runPosReport(actor: Actor, q: ReportQuery): Promise<ReportResult> {
   if (!REPORT_TYPES[q.tab]?.some((t) => t.id === q.type)) throw badRequest("Choose a report type.");
+  if (q.tab === "POS_SALES_REPORT" && q.type === "SETTLEMENT_RECONCILIATION") {
+    const rec = await getSettlementReconciliation(actor, q.businessUnitId ?? null, q.from, q.to);
+    return result(
+      [col("provider", "Provider"), col("reference", "Reference"), col("saleNumber", "Sale"), col("status", "Status"), col("amount", "Gross", "money"), col("fee", "Fee", "money"), col("netAmount", "Net Settled", "money")],
+      rec.transactions.map((t) => ({
+        provider: t.provider,
+        reference: t.reference,
+        saleNumber: t.saleNumber ?? "—",
+        status: t.status,
+        amount: t.amount,
+        fee: t.fee,
+        netAmount: t.netAmount,
+      })),
+      `Recorded Card: ৳${rec.recordedCard.toLocaleString()} · Recorded MFS: ৳${rec.recordedMfs.toLocaleString()} · Settled: ৳${rec.settledGross.toLocaleString()} · Variance: ৳${rec.difference.toLocaleString()}`,
+    );
+  }
+  if (q.tab === "INVENTORY_REPORT" && q.type === "RECIPE_VARIANCE") {
+    const rows = await getRecipeVariance(actor, q.businessUnitId ?? null, q.from, q.to);
+    return result(
+      [col("ingredientName", "Ingredient"), col("uom", "Unit"), col("theoreticalQty", "Recipe Usage", "number"), col("wastedQty", "Wasted Qty", "number"), col("estimatedCost", "Est. Cost", "money")],
+      rows.map((r) => ({ ingredientName: r.ingredientName, uom: r.uom, theoreticalQty: r.theoreticalQty, wastedQty: r.wastedQty, estimatedCost: r.estimatedCost })),
+    );
+  }
+  if (q.tab === "INVENTORY_REPORT" && q.type === "REORDER_SUGGESTION") {
+    const rows = await getReorderSuggestions(actor, q.businessUnitId ?? null);
+    return result(
+      [col("itemCode", "Code"), col("itemName", "Item"), col("uom", "Unit"), col("onHand", "On Hand", "number"), col("dailyRunRate", "Daily Avg", "number"), col("daysLeft", "Days Left", "number", true), col("suggestedReorderQty", "Suggested Reorder", "number")],
+      rows.map((r) => ({
+        itemCode: r.itemCode,
+        itemName: r.itemName,
+        uom: r.uom,
+        onHand: r.onHand,
+        dailyRunRate: r.dailyRunRate,
+        daysLeft: r.daysLeft ?? 0,
+        suggestedReorderQty: r.suggestedReorderQty,
+      })),
+    );
+  }
   const unitIds = await scopedBusinessUnitIds(actor, q.businessUnitId);
   const ctx = new ReportContext(unitIds, q);
   switch (q.tab) {

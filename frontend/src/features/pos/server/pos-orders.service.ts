@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { randomUUID } from "node:crypto";
 import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
@@ -7,9 +8,11 @@ import { officeDocumentNumber, warehouseOfficeId } from "@/features/sales/lib/se
 import { POS_PAYMENT_METHODS, type PosSale } from "../schemas/pos.schema";
 import { saleMethodBreakdown } from "../lib/payment-splits";
 import { dhakaDayEnd, dhakaDayStart, dhakaToday } from "../lib/dhaka-date";
+import { POS_PROTOCOL } from "../lib/pos-protocol";
 import {
   billOrderSchema,
   cancelOrderSchema,
+  mergeOrderSchema,
   closeSessionSchema,
   collectDueSchema,
   createOrderSchema,
@@ -27,9 +30,12 @@ import {
   type PosTicketDto,
   type PosTicketStatus,
 } from "../schemas/pos-orders.schema";
-import { assertManagerPin, dueLedgerForUnit, getPosRuntimeConfig } from "./pos-config.service";
+import { assertManagerPin, dueLedgerForUnit, getPosRuntimeConfig, invalidateDueLedger } from "./pos-config.service";
 import { assertCounterDevice } from "./pos-devices.service";
-import { catalogOfCounter, counterTables, createSale, listSales, requireCounter, tablesOfCounter } from "./pos.service";
+import { catalogOfCounter, createSale, getSale, listSales, requireCounter, tablesOfCounter } from "./pos.service";
+import { lockCounter, lockDueLedger } from "./pos-locks";
+import { activeBookingsByTable } from "./pos-reservations.service";
+export { lockCounter } from "./pos-locks";
 
 /**
  * Restaurant / counter flow on top of POS sales:
@@ -49,11 +55,6 @@ const OPEN_STATES = ["OPEN", "HELD"];
 /** A BILLING claim this old is abandoned (a sale transaction times out after 20 s). */
 const BILLING_STALE_MS = 2 * 60_000;
 
-/** Serialises session open/close and table checks per counter. */
-export async function lockCounter(tx: Tx, counterId: string) {
-  await tx.$queryRaw`SELECT id FROM pos_counters WHERE id = ${counterId}::uuid FOR UPDATE`;
-}
-
 // ── Cash sessions ────────────────────────────────────────────────────────────
 
 async function sessionTotals(
@@ -61,7 +62,7 @@ async function sessionTotals(
   sessionId: string,
   meta?: { counterId: string; number: string },
 ): Promise<PosSessionTotals> {
-  const [sales, orders, cashRows] = await Promise.all([
+  const [sales, orders, cashRows, credits, cardSales] = await Promise.all([
     client.posSale.findMany({
       where: { sessionId },
       select: { status: true, total: true, paidAmount: true, changeAmount: true, paymentMethod: true, discount: true, vatAmount: true, promotions: true },
@@ -74,6 +75,8 @@ async function sessionTotals(
           select: { id: true, type: true, amount: true, reason: true, customer: true, actor: true, createdAt: true },
         })
       : Promise.resolve([]),
+    client.posSaleReturn.findMany({ where: { sessionId }, select: { refundMethod: true, refundAmount: true } }),
+    client.posGiftCardTxn.findMany({ where: { sessionId, type: "ISSUE" }, select: { amount: true, paymentMethod: true } }),
   ]);
   const byMethod = Object.fromEntries(POS_PAYMENT_METHODS.map((m) => [m, 0])) as PosSessionTotals["byMethod"];
   const t = { saleCount: 0, salesTotal: 0, voidCount: 0, voidTotal: 0, discountTotal: 0, vatTotal: 0 };
@@ -91,6 +94,18 @@ async function sessionTotals(
     t.vatTotal += num(s.vatAmount);
     const breakdown = saleMethodBreakdown(s);
     for (const m of POS_PAYMENT_METHODS) byMethod[m] += breakdown[m];
+  }
+  // Money back for part returns leaves the drawer / card / MFS takings; store credit moves no money.
+  let returnTotal = 0;
+  for (const c of credits) {
+    returnTotal += num(c.refundAmount);
+    if (c.refundMethod !== "VOUCHER") byMethod[c.refundMethod] -= num(c.refundAmount);
+  }
+  // Gift cards sold here brought money in.
+  let giftCardTotal = 0;
+  for (const g of cardSales) {
+    giftCardTotal += num(g.amount);
+    byMethod[g.paymentMethod ?? "CASH"] += num(g.amount);
   }
   for (const m of POS_PAYMENT_METHODS) byMethod[m] = round2(byMethod[m]);
   let cashIn = 0;
@@ -127,6 +142,10 @@ async function sessionTotals(
     cashIn: round2(cashIn),
     cashOut: round2(cashOut),
     dueCashCollected: round2(dueCashCollected),
+    returnCount: credits.length,
+    returnTotal: round2(returnTotal),
+    giftCardCount: cardSales.length,
+    giftCardTotal: round2(giftCardTotal),
     cashMovements,
   };
 }
@@ -264,26 +283,31 @@ export async function collectCustomerDue(actor: Actor, raw: unknown, deviceToken
   const input = collectDueSchema.parse(raw);
   const counter = await requireCounter(actor, input.counterId);
   await assertCounterDevice(counter, deviceToken);
-  const open = await db().posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { number: true } });
-  // Cash taken with no shift open never reaches a drawer count (expected cash is per session).
-  if (input.method === "CASH" && !open) throw badRequest(`${counter.name} has no open cash session. Open a shift to collect Due in cash.`);
-  const key = input.customerMobile.replace(/\s+/g, "").toLowerCase();
-  const owed = (await dueLedgerForUnit(counter.businessUnitId)).find((c) => c.mobile.replace(/\s+/g, "").toLowerCase() === key);
-  if (!owed || owed.balance <= 0.004) throw badRequest("This customer has no outstanding Due balance.");
-  if (input.amount > owed.balance + 0.005) throw badRequest(`The customer owes only ${owed.balance.toFixed(2)}.`);
-  const reason = input.note ? `${input.method} · ${input.note}` : input.method;
-  await db().posActivityLog.create({
-    data: {
-      businessUnitId: counter.businessUnitId,
-      counterId: counter.id,
-      type: "DUE_COLLECTION",
-      amount: input.amount,
-      customer: input.customerMobile,
-      reference: open?.number ?? input.method,
-      reason,
-      actor: actorName(actor),
-    },
+  await db().$transaction(async (tx) => {
+    await lockDueLedger(tx, counter.businessUnitId);
+    await lockCounter(tx, counter.id);
+    const open = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { number: true } });
+    // Cash taken with no shift open never reaches a drawer count (expected cash is per session).
+    if (input.method === "CASH" && !open) throw badRequest(`${counter.name} has no open cash session. Open a shift to collect Due in cash.`);
+    const key = input.customerMobile.replace(/\s+/g, "").toLowerCase();
+    const owed = (await dueLedgerForUnit(counter.businessUnitId, { tx })).find((c) => c.mobile.replace(/\s+/g, "").toLowerCase() === key);
+    if (!owed || owed.balance <= 0.004) throw badRequest("This customer has no outstanding Due balance.");
+    if (input.amount > owed.balance + 0.005) throw badRequest(`The customer owes only ${owed.balance.toFixed(2)}.`);
+    const reason = input.note ? `${input.method} · ${input.note}` : input.method;
+    await tx.posActivityLog.create({
+      data: {
+        businessUnitId: counter.businessUnitId,
+        counterId: counter.id,
+        type: "DUE_COLLECTION",
+        amount: input.amount,
+        customer: input.customerMobile,
+        reference: open?.number ?? input.method,
+        reason,
+        actor: actorName(actor),
+      },
+    });
   });
+  invalidateDueLedger(counter.businessUnitId);
   const [session, dueCustomers] = await Promise.all([currentSession(actor, counter.id, true), dueLedgerForUnit(counter.businessUnitId)]);
   return { session, dueCustomers };
 }
@@ -443,7 +467,7 @@ export async function priceLines(businessUnitId: string, lines: { itemId: string
 async function assertTablesFree(tx: Tx, counterId: string, tables: { id: string; name: string }[], exceptOrderId?: string) {
   if (tables.length === 0) return;
   const running = await tx.posOrder.findMany({
-    where: { counterId, status: { in: OPEN_STATES }, orderType: "DINE_IN", ...(exceptOrderId ? { id: { not: exceptOrderId } } : {}) },
+    where: { counterId, status: { in: [...OPEN_STATES, "BILLING"] }, orderType: "DINE_IN", ...(exceptOrderId ? { id: { not: exceptOrderId } } : {}) },
     select: { number: true, tables: true },
   });
   const wanted = new Set(tables.map((t) => t.id));
@@ -492,11 +516,19 @@ export async function createOrder(actor: Actor, raw: unknown, deviceToken: strin
 
   const created = await db().$transaction(async (tx) => {
     await lockCounter(tx, counter.id);
+    if (input.clientRef) {
+      const known = await tx.posOrder.findUnique({ where: { id: input.clientRef } });
+      if (known) {
+        if (known.counterId !== counter.id || known.businessUnitId !== counter.businessUnitId) throw badRequest("This order request belongs to another counter.");
+        return known;
+      }
+    }
     await assertTablesFree(tx, counter.id, tables);
     const session = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { id: true } });
     const number = await officeDocumentNumber(tx, { businessUnitId: counter.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_ORDER", prefix: "ORD-", date: today() });
     const order = await tx.posOrder.create({
       data: {
+        ...(input.clientRef ? { id: input.clientRef } : {}),
         businessUnitId: counter.businessUnitId,
         counterId: counter.id,
         sessionId: session?.id ?? null,
@@ -583,6 +615,62 @@ export async function updateOrder(
   return getOrder(actor, id);
 }
 
+/**
+ * Merges another running order into this one (two tables of one party → one bill). Every line —
+ * sent or not — and every kitchen token moves over, the tables join, and the other order closes
+ * as MERGED. Both orders must be open at the same counter.
+ */
+export async function mergeOrders(actor: Actor, id: string, raw: unknown, deviceToken: string | null = null): Promise<PosOrderDto> {
+  const { sourceOrderId } = mergeOrderSchema.parse(raw);
+  if (sourceOrderId === id) throw badRequest("Pick a different order to merge.");
+  const target = await requireOrder(actor, id);
+  const source = await requireOrder(actor, sourceOrderId);
+  if (source.counterId !== target.counterId) throw badRequest("Only orders of the same counter can be merged.");
+  const counter = await requireCounter(actor, target.counterId);
+  await assertCounterDevice(counter, deviceToken);
+  await db().$transaction(async (tx) => {
+    await lockCounter(tx, target.counterId);
+    const fresh = await tx.posOrder.findMany({ where: { id: { in: [id, sourceOrderId] } }, select: { id: true, number: true, status: true } });
+    for (const o of fresh) if (!OPEN_STATES.includes(o.status)) throw badRequest(`${o.number} is ${o.status.toLowerCase()} and cannot be merged.`);
+    const moving = await tx.posOrderLine.findMany({ where: { orderId: sourceOrderId }, orderBy: { lineNo: "asc" }, select: { id: true } });
+    const last = await tx.posOrderLine.aggregate({ where: { orderId: id }, _max: { lineNo: true } });
+    const start = last._max.lineNo ?? 0;
+    for (const [i, l] of moving.entries()) await tx.posOrderLine.update({ where: { id: l.id }, data: { orderId: id, lineNo: start + i + 1 } });
+    await tx.posKitchenTicket.updateMany({ where: { orderId: sourceOrderId }, data: { orderId: id } });
+    const seen = new Set<string>();
+    const tables = [...tablesOf(target.tables), ...tablesOf(source.tables)].filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true)));
+    const guests = (target.guestCount ?? 0) + (source.guestCount ?? 0);
+    await tx.posOrder.update({
+      where: { id },
+      data: {
+        tables: tables as unknown as Prisma.InputJsonArray,
+        tableRef: tables.map((t) => t.name).join(", ") || target.tableRef,
+        ...(guests > 0 ? { guestCount: guests } : {}),
+        customerName: target.customerName ?? source.customerName,
+        customerMobile: target.customerMobile ?? source.customerMobile,
+        // Food in the kitchen from either order makes the merged one a running order.
+        status: target.status === "HELD" && source.status === "HELD" ? "HELD" : "OPEN",
+        updatedBy: actorName(actor),
+      },
+    });
+    await tx.posOrder.update({
+      where: { id: sourceOrderId },
+      data: { status: "MERGED", tables: [] as unknown as Prisma.InputJsonArray, cancelReason: `Merged into ${target.number}`, updatedBy: actorName(actor) },
+    });
+    await tx.posActivityLog.create({
+      data: {
+        businessUnitId: target.businessUnitId,
+        counterId: target.counterId,
+        type: "ORDER_MERGE",
+        reference: target.number,
+        reason: `${source.number} (${source.tableRef ?? "no table"}) merged into ${target.number}`,
+        actor: actorName(actor),
+      },
+    });
+  });
+  return getOrder(actor, id);
+}
+
 export async function cancelOrder(actor: Actor, id: string, raw: unknown): Promise<PosOrderDto> {
   const { reason, managerPin } = cancelOrderSchema.parse(raw);
   const order = await requireOrder(actor, id);
@@ -620,15 +708,32 @@ export async function billOrder(
   deviceToken: string | null = null,
 ): Promise<{ order: PosOrderDto; sale: PosSale }> {
   const input = billOrderSchema.parse(raw);
-  const order = await requireOrder(actor, id);
-  // Only one terminal bills an order: claim it first, give it back if the sale fails.
-  // A claim older than BILLING_STALE_MS is left over from a crashed terminal or server and may be
-  // taken over: billing commits in one transaction (well under that limit), so nothing is half done.
-  const claimed = await db().posOrder.updateMany({
-    where: { id, OR: [{ status: { in: OPEN_STATES } }, { status: "BILLING", updatedAt: { lt: new Date(Date.now() - BILLING_STALE_MS) } }] },
-    data: { status: "BILLING" },
+  const initial = await requireOrder(actor, id);
+  const counter = await requireCounter(actor, initial.counterId);
+  await assertCounterDevice(counter, deviceToken);
+  // Read the lines and claim under the same counter lock used by order edits.
+  // A waiter adding a round cannot slip between the snapshot and the claim.
+  const claim = await db().$transaction(async (tx) => {
+    await lockCounter(tx, counter.id);
+    const order = await tx.posOrder.findUniqueOrThrow({ where: { id }, include: orderInclude });
+    const known = input.clientRef ? await tx.posSale.findUnique({ where: { clientRef: input.clientRef } }) : null;
+    if (known) {
+      if (known.orderId !== id || known.counterId !== counter.id) throw badRequest("This bill request belongs to another order.");
+      return { order, saleId: known.id };
+    }
+    if (order.status === "BILLED" && order.saleId && !input.clientRef) return { order, saleId: order.saleId };
+    // Only one terminal bills an order: claim it first, give it back if the sale fails.
+    // A claim older than BILLING_STALE_MS is left over from a crashed terminal or server and may be
+    // taken over: billing commits in one transaction (well under that limit), so nothing is half done.
+    const claimed = await tx.posOrder.updateMany({
+      where: { id, OR: [{ status: { in: OPEN_STATES } }, { status: "BILLING", updatedAt: { lt: new Date(Date.now() - BILLING_STALE_MS) } }] },
+      data: { status: "BILLING" },
+    });
+    if (claimed.count === 0) throw badRequest(`${order.number} is already billed, cancelled or being billed at another terminal.`);
+    return { order, saleId: null };
   });
-  if (claimed.count === 0) throw badRequest(`${order.number} is already billed, cancelled or being billed at another terminal.`);
+  const order = claim.order;
+  if (claim.saleId) return { order: await getOrder(actor, id), sale: await getSale(actor, claim.saleId) };
   const restoreStatus = OPEN_STATES.includes(order.status) ? order.status : "OPEN";
   let sale: PosSale | null = null;
   let partialBilled = false;
@@ -670,6 +775,7 @@ export async function billOrder(
     sale = await createSale(
       actor,
       {
+        clientRef: input.clientRef,
         counterId: order.counterId,
         customerName: input.customerName ?? order.customerName,
         customerMobile: input.customerMobile ?? order.customerMobile,
@@ -682,6 +788,7 @@ export async function billOrder(
         voucherCode: input.voucherCode,
         redeemPoints: input.redeemPoints,
         redeemOtp: input.redeemOtp,
+        giftCardCode: input.giftCardCode,
         managerPin: input.managerPin,
         orderType: order.orderType as PosOrderType,
         lines: [...merged.values()].map((l) => ({ ...l, discount: 0 })),
@@ -727,7 +834,7 @@ const ticketInclude = {
 
 export async function listTickets(
   actor: Actor,
-  filters: { counterId?: string; statuses?: string[]; sinceHours?: number; unitIds?: readonly string[] } = {},
+  filters: { counterId?: string; statuses?: string[]; sinceHours?: number; unitIds?: readonly string[]; ticketIds?: string[] } = {},
 ): Promise<PosTicketDto[]> {
   const unitIds = filters.unitIds ? [...filters.unitIds] : await scopedBusinessUnitIds(actor);
   const statuses = filters.statuses?.length ? filters.statuses : ["QUEUED", "PREPARING", "READY"];
@@ -735,6 +842,7 @@ export async function listTickets(
   const rows = await db().posKitchenTicket.findMany({
     where: {
       businessUnitId: { in: unitIds },
+      ...(filters.ticketIds ? { id: { in: filters.ticketIds } } : {}),
       ...(filters.counterId ? { counterId: filters.counterId } : {}),
       status: { in: statuses },
       createdAt: { gte: since },
@@ -804,24 +912,69 @@ const CLAIM_WINDOW_MS = 60 * 60_000;
  * Kitchen tokens of the counter that no till has printed yet (sent from the Waiter App).
  * Each token is handed to one till only: the first till to claim it prints it.
  */
-export async function claimKitchenPrints(actor: Actor, counterId: string, deviceToken: string | null = null): Promise<PosTicketDto[]> {
+export async function claimKitchenPrints(actor: Actor, counterId: string, deviceToken: string | null = null, acknowledge = false): Promise<PosTicketDto[]> {
   const counter = await requireCounter(actor, counterId);
   await assertCounterDevice(counter, deviceToken);
-  const waiting = await db().posKitchenTicket.findMany({
-    where: { counterId, printedAt: null, status: { in: ["QUEUED", "PREPARING"] }, createdAt: { gte: new Date(Date.now() - CLAIM_WINDOW_MS) } },
-    select: { id: true },
-    orderBy: { createdAt: "asc" },
-    take: 20,
-  });
-  const mine: string[] = [];
-  for (const t of waiting) {
-    const claimed = await db().posKitchenTicket.updateMany({ where: { id: t.id, printedAt: null }, data: { printedAt: new Date() } });
-    if (claimed.count === 1) mine.push(t.id);
+  if (acknowledge) {
+    const leases = await db().$transaction(async (tx) => {
+      await lockCounter(tx, counterId);
+      const waiting = await tx.posKitchenTicket.findMany({ where: { counterId, printedAt: null, status: { in: ["QUEUED", "PREPARING", "READY"] }, createdAt: { gte: new Date(Date.now() - CLAIM_WINDOW_MS) } }, orderBy: { createdAt: "asc" }, take: 100 });
+      const claims: { ticketId: string; claimId: string }[] = [];
+      for (const ticket of waiting) {
+        if (claims.length === 20) break;
+        const where = { businessUnitId_kind_recordKey: { businessUnitId: counter.businessUnitId, kind: "KOT_PRINT_LEASE", recordKey: ticket.id } };
+        const lease = await tx.posSetupRecord.findUnique({ where });
+        if (lease && lease.updatedAt.getTime() > Date.now() - 120_000) continue;
+        const claimId = randomUUID();
+        const data = { claimId, counterId };
+        await tx.posSetupRecord.upsert({ where, create: { businessUnitId: counter.businessUnitId, kind: "KOT_PRINT_LEASE", recordKey: ticket.id, data, createdBy: actorName(actor), updatedBy: actorName(actor) }, update: { data, updatedBy: actorName(actor) } });
+        claims.push({ ticketId: ticket.id, claimId });
+      }
+      return claims;
+    });
+    if (!leases.length) return [];
+    const claimById = new Map(leases.map((l) => [l.ticketId, l.claimId]));
+    return (await listTickets(actor, { counterId, ticketIds: [...claimById.keys()], sinceHours: 2 })).map((t) => ({ ...t, printClaimId: claimById.get(t.id) }));
   }
+  const mine = await db().$transaction(async (tx) => {
+    await lockCounter(tx, counterId);
+    const waiting = await tx.posKitchenTicket.findMany({
+      where: { counterId, printedAt: null, status: { in: ["QUEUED", "PREPARING"] }, createdAt: { gte: new Date(Date.now() - CLAIM_WINDOW_MS) } },
+      select: { id: true },
+      orderBy: { createdAt: "asc" },
+      take: 20,
+    });
+    const mine: string[] = [];
+    for (const t of waiting) {
+      // Old tills must also respect a job currently leased to an updated till.
+      const lease = await tx.posSetupRecord.findUnique({ where: { businessUnitId_kind_recordKey: { businessUnitId: counter.businessUnitId, kind: "KOT_PRINT_LEASE", recordKey: t.id } } });
+      if (lease && lease.updatedAt.getTime() > Date.now() - 120_000) continue;
+      const claimed = await tx.posKitchenTicket.updateMany({ where: { id: t.id, printedAt: null }, data: { printedAt: new Date() } });
+      if (claimed.count === 1) mine.push(t.id);
+    }
+    return mine;
+  });
   if (mine.length === 0) return [];
-  const tickets = await listTickets(actor, { counterId, statuses: ["QUEUED", "PREPARING"], sinceHours: 2 });
+  const tickets = await listTickets(actor, { counterId, ticketIds: mine, statuses: ["QUEUED", "PREPARING"], sinceHours: 2 });
   const wanted = new Set(mine);
   return tickets.filter((t) => wanted.has(t.id));
+}
+
+/** Mark printed only after the desktop printer accepted the ticket. Failed jobs can be claimed again. */
+export async function acknowledgeKitchenPrint(actor: Actor, input: { counterId: string; ticketId: string; claimId: string; printed: boolean }, deviceToken: string | null = null) {
+  const counter = await requireCounter(actor, input.counterId);
+  await assertCounterDevice(counter, deviceToken);
+  await db().$transaction(async (tx) => {
+    await lockCounter(tx, counter.id);
+    const ticket = await tx.posKitchenTicket.findFirst({ where: { id: input.ticketId, counterId: counter.id } });
+    if (!ticket) throw notFound("Kitchen ticket");
+    if (ticket.printedAt) return;
+    const where = { businessUnitId_kind_recordKey: { businessUnitId: counter.businessUnitId, kind: "KOT_PRINT_LEASE", recordKey: ticket.id } };
+    const lease = await tx.posSetupRecord.findUnique({ where });
+    if (!lease || (lease.data as { claimId?: string }).claimId !== input.claimId) throw badRequest("This print claim has expired. Refresh the print queue.");
+    if (input.printed) await tx.posKitchenTicket.update({ where: { id: ticket.id }, data: { printedAt: new Date() } });
+    await tx.posSetupRecord.delete({ where });
+  });
 }
 
 // ── Floor: tables with what is happening at them ────────────────────────────
@@ -831,7 +984,8 @@ export async function floorStatus(
   counterId: string,
   preloadedCounter?: { businessUnitId: string; floorName: string | null },
 ): Promise<PosTableStatus[]> {
-  const tables = preloadedCounter ? await tablesOfCounter(preloadedCounter) : await counterTables(actor, counterId);
+  const counter = preloadedCounter ?? (await requireCounter(actor, counterId));
+  const [tables, bookings] = await Promise.all([tablesOfCounter(counter), activeBookingsByTable(counter.businessUnitId)]);
   const running = await db().posOrder.findMany({
     where: { counterId, status: { in: OPEN_STATES }, orderType: "DINE_IN" },
     select: {
@@ -848,7 +1002,8 @@ export async function floorStatus(
   for (const o of running) for (const t of tablesOf(o.tables)) byTable.set(t.id, o);
   return tables.map((t) => {
     const o = byTable.get(t.id);
-    const reserved = /reserv/i.test(t.status);
+    const booking = bookings.get(t.id);
+    const reserved = /reserv/i.test(t.status) || !!booking;
     return {
       id: t.id,
       tableName: t.tableName,
@@ -860,6 +1015,7 @@ export async function floorStatus(
       orderTotal: o ? round2(o.lines.reduce((s, l) => s + num(l.qty) * num(l.rate), 0)) : 0,
       guestCount: o?.guestCount ?? null,
       since: o?.createdAt.toISOString() ?? null,
+      reservation: booking ? { id: booking.id, guestName: booking.guestName, guests: booking.guests, at: booking.reservedFor.toISOString() } : null,
     };
   });
 }
@@ -882,7 +1038,7 @@ export async function terminalBootstrap(actor: Actor, counterId: string) {
     getPosRuntimeConfig(counter.businessUnitId),
     dueLedgerForUnit(counter.businessUnitId),
   ]);
-  return { session, catalog, tables, orders, tickets, floor, sales, config, dueCustomers };
+  return { protocol: POS_PROTOCOL, session, catalog, tables, orders, tickets, floor, sales, config, dueCustomers };
 }
 
 /** Fast single-request live poll for orders, kitchen tickets, floor status, today's sales, shift totals & due ledger. */
@@ -899,5 +1055,5 @@ export async function terminalLive(actor: Actor, counterId: string) {
     getPosRuntimeConfig(counter.businessUnitId),
     dueLedgerForUnit(counter.businessUnitId),
   ]);
-  return { session, orders, tickets, floor, sales, config, dueCustomers };
+  return { protocol: POS_PROTOCOL, session, orders, tickets, floor, sales, config, dueCustomers };
 }

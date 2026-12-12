@@ -533,25 +533,32 @@ const SOURCES: SourceDef[] = [
         const stockedLines = s.lines.filter((l) => (l.item.itemType ?? "").trim().toLowerCase() !== "service");
         const promo = (s.promotions && typeof s.promotions === "object" && !Array.isArray(s.promotions)
           ? s.promotions
-          : {}) as { netPaymentSplits?: Array<{ method?: string; amount?: number }> };
+          : {}) as { netPaymentSplits?: Array<{ method?: string; amount?: number }>; amountDue?: number; voucherAmount?: number; pointsAmount?: number; stockCost?: number; recipeCost?: number };
         let debitLines: { key: PostingKey; amount: number }[] | undefined;
         let label = String(s.paymentMethod);
         if (Array.isArray(promo.netPaymentSplits) && promo.netPaymentSplits.length > 0) {
           let cashAmt = 0;
           let bankAmt = 0;
           let dueAmt = 0;
+          let voucherAmt = 0;
           for (const sp of promo.netPaymentSplits) {
             const amt = num(sp.amount);
             if (sp.method === "CASH") cashAmt += amt;
             else if (sp.method === "DUE") dueAmt += amt;
+            else if (sp.method === "VOUCHER") voucherAmt += amt;
             else bankAmt += amt;
           }
           debitLines = [];
           if (cashAmt > 0.004) debitLines.push({ key: "CASH", amount: cashAmt });
           if (bankAmt > 0.004) debitLines.push({ key: "BANK", amount: bankAmt });
           if (dueAmt > 0.004) debitLines.push({ key: "RECEIVABLE", amount: dueAmt });
+          if (voucherAmt > 0.004) debitLines.push({ key: "POS_VOUCHER_LIABILITY", amount: voucherAmt });
           if (promo.netPaymentSplits.length > 1) label = "SPLIT";
         }
+        if (!debitLines) debitLines = [{
+          key: s.paymentMethod === "CASH" ? "CASH" : s.paymentMethod === "DUE" ? "RECEIVABLE" : s.paymentMethod === "VOUCHER" ? "POS_VOUCHER_LIABILITY" : "BANK",
+          amount: promo.amountDue === undefined ? num(s.total) : num(promo.amountDue),
+        }];
         return {
           id: s.id,
           journal: {
@@ -562,9 +569,13 @@ const SOURCES: SourceDef[] = [
             lines: saleLines({
               total: num(s.total),
               vat: num(s.vatAmount),
-              cost: cost(stockedLines),
+              cost: promo.stockCost === undefined ? cost(stockedLines) + num(promo.recipeCost) : num(promo.stockCost),
               debitKey: s.paymentMethod === "CASH" ? "CASH" : s.paymentMethod === "DUE" ? "RECEIVABLE" : "BANK",
               debitLines,
+              redemptionLines: [
+                { key: "POS_VOUCHER_LIABILITY", amount: num(promo.voucherAmount) },
+                { key: "POS_LOYALTY_EXPENSE", amount: num(promo.pointsAmount) },
+              ],
               revenueKey,
             }),
           },
@@ -580,6 +591,157 @@ const SOURCES: SourceDef[] = [
             })
           ).map((d) => d.id)
         : [],
+  },
+  {
+    type: "POS_SALE_RETURN",
+    label: "POS part returns (credit notes)",
+    // The bill's own journal, reversed for the returned share: revenue and VAT back, the refund out,
+    // restocked goods back into inventory. Store credit goes to the gift voucher liability.
+    pending: async (posted) => {
+      const [rows, hasPosRevenue] = await Promise.all([
+        db().posSaleReturn.findMany({
+          where: notIn(posted),
+          select: {
+            id: true,
+            number: true,
+            returnDate: true,
+            total: true,
+            vatAmount: true,
+            refundAmount: true,
+            refundMethod: true,
+            restockCost: true,
+            sale: { select: { number: true, total: true, promotions: true, warehouse: { select: { officeId: true } } } },
+          },
+          take: BATCH,
+        }),
+        db().postingAccount.findUnique({ where: { key: "POS_SALES_REVENUE" }, select: { key: true } }),
+      ]);
+      const revenueKey: PostingKey = hasPosRevenue ? "POS_SALES_REVENUE" : "SALES_REVENUE";
+      return rows.map((r) => {
+        const promo = (r.sale.promotions && typeof r.sale.promotions === "object" && !Array.isArray(r.sale.promotions)
+          ? r.sale.promotions
+          : {}) as { voucherAmount?: number; pointsAmount?: number };
+        const total = num(r.total);
+        const refund = num(r.refundAmount);
+        // What vouchers / points paid of the returned share is not given back: it reverses their lines.
+        const kept = Math.round((total - refund) * 100) / 100;
+        const voucher = num(promo.voucherAmount);
+        const points = num(promo.pointsAmount);
+        const voucherShare = voucher + points > 0 ? Math.round(((kept * voucher) / (voucher + points)) * 100) / 100 : 0;
+        const refundKey: PostingKey = r.refundMethod === "CASH" ? "CASH" : r.refundMethod === "VOUCHER" ? "POS_VOUCHER_LIABILITY" : "BANK";
+        return {
+          id: r.id,
+          journal: {
+            date: r.returnDate,
+            number: r.number,
+            narration: `POS return ${r.number} of ${r.sale.number} (${r.refundMethod === "VOUCHER" ? "store credit" : r.refundMethod})`,
+            officeId: r.sale.warehouse.officeId,
+            lines: reverse(
+              saleLines({
+                total,
+                vat: num(r.vatAmount),
+                cost: num(r.restockCost),
+                debitLines: [{ key: refundKey, amount: voucher + points > 0 ? refund : total }],
+                redemptionLines:
+                  voucher + points > 0
+                    ? [
+                        { key: "POS_VOUCHER_LIABILITY", amount: voucherShare },
+                        { key: "POS_LOYALTY_EXPENSE", amount: kept - voucherShare },
+                      ]
+                    : [],
+                revenueKey,
+              }),
+            ),
+          },
+        };
+      });
+    },
+  },
+  {
+    type: "POS_GIFT_CARD",
+    label: "POS gift cards sold",
+    // Money taken for a card is owed to the holder until it is spent (gift voucher liability).
+    pending: async (posted) => {
+      const rows = await db().posGiftCardTxn.findMany({
+        where: { type: "ISSUE", ...notIn(posted) },
+        select: { id: true, amount: true, paymentMethod: true, createdAt: true, businessUnitId: true, counterId: true, card: { select: { code: true } } },
+        take: BATCH,
+      });
+      if (!rows.length) return [];
+      const counterIds = [...new Set(rows.map((r) => r.counterId).filter((id): id is string => Boolean(id)))];
+      const [counters, officeByBu] = await Promise.all([
+        counterIds.length
+          ? db().posCounter.findMany({ where: { id: { in: counterIds } }, select: { id: true, warehouse: { select: { officeId: true } } } })
+          : Promise.resolve([]),
+        buDefaultOfficeMap(),
+      ]);
+      const officeByCounter = new Map(counters.map((c) => [c.id, c.warehouse.officeId]));
+      return rows.map((r) => {
+        const cash = (r.paymentMethod ?? "CASH") === "CASH";
+        const amount = num(r.amount);
+        return {
+          id: r.id,
+          journal: {
+            date: r.createdAt,
+            number: `GC-${r.card.code}`,
+            voucherPrefix: cash ? "CR" : "BR",
+            narration: `Gift card ${r.card.code} sold (${r.paymentMethod ?? "CASH"})`,
+            officeId: (r.counterId ? officeByCounter.get(r.counterId) : undefined) ?? officeByBu.get(r.businessUnitId) ?? null,
+            lines: [
+              { key: (cash ? "CASH" : "BANK") as PostingKey, debit: Math.round(amount * 100) / 100, credit: 0 },
+              { key: "POS_VOUCHER_LIABILITY" as PostingKey, debit: 0, credit: Math.round(amount * 100) / 100 },
+            ],
+          },
+        };
+      });
+    },
+  },
+  {
+    type: "POS_DUE_COLLECTION",
+    label: "POS customer due collections",
+    pending: async (posted) => {
+      const logs = await db().posActivityLog.findMany({
+        where: { type: "DUE_COLLECTION", ...notIn(posted) },
+        select: {
+          id: true,
+          businessUnitId: true,
+          counterId: true,
+          createdAt: true,
+          amount: true,
+          customer: true,
+          reference: true,
+          reason: true,
+        },
+        take: BATCH,
+      });
+      if (!logs.length) return [];
+      const counterIds = [...new Set(logs.map((l) => l.counterId).filter((id): id is string => Boolean(id)))];
+      const [counters, officeByBu] = await Promise.all([
+        counterIds.length
+          ? db().posCounter.findMany({
+              where: { id: { in: counterIds } },
+              select: { id: true, warehouse: { select: { officeId: true } } },
+            })
+          : Promise.resolve([]),
+        buDefaultOfficeMap(),
+      ]);
+      const officeByCounter = new Map(counters.map((c) => [c.id, c.warehouse.officeId]));
+      return logs.map((l) => {
+        const method = String(l.reason ?? "").split("·")[0].trim().toUpperCase() || "CASH";
+        const isCash = method === "CASH";
+        return {
+          id: l.id,
+          journal: {
+            date: l.createdAt,
+            number: l.reference || l.id.slice(0, 8).toUpperCase(),
+            voucherPrefix: isCash ? "CR" : "BR",
+            narration: `POS Due Collection (${l.customer || "Customer"}) · ${method}`,
+            officeId: (l.counterId ? officeByCounter.get(l.counterId) : undefined) ?? officeByBu.get(l.businessUnitId) ?? null,
+            lines: collectionLines({ amount: num(l.amount), method, deductions: [] }),
+          },
+        };
+      });
+    },
   },
   {
     type: "INVENTORY",

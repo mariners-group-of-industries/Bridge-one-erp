@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/prisma/client";
 import type { PosDueCustomerDto, PosRuntimeConfig } from "../schemas/pos-orders.schema";
 import { saleMethodBreakdown } from "../lib/payment-splits";
+import { managerPinMatches, pinLockMinutes, recordPinResult } from "./manager-pin";
 import { setupRecordsForUnit } from "./pos-setup.service";
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
@@ -28,19 +29,23 @@ export interface StoredRecipe {
 export async function getRawPosConfig(client: Prisma.TransactionClient | ReturnType<typeof db>, businessUnitId: string) {
   const rows = await setupRecordsForUnit(client, businessUnitId, "POS_CONFIG");
   const cfg = (rows[0] ?? {}) as Record<string, unknown>;
+  const pinHash = str(cfg.managerPinHash);
+  const legacyPin = str(cfg.managerPin);
   return {
-    managerPin: str(cfg.managerPin),
+    /** The stored PIN (hash, or the plain PIN of an old setup): never send it to a browser. */
+    pin: { hash: pinHash, legacy: legacyPin },
+    hasManagerPin: pinHash.length > 0 || legacyPin.length > 0,
     mushakEnabled: cfg.mushakEnabled === true,
     binNumber: str(cfg.binNumber) || null,
-    foodpandaCommissionPct: Math.max(0, Math.min(100, num(cfg.foodpandaCommissionPct || 22))),
-    pathaoCommissionPct: Math.max(0, Math.min(100, num(cfg.pathaoCommissionPct || 18))),
+    foodpandaCommissionPct: Math.max(0, Math.min(100, num(cfg.foodpandaCommissionPct ?? 22))),
+    pathaoCommissionPct: Math.max(0, Math.min(100, num(cfg.pathaoCommissionPct ?? 18))),
   };
 }
 
 export async function getPosRuntimeConfig(businessUnitId: string): Promise<PosRuntimeConfig> {
   const raw = await getRawPosConfig(db(), businessUnitId);
   return {
-    hasManagerPin: raw.managerPin.length > 0,
+    hasManagerPin: raw.hasManagerPin,
     mushakEnabled: raw.mushakEnabled,
     binNumber: raw.binNumber,
     foodpandaCommissionPct: raw.foodpandaCommissionPct,
@@ -56,10 +61,14 @@ export async function assertManagerPin(
   actionLabel: string,
 ) {
   const cfg = await getRawPosConfig(client, businessUnitId);
-  if (!cfg.managerPin) return;
-  if (!pin || pin.trim() !== cfg.managerPin) {
-    throw badRequest(`Manager PIN required to ${actionLabel}. Enter a valid PIN and try again.`);
-  }
+  if (!cfg.hasManagerPin) return;
+  const locked = pinLockMinutes(businessUnitId);
+  if (locked > 0) throw badRequest(`Too many wrong Manager PINs. Try again in ${locked} minute${locked === 1 ? "" : "s"}.`);
+  const typed = (pin ?? "").trim();
+  if (!typed) throw badRequest(`Manager PIN required to ${actionLabel}. Enter a valid PIN and try again.`);
+  const ok = await managerPinMatches(typed, cfg.pin);
+  recordPinResult(businessUnitId, ok);
+  if (!ok) throw badRequest(`Manager PIN required to ${actionLabel}. Enter a valid PIN and try again.`);
 }
 
 /** Loads active dish -> ingredient BOM recipes for auto-deduction and food-cost tracking. */
@@ -85,12 +94,39 @@ export async function recipesForUnit(client: Prisma.TransactionClient | ReturnTy
   return map;
 }
 
-/** Summarizes customer Due / Credit sales minus Due collections for a business unit. */
-export async function dueLedgerForUnit(businessUnitId: string): Promise<PosDueCustomerDto[]> {
+/**
+ * The till's live poll asks for the ledger every few seconds and it reads every Due bill ever
+ * made, so it is kept for a short while per business unit. Due sales and collections made
+ * through this server drop the cached copy at once (invalidateDueLedger).
+ */
+const DUE_LEDGER_TTL_MS = 15_000;
+const dueLedgerCache = new Map<string, { at: number; value: Promise<PosDueCustomerDto[]> }>();
+
+export function invalidateDueLedger(businessUnitId: string): void {
+  dueLedgerCache.delete(businessUnitId);
+}
+
+/**
+ * Summarizes customer Due / Credit sales minus Due collections for a business unit.
+ * Pass `tx` to read inside a transaction (always fresh, never cached).
+ */
+export async function dueLedgerForUnit(businessUnitId: string, opts: { tx?: Prisma.TransactionClient } = {}): Promise<PosDueCustomerDto[]> {
+  if (opts.tx) return loadDueLedger(businessUnitId, opts.tx);
+  const hit = dueLedgerCache.get(businessUnitId);
+  if (hit && Date.now() - hit.at < DUE_LEDGER_TTL_MS) return hit.value;
+  const value = loadDueLedger(businessUnitId);
+  dueLedgerCache.set(businessUnitId, { at: Date.now(), value });
+  value.catch(() => {
+    if (dueLedgerCache.get(businessUnitId)?.value === value) dueLedgerCache.delete(businessUnitId);
+  });
+  return value;
+}
+
+async function loadDueLedger(businessUnitId: string, client: Prisma.TransactionClient | ReturnType<typeof db> = db()): Promise<PosDueCustomerDto[]> {
   const [sales, collections] = await Promise.all([
     // Every Due bill ever made (not just the latest N sales): collections are all-time too,
     // so a capped window made old balances silently vanish once the unit passed the cap.
-    db().posSale.findMany({
+    client.posSale.findMany({
       where: {
         businessUnitId,
         status: "COMPLETED",
@@ -108,7 +144,7 @@ export async function dueLedgerForUnit(businessUnitId: string): Promise<PosDueCu
         soldAt: true,
       },
     }),
-    db().posActivityLog.findMany({
+    client.posActivityLog.findMany({
       where: { businessUnitId, type: "DUE_COLLECTION" },
       select: { customer: true, amount: true },
     }),

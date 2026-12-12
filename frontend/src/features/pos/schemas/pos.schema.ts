@@ -37,6 +37,7 @@ export interface PosPaymentSplit {
 }
 
 export const saleSchema = z.object({
+  clientRef: z.string().trim().regex(/^[A-Za-z0-9-]{8,64}$/, "Bad bill request id.").optional(),
   counterId: z.guid("Select a counter."),
   customerName: text(150),
   customerMobile: text(30),
@@ -49,6 +50,8 @@ export const saleSchema = z.object({
   voucherCode: text(60),
   redeemPoints: z.number().int().min(0).max(10_000_000).optional(),
   redeemOtp: text(12),
+  /** Gift card that pays the VOUCHER part of the bill. */
+  giftCardCode: text(30),
   managerPin: text(20),
   orderType: z.enum(["DINE_IN", "PICKUP", "DELIVERY", "FOODPANDA", "PATHAO"]).optional(),
   lines: z
@@ -58,6 +61,15 @@ export const saleSchema = z.object({
         qty: z.number().finite().positive("Quantity must be greater than 0."),
         rate: z.number().finite().min(0),
         discount: z.number().finite().min(0).default(0),
+        modifiers: z
+          .array(
+            z.object({
+              groupId: z.string().trim().min(1).max(80),
+              optionId: z.string().trim().min(1).max(80),
+            }),
+          )
+          .max(20)
+          .optional(),
       }),
     )
     .min(1, "Add at least one item.")
@@ -97,6 +109,84 @@ export interface PosQuote {
   promotions: PosAppliedPromotion[];
 }
 
+/** Return part of a completed bill (credit note). Restricted: needs the manager PIN when one is set. */
+export const saleReturnSchema = z.object({
+  /** Counter paying the refund: its open cash session carries a cash refund. */
+  counterId: z.guid("Select a counter."),
+  reason: z.string().trim().min(3, "Enter why the items come back.").max(300),
+  /** VOUCHER = store credit on a gift card instead of money back. */
+  refundMethod: z.enum(["CASH", "CARD", "MFS", "VOUCHER"]).default("CASH"),
+  /** Store credit: an existing card to load; blank issues a new card. */
+  giftCardCode: text(30),
+  managerPin: text(20),
+  lines: z
+    .array(
+      z.object({
+        lineId: z.guid(),
+        qty: z.number().finite().positive("Quantity must be greater than 0.").max(100_000),
+        /** Put the goods back on the shelf. Ignored for Service items (cooked food is never restocked). */
+        restock: z.boolean().default(true),
+      }),
+    )
+    .min(1, "Pick the items that come back.")
+    .max(200),
+});
+
+export interface PosSaleReturnDto {
+  id: string;
+  number: string;
+  saleId: string;
+  saleNumber: string;
+  returnDate: string;
+  createdAt: string;
+  refundMethod: "CASH" | "CARD" | "MFS" | "VOUCHER";
+  subtotal: number;
+  vatAmount: number;
+  total: number;
+  refundAmount: number;
+  reason: string;
+  createdBy: string;
+  giftCardCode: string | null;
+  lines: { lineId: string; itemId: string; itemName: string; qty: number; amount: number; restocked: boolean }[];
+}
+
+/** A bill line and how much of it can still come back. */
+export interface PosReturnableLine {
+  lineId: string;
+  itemId: string;
+  itemName: string;
+  uom: string;
+  isService: boolean;
+  qty: number;
+  returnedQty: number;
+  remainingQty: number;
+  rate: number;
+  amount: number;
+}
+
+export const giftCardIssueSchema = z.object({
+  counterId: z.guid("Select a counter."),
+  amount: z.number().finite().positive("Enter the card value.").max(1_000_000),
+  paymentMethod: z.enum(["CASH", "CARD", "MFS"]).default("CASH"),
+  /** Blank = the ERP makes a 12-digit code. */
+  code: z.string().trim().regex(/^[A-Za-z0-9-]{4,30}$/, "Card codes are 4–30 letters, digits or dashes.").optional(),
+  customerName: text(150),
+  customerMobile: text(30),
+  expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
+export interface PosGiftCardDto {
+  id: string;
+  code: string;
+  initialValue: number;
+  balance: number;
+  status: string;
+  customerName: string | null;
+  customerMobile: string | null;
+  expiresOn: string | null;
+  createdAt: string;
+}
+
 export const voidSchema = z.object({
   reason: z.string().trim().min(1, "Enter why the sale is voided.").max(300),
   managerPin: text(20),
@@ -130,6 +220,8 @@ export interface PosTable {
 }
 
 export interface PosSaleLine {
+  /** The sale line (for returns). */
+  lineId: string;
   itemId: string;
   itemCode: string;
   itemName: string;
@@ -175,6 +267,19 @@ export interface PosSale {
   createdBy: string;
   voidedBy: string | null;
   lines: PosSaleLine[];
+  /** The outlet printed at the top of the receipt (the counter warehouse's office). */
+  outlet?: PosReceiptOutlet;
+  /** Who took the order (waiter / cashier) when the sale settled a running order. */
+  waiterName?: string | null;
+  guestCount?: number | null;
+}
+
+export interface PosReceiptOutlet {
+  businessUnitName: string;
+  name: string;
+  address: string;
+  phone: string | null;
+  binNumber: string | null;
 }
 
 /** The totals of a sale, rounded to paisa (shared by the terminal and the server). */

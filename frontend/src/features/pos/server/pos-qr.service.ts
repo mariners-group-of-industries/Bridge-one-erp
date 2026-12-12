@@ -1,4 +1,5 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
@@ -98,12 +99,61 @@ export async function qrLinks(actor: Actor, raw: unknown): Promise<QrLinks> {
 
 // ── Guest (public) ───────────────────────────────────────────────────────────
 
+function localMenuPhoto(code: string | null | undefined): string | null {
+  const c = String(code ?? "").trim();
+  if (!c) return null;
+  const base = c.replace(/-\d+$/, "").toLowerCase();
+  return base.startsWith("mz-") ? `/menu-images/${base}.jpg` : null;
+}
+
+export async function submitGuestAction(token: string, raw: unknown) {
+  const input = z
+    .object({
+      kind: z.enum(["WAITER_CALL", "BILL_REQUEST", "FEEDBACK"]),
+      rating: z.number().int().min(1).max(5).optional(),
+      comment: z.string().trim().max(300).optional(),
+    })
+    .parse(raw);
+
+  const { counter, table } = await guestTable(token);
+  const label =
+    input.kind === "WAITER_CALL"
+      ? `Waiter Call · ${table.tableName}`
+      : input.kind === "BILL_REQUEST"
+        ? `Bill Request · ${table.tableName}`
+        : `Guest Review (${input.rating ?? 5}★) · ${table.tableName}`;
+
+  await db().posSetupRecord.create({
+    data: {
+      businessUnitId: counter.businessUnitId,
+      kind: "CUSTOMER_FEEDBACK",
+      recordKey: randomUUID(),
+      sortOrder: 0,
+      data: {
+        name: label,
+        status: "Active",
+        actionType: input.kind,
+        counterId: counter.id,
+        tableId: table.id,
+        tableName: table.tableName,
+        rating: input.rating ?? null,
+        comment: input.comment ?? null,
+        createdAt: new Date().toISOString(),
+      } as Prisma.InputJsonObject,
+      createdBy: "QR Guest",
+      updatedBy: "QR Guest",
+    },
+  });
+
+  return { ok: true, label };
+}
+
 export async function guestMenu(token: string): Promise<GuestMenu> {
   const { counter, table } = await guestTable(token);
   const [items, session] = await Promise.all([
     db().item.findMany({
       where: { businessUnitId: counter.businessUnitId, isActive: true },
-      select: { id: true, name: true, imageUrl: true, salesRate: true, category: { select: { name: true } } },
+      select: { id: true, code: true, name: true, imageUrl: true, salesRate: true, category: { select: { name: true } } },
       orderBy: { name: "asc" },
     }),
     db().posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { id: true } }),
@@ -115,7 +165,13 @@ export async function guestMenu(token: string): Promise<GuestMenu> {
     // Items without a price are not for sale to guests.
     items: items
       .filter((i) => num(i.salesRate) > 0)
-      .map((i) => ({ id: i.id, name: i.name, imageUrl: i.imageUrl ?? null, category: i.category?.name ?? "Other", rate: num(i.salesRate) })),
+      .map((i) => ({
+        id: i.id,
+        name: i.name,
+        imageUrl: i.imageUrl ?? localMenuPhoto(i.code),
+        category: i.category?.name ?? "Other",
+        rate: num(i.salesRate),
+      })),
   };
 }
 

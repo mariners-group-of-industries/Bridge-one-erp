@@ -117,7 +117,10 @@ export type PosSetupListKind =
   | "SALES_TARGET"
   | "RETURN_POLICY"
   | "RECIPE"
-  | "POS_CONFIG";
+  | "POS_CONFIG"
+  | "MODIFIER_GROUP"
+  | "COMBO_MEAL"
+  | "OUTLET_OVERRIDE";
 
 const listUrl = (kind: PosSetupListKind, unitId: string) =>
   `/api/pos/setup/records/${kind.toLowerCase().replace(/_/g, "-")}?businessUnitId=${encodeURIComponent(unitId)}`;

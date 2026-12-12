@@ -26,8 +26,22 @@ export async function waiterCounters(actor: Actor): Promise<WaiterCounter[]> {
   return (await listCounters(actor)).filter((c) => c.isActive).map((c) => ({ id: c.id, code: c.code, name: c.name }));
 }
 
+function localMenuPhoto(code: string | null | undefined): string | null {
+  const c = String(code ?? "").trim();
+  if (!c) return null;
+  const base = c.replace(/-\d+$/, "").toLowerCase();
+  return base.startsWith("mz-") ? `/menu-images/${base}.jpg` : null;
+}
+
 export async function waiterMenu(actor: Actor, counterId: string): Promise<WaiterMenuItem[]> {
-  return (await counterCatalog(actor, counterId)).map((i) => ({ id: i.id, code: i.code, name: i.name, imageUrl: i.imageUrl ?? null, category: i.category, rate: i.rate }));
+  return (await counterCatalog(actor, counterId)).map((i) => ({
+    id: i.id,
+    code: i.code,
+    name: i.name,
+    imageUrl: i.imageUrl ?? localMenuPhoto(i.code),
+    category: i.category,
+    rate: i.rate,
+  }));
 }
 
 export async function waiterBoard(actor: Actor, counterId: string): Promise<WaiterBoard> {

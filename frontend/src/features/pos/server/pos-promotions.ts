@@ -13,8 +13,14 @@ import type { PosSetupKind } from "./pos-setup.service";
 type Tx = Prisma.TransactionClient;
 type Data = Record<string, unknown>;
 
+export interface PriceLineModifierInput {
+  groupId: string;
+  optionId: string;
+}
+
 export interface PriceRequest {
-  lines: { itemId: string; qty: number; rate: number; discount: number }[];
+  counterId?: string;
+  lines: { itemId: string; qty: number; rate: number; discount: number; modifiers?: PriceLineModifierInput[] }[];
   /** Extra bill discount the cashier typed. */
   discount: number;
   /** Used only when the business unit has no VAT entry in Sales Setup. */
@@ -87,7 +93,17 @@ function discountValue(spec: unknown, base: number): number {
   return s.includes("%") ? (base * Math.min(n, 100)) / 100 : n;
 }
 
-const PROMO_KINDS: PosSetupKind[] = ["PRODUCT_DISCOUNT", "SPECIAL_DISCOUNT", "VAT_DISCOUNT", "VAT_SETUP", "VOUCHER", "POINT_OFFER", "REDEEM_OTP"];
+const PROMO_KINDS: PosSetupKind[] = [
+  "PRODUCT_DISCOUNT",
+  "SPECIAL_DISCOUNT",
+  "VAT_DISCOUNT",
+  "VAT_SETUP",
+  "VOUCHER",
+  "POINT_OFFER",
+  "REDEEM_OTP",
+  "MODIFIER_GROUP",
+  "OUTLET_OVERRIDE",
+];
 
 async function loadPromoRecords(tx: Tx, businessUnitId: string) {
   const rows = await tx.posSetupRecord.findMany({
@@ -164,12 +180,36 @@ export async function priceSale(tx: Tx, businessUnitId: string, req: PriceReques
       return isAll(r.data.category) || same(r.data.category, item.category?.name);
     });
 
+  // ── Outlet price overrides & paid modifier options ──
+  const outletPriceByItem = new Map<string, number>();
+  if (req.counterId) {
+    for (const r of records("OUTLET_OVERRIDE")) {
+      if (!isActive(r.data) || str(r.data.counterId) !== req.counterId) continue;
+      if (r.data.available === false) continue;
+      const ovPrice = r.data.overridePrice;
+      if (typeof ovPrice === "number" && Number.isFinite(ovPrice) && ovPrice >= 0) {
+        outletPriceByItem.set(str(r.data.itemId), ovPrice);
+      }
+    }
+  }
+  const modifierPriceMap = new Map<string, number>();
+  for (const r of records("MODIFIER_GROUP")) {
+    if (!isActive(r.data) || !Array.isArray(r.data.options)) continue;
+    for (const opt of r.data.options as Data[]) {
+      const optId = str(opt.id);
+      if (optId) modifierPriceMap.set(`${r.key}:${optId}`, Math.max(0, num(opt.price)));
+    }
+  }
+
   const build = (withOffers: boolean, withManual: boolean) =>
     req.lines.map((l) => {
       const item = itemById.get(l.itemId)!;
       const master = num(item.salesRate);
-      // The item master price wins; an item without one is sold at the price the cashier keys in.
-      const rate = master > 0 ? master : l.rate;
+      const override = outletPriceByItem.get(l.itemId);
+      const baseRate = override !== undefined ? override : master > 0 ? master : l.rate;
+      const modExtra = (l.modifiers ?? []).reduce((s, m) => s + (modifierPriceMap.get(`${m.groupId}:${m.optionId}`) ?? 0), 0);
+      // The item master (or outlet override) + verified modifier options sets the authoritative rate.
+      const rate = r2(baseRate + modExtra);
       const gross = l.qty * rate;
       const offer = withOffers ? unitOffer(l.itemId, rate) : null;
       const productDiscount = r2(Math.min(gross, offer ? offer.value * l.qty : 0));

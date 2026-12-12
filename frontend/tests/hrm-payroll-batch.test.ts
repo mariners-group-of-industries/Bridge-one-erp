@@ -452,22 +452,24 @@ describe("Salary generation: attendance from the shared calculation", () => {
   });
 
   it("counts a night shift's after-midnight punches for the night it started", async () => {
-    // E-2 works nights 22:00 – 06:00 on the 1st – 3rd (Tue – Thu); the 4th is a Friday off.
+    // Use a separate fixture: machine punches are immutable, including in this test database.
+    const night = await testPrisma().employee.create({ data: { officeId, employeeCode: "NIGHT", name: "Night employee", joiningDate: new Date("2020-01-01") } });
+    await testPrisma().employeeSalary.create({ data: { employeeId: night.id, salaryType: "regular", salaryOption: "gross", grossOnly: 30000, disbursementMode: "bank" } });
+    ids.NIGHT = night.id;
+    await assignCalendar("NIGHT");
+    await punchMonth("NIGHT", { skip: [1, 2, 3, 8, 9] });
+    // Nights 22:00 – 06:00 on the 1st – 3rd (Tue – Thu); the 4th is a Friday off.
     await testPrisma().hrPolicyRecord.create({
       data: { tab: "calendar-setup", officeId, data: { name: "Night", shortCode: "N", startTime: "22:00", endTime: "06:00", graceTime: "22:15", lastStartTime: "22:30" } },
     });
-    await testPrisma().employeeCalendarDay.updateMany({ where: { employeeId: ids["E-2"], date: { in: [1, 2, 3].map((n) => new Date(`${day(n)}T00:00:00Z`)) } }, data: { code: "N" } });
-    // Punches are immutable in the database (trigger); the test setup lifts it to replace E-2's day punches.
-    await testPrisma().$executeRawUnsafe(`ALTER TABLE "attendance_punches" DISABLE TRIGGER trg_immutable_attendance_punches`);
-    await testPrisma().attendancePunch.deleteMany({ where: { employeeId: ids["E-2"], punchTime: { gte: dhaka(day(1), "00:00"), lt: dhaka(day(4), "00:00") } } });
-    await testPrisma().$executeRawUnsafe(`ALTER TABLE "attendance_punches" ENABLE TRIGGER trg_immutable_attendance_punches`);
+    await testPrisma().employeeCalendarDay.updateMany({ where: { employeeId: night.id, date: { in: [1, 2, 3].map((n) => new Date(`${day(n)}T00:00:00Z`)) } }, data: { code: "N" } });
     await testPrisma().attendancePunch.createMany({
       data: [1, 2, 3].flatMap((n) => [
-        { deviceId, deviceUserId: "E-2", employeeId: ids["E-2"], punchTime: dhaka(day(n), "22:05") },
-        { deviceId, deviceUserId: "E-2", employeeId: ids["E-2"], punchTime: dhaka(day(n + 1), "06:02") },
+        { deviceId, deviceUserId: "NIGHT", employeeId: night.id, punchTime: dhaka(day(n), "22:05") },
+        { deviceId, deviceUserId: "NIGHT", employeeId: night.id, punchTime: dhaka(day(n + 1), "06:02") },
       ]),
     });
-    const e2 = (await previewPayroll(hr, input())).lines[1];
+    const e2 = (await previewPayroll(hr, input())).lines.find((line) => line.employeeId === night.id)!;
     // Rated per day, the 22:05 punches would be Absent (after 12:00) and Friday's 06:02 an off day worked.
     expect(e2.attendance).toMatchObject({ workingDays: 26, presentDays: 24, absentDays: 0, lateCount: 0, offDaysWorked: 0, unrecordedDays: 2 });
   });

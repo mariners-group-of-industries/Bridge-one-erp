@@ -62,7 +62,7 @@ export function Navbar({ onToggleSidebar, sidebarHidden, drawerOpen = false, onO
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-line bg-surface px-2 shadow-xs sm:px-3">
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-line bg-surface/90 px-2 shadow-xs backdrop-blur-md sm:px-3">
       {/* Sidebar toggle: the docked sidebar on wide screens, the navigation drawer on phones and tablets. */}
       <NavIconBtn
         aria-label={sidebarHidden ? "Show navigation" : "Toggle navigation"}
@@ -87,7 +87,17 @@ export function Navbar({ onToggleSidebar, sidebarHidden, drawerOpen = false, onO
       </Link>
 
       {/* On phones only search, notifications, business unit and profile stay; the rest are on wider screens (theme is also in the profile menu). */}
-      <div className="ml-auto flex min-w-0 items-center gap-0.5">
+      <div className="ml-auto flex min-w-0 items-center gap-1">
+        {user?.isMaster && (
+          <Link
+            href="/executive"
+            className="hidden h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-control/70 px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-control xl:inline-flex"
+            title="Group Executive Dashboard"
+          >
+            <Building2 className="size-3.5 text-accent" />
+            <span>Executive</span>
+          </Link>
+        )}
         {/* Search bar */}
         <button
           type="button"

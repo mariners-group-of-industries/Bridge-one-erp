@@ -19,12 +19,14 @@ import {
   type PosSale,
   type PosTable,
 } from "../schemas/pos.schema";
-import { resolvePaymentSplits } from "../lib/payment-splits";
+import { resolvePaymentSplits, saleMethodBreakdown } from "../lib/payment-splits";
 import { dhakaToday } from "../lib/dhaka-date";
-import { assertManagerPin, recipesForUnit } from "./pos-config.service";
+import { assertManagerPin, dueLedgerForUnit, invalidateDueLedger, recipesForUnit } from "./pos-config.service";
+import { lockCounter, lockDueLedger } from "./pos-locks";
 import { posBusinessUnitIds, setupRecordsForUnit } from "./pos-setup.service";
 import { assertCounterDevice, deviceCounts } from "./pos-devices.service";
 import { commitPromotionUsage, lockPromotionUsage, pointsBalance, priceSale, releasePromotionUsage } from "./pos-promotions";
+import { redeemGiftCard, restoreGiftCards } from "./pos-giftcards.service";
 
 const num = (value: unknown) => Number(value ?? 0);
 const actorName = (actor: Actor) => (actor.name ?? actor.id).slice(0, 150);
@@ -100,7 +102,8 @@ export async function updateCounter(actor: Actor, id: string, raw: unknown): Pro
 
 const saleInclude = {
   counter: { select: { name: true } },
-  warehouse: { select: { name: true } },
+  warehouse: { select: { name: true, office: { select: { name: true, address: true, phone: true, binNumber: true } } } },
+  businessUnit: { select: { name: true } },
   lines: {
     orderBy: { lineNo: "asc" },
     include: { item: { select: { code: true, name: true, uom: true, category: { select: { name: true } } } } },
@@ -120,7 +123,17 @@ interface StoredPromotions {
   amountDue?: number;
 }
 
-function saleDto(s: SaleRow): PosSale {
+type OrderInfo = { createdBy: string; guestCount: number | null };
+
+/** The running orders the sales settled: who took them (waiter) and the guest count, for the receipt. */
+async function ordersOf(rows: { orderId: string | null }[]): Promise<Map<string, OrderInfo>> {
+  const ids = [...new Set(rows.map((r) => r.orderId).filter((id): id is string => !!id))];
+  if (ids.length === 0) return new Map();
+  const orders = await db().posOrder.findMany({ where: { id: { in: ids } }, select: { id: true, createdBy: true, guestCount: true } });
+  return new Map(orders.map((o) => [o.id, { createdBy: o.createdBy, guestCount: o.guestCount }]));
+}
+
+function saleDto(s: SaleRow, order?: OrderInfo): PosSale {
   const promo = (s.promotions && typeof s.promotions === "object" && !Array.isArray(s.promotions) ? s.promotions : {}) as StoredPromotions;
   return {
     id: s.id,
@@ -153,7 +166,17 @@ function saleDto(s: SaleRow): PosSale {
     voidReason: s.voidReason,
     createdBy: s.createdBy,
     voidedBy: s.voidedBy,
+    outlet: {
+      businessUnitName: s.businessUnit.name,
+      name: s.warehouse.office.name,
+      address: s.warehouse.office.address,
+      phone: s.warehouse.office.phone,
+      binNumber: s.warehouse.office.binNumber,
+    },
+    waiterName: order?.createdBy ?? null,
+    guestCount: order?.guestCount ?? null,
     lines: s.lines.map((l) => ({
+      lineId: l.id,
       itemId: l.itemId,
       itemCode: l.item.code,
       itemName: l.item.name,
@@ -184,7 +207,19 @@ export async function listSales(
     orderBy: { soldAt: "desc" },
     take: filters.take ?? 5000,
   });
-  return rows.map(saleDto);
+  const orders = await ordersOf(rows);
+  return rows.map((r) => saleDto(r, r.orderId ? orders.get(r.orderId) : undefined));
+}
+
+/**
+ * The cashier's own discounts (typed on lines and on the bill, not offers from POS setup)
+ * above 15% of the bill before them need the manager PIN.
+ */
+export function needsDiscountApproval(priced: { subtotal: number; manualDiscount: number; lines: { discount: number; productDiscount: number }[] }): boolean {
+  const lineManual = priced.lines.reduce((t, l) => t + Math.max(0, l.discount - l.productDiscount), 0);
+  const cashierDiscount = lineManual + priced.manualDiscount;
+  const base = priced.subtotal + lineManual;
+  return cashierDiscount > base * 0.15 + 0.01;
 }
 
 /** Completes a counter sale: the items leave the counter's warehouse at once. */
@@ -205,23 +240,36 @@ export async function createSale(
 
   const created = await db().$transaction(async (tx) => {
     // The sale counts toward the cash session open at this counter (if any).
+    await lockCounter(tx, counter.id);
+    if (input.clientRef) {
+      const known = await tx.posSale.findUnique({ where: { clientRef: input.clientRef } });
+      if (known) {
+        if (known.counterId !== counter.id || known.businessUnitId !== counter.businessUnitId) throw badRequest("This bill request belongs to another counter.");
+        return known;
+      }
+    }
     const session = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { id: true } });
     // Vouchers and OTPs are spent once: hold them while this sale is priced and saved.
     if (input.voucherCode || input.redeemPoints) await lockPromotionUsage(tx, counter.businessUnitId);
     const priced = await priceSale(tx, counter.businessUnitId, input);
-    if (priced.manualDiscount > priced.subtotal * 0.15 + 0.01) {
+    if (needsDiscountApproval(priced)) {
       await assertManagerPin(tx, counter.businessUnitId, input.managerPin, "apply a discount above 15%");
     }
     const settled = resolvePaymentSplits(input.paymentSplits, input.paymentMethod, input.paidAmount, priced.amountDue);
     if (settled.paidAmount + 0.005 < priced.amountDue) throw badRequest(`The customer has to pay ${priced.amountDue.toFixed(2)}.`);
     const hasDue = settled.netSplits.some((s) => s.method === "DUE" && s.amount > 0.004) || settled.primaryMethod === "DUE";
+    // The VOUCHER part of the bill; with a gift card code it is taken off the card.
+    const voucherPaid = settled.netSplits.length > 0
+      ? settled.netSplits.filter((s) => s.method === "VOUCHER").reduce((t, s) => t + s.amount, 0)
+      : settled.primaryMethod === "VOUCHER" ? priced.amountDue : 0;
+    if (input.giftCardCode && voucherPaid < 0.005) throw badRequest("Choose Voucher / gift card as the payment to use the gift card.");
     if (hasDue && !input.customerName?.trim() && !input.customerMobile?.trim()) {
       throw badRequest("Enter the customer's name or mobile number for a Due / Credit sale.");
     }
     const [items, recipeMap] = await Promise.all([
       tx.item.findMany({
         where: { id: { in: [...new Set(input.lines.map((l) => l.itemId))] }, businessUnitId: counter.businessUnitId },
-        select: { id: true, name: true, itemType: true },
+        select: { id: true, name: true, itemType: true, purchasePrice: true },
       }),
       recipesForUnit(tx, counter.businessUnitId),
     ]);
@@ -235,6 +283,11 @@ export async function createSale(
 
     // Recipe BOM: the dish's raw kitchen ingredients leave stock too (even when the dish itself is Service).
     let recipeCost = 0;
+    const costByItem: Record<string, number> = {};
+    for (const l of input.lines) {
+      const item = items.find((i) => i.id === l.itemId);
+      costByItem[l.itemId] = (costByItem[l.itemId] ?? 0) + (item && !isServiceItem(item.itemType) ? l.qty * num(item.purchasePrice) : 0);
+    }
     const allIngredientIds = new Set<string>();
     for (const l of input.lines) for (const ing of recipeMap.get(l.itemId) ?? []) allIngredientIds.add(ing.itemId);
     if (allIngredientIds.size > 0) {
@@ -247,9 +300,10 @@ export async function createSale(
         for (const ing of recipeMap.get(l.itemId) ?? []) {
           const item = ingById.get(ing.itemId);
           const unitCost = item ? num(item.purchasePrice) : (ing.unitCost ?? 0);
-          recipeCost += l.qty * ing.qty * unitCost;
           // Ingredients of another unit or of Service type carry no stock here.
           if (!item || isServiceItem(item.itemType)) continue;
+          recipeCost += l.qty * ing.qty * unitCost;
+          costByItem[l.itemId] = (costByItem[l.itemId] ?? 0) + l.qty * ing.qty * unitCost;
           names.set(item.id, item.name);
           needs.set(ing.itemId, (needs.get(ing.itemId) ?? 0) + l.qty * ing.qty);
         }
@@ -262,6 +316,7 @@ export async function createSale(
     const number = await officeDocumentNumber(tx, { businessUnitId: counter.businessUnitId, officeId: await warehouseOfficeId(tx, counter.warehouseId), docType: "POS_SALE", prefix: "POS-", date });
     const sale = await tx.posSale.create({
       data: {
+        clientRef: input.clientRef,
         businessUnitId: counter.businessUnitId,
         counterId: counter.id,
         warehouseId: counter.warehouseId,
@@ -290,6 +345,9 @@ export async function createSale(
           pointsAmount: priced.pointsAmount,
           pointsEarned: priced.pointsEarned,
           amountDue: priced.amountDue,
+          // Freeze the cost at sale time; later item/recipe price changes must not rewrite history.
+          stockCost: Math.round(Object.values(costByItem).reduce((sum, value) => sum + value, 0) * 100) / 100,
+          costByItem,
           ...(input.orderType ? { orderType: input.orderType } : {}),
           ...(recipeCost > 0 ? { recipeCost: Math.round(recipeCost * 100) / 100 } : {}),
           ...(input.paymentSplits && input.paymentSplits.length > 0
@@ -325,9 +383,22 @@ export async function createSale(
       })),
     });
     await commitPromotionUsage(tx, priced, actorName(actor));
+    if (input.giftCardCode) {
+      await redeemGiftCard(tx, {
+        businessUnitId: counter.businessUnitId,
+        code: input.giftCardCode,
+        amount: voucherPaid,
+        saleId: sale.id,
+        reference: number,
+        counterId: counter.id,
+        sessionId: session?.id ?? null,
+        by: actorName(actor),
+      });
+    }
     if (opts.afterSale) await opts.afterSale(tx, sale);
     return sale;
   });
+  invalidateDueLedger(counter.businessUnitId);
   return getSale(actor, created.id);
 }
 
@@ -343,11 +414,11 @@ export async function quoteSale(actor: Actor, raw: unknown): Promise<PosQuote> {
   });
 }
 
-async function getSale(actor: Actor, id: string): Promise<PosSale> {
+export async function getSale(actor: Actor, id: string): Promise<PosSale> {
   const unitIds = await scopedBusinessUnitIds(actor);
   const sale = await db().posSale.findFirst({ where: { id, businessUnitId: { in: unitIds } }, include: saleInclude });
   if (!sale) throw notFound("Sale");
-  return saleDto(sale);
+  return saleDto(sale, sale.orderId ? (await ordersOf([sale])).get(sale.orderId) : undefined);
 }
 
 /** Voids a sale: the items go back into the counter's warehouse. */
@@ -355,16 +426,63 @@ export async function voidSale(actor: Actor, id: string, raw: unknown): Promise<
   const { reason, managerPin } = voidSchema.parse(raw);
   const sale = await getSale(actor, id);
   if (sale.status === "VOIDED") throw badRequest(`${sale.number} is already voided.`);
-  const row = await db().posSale.findUniqueOrThrow({ where: { id }, select: { businessUnitId: true, warehouseId: true, counterId: true, promotions: true } });
+  const row = await db().posSale.findUniqueOrThrow({
+    where: { id },
+    select: {
+      businessUnitId: true,
+      warehouseId: true,
+      counterId: true,
+      promotions: true,
+      sessionId: true,
+      paymentMethod: true,
+      paidAmount: true,
+      changeAmount: true,
+      total: true,
+      session: { select: { status: true } },
+    },
+  });
   await assertManagerPin(db(), row.businessUnitId, managerPin, "void a completed bill");
   await db().$transaction(async (tx) => {
+    await lockDueLedger(tx, row.businessUnitId);
+    await lockCounter(tx, row.counterId);
+    const due = saleMethodBreakdown({ ...sale, promotions: row.promotions }).DUE;
+    if (due > 0) {
+      const key = (sale.customerMobile || sale.customerName || "").replace(/\s+/g, "").toLowerCase();
+      const customer = (await dueLedgerForUnit(row.businessUnitId, { tx })).find((c) => c.mobile.replace(/\s+/g, "").toLowerCase() === key);
+      if (customer && customer.collectedTotal > customer.dueTotal - due + 0.005) throw badRequest("This Due bill has collections against it. Reconcile the collections before voiding it.");
+    }
     // Only one void wins: the status check and the update happen together.
     const flipped = await tx.posSale.updateMany({
       where: { id, status: "COMPLETED" },
       data: { status: "VOIDED", voidReason: reason, voidedBy: actorName(actor), voidedAt: new Date() },
     });
     if (flipped.count === 0) throw badRequest(`${sale.number} is already voided.`);
+    // A bill with credit notes cannot be voided: the void would put the returned items back twice.
+    const credit = await tx.posSaleReturn.findFirst({ where: { saleId: id }, select: { number: true } });
+    if (credit) throw badRequest(`${sale.number} has a return (${credit.number}). Return the remaining items instead of voiding.`);
+    // A sale of a closed shift: that shift's Z report is final, so the cash handed back leaves
+    // the drawer of the shift open now (a Cash Out there). Same-shift voids need nothing: the
+    // shift's totals leave voided sales out.
+    const cashBack = Math.round(saleMethodBreakdown(row).CASH * 100) / 100;
+    if (cashBack > 0.004 && row.session?.status === "CLOSED") {
+      await tx.$queryRaw`SELECT id FROM pos_counters WHERE id = ${row.counterId}::uuid FOR UPDATE`;
+      const open = await tx.posSession.findFirst({ where: { counterId: row.counterId, status: "OPEN" }, select: { number: true } });
+      if (!open) throw badRequest(`${sale.number} was sold in a shift that is closed now. Open a shift at ${sale.counterName} first, so the ${cashBack.toFixed(2)} cash refund is counted in its drawer.`);
+      await tx.posActivityLog.create({
+        data: {
+          businessUnitId: row.businessUnitId,
+          counterId: row.counterId,
+          type: "CASH_OUT",
+          amount: cashBack,
+          reference: open.number,
+          saleId: id,
+          reason: `Refund for void ${sale.number}`.slice(0, 300),
+          actor: actorName(actor),
+        },
+      });
+    }
     await releasePromotionUsage(tx, row.businessUnitId, row.promotions, actorName(actor));
+    await restoreGiftCards(tx, id, `Void ${sale.number}`, actorName(actor));
     await tx.posActivityLog.create({
       data: {
         businessUnitId: row.businessUnitId,
@@ -397,6 +515,7 @@ export async function voidSale(actor: Actor, id: string, raw: unknown): Promise<
       })),
     });
   });
+  invalidateDueLedger(row.businessUnitId);
   return getSale(actor, id);
 }
 
@@ -425,31 +544,44 @@ export async function tablesOfCounter(counter: { businessUnitId: string; floorNa
     .filter((t) => t.tableName);
 }
 
-/** Items a counter can sell, with their price and the stock in its warehouse. */
-export async function catalogOfCounter(counter: { businessUnitId: string; warehouseId: string }) {
-  const [items, stock] = await Promise.all([
+/** Items a counter can sell, with their price (including outlet overrides) and the stock in its warehouse. */
+export async function catalogOfCounter(counter: { id?: string; businessUnitId: string; warehouseId: string }) {
+  const [items, stock, overrides] = await Promise.all([
     db().item.findMany({
       where: { businessUnitId: counter.businessUnitId, isActive: true },
-      select: { id: true, code: true, name: true, imageUrl: true, uom: true, itemType: true, salesRate: true, category: { select: { name: true } } },
+      select: { id: true, code: true, barcode: true, name: true, imageUrl: true, uom: true, itemType: true, salesRate: true, category: { select: { name: true } } },
       orderBy: { name: "asc" },
     }),
     db().stockEntry.groupBy({ by: ["itemId"], where: { warehouseId: counter.warehouseId }, _sum: { qty: true } }),
+    counter.id ? setupRecordsForUnit(db(), counter.businessUnitId, "OUTLET_OVERRIDE") : Promise.resolve([]),
   ]);
   const onHand = new Map(stock.map((s) => [s.itemId, Math.round(num(s._sum.qty) * 1000) / 1000]));
-  return items.map((i) => {
-    const service = isServiceItem(i.itemType);
-    return {
-      id: i.id,
-      code: i.code,
-      name: i.name,
-      imageUrl: i.imageUrl ?? null,
-      uom: i.uom,
-      category: i.category?.name ?? "Uncategorised",
-      rate: num(i.salesRate),
-      isService: service,
-      inStock: service ? 999_999 : (onHand.get(i.id) ?? 0),
-    };
-  });
+  const overrideMap = new Map<string, { price?: number; available: boolean }>();
+  for (const ov of overrides) {
+    if (ov.status === "Inactive" || ov.counterId !== counter.id) continue;
+    const itemId = String(ov.itemId ?? "");
+    if (!itemId) continue;
+    const price = typeof ov.overridePrice === "number" && Number.isFinite(ov.overridePrice) && ov.overridePrice >= 0 ? ov.overridePrice : undefined;
+    overrideMap.set(itemId, { price, available: ov.available !== false });
+  }
+  return items
+    .filter((i) => overrideMap.get(i.id)?.available !== false)
+    .map((i) => {
+      const service = isServiceItem(i.itemType);
+      const ov = overrideMap.get(i.id);
+      return {
+        id: i.id,
+        code: i.code,
+        barcode: i.barcode ?? null,
+        name: i.name,
+        imageUrl: i.imageUrl ?? null,
+        uom: i.uom,
+        category: i.category?.name ?? "Uncategorised",
+        rate: ov?.price !== undefined ? ov.price : num(i.salesRate),
+        isService: service,
+        inStock: service ? 999_999 : (onHand.get(i.id) ?? 0),
+      };
+    });
 }
 
 export async function counterCatalog(actor: Actor, counterId: string) {

@@ -64,7 +64,7 @@ function Stepper({ value, onChange, min = 0, label }: { value: number; onChange:
       <span className="w-8 text-center text-base font-semibold tabular-nums text-ink" aria-live="polite">
         {value}
       </span>
-      <IconButton label={`More ${label}`} onClick={() => onChange(value + 1)} className="border border-line bg-surface text-blue-600">
+      <IconButton label={`More ${label}`} onClick={() => onChange(value + 1)} className="border border-line bg-surface text-rose-600">
         <Plus className="size-4" aria-hidden="true" />
       </IconButton>
     </div>
@@ -560,6 +560,17 @@ function FloorScreen(props: {
 
         {board && tab === "tables" && (
           <>
+            <div className="mb-3 flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                Free {tables.filter((t) => t.state === "FREE").length}
+              </span>
+              <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                Occupied {tables.filter((t) => t.state === "OCCUPIED").length}
+              </span>
+              <span className="rounded-full bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                Ready {tables.filter((t) => t.state === "READY").length}
+              </span>
+            </div>
             {floors.length > 1 && (
               <div className="-mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1" role="tablist" aria-label="Floor">
                 {["", ...floors].map((f) => (
@@ -570,8 +581,8 @@ function FloorScreen(props: {
                     aria-selected={activeFloor === f}
                     onClick={() => pickFloor(f)}
                     className={cn(
-                      "min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold",
-                      activeFloor === f ? "border-blue-600 bg-blue-600 text-white" : "border-line bg-surface text-ink-muted",
+                      "min-h-10 shrink-0 rounded-full border px-4 text-xs font-semibold",
+                      activeFloor === f ? "border-rose-600 bg-rose-600 text-white" : "border-line bg-surface text-ink-muted",
                       focusRing,
                     )}
                   >
@@ -889,8 +900,8 @@ function MenuScreen(props: {
                 aria-selected={category === c}
                 onClick={() => setCategory(c)}
                 className={cn(
-                  "min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold",
-                  category === c ? "border-blue-600 bg-blue-600 text-white" : "border-line bg-surface text-ink-muted",
+                  "min-h-10 shrink-0 rounded-full border px-4 text-xs font-semibold",
+                  category === c ? "border-rose-600 bg-rose-600 text-white" : "border-line bg-surface text-ink-muted",
                   focusRing,
                 )}
               >
@@ -907,48 +918,76 @@ function MenuScreen(props: {
           </div>
         )}
         {props.menu.length > 0 && items.length === 0 && <p className="py-10 text-center text-sm text-ink-muted">No item matches “{search}”.</p>}
-        <ul className="divide-y divide-line rounded-2xl border border-line bg-surface shadow-2xs">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {items.map((m) => {
             const qty = props.cart[m.id]?.qty ?? 0;
             return (
-              <li key={m.id} className={cn("flex items-center gap-3 px-3 py-2", qty > 0 && "bg-blue-500/5")}>
-                {m.imageUrl && (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={m.imageUrl}
-                    alt={m.name}
-                    loading="lazy"
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
-                    className="size-12 shrink-0 rounded-lg bg-control object-cover"
-                  />
+              <article
+                key={m.id}
+                className={cn(
+                  "flex flex-col overflow-hidden rounded-2xl border bg-surface shadow-2xs",
+                  qty > 0 ? "border-rose-500 ring-1 ring-rose-500/30" : "border-line",
                 )}
+              >
                 <button
                   type="button"
                   onClick={() => props.onQty(m.id, qty + 1)}
-                  className={cn("min-h-11 min-w-0 flex-1 text-left", focusRing)}
+                  className="relative aspect-[16/10] w-full overflow-hidden bg-control text-left"
                   aria-label={`Add ${m.name}`}
                 >
-                  <span className="block truncate text-[15px] font-medium text-ink">{m.name}</span>
-                  <span className="text-xs font-medium text-ink-muted tabular-nums">{tk(m.rate)}</span>
+                  {m.imageUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={m.imageUrl}
+                      alt={m.name}
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-base font-bold text-ink-faint">
+                      {m.name.slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
                 </button>
-                {qty > 0 ? (
-                  <Stepper value={qty} onChange={(n) => props.onQty(m.id, n)} label={m.name} />
-                ) : (
-                  <IconButton label={`Add ${m.name}`} onClick={() => props.onQty(m.id, 1)} className="border border-line bg-surface text-blue-600">
-                    <Plus className="size-4" aria-hidden="true" />
-                  </IconButton>
-                )}
-              </li>
+                <div className="flex flex-1 flex-col gap-2 p-2.5">
+                  <button
+                    type="button"
+                    onClick={() => props.onQty(m.id, qty + 1)}
+                    className={cn("line-clamp-2 text-left text-sm font-semibold leading-snug text-ink", focusRing)}
+                  >
+                    {m.name}
+                  </button>
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+                    <span className="text-sm font-bold text-emerald-700 tabular-nums dark:text-emerald-400">{tk(m.rate)}</span>
+                    {qty > 0 ? (
+                      <Stepper value={qty} onChange={(n) => props.onQty(m.id, n)} label={m.name} />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => props.onQty(m.id, 1)}
+                        aria-label={`Add ${m.name}`}
+                        className={cn(
+                          "inline-flex min-h-9 items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-600 hover:text-white dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300",
+                          focusRing,
+                        )}
+                      >
+                        <Plus className="size-3.5" aria-hidden="true" /> Add
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
             );
           })}
-        </ul>
+        </div>
       </main>
       {count > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 p-3 backdrop-blur" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
           <div className="mx-auto max-w-xl">
-            <PrimaryButton onClick={props.onReview} className="w-full justify-between">
+            <PrimaryButton onClick={props.onReview} className="w-full justify-between rounded-2xl bg-rose-600 shadow-lg hover:bg-rose-700">
               <span>Review order</span>
               <span className="tabular-nums">
                 {count} items · {tk(total)}
@@ -1027,14 +1066,40 @@ function ReviewScreen(props: {
                     <Stepper value={l.qty} onChange={(n) => props.onQty(itemId, n)} label={m?.name ?? "item"} />
                   </div>
                   {(noteFor === itemId || l.note) && (
-                    <input
-                      value={l.note}
-                      onChange={(e) => props.onNote(itemId, e.target.value.slice(0, 200))}
-                      placeholder="Note for the kitchen (less spicy, no onion…)"
-                      aria-label={`Kitchen note for ${m?.name ?? "item"}`}
-                      autoFocus={noteFor === itemId && !l.note}
-                      className={cn("mt-2 min-h-11 w-full rounded-xl border border-line bg-control px-3 text-sm text-ink", focusRing)}
-                    />
+                    <div className="mt-2 space-y-2 rounded-xl border border-line bg-control/60 p-2.5">
+                      <div className="flex flex-wrap gap-1">
+                        {["Starter", "Main", "Dessert", "Drinks", "S1", "S2", "S3", "S4", "Less Spicy", "Extra Spicy", "No Onion"].map((tag) => {
+                          const has = l.note.toLowerCase().includes(tag.toLowerCase());
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() => {
+                                const parts = l.note.split(",").map((s) => s.trim()).filter(Boolean);
+                                const next = has
+                                  ? parts.filter((p) => p.toLowerCase() !== tag.toLowerCase()).join(", ")
+                                  : [...parts, tag].join(", ");
+                                props.onNote(itemId, next.slice(0, 200));
+                              }}
+                              className={cn(
+                                "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                                has ? "border-rose-600 bg-rose-50 text-rose-700" : "border-line bg-surface text-ink-muted",
+                              )}
+                            >
+                              {tag}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <input
+                        value={l.note}
+                        onChange={(e) => props.onNote(itemId, e.target.value.slice(0, 200))}
+                        placeholder="Course, seat or kitchen note…"
+                        aria-label={`Kitchen note for ${m?.name ?? "item"}`}
+                        autoFocus={noteFor === itemId && !l.note}
+                        className={cn("min-h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink", focusRing)}
+                      />
+                    </div>
                   )}
                 </li>
               );
@@ -1066,7 +1131,7 @@ function ReviewScreen(props: {
       </main>
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 p-3 backdrop-blur" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
         <div className="mx-auto flex max-w-xl">
-          <PrimaryButton busy={props.busy} onClick={props.onSend} className="flex-1">
+          <PrimaryButton busy={props.busy} onClick={props.onSend} className="flex-1 rounded-2xl bg-rose-600 hover:bg-rose-700">
             {!props.busy && <ChefHat className="size-5" aria-hidden="true" />}
             Send to kitchen
           </PrimaryButton>

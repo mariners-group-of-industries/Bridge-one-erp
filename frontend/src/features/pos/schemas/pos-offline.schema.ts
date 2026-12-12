@@ -28,6 +28,7 @@ export const offlineSaleSchema = z.object({
   cashier: text(150),
   discount: z.number().finite().min(0).default(0),
   vatPercent: z.number().finite().min(0).max(100).default(0),
+  exemptItemIds: z.array(z.guid()).max(200).optional(),
   paymentMethod: z.enum(OFFLINE_PAYMENT_METHODS),
   paidAmount: z.number().finite().min(0),
   lines: z
@@ -36,6 +37,7 @@ export const offlineSaleSchema = z.object({
         itemId: z.guid(),
         qty: z.number().finite().positive("Quantity must be greater than 0."),
         rate: z.number().finite().min(0),
+        discount: z.number().finite().min(0).optional(),
       }),
     )
     .min(1, "An offline bill has no items.")

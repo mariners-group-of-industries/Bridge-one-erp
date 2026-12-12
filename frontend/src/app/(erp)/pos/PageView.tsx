@@ -13,7 +13,6 @@ import {
   TrendingUp,
   ShoppingBag,
   Users,
-  CheckCircle,
   Monitor,
   ClipboardList,
   ChefHat,
@@ -21,6 +20,11 @@ import {
   Wallet,
   Settings,
 } from "lucide-react";
+import { PageContainer, PageHead } from "@/components/layout/page";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/section";
+import { useToast } from "@/components/ui/toast";
+import { cn } from "@/lib/cn";
 import {
   Area,
   AreaChart,
@@ -71,6 +75,7 @@ const THIS_YEAR = new Date().getFullYear();
 const YEARS = [String(THIS_YEAR), String(THIS_YEAR - 1)];
 
 export default function PosDashboardPage() {
+  const toast = useToast();
   const [fromDate, setFromDate] = useState(`${new Date().toISOString().slice(0, 7)}-01`);
   const [toDate, setToDate] = useState(dhakaToday);
   const [counterMode, setCounterMode] = useState<"freq" | "val">("val");
@@ -91,14 +96,28 @@ export default function PosDashboardPage() {
   const TOP_CUSTOMERS: CustomerStat[] = data?.topCustomers ?? [];
   const summary = data?.summary ?? { invoices: 0, gross: 0, vat: 0, discount: 0, net: 0 };
 
+  const [aiQuery, setAiQuery] = useState("");
+  const [aiSubmittedQuery, setAiSubmittedQuery] = useState("");
+  const aiInsights = useResource(`pos-ai-${aiSubmittedQuery}`, () => posApi.aiInsights({ q: aiSubmittedQuery || undefined }));
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((c) => (c === msg ? null : c));
-    }, 3000);
+  const [autoPrBusy, setAutoPrBusy] = useState(false);
+  const handleAutoReorder = async () => {
+    setAutoPrBusy(true);
+    try {
+      const res = await fetch("/api/pos/reorder-requisition", { method: "POST" });
+      const json = (await res.json()) as {
+        data?: { created?: boolean; number?: string; itemCount?: number; message?: string };
+        error?: string | { message?: string };
+      };
+      const failure = typeof json.error === "string" ? json.error : json.error?.message;
+      if (!res.ok) throw new Error(failure || "Could not create the purchase requisition.");
+      if (json.data?.created) toast.success(`Draft ${json.data.number} created (${json.data.itemCount} low-stock items).`);
+      else toast.success(json.data?.message || "All stock levels are healthy.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not create the purchase requisition.");
+    } finally {
+      setAutoPrBusy(false);
+    }
   };
 
   const handleRefresh = () => {
@@ -109,7 +128,7 @@ export default function PosDashboardPage() {
 
   const handleApplyFilter = () => {
     if (!fromDate || !toDate || fromDate > toDate) {
-      showToast("Choose a valid date range");
+      toast.error("Choose a valid date range.");
       return;
     }
     setPeriod({ from: fromDate, to: toDate });
@@ -135,16 +154,18 @@ export default function PosDashboardPage() {
   const maxCustFreq = Math.max(1, ...TOP_CUSTOMERS.map((c) => c.freq));
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-slate-950 p-3 sm:p-5 space-y-4 text-slate-800 dark:text-slate-100">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 flex items-center gap-2 rounded-lg bg-emerald-600 text-white px-4 py-2.5 shadow-lg text-xs font-semibold animate-in fade-in slide-in-from-top-2">
-          <CheckCircle className="size-4" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+    <PageContainer full className="space-y-4">
+      <PageHead
+        title="Point of Sale"
+        subtitle="Counter performance, payment mix, and quick workspace access."
+        actions={
+          <Button variant="secondary" size="sm" onClick={handleRefresh} title="Refresh dashboard">
+            <RefreshCw className={cn("size-3.5", isRefreshing && "animate-spin text-primary")} /> Refresh
+          </Button>
+        }
+      />
 
-      {/* 0. Quick Launch — Clean Apple/Square style POS navigation */}
+      {/* 0. Quick Launch */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
           { href: paths.terminal, label: "Open Terminal", sub: "Orders, KOT & bills", icon: Monitor, primary: true },
@@ -159,117 +180,104 @@ export default function PosDashboardPage() {
             <Link
               key={item.href}
               href={item.href}
-              className={
+              className={cn(
+                "flex items-center gap-3 rounded-xl border px-3.5 py-3 transition-colors",
                 item.primary
-                  ? "flex items-center gap-3 rounded-2xl border border-slate-900 bg-slate-900 px-4 py-3 text-white shadow-xs transition hover:bg-slate-800 dark:border-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700"
-                  : "flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-slate-900 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-              }
+                  ? "border-primary/40 bg-accent-soft/60 text-ink hover:bg-accent-soft"
+                  : "border-line bg-surface text-ink hover:border-line-strong hover:bg-control/50",
+              )}
             >
               <span
-                className={
-                  item.primary
-                    ? "flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white"
-                    : "flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                }
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                  item.primary ? "bg-primary text-primary-fg" : "bg-control text-ink-muted",
+                )}
               >
                 <Icon className="size-4" aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <span className="block truncate text-[13px] font-semibold tracking-tight">{item.label}</span>
-                <span className={item.primary ? "block truncate text-[11px] text-slate-300 dark:text-blue-100" : "block truncate text-[11px] text-slate-500 dark:text-slate-400"}>
-                  {item.sub}
-                </span>
+                <span className="block truncate text-[13px] font-semibold text-ink">{item.label}</span>
+                <span className="block truncate text-xs text-ink-faint">{item.sub}</span>
               </span>
             </Link>
           );
         })}
       </div>
 
-      {/* 1. Top Date Filter Bar */}
-      <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-2xs">
-        <div className="grid grid-cols-1 sm:grid-cols-12 items-end gap-3">
-          <div className="sm:col-span-5 flex flex-col gap-1">
-            <label className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
-              From Date
-            </label>
+      {/* 1. Date Filter Bar */}
+      <Card className="p-4">
+        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-12">
+          <div className="flex flex-col gap-1 sm:col-span-5">
+            <label className="text-xs font-medium text-ink-muted">From date</label>
             <div className="relative flex items-center">
               <NativeDateInput
                 type="date"
                 value={fromDate}
                 onChange={(e) => setFromDate(e.target.value)}
-                className="h-8 w-full border-b border-slate-300 dark:border-slate-700 bg-transparent px-1 pr-6 text-xs text-slate-700 dark:text-slate-200 focus:border-blue-600 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-line bg-control px-3 pr-8 text-xs text-ink focus:border-primary focus:bg-surface focus:outline-none"
               />
-              <CalendarIcon className="pointer-events-none absolute right-1.5 size-3.5 text-slate-400" />
+              <CalendarIcon className="pointer-events-none absolute right-2.5 size-3.5 text-ink-faint" />
             </div>
           </div>
 
-          <div className="sm:col-span-5 flex flex-col gap-1">
-            <label className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
-              To Date
-            </label>
+          <div className="flex flex-col gap-1 sm:col-span-5">
+            <label className="text-xs font-medium text-ink-muted">To date</label>
             <div className="relative flex items-center">
               <NativeDateInput
                 type="date"
                 value={toDate}
                 onChange={(e) => setToDate(e.target.value)}
-                className="h-8 w-full border-b border-slate-300 dark:border-slate-700 bg-transparent px-1 pr-6 text-xs text-slate-700 dark:text-slate-200 focus:border-blue-600 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-line bg-control px-3 pr-8 text-xs text-ink focus:border-primary focus:bg-surface focus:outline-none"
               />
-              <CalendarIcon className="pointer-events-none absolute right-1.5 size-3.5 text-slate-400" />
+              <CalendarIcon className="pointer-events-none absolute right-2.5 size-3.5 text-ink-faint" />
             </div>
           </div>
 
-          <div className="sm:col-span-2 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleApplyFilter}
-              className="h-8 rounded bg-[#0d6efd] hover:bg-[#0b5ed7] px-5 text-xs font-semibold text-white shadow-2xs transition-colors cursor-pointer"
-            >
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <Button variant="primary" className="h-9 flex-1" onClick={handleApplyFilter}>
               View
-            </button>
-            <button
-              type="button"
-              onClick={handleRefresh}
-              title="Refresh Dashboard"
-              className="h-8 w-8 flex items-center justify-center rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+            </Button>
+            <Button
+              variant="secondary"
+              className="h-9 shrink-0"
+              onClick={() => void handleAutoReorder()}
+              loading={autoPrBusy}
+              title="Create a draft purchase requisition for low-stock items"
             >
-              <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin text-blue-600" : ""}`} />
-            </button>
+              Auto PR (Low Stock)
+            </Button>
           </div>
         </div>
-      </div>
+      </Card>
 
       {/* 2. Row 1: Counter Wise Sales | Payment Method Wise Sales | Collection Summary */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Counter Wise Sales */}
-        <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs flex flex-col justify-between min-h-[270px]">
+        <Card className="flex min-h-[270px] flex-col justify-between p-4">
           <div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Counter Wise Sales
-                </h3>
-                <span className="text-[11px] text-slate-400">Terminal performance overview</span>
+                <h3 className="text-sm font-semibold text-ink">Counter Wise Sales</h3>
+                <span className="text-xs text-ink-faint">Terminal performance overview</span>
               </div>
-              <div className="inline-flex rounded overflow-hidden border border-[#0d6efd]">
+              <div className="inline-flex rounded-lg border border-line bg-control p-0.5">
                 <button
                   type="button"
                   onClick={() => setCounterMode("freq")}
-                  className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
-                    counterMode === "freq"
-                      ? "bg-[#0d6efd] text-white"
-                      : "bg-white dark:bg-slate-900 text-[#0d6efd]"
-                  }`}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    counterMode === "freq" ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink",
+                  )}
                 >
                   Freq.
                 </button>
                 <button
                   type="button"
                   onClick={() => setCounterMode("val")}
-                  className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
-                    counterMode === "val"
-                      ? "bg-[#0d6efd] text-white"
-                      : "bg-white dark:bg-slate-900 text-[#0d6efd]"
-                  }`}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    counterMode === "val" ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink",
+                  )}
                 >
                   Val.
                 </button>
@@ -284,22 +292,19 @@ export default function PosDashboardPage() {
                     : Math.round((c.freq / totalCounterFreq) * 100);
                 return (
                   <div key={c.code} className="space-y-1">
-                    <div className="flex items-center justify-between text-[12px]">
-                      <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200">
+                    <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-1.5 font-medium text-ink">
                         <span>{c.name}</span>
-                        <span className="text-[11px] font-normal text-slate-400">({c.floor})</span>
+                        <span className="text-ink-faint">({c.floor})</span>
                       </div>
-                      <span className="font-bold text-slate-700 dark:text-slate-300">
+                      <span className="font-semibold text-ink tabular-nums">
                         {counterMode === "val"
                           ? `${c.val.toLocaleString()} BDT (${percent}%)`
                           : `${c.freq} orders (${percent}%)`}
                       </span>
                     </div>
-                    <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full ${c.color} rounded-full transition-all duration-500`}
-                        style={{ width: `${percent}%` }}
-                      />
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-control">
+                      <div className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
                     </div>
                   </div>
                 );
@@ -307,46 +312,40 @@ export default function PosDashboardPage() {
             </div>
           </div>
 
-          <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[12px] text-slate-500 dark:text-slate-400">
-            <span>Total Across {COUNTER_STATS.length} Counters</span>
-            <span className="font-bold text-slate-900 dark:text-slate-100">
-              {counterMode === "val"
-                ? `${totalCounterVal.toLocaleString()} BDT`
-                : `${totalCounterFreq} orders`}
+          <div className="mt-3 flex items-center justify-between border-t border-line pt-3 text-xs text-ink-muted">
+            <span>Total across {COUNTER_STATS.length} counters</span>
+            <span className="font-semibold text-ink tabular-nums">
+              {counterMode === "val" ? `${totalCounterVal.toLocaleString()} BDT` : `${totalCounterFreq} orders`}
             </span>
           </div>
-        </div>
+        </Card>
 
         {/* Payment Method Wise Sales */}
-        <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs flex flex-col justify-between min-h-[270px]">
+        <Card className="flex min-h-[270px] flex-col justify-between p-4">
           <div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Payment Method Wise Sales
-                </h3>
-                <span className="text-[11px] text-slate-400">Tender breakdown</span>
+                <h3 className="text-sm font-semibold text-ink">Payment Method Wise Sales</h3>
+                <span className="text-xs text-ink-faint">Tender breakdown</span>
               </div>
-              <div className="inline-flex rounded overflow-hidden border border-[#0d6efd]">
+              <div className="inline-flex rounded-lg border border-line bg-control p-0.5">
                 <button
                   type="button"
                   onClick={() => setPaymentMode("freq")}
-                  className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
-                    paymentMode === "freq"
-                      ? "bg-[#0d6efd] text-white"
-                      : "bg-white dark:bg-slate-900 text-[#0d6efd]"
-                  }`}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    paymentMode === "freq" ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink",
+                  )}
                 >
                   Freq.
                 </button>
                 <button
                   type="button"
                   onClick={() => setPaymentMode("val")}
-                  className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
-                    paymentMode === "val"
-                      ? "bg-[#0d6efd] text-white"
-                      : "bg-white dark:bg-slate-900 text-[#0d6efd]"
-                  }`}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    paymentMode === "val" ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink",
+                  )}
                 >
                   Val.
                 </button>
@@ -361,21 +360,16 @@ export default function PosDashboardPage() {
                     : Math.round((p.freq / totalPaymentFreq) * 100);
                 return (
                   <div key={p.name} className="space-y-1">
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {p.name}
-                      </span>
-                      <span className="font-bold text-slate-700 dark:text-slate-300">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-ink">{p.name}</span>
+                      <span className="font-semibold text-ink tabular-nums">
                         {paymentMode === "val"
                           ? `${p.val.toLocaleString()} BDT (${percent}%)`
                           : `${p.freq} txns (${percent}%)`}
                       </span>
                     </div>
-                    <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full ${p.color} rounded-full transition-all duration-500`}
-                        style={{ width: `${percent}%` }}
-                      />
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-control">
+                      <div className="h-full rounded-full bg-ink-muted" style={{ width: `${percent}%` }} />
                     </div>
                   </div>
                 );
@@ -383,116 +377,82 @@ export default function PosDashboardPage() {
             </div>
           </div>
 
-          <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[12px] text-slate-500 dark:text-slate-400">
-            <span>Total Collected</span>
-            <span className="font-bold text-slate-900 dark:text-slate-100">
-              {paymentMode === "val"
-                ? `${totalPaymentVal.toLocaleString()} BDT`
-                : `${totalPaymentFreq} transactions`}
+          <div className="mt-3 flex items-center justify-between border-t border-line pt-3 text-xs text-ink-muted">
+            <span>Total collected</span>
+            <span className="font-semibold text-ink tabular-nums">
+              {paymentMode === "val" ? `${totalPaymentVal.toLocaleString()} BDT` : `${totalPaymentFreq} transactions`}
             </span>
           </div>
-        </div>
+        </Card>
 
         {/* POS Collection Summary */}
-        <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs flex flex-col justify-between min-h-[270px]">
+        <Card className="flex min-h-[270px] flex-col justify-between p-4">
           <div>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                POS Collection Summary
-              </h3>
-              <button
-                type="button"
-                onClick={handleRefresh}
-                title="Refresh summary"
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin text-blue-600" : ""}`} />
-              </button>
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-ink">POS Collection Summary</h3>
             </div>
 
-            <ul className="space-y-3.5 text-[12px] text-slate-700 dark:text-slate-300 pl-3 list-disc">
-              <li>
-                <div className="font-semibold text-slate-800 dark:text-slate-100">
-                  Total POS Invoices
-                </div>
-                <div className="text-[11.5px] text-slate-500 dark:text-slate-400 pl-2 mt-0.5">
-                  Total Number :{" "}
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {summary.invoices}
-                  </span>
-                </div>
-                <div className="text-[11.5px] text-slate-500 dark:text-slate-400 pl-2">
-                  Total Amount :{" "}
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {money(summary.gross)}
-                  </span>
-                </div>
-              </li>
-              <li>
-                <div className="font-semibold text-slate-800 dark:text-slate-100">
-                  VAT & Discount Summary
-                </div>
-                <div className="text-[11.5px] text-slate-500 dark:text-slate-400 pl-2 mt-0.5">
-                  Total VAT :{" "}
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                    +{money(summary.vat)}
-                  </span>
-                </div>
-                <div className="text-[11.5px] text-slate-500 dark:text-slate-400 pl-2">
-                  Total Discount :{" "}
-                  <span className="font-semibold text-rose-500 dark:text-rose-400">
-                    -{money(summary.discount)}
-                  </span>
-                </div>
-              </li>
-            </ul>
+            <dl className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between border-b border-line pb-2">
+                <dt className="text-ink-muted">Total POS Invoices</dt>
+                <dd className="font-semibold text-ink tabular-nums">{summary.invoices}</dd>
+              </div>
+              <div className="flex items-center justify-between border-b border-line pb-2">
+                <dt className="text-ink-muted">Gross Amount</dt>
+                <dd className="font-semibold text-ink tabular-nums">{money(summary.gross)}</dd>
+              </div>
+              <div className="flex items-center justify-between border-b border-line pb-2">
+                <dt className="text-ink-muted">Total VAT</dt>
+                <dd className="font-semibold text-success tabular-nums">+{money(summary.vat)}</dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-ink-muted">Total Discount</dt>
+                <dd className="font-semibold text-danger tabular-nums">−{money(summary.discount)}</dd>
+              </div>
+            </dl>
           </div>
 
-          <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 bg-blue-50/50 dark:bg-blue-950/20 -mx-4 -mb-4 p-3 rounded-b flex items-center justify-between text-xs">
-            <span className="font-medium text-blue-900 dark:text-blue-300">Net Sales Realized</span>
-            <span className="font-bold text-blue-700 dark:text-blue-400 text-sm">
-              {money(summary.net)}
-            </span>
+          <div className="mt-3 -mx-4 -mb-4 flex items-center justify-between rounded-b-xl border-t border-line bg-accent-soft/60 px-4 py-3 text-xs">
+            <span className="font-medium text-accent-strong">Net Sales Realized</span>
+            <span className="text-sm font-semibold text-accent-strong tabular-nums">{money(summary.net)}</span>
           </div>
-        </div>
+        </Card>
       </div>
 
-      {/* 3. Row 2: POS Sales Trend (Last 12 Months) */}
-      <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs flex flex-col justify-between min-h-[290px]">
-        <div className="flex items-start justify-between mb-2">
+      {/* 3. Row 2: POS Sales Trend */}
+      <Card className="flex min-h-[290px] flex-col justify-between p-4">
+        <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                POS Sales Revenue
-              </h3>
-              <span className="inline-flex items-center gap-1 rounded bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                <TrendingUp className="size-3" />
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-ink">POS Sales Revenue</h3>
+              <span className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2 py-0.5 text-xs font-medium text-success tabular-nums">
+                <TrendingUp className="size-3.5" />
                 {money((data?.monthly ?? []).reduce((t, m) => t + m.sales, 0))} in {periodYear}
               </span>
             </div>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-xs text-ink-faint">
               {periodUnit === "Quarter" ? "Quarterly breakdown" : "Monthly revenue trend"} ({periodYear})
             </span>
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="relative flex items-center border-b border-slate-300 dark:border-slate-700 pb-0.5">
+            <div className="relative flex items-center">
               <select
                 value={periodUnit}
                 onChange={(e) => setPeriodUnit(e.target.value as "Month" | "Quarter")}
-                className="appearance-none bg-transparent pr-4 text-[12px] text-slate-600 dark:text-slate-300 focus:outline-none cursor-pointer"
+                className="h-8 cursor-pointer appearance-none rounded-lg border border-line bg-control px-2.5 pr-7 text-xs text-ink focus:border-primary focus:outline-none"
               >
                 <option value="Month">Month</option>
                 <option value="Quarter">Quarter</option>
               </select>
-              <ChevronDown className="pointer-events-none absolute right-0 size-3 text-slate-400" />
+              <ChevronDown className="pointer-events-none absolute right-2 size-3.5 text-ink-faint" />
             </div>
 
-            <div className="relative flex items-center border-b border-slate-300 dark:border-slate-700 pb-0.5">
+            <div className="relative flex items-center">
               <select
                 value={periodYear}
                 onChange={(e) => setPeriodYear(e.target.value)}
-                className="appearance-none bg-transparent pr-4 text-[12px] text-slate-600 dark:text-slate-300 focus:outline-none cursor-pointer"
+                className="h-8 cursor-pointer appearance-none rounded-lg border border-line bg-control px-2.5 pr-7 text-xs text-ink focus:border-primary focus:outline-none"
               >
                 {YEARS.map((y) => (
                   <option key={y} value={y}>
@@ -500,213 +460,241 @@ export default function PosDashboardPage() {
                   </option>
                 ))}
               </select>
-              <ChevronDown className="pointer-events-none absolute right-0 size-3 text-slate-400" />
+              <ChevronDown className="pointer-events-none absolute right-2 size-3.5 text-ink-faint" />
             </div>
           </div>
         </div>
 
         <div className="h-52 w-full pt-2">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart
-              data={chartData}
-              margin={{ top: 10, right: 10, left: 10, bottom: 0 }}
-            >
+            <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
               <defs>
                 <linearGradient id="posSalesFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#0d6efd" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#0d6efd" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.22} />
+                  <stop offset="95%" stopColor="var(--primary)" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#64748b" }} />
-              <YAxis
-                tick={{ fontSize: 10, fill: "#64748b" }}
-                tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
-              />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
+              <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--ink-faint)" }} />
+              <YAxis tick={{ fontSize: 11, fill: "var(--ink-faint)" }} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
               <Tooltip
                 formatter={(val) => [`${Number(val).toLocaleString()} BDT`, "Revenue"]}
-                labelStyle={{ fontWeight: 600, color: "#0f172a" }}
+                labelStyle={{ fontWeight: 600, color: "var(--ink)" }}
                 contentStyle={{
-                  backgroundColor: "rgba(255, 255, 255, 0.96)",
-                  borderRadius: 6,
-                  border: "1px solid #e2e8f0",
-                  fontSize: 11,
+                  backgroundColor: "var(--surface)",
+                  borderRadius: 8,
+                  border: "1px solid var(--line)",
+                  fontSize: 12,
+                  color: "var(--ink)",
                 }}
               />
-              <Area
-                type="monotone"
-                dataKey="sales"
-                stroke="#0d6efd"
-                strokeWidth={2.2}
-                fillOpacity={1}
-                fill="url(#posSalesFill)"
-              />
+              <Area type="monotone" dataKey="sales" stroke="var(--primary)" strokeWidth={2} fillOpacity={1} fill="url(#posSalesFill)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
-      </div>
+      </Card>
 
       {/* 4. Row 3: Top 10 Selling Items | Top 10 Customers */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Top 10 Items */}
-        <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-1.5">
-              <ShoppingBag className="size-3.5 text-blue-600" />
-              <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                Top 10 Selling Items
-              </h3>
+        <Card className="p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShoppingBag className="size-4 text-ink-muted" />
+              <h3 className="text-sm font-semibold text-ink">Top 10 Selling Items</h3>
             </div>
-            <div className="inline-flex rounded overflow-hidden border border-[#0d6efd]">
+            <div className="inline-flex rounded-lg border border-line bg-control p-0.5">
               <button
                 type="button"
                 onClick={() => setItemMode("freq")}
-                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
-                  itemMode === "freq"
-                    ? "bg-[#0d6efd] text-white"
-                    : "bg-white dark:bg-slate-900 text-[#0d6efd]"
-                }`}
+                className={cn(
+                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                  itemMode === "freq" ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink",
+                )}
               >
                 Freq.
               </button>
               <button
                 type="button"
                 onClick={() => setItemMode("val")}
-                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
-                  itemMode === "val"
-                    ? "bg-[#0d6efd] text-white"
-                    : "bg-white dark:bg-slate-900 text-[#0d6efd]"
-                }`}
+                className={cn(
+                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                  itemMode === "val" ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink",
+                )}
               >
                 Val.
               </button>
             </div>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-line">
             {TOP_ITEMS.map((item) => {
               const barWidth =
                 itemMode === "val"
                   ? Math.round((item.val / maxItemVal) * 100)
                   : Math.round((item.freq / maxItemFreq) * 100);
               return (
-                <div key={item.rank} className="py-2 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                <div key={item.rank} className="flex items-center justify-between py-2.5 text-xs">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-control text-xs font-semibold text-ink-muted tabular-nums">
                       {item.rank}
                     </span>
                     <div className="min-w-0">
-                      <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                        {item.name}
-                      </p>
-                      <p className="text-[11px] text-slate-400 truncate">{item.category}</p>
+                      <p className="truncate font-semibold text-ink">{item.name}</p>
+                      <p className="truncate text-xs text-ink-faint">{item.category}</p>
                     </div>
                   </div>
 
-                  <div className="flex flex-col items-end shrink-0 ml-3">
-                    <span className="font-bold text-slate-800 dark:text-slate-100">
+                  <div className="ml-3 flex shrink-0 flex-col items-end">
+                    <span className="font-semibold text-ink tabular-nums">
                       {itemMode === "val" ? `${item.val.toLocaleString()} BDT` : `${item.freq} sold`}
                     </span>
-                    <div className="w-20 h-1 bg-slate-100 dark:bg-slate-800 rounded-full mt-1 overflow-hidden">
-                      <div
-                        className="h-full bg-blue-600 rounded-full"
-                        style={{ width: `${barWidth}%` }}
-                      />
+                    <div className="mt-1 h-1 w-20 overflow-hidden rounded-full bg-control">
+                      <div className="h-full rounded-full bg-primary" style={{ width: `${barWidth}%` }} />
                     </div>
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
+        </Card>
 
         {/* Top 10 Customers */}
-        <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-1.5">
-              <Users className="size-3.5 text-blue-600" />
-              <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                Top 10 POS Customers
-              </h3>
+        <Card className="p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Users className="size-4 text-ink-muted" />
+              <h3 className="text-sm font-semibold text-ink">Top 10 POS Customers</h3>
             </div>
-            <div className="inline-flex rounded overflow-hidden border border-[#0d6efd]">
+            <div className="inline-flex rounded-lg border border-line bg-control p-0.5">
               <button
                 type="button"
                 onClick={() => setCustomerMode("freq")}
-                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
-                  customerMode === "freq"
-                    ? "bg-[#0d6efd] text-white"
-                    : "bg-white dark:bg-slate-900 text-[#0d6efd]"
-                }`}
+                className={cn(
+                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                  customerMode === "freq" ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink",
+                )}
               >
                 Freq.
               </button>
               <button
                 type="button"
                 onClick={() => setCustomerMode("val")}
-                className={`px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
-                  customerMode === "val"
-                    ? "bg-[#0d6efd] text-white"
-                    : "bg-white dark:bg-slate-900 text-[#0d6efd]"
-                }`}
+                className={cn(
+                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                  customerMode === "val" ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink",
+                )}
               >
                 Val.
               </button>
             </div>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-line">
             {TOP_CUSTOMERS.map((cust) => {
               const barWidth =
                 customerMode === "val"
                   ? Math.round((cust.val / maxCustVal) * 100)
                   : Math.round((cust.freq / maxCustFreq) * 100);
               return (
-                <div key={cust.rank} className="py-2 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                <div key={cust.rank} className="flex items-center justify-between py-2.5 text-xs">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-control text-xs font-semibold text-ink-muted tabular-nums">
                       {cust.rank}
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                          {cust.name}
-                        </p>
+                        <p className="truncate font-semibold text-ink">{cust.name}</p>
                         <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                          className={cn(
+                            "rounded border px-1.5 py-px text-[11px] font-medium",
                             cust.tier === "Platinum"
-                              ? "bg-purple-50 text-purple-700 border-purple-200"
+                              ? "border-accent-line bg-accent-soft text-accent-strong"
                               : cust.tier === "Gold"
-                              ? "bg-amber-50 text-amber-700 border-amber-200"
-                              : "bg-slate-50 text-slate-600 border-slate-200"
-                          }`}
+                                ? "border-warning/30 bg-warning/10 text-warning"
+                                : "border-line bg-control text-ink-muted",
+                          )}
                         >
                           {cust.tier}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 truncate">{cust.mobile}</p>
+                      <p className="truncate text-xs text-ink-faint">{cust.mobile}</p>
                     </div>
                   </div>
 
-                  <div className="flex flex-col items-end shrink-0 ml-3">
-                    <span className="font-bold text-slate-800 dark:text-slate-100">
-                      {customerMode === "val"
-                        ? `${cust.val.toLocaleString()} BDT`
-                        : `${cust.freq} visits`}
+                  <div className="ml-3 flex shrink-0 flex-col items-end">
+                    <span className="font-semibold text-ink tabular-nums">
+                      {customerMode === "val" ? `${cust.val.toLocaleString()} BDT` : `${cust.freq} visits`}
                     </span>
-                    <div className="w-20 h-1 bg-slate-100 dark:bg-slate-800 rounded-full mt-1 overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-600 rounded-full"
-                        style={{ width: `${barWidth}%` }}
-                      />
+                    <div className="mt-1 h-1 w-20 overflow-hidden rounded-full bg-control">
+                      <div className="h-full rounded-full bg-success" style={{ width: `${barWidth}%` }} />
                     </div>
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
+        </Card>
       </div>
-    </div>
+      {/* 5. Advisory Business Intelligence (Data-Grounded, Non-Destructive) */}
+      <Card className="p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-ink">Business Intelligence &amp; Customer Tiers</h3>
+            <span className="text-xs text-ink-faint">Data-grounded advisory insights from live sales, stock &amp; recipes</span>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setAiSubmittedQuery(aiQuery.trim());
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="search"
+              value={aiQuery}
+              onChange={(e) => setAiQuery(e.target.value)}
+              placeholder="Ask e.g. stock, margin, void, customer…"
+              className="h-8 w-60 rounded-lg border border-line bg-control px-3 text-xs text-ink focus:border-primary focus:bg-surface focus:outline-none"
+            />
+            <Button type="submit" variant="secondary" size="sm">
+              Ask
+            </Button>
+          </form>
+        </div>
+
+        {aiInsights.data?.answer && (
+          <div className="mb-3 rounded-lg border border-accent-line bg-accent-soft/60 px-3 py-2 text-xs text-ink">
+            <strong>Answer:</strong> {aiInsights.data.answer}
+          </div>
+        )}
+
+        {aiInsights.data && (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {aiInsights.data.insights.map((ins) => (
+              <div
+                key={ins.id}
+                className={cn(
+                  "rounded-lg border p-3 text-xs",
+                  ins.severity === "warning"
+                    ? "border-warning/40 bg-warning/5"
+                    : ins.severity === "positive"
+                      ? "border-success/40 bg-success/5"
+                      : "border-line bg-canvas/60",
+                )}
+              >
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="font-semibold text-ink">{ins.title}</span>
+                  <span className="rounded bg-control px-1.5 py-px text-[11px] font-medium text-ink-muted">{ins.category}</span>
+                </div>
+                <p className="text-ink-muted">{ins.summary}</p>
+                <p className="mt-1 text-[11px] text-ink-faint">{ins.evidence}</p>
+                <p className="mt-1.5 font-medium text-ink">Suggested: {ins.recommendation}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    </PageContainer>
   );
 }

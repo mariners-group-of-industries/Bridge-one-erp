@@ -7,10 +7,12 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  CloudUpload,
   KeyRound,
   LayoutGrid,
   Minus,
   PauseCircle,
+  Pencil,
   Plus,
   Printer,
   Receipt,
@@ -19,15 +21,18 @@ import {
   ShoppingCart,
   SlidersHorizontal,
   Split,
+  Star,
   Trash2,
   Undo2,
+  Usb,
   Users,
   UtensilsCrossed,
   Wallet,
+  WifiOff,
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { BatchItemMark } from "@/components/ui/batch-mark";
 import { Button, buttonClasses } from "@/components/ui/button";
@@ -38,7 +43,23 @@ import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
-import { printPosKot, printPosPreBill, printPosReceipt } from "../lib/pos-print";
+import {
+  connectThermalPrinter,
+  disconnectThermalPrinter,
+  isSerialPrinterConnected,
+  isSerialPrintSupported,
+  printPosKot,
+  printPosPreBill,
+  printPosReceipt,
+} from "../lib/pos-print";
+import {
+  acknowledgeOfflineSales,
+  enqueueOfflineSale,
+  isNetworkOfflineError,
+  loadOfflineQueue,
+  toOfflineSyncPayload,
+  type QueuedOfflineSale,
+} from "../lib/pos-offline-queue";
 import { paths } from "../paths";
 import {
   ORDER_TYPE_LABELS,
@@ -54,17 +75,61 @@ import { PAYMENT_LABELS, POS_PAYMENT_METHODS, saleTotals, type PosCounter, type 
 import { posOrdersApi } from "../services/pos-orders.api";
 import { posApi, type CatalogItem, type QuotePayload } from "../services/pos.api";
 
+interface CartModifier {
+  groupId: string;
+  optionId: string;
+  name: string;
+  price: number;
+}
+
 interface CartLine {
   item: CatalogItem;
   qty: number;
   rate: number;
   discount: number;
   note: string;
+  modifiers?: CartModifier[];
+  course?: string;
+  seat?: string;
+}
+
+interface ModifierGroupRecord {
+  id: string;
+  name: string;
+  required?: boolean;
+  multiSelect?: boolean;
+  itemIds?: string[];
+  categories?: string[];
+  options?: { id: string; name: string; price: number }[];
+  status?: string;
+}
+
+interface ComboMealRecord {
+  id: string;
+  name: string;
+  code?: string;
+  price: number;
+  components?: { itemId: string; itemName: string; qty: number }[];
+  status?: string;
+}
+
+const COURSE_OPTIONS = ["Starter", "Main", "Dessert", "Drinks"] as const;
+const SEAT_OPTIONS = ["S1", "S2", "S3", "S4", "S5", "S6"] as const;
+
+function formatLineNote(l: CartLine): string | null {
+  const tags: string[] = [];
+  if (l.course) tags.push(l.course);
+  if (l.seat) tags.push(l.seat);
+  const prefix = tags.length > 0 ? `[${tags.join(" · ")}]` : "";
+  const mods = (l.modifiers ?? []).map((m) => (m.price > 0 ? `${m.name} (+৳${m.price})` : m.name)).join(", ");
+  const text = [prefix, mods, l.note.trim()].filter(Boolean).join(" ").trim();
+  return text || null;
 }
 
 const DEFAULT_CASH_NOTES = [50, 100, 200, 500, 1000] as const;
 const KITCHEN_MODIFIERS = ["Less Spicy", "Extra Spicy", "No Onion", "Extra Cheese", "Well Done", "Separate Pack"] as const;
 const AUTO_PRINT_KEY = "erp_pos_auto_print_receipt";
+const FAV_ITEMS_KEY = (counterId: string) => `erp_pos_fav_items_${counterId}`;
 
 function toggleNoteChip(note: string, tag: string): string {
   const parts = note.split(",").map((s) => s.trim()).filter(Boolean);
@@ -72,13 +137,6 @@ function toggleNoteChip(note: string, tag: string): string {
   const next = exists ? parts.filter((p) => p.toLowerCase() !== tag.toLowerCase()) : [...parts, tag];
   return next.join(", ");
 }
-
-const catHue = (name: string) => {
-  let h = 0;
-  for (let i = 0; i < name.length; i += 1) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  const hues = [212, 152, 28, 340, 262, 190, 8, 96, 48, 300, 172, 232];
-  return hues[h % hues.length];
-};
 
 const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const taka = (n: number) => `৳${money(n)}`;
@@ -234,6 +292,20 @@ function TerminalScreen({
   const currencySetup = useResource("pos-currency-notes", () =>
     posApi.setupRecords<{ noteValue?: number; status?: string }>("CURRENCY_NOTE"),
   );
+  const modifierSetup = useResource("pos-modifier-groups", () =>
+    posApi.setupRecords<ModifierGroupRecord>("MODIFIER_GROUP"),
+  );
+  const comboSetup = useResource("pos-combo-meals", () =>
+    posApi.setupRecords<ComboMealRecord>("COMBO_MEAL"),
+  );
+  const activeModifierGroups = useMemo(
+    () => (modifierSetup.data ?? []).filter((g) => (g.status ?? "Active") === "Active" && Array.isArray(g.options) && g.options.length > 0),
+    [modifierSetup.data],
+  );
+  const activeCombos = useMemo(
+    () => (comboSetup.data ?? []).filter((c) => (c.status ?? "Active") === "Active" && Array.isArray(c.components) && c.components.length > 0),
+    [comboSetup.data],
+  );
 
   const triggerLiveReload = useCallback(
     () =>
@@ -289,6 +361,16 @@ function TerminalScreen({
   const [compactGrid, setCompactGrid] = useState(true);
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("ALL");
+  const [favouriteIds, setFavouriteIds] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem(FAV_ITEMS_KEY(counterId));
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
   const [activeFloor, setActiveFloor] = useState("ALL");
 
   // Active order (when editing/recalling a Dine-in / Running / Held order)
@@ -331,6 +413,23 @@ function TerminalScreen({
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem(AUTO_PRINT_KEY) === "1";
   });
+  const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator === "undefined" ? true : navigator.onLine));
+  const [offlineQueue, setOfflineQueue] = useState<QueuedOfflineSale[]>([]);
+  const [syncingOffline, setSyncingOffline] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void loadOfflineQueue(counterId)
+      .then((rows) => {
+        if (alive) setOfflineQueue(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [counterId]);
+  const serialSupported = useSyncExternalStore(() => () => { }, () => isSerialPrintSupported(), () => false);
+  const [serialConnected, setSerialConnected] = useState(() => isSerialPrinterConnected());
 
   // Shift open/close dialog & Cash In / Cash Out dialog
   const [shiftModal, setShiftModal] = useState<"open" | "close" | null>(null);
@@ -360,18 +459,44 @@ function TerminalScreen({
   const [voidPin, setVoidPin] = useState("");
   const [voidBusy, setVoidBusy] = useState(false);
 
-  // Keyboard shortcut: "/" focuses search
+  // Keyboard shortcuts: "/" or F2 focuses search, F8 reprints the last receipt.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "/" && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "TEXTAREA") {
+      const tag = document.activeElement?.tagName;
+      if ((e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA") || e.key === "F2") {
         e.preventDefault();
         setLeftTab("menu");
-        window.setTimeout(() => searchInputRef.current?.focus(), 0);
+        window.setTimeout(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        }, 0);
+      } else if (e.key === "F8" && lastSale) {
+        e.preventDefault();
+        printPosReceipt(lastSale, {
+          counterName: counter.name,
+          footer: counter.receiptMessage,
+          mushakEnabled: runtimeConfig?.mushakEnabled,
+          binNumber: runtimeConfig?.binNumber,
+        });
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [lastSale, counter.name, counter.receiptMessage, runtimeConfig?.mushakEnabled, runtimeConfig?.binNumber]);
+
+  const favouriteSet = useMemo(() => new Set(favouriteIds), [favouriteIds]);
+
+  const toggleFavourite = (itemId: string) => {
+    setFavouriteIds((prev) => {
+      const next = prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId];
+      try {
+        window.localStorage.setItem(FAV_ITEMS_KEY(counterId), JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
 
   const toggleAutoPrint = (next: boolean) => {
     setAutoPrint(next);
@@ -391,14 +516,24 @@ function TerminalScreen({
     return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [catalog.data]);
 
+  const favouriteCount = useMemo(
+    () => (catalog.data ?? []).filter((i) => favouriteSet.has(i.id)).length,
+    [catalog.data, favouriteSet],
+  );
+
   const items = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return (catalog.data ?? []).filter((i) => {
-      if (activeCategory !== "ALL" && i.category !== activeCategory) return false;
+    const list = (catalog.data ?? []).filter((i) => {
+      if (activeCategory === "__FAV__" && !favouriteSet.has(i.id)) return false;
+      if (activeCategory !== "ALL" && activeCategory !== "__FAV__" && i.category !== activeCategory) return false;
       if (!q) return true;
       return i.name.toLowerCase().includes(q) || i.code.toLowerCase().includes(q) || i.category.toLowerCase().includes(q);
     });
-  }, [catalog.data, search, activeCategory]);
+    if (activeCategory === "ALL" && !q && favouriteSet.size > 0) {
+      return [...list].sort((a, b) => (favouriteSet.has(b.id) ? 1 : 0) - (favouriteSet.has(a.id) ? 1 : 0));
+    }
+    return list;
+  }, [catalog.data, search, activeCategory, favouriteSet]);
 
   // Floors list from live floor status
   const floors = useMemo(() => {
@@ -420,14 +555,22 @@ function TerminalScreen({
 
   // Combined lines for quoting the full bill (or selected lines when Split Check is active)
   const allBillLines = useMemo(() => {
-    const list: { itemId: string; qty: number; rate: number; discount: number }[] = [];
+    const list: { itemId: string; qty: number; rate: number; discount: number; modifiers?: { groupId: string; optionId: string }[] }[] = [];
     for (const l of sentOrderLines) {
       if (splitCheckMode && !splitLineIds[l.id]) continue;
       list.push({ itemId: l.itemId, qty: l.qty, rate: l.rate, discount: 0 });
     }
     if (!splitCheckMode) {
       for (const l of cart) {
-        if (l.qty > 0) list.push({ itemId: l.item.id, qty: l.qty, rate: l.rate, discount: l.discount });
+        if (l.qty > 0) {
+          list.push({
+            itemId: l.item.id,
+            qty: l.qty,
+            rate: l.rate,
+            discount: l.discount,
+            ...(l.modifiers?.length ? { modifiers: l.modifiers.map((m) => ({ groupId: m.groupId, optionId: m.optionId })) } : {}),
+          });
+        }
       }
     }
     return list;
@@ -451,16 +594,16 @@ function TerminalScreen({
       allBillLines.length === 0
         ? null
         : {
-            counterId,
-            customerName: customerName.trim() || undefined,
-            customerMobile: customerMobile.trim() || undefined,
-            discount: discountAmount,
-            vatPercent: Number(vatPercent) || 0,
-            voucherCode: voucherCode.trim() || undefined,
-            redeemPoints: Math.floor(Number(redeemPoints) || 0) || undefined,
-            redeemOtp: redeemOtp.trim() || undefined,
-            lines: allBillLines,
-          },
+          counterId,
+          customerName: customerName.trim() || undefined,
+          customerMobile: customerMobile.trim() || undefined,
+          discount: discountAmount,
+          vatPercent: Number(vatPercent) || 0,
+          voucherCode: voucherCode.trim() || undefined,
+          redeemPoints: Math.floor(Number(redeemPoints) || 0) || undefined,
+          redeemOtp: redeemOtp.trim() || undefined,
+          lines: allBillLines,
+        },
     [allBillLines, counterId, customerName, customerMobile, discountAmount, vatPercent, voucherCode, redeemPoints, redeemOtp],
   );
   const quoteKey = quoteRequest ? JSON.stringify(quoteRequest) : "";
@@ -489,6 +632,34 @@ function TerminalScreen({
     ? { subtotal: quote.subtotal, vatAmount: quote.vatAmount, total: quote.total }
     : { subtotal: local.subtotal, vatAmount: local.vatAmount, total: local.total };
   const amountDue = quote ? quote.amountDue : totals.total;
+
+  useEffect(() => {
+    try {
+      const displayLines = [
+        ...sentOrderLines.map((l) => ({ name: l.itemName, qty: l.qty, rate: l.rate, amount: l.amount })),
+        ...cart.filter((l) => l.qty > 0).map((l) => ({ name: l.item.name, qty: l.qty, rate: l.rate, amount: Math.round(l.qty * l.rate * 100) / 100 })),
+      ];
+      const payload = {
+        counterName: counter.name ?? "BridgeOne POS",
+        status: displayLines.length > 0 ? "ORDERING" : "IDLE",
+        orderNumber: activeOrder?.number,
+        lines: displayLines,
+        subtotal: totals.subtotal,
+        discount: discountAmount,
+        vat: totals.vatAmount,
+        total: amountDue,
+        updatedAt: new Date().toISOString(),
+      };
+      window.localStorage.setItem("bridgeone.pos.display", JSON.stringify(payload));
+      if (typeof BroadcastChannel !== "undefined") {
+        const bc = new BroadcastChannel("bridgeone-pos-display");
+        bc.postMessage(payload);
+        bc.close();
+      }
+    } catch {
+      // Ignore storage/BroadcastChannel errors.
+    }
+  }, [counter.name, activeOrder?.number, amountDue, cart, discountAmount, sentOrderLines, totals.subtotal, totals.vatAmount]);
 
   const quickCashNotes = useMemo(() => {
     const configured = (currencySetup.data ?? [])
@@ -523,6 +694,62 @@ function TerminalScreen({
     triggerLiveReload();
   }, [triggerLiveReload]);
 
+  const syncOfflineQueue = useCallback(async () => {
+    const pending = await loadOfflineQueue(counterId);
+    if (pending.length === 0 || syncingOffline) return;
+    setSyncingOffline(true);
+    try {
+      const token = secure ? deviceToken : null;
+      const results = await posOrdersApi.syncOffline(
+        { counterId, sales: pending.slice(0, 50).map(toOfflineSyncPayload) },
+        token,
+      );
+      const doneRefs = results.filter((r) => r.status === "SYNCED" || r.status === "DUPLICATE").map((r) => r.clientRef);
+      const syncedCount = results.filter((r) => r.status === "SYNCED").length;
+      const failedCount = results.filter((r) => r.status === "FAILED").length;
+      const remaining = doneRefs.length > 0 ? await acknowledgeOfflineSales(counterId, doneRefs) : pending;
+      setOfflineQueue(remaining);
+      if (syncedCount > 0) {
+        toast.success(`Synced ${syncedCount} offline bill(s) to server.`);
+        reloadAll();
+      }
+      if (failedCount > 0) {
+        toast.error(`${failedCount} offline bill(s) failed validation.`);
+      }
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSyncingOffline(false);
+    }
+  }, [counterId, secure, deviceToken, syncingOffline, toast, reloadAll]);
+
+  useEffect(() => {
+    const goOnline = () => {
+      setIsOnline(true);
+      void syncOfflineQueue();
+    };
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, [syncOfflineQueue]);
+
+  const toggleThermalPrinter = async () => {
+    if (serialConnected) {
+      await disconnectThermalPrinter();
+      setSerialConnected(false);
+      toast.info("USB/Serial thermal printer disconnected.");
+      return;
+    }
+    const ok = await connectThermalPrinter();
+    setSerialConnected(ok);
+    if (ok) toast.success("Thermal printer connected for silent 80mm printing.");
+    else toast.error("Could not open serial thermal printer.");
+  };
+
   const handleDeviceError = (message: string) => {
     if (secure && /not activated|activate this PC/i.test(message)) {
       window.localStorage.removeItem(deviceKey(counterId));
@@ -545,6 +772,51 @@ function TerminalScreen({
 
   const setLine = (itemId: string, patch: Partial<CartLine>) =>
     setCart((all) => all.map((l) => (l.item.id === itemId ? { ...l, ...patch } : l)));
+
+  const toggleLineModifier = (line: CartLine, group: ModifierGroupRecord, opt: { id: string; name: string; price: number }) => {
+    const current = line.modifiers ?? [];
+    const exists = current.some((m) => m.groupId === group.id && m.optionId === opt.id);
+    let next: CartModifier[];
+    if (exists) {
+      next = current.filter((m) => !(m.groupId === group.id && m.optionId === opt.id));
+    } else if (group.multiSelect === false) {
+      next = [...current.filter((m) => m.groupId !== group.id), { groupId: group.id, optionId: opt.id, name: opt.name, price: Number(opt.price) || 0 }];
+    } else {
+      next = [...current, { groupId: group.id, optionId: opt.id, name: opt.name, price: Number(opt.price) || 0 }];
+    }
+    const extra = next.reduce((s, m) => s + m.price, 0);
+    setLine(line.item.id, { modifiers: next, rate: Math.round((line.item.rate + extra) * 100) / 100 });
+  };
+
+  const addCombo = (combo: ComboMealRecord) => {
+    const byId = new Map((catalog.data ?? []).map((i) => [i.id, i]));
+    const matched = (combo.components ?? [])
+      .map((c) => ({ item: byId.get(c.itemId), qty: Number(c.qty) || 1 }))
+      .filter((x): x is { item: CatalogItem; qty: number } => Boolean(x.item));
+    if (matched.length === 0) {
+      toast.error(`Combo "${combo.name}" has no active catalog items.`);
+      return;
+    }
+    const rawSum = matched.reduce((s, x) => s + x.item.rate * x.qty, 0);
+    const comboSavings = Math.max(0, Math.round((rawSum - (Number(combo.price) || rawSum)) * 100) / 100);
+    setCart((all) => {
+      const next = [...all];
+      matched.forEach((m, idx) => {
+        const lineDisc = idx === 0 ? comboSavings : 0;
+        const existingIdx = next.findIndex((l) => l.item.id === m.item.id);
+        if (existingIdx >= 0) {
+          next[existingIdx] = {
+            ...next[existingIdx],
+            qty: next[existingIdx].qty + m.qty,
+            discount: Math.round((next[existingIdx].discount + lineDisc) * 100) / 100,
+          };
+        } else {
+          next.push({ item: m.item, qty: m.qty, rate: m.item.rate, discount: lineDisc, note: `Combo: ${combo.name}` });
+        }
+      });
+      return next;
+    });
+  };
 
   const reset = () => {
     setActiveOrder(null);
@@ -642,12 +914,13 @@ function TerminalScreen({
       const pendingPayload = cart.map((l) => ({
         itemId: l.item.id,
         qty: l.qty,
-        note: l.note.trim() || null,
+        note: formatLineNote(l),
       }));
       const kotLinesSnapshot = cart.map((l) => ({
         itemName: l.item.name,
         qty: l.qty,
-        note: l.note.trim() || null,
+        note: formatLineNote(l),
+        category: l.item.category,
       }));
       const token = secure ? deviceToken : null;
       let saved: PosOrderDto;
@@ -792,26 +1065,162 @@ function TerminalScreen({
           orderType === "DINE_IN" && selectedTables.length > 0
             ? selectedTables.map((t) => t.name).join(", ")
             : ORDER_TYPE_LABELS[orderType];
-        sale = await posApi.sell(
-          {
-            counterId,
+        const canQueueOffline =
+          !splitMode &&
+          (effectivePaymentMethod === "CASH" || effectivePaymentMethod === "CARD" || effectivePaymentMethod === "MFS") &&
+          !voucherCode.trim() &&
+          !(Number(redeemPoints) > 0);
+
+        const queueOfflineBill = async (): Promise<PosSale> => {
+          const r2 = (n: number) => Math.round(n * 100) / 100;
+          const subtotal = r2(cart.reduce((s, l) => s + l.qty * l.rate, 0));
+          const manualDisc = r2(Math.min(discountAmount, subtotal));
+          const vatPct = Number(vatPercent) || 0;
+          const taxable = Math.max(0, subtotal - manualDisc);
+          const vatAmt = r2((taxable * vatPct) / 100);
+          const totalAmt = r2(taxable + vatAmt);
+          const clientRef =
+            typeof crypto !== "undefined" && "randomUUID" in crypto
+              ? crypto.randomUUID()
+              : `OFF-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          const offlineNumber = `OFF-${Date.now().toString().slice(-6)}`;
+          const soldAt = new Date().toISOString();
+          const queued: QueuedOfflineSale = {
+            clientRef,
+            offlineNumber,
+            soldAt,
+            sessionId: activeSession?.id,
+            orderType,
             customerName: customerName.trim() || undefined,
             customerMobile: customerMobile.trim() || undefined,
             tableRef: tableSummary,
-            discount: discountAmount,
-            vatPercent: Number(vatPercent) || 0,
-            paymentMethod: effectivePaymentMethod,
+            discount: manualDisc,
+            vatPercent: vatPct,
+            paymentMethod: effectivePaymentMethod as "CASH" | "CARD" | "MFS",
             paidAmount,
-            paymentSplits: splitMode ? activeSplits : undefined,
-            voucherCode: voucherCode.trim() || undefined,
-            redeemPoints: Math.floor(Number(redeemPoints) || 0) || undefined,
-            redeemOtp: redeemOtp.trim() || undefined,
-            managerPin: managerPin.trim() || undefined,
-            orderType,
-            lines: cart.map((l) => ({ itemId: l.item.id, qty: l.qty, rate: l.rate, discount: l.discount })),
-          },
-          token,
-        );
+            lines: cart.map((l) => ({ itemId: l.item.id, qty: l.qty, rate: l.rate })),
+            subtotal,
+            vatAmount: vatAmt,
+            total: totalAmt,
+            changeAmount: Math.max(0, r2(paidAmount - totalAmt)),
+            lineDetails: cart.map((l) => ({
+              itemId: l.item.id,
+              itemName: l.item.name,
+              category: l.item.category,
+              qty: l.qty,
+              rate: l.rate,
+              amount: r2(l.qty * l.rate),
+            })),
+          };
+          const nextQueue = await enqueueOfflineSale(counterId, queued);
+          setOfflineQueue(nextQueue);
+          return {
+            id: clientRef,
+            number: offlineNumber,
+            saleDate: soldAt.slice(0, 10),
+            soldAt,
+            counterId,
+            counterName: counter.name,
+            warehouseName: counter.warehouseName,
+            customerName: queued.customerName ?? null,
+            customerMobile: queued.customerMobile ?? null,
+            tableRef: queued.tableRef ?? null,
+            subtotal,
+            discount: manualDisc,
+            vatPercent: vatPct,
+            vatAmount: vatAmt,
+            total: totalAmt,
+            paidAmount,
+            changeAmount: queued.changeAmount,
+            paymentMethod: queued.paymentMethod,
+            voucherCode: null,
+            promotions: [],
+            voucherAmount: 0,
+            pointsAmount: 0,
+            pointsRedeemed: 0,
+            pointsEarned: 0,
+            amountDue: totalAmt,
+            status: "COMPLETED",
+            voidReason: null,
+            createdBy: "Offline Queue",
+            voidedBy: null,
+            lines: queued.lineDetails.map((l) => ({
+              lineId: "", // offline receipt: no server line until it syncs
+              itemId: l.itemId,
+              itemCode: "",
+              itemName: l.itemName,
+              category: l.category,
+              uom: "",
+              qty: l.qty,
+              rate: l.rate,
+              discount: 0,
+              amount: l.amount,
+            })),
+          };
+        };
+
+        if (!isOnline && canQueueOffline) {
+          sale = await queueOfflineBill();
+          toast.info(`Offline mode: ${sale.number} queued (${taka(sale.total)}) and will auto-sync when online.`);
+          setLastSale(sale);
+          if (autoPrint) {
+            printPosReceipt(sale, {
+              counterName: counter.name,
+              footer: counter.receiptMessage,
+              mushakEnabled: runtimeConfig?.mushakEnabled,
+              binNumber: runtimeConfig?.binNumber,
+            });
+          }
+          reset();
+          return;
+        }
+
+        try {
+          sale = await posApi.sell(
+            {
+              counterId,
+              customerName: customerName.trim() || undefined,
+              customerMobile: customerMobile.trim() || undefined,
+              tableRef: tableSummary,
+              discount: discountAmount,
+              vatPercent: Number(vatPercent) || 0,
+              paymentMethod: effectivePaymentMethod,
+              paidAmount,
+              paymentSplits: splitMode ? activeSplits : undefined,
+              voucherCode: voucherCode.trim() || undefined,
+              redeemPoints: Math.floor(Number(redeemPoints) || 0) || undefined,
+              redeemOtp: redeemOtp.trim() || undefined,
+              managerPin: managerPin.trim() || undefined,
+              orderType,
+              lines: cart.map((l) => ({
+                itemId: l.item.id,
+                qty: l.qty,
+                rate: l.rate,
+                discount: l.discount,
+                ...(l.modifiers?.length ? { modifiers: l.modifiers.map((m) => ({ groupId: m.groupId, optionId: m.optionId })) } : {}),
+              })),
+            },
+            token,
+          );
+        } catch (sellErr) {
+          if (canQueueOffline && isNetworkOfflineError(sellErr)) {
+            setIsOnline(false);
+            sale = await queueOfflineBill();
+            toast.info(`Network unreachable: ${sale.number} saved offline and will auto-sync cleanly.`);
+            setLastSale(sale);
+            if (autoPrint) {
+              printPosReceipt(sale, {
+                counterName: counter.name,
+                footer: counter.receiptMessage,
+                mushakEnabled: runtimeConfig?.mushakEnabled,
+                binNumber: runtimeConfig?.binNumber,
+              });
+            }
+            reset();
+            return;
+          }
+          throw sellErr;
+        }
       }
 
       toast.success(`${sale.number} completed · ${taka(sale.total)}${sale.changeAmount > 0 ? ` · Change ${taka(sale.changeAmount)}` : ""}`);
@@ -908,14 +1317,14 @@ function TerminalScreen({
           ? { ...prev, session: res.session, dueCustomers: res.dueCustomers }
           : bootstrap.data
             ? {
-                counterId,
-                session: res.session,
-                orders: bootstrap.data.orders,
-                floor: bootstrap.data.floor,
-                sales: bootstrap.data.sales,
-                config: bootstrap.data.config,
-                dueCustomers: res.dueCustomers,
-              }
+              counterId,
+              session: res.session,
+              orders: bootstrap.data.orders,
+              floor: bootstrap.data.floor,
+              sales: bootstrap.data.sales,
+              config: bootstrap.data.config,
+              dueCustomers: res.dueCustomers,
+            }
             : null,
       );
     } catch (error) {
@@ -964,18 +1373,21 @@ function TerminalScreen({
   const activeSession: PosSessionDto | null = session.data ?? null;
   const expectedDrawerCash = activeSession
     ? Math.round(
-        (activeSession.openingCash +
-          activeSession.totals.byMethod.CASH +
-          (activeSession.totals.cashIn ?? 0) -
-          (activeSession.totals.cashOut ?? 0) +
-          (activeSession.totals.dueCashCollected ?? 0)) *
-          100,
-      ) / 100
+      (activeSession.openingCash +
+        activeSession.totals.byMethod.CASH +
+        (activeSession.totals.cashIn ?? 0) -
+        (activeSession.totals.cashOut ?? 0) +
+        (activeSession.totals.dueCashCollected ?? 0)) *
+      100,
+    ) / 100
     : 0;
   const occupiedCount = (floor.data ?? []).filter((t) => t.state === "OCCUPIED" || t.state === "READY").length;
   const totalTablesCount = (floor.data ?? []).length;
   const openOrdersList = runningOrders.data ?? [];
-  const needsDiscountPin = !!runtimeConfig?.hasManagerPin && discountAmount > rawSubtotal * 0.15 + 0.01;
+  // Line discounts count too (the server checks the same: the cashier's discounts above 15% of the bill).
+  const lineDiscountTotal = allBillLines.reduce((t, l) => t + Math.min(Math.max(0, l.discount), l.qty * l.rate), 0);
+  const needsDiscountPin =
+    !!runtimeConfig?.hasManagerPin && lineDiscountTotal + discountAmount > (rawSubtotal + lineDiscountTotal) * 0.15 + 0.01;
   const hasExtras = Boolean(discount || voucherCode || redeemPoints || Number(vatPercent) > 0 || needsDiscountPin);
   const matchedDueCustomer = customerMobile.trim()
     ? dueCustomers.find((c) => c.mobile.includes(customerMobile.trim()) && c.balance > 0.004)
@@ -984,10 +1396,10 @@ function TerminalScreen({
   const missingDueCustomer = hasDueSelected && !customerName.trim() && !customerMobile.trim();
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Minimalist Shift & Counter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-surface px-4 py-2.5 shadow-2xs">
-        <div className="flex flex-wrap items-center gap-3 text-xs">
+    <div className="flex flex-col gap-3">
+      {/* Compact Shift & Counter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           {activeSession ? (
             <>
               <span className="inline-flex items-center gap-1.5 font-semibold text-success">
@@ -1001,7 +1413,7 @@ function TerminalScreen({
                 Drawer <strong className="text-ink tabular-nums">{taka(expectedDrawerCash)}</strong>
               </span>
               {((activeSession.totals.cashIn ?? 0) > 0 || (activeSession.totals.cashOut ?? 0) > 0) && (
-                <span className="text-[11px] text-ink-faint tabular-nums">
+                <span className="text-xs text-ink-faint tabular-nums">
                   (+{taka(activeSession.totals.cashIn ?? 0)} / −{taka(activeSession.totals.cashOut ?? 0)})
                 </span>
               )}
@@ -1014,31 +1426,47 @@ function TerminalScreen({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="hidden items-center gap-1 md:flex">
-            <Link href={paths.orders} className={buttonClasses("ghost", "sm")}>
-              <Receipt className="size-3.5" /> Orders
-            </Link>
-            <Link href={paths.kitchen} className={buttonClasses("ghost", "sm")}>
-              <ChefHat className="size-3.5" /> Kitchen
-            </Link>
-            <Link href={paths.sessions} className={buttonClasses("ghost", "sm")}>
-              <Clock className="size-3.5" /> Shifts
-            </Link>
-          </div>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-control px-2.5 py-1 text-xs text-ink-muted">
+          <label className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-control px-2.5 text-xs text-ink-muted">
             <input
               type="checkbox"
               checked={autoPrint}
               onChange={(e) => toggleAutoPrint(e.target.checked)}
-              className="size-3.5 accent-(--accent-strong)"
+              className="size-3.5 accent-(--primary)"
             />
             Auto-print 80mm
           </label>
+          {serialSupported && (
+            <Button
+              variant={serialConnected ? "accent" : "ghost"}
+              size="sm"
+              onClick={() => void toggleThermalPrinter()}
+              title={serialConnected ? "USB Thermal Printer connected (click to disconnect)" : "Pair USB/Serial 80mm thermal printer for silent printing"}
+            >
+              <Usb className="size-3.5" /> {serialConnected ? "Thermal Ready" : "USB Printer"}
+            </Button>
+          )}
+          {!isOnline && (
+            <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-warning/40 bg-warning/10 px-2.5 text-xs font-semibold text-warning">
+              <WifiOff className="size-3.5" /> Offline
+            </span>
+          )}
+          {offlineQueue.length > 0 && (
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={syncingOffline}
+              disabled={!isOnline}
+              onClick={() => void syncOfflineQueue()}
+              title="Upload queued offline bills to server"
+            >
+              <CloudUpload className="size-3.5" /> Sync ({offlineQueue.length})
+            </Button>
+          )}
           <Button variant="ghost" size="sm" onClick={reloadAll} title="Refresh menu, tables & orders">
             <RefreshCw className="size-3.5" /> Refresh
           </Button>
           <Button variant="secondary" size="sm" onClick={() => setDueModalOpen(true)} title="Customer Due Ledger & Collection">
-            Due Ledger ({dueCustomers.filter((c) => c.balance > 0.004).length})
+            Due ({dueCustomers.filter((c) => c.balance > 0.004).length})
           </Button>
           {activeSession ? (
             <>
@@ -1068,7 +1496,7 @@ function TerminalScreen({
             </>
           ) : (
             <Button
-              variant="accent"
+              variant="primary"
               size="sm"
               onClick={() => {
                 setShiftCash("0");
@@ -1088,13 +1516,13 @@ function TerminalScreen({
         <Card className="xl:col-span-7">
           <div className="flex flex-col gap-3 p-4">
             {/* View Switcher Tabs */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-              <div className="inline-flex rounded border border-line bg-canvas p-0.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <div className="inline-flex rounded-lg border border-line bg-control p-0.5">
                 <button
                   type="button"
                   onClick={() => setLeftTab("menu")}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors",
+                    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
                     leftTab === "menu" ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink",
                   )}
                 >
@@ -1104,13 +1532,13 @@ function TerminalScreen({
                   type="button"
                   onClick={() => setLeftTab("tables")}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors",
+                    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
                     leftTab === "tables" ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink",
                   )}
                 >
                   <LayoutGrid className="size-3.5" /> Floor & Tables
                   {totalTablesCount > 0 && (
-                    <span className="rounded bg-control px-1.5 py-px text-[11px] tabular-nums">
+                    <span className="rounded bg-control px-1.5 py-px text-xs tabular-nums">
                       {occupiedCount}/{totalTablesCount}
                     </span>
                   )}
@@ -1119,13 +1547,13 @@ function TerminalScreen({
                   type="button"
                   onClick={() => setLeftTab("orders")}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors",
+                    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
                     leftTab === "orders" ? "bg-surface text-ink shadow-2xs" : "text-ink-muted hover:text-ink",
                   )}
                 >
                   <Receipt className="size-3.5" /> Running & Held
                   {openOrdersList.length > 0 && (
-                    <span className="rounded bg-accent-soft px-1.5 py-px text-[11px] font-bold text-accent-strong tabular-nums">
+                    <span className="rounded bg-accent-soft px-1.5 py-px text-xs font-semibold text-accent-strong tabular-nums">
                       {openOrdersList.length}
                     </span>
                   )}
@@ -1136,27 +1564,39 @@ function TerminalScreen({
                 <div className="flex flex-1 items-center gap-2 sm:max-w-md">
                   <label className="relative flex-1">
                     <span className="sr-only">Search menu items</span>
-                    <Search aria-hidden="true" className="pointer-events-none absolute top-2 left-2.5 size-4 text-ink-faint" />
+                    <Search aria-hidden="true" className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-ink-faint" />
                     <input
                       ref={searchInputRef}
                       type="search"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === "Escape") setSearch("");
+                        if (e.key === "Escape") {
+                          setSearch("");
+                        } else if (e.key === "Enter") {
+                          const q = search.trim().toLowerCase();
+                          if (!q) return;
+                          const exactCode = (catalog.data ?? []).find((i) => i.code.trim().toLowerCase() === q);
+                          const match = exactCode ?? (items.length === 1 ? items[0] : null);
+                          if (match) {
+                            e.preventDefault();
+                            add(match);
+                            setSearch("");
+                          }
+                        }
                       }}
-                      placeholder="Search dish or code… (/)"
-                      className={cn(CONTROL, "h-8 pl-8 pr-2")}
+                      placeholder="Search or scan barcode ( / or F2 )"
+                      className={cn(CONTROL, "h-9 pl-8 pr-2")}
                     />
                   </label>
                   <button
                     type="button"
                     onClick={() => setCompactGrid((v) => !v)}
-                    title="Switch between Ultra-Compact Tiles and Large Photo Cards"
+                    title="Switch between Compact Tiles and Photo Cards"
                     className={cn(
-                      "inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-colors",
+                      "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors",
                       compactGrid
-                        ? "border-accent bg-accent-soft text-accent-strong"
+                        ? "border-accent-line bg-accent-soft text-accent-strong"
                         : "border-line bg-surface text-ink-muted hover:text-ink",
                     )}
                   >
@@ -1170,180 +1610,247 @@ function TerminalScreen({
             {/* TAB 1: MENU GRID */}
             {leftTab === "menu" && (
               <>
-                {categories.length > 1 && (
-                  <div className="flex gap-1.5 overflow-x-auto pb-1">
-                    <button
-                      type="button"
-                      onClick={() => setActiveCategory("ALL")}
-                      className={cn(
-                        "shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                        activeCategory === "ALL"
-                          ? "border-accent bg-accent-soft text-accent-strong"
-                          : "border-line bg-surface text-ink-muted hover:text-ink",
-                      )}
-                    >
-                      All ({catalog.data?.length ?? 0})
-                    </button>
-                    {categories.map(([cat, count]) => {
-                      const hue = catHue(cat);
-                      const active = activeCategory === cat;
-                      return (
+                <div className="flex flex-col gap-3 md:flex-row">
+                  {(categories.length > 1 || favouriteCount > 0) && (
+                    <aside className="flex shrink-0 gap-2 overflow-x-auto pb-1 md:max-h-[65vh] md:w-52 md:flex-col md:overflow-y-auto md:overflow-x-visible md:border-r md:border-line md:pr-2.5" aria-label="Categories">
+                      <button
+                        type="button"
+                        onClick={() => setActiveCategory("ALL")}
+                        className={cn(
+                          "flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm font-semibold transition-colors",
+                          activeCategory === "ALL"
+                            ? "border-rose-600 bg-rose-600 text-white"
+                            : "border-line bg-surface text-ink hover:bg-control",
+                        )}
+                      >
+                        <span className="truncate">All items</span>
+                        <span className={cn("rounded-full px-2 py-0.5 text-xs tabular-nums", activeCategory === "ALL" ? "bg-white/20 text-white" : "bg-control text-ink-muted")}>
+                          {catalog.data?.length ?? 0}
+                        </span>
+                      </button>
+                      {favouriteCount > 0 && (
                         <button
-                          key={cat}
                           type="button"
-                          onClick={() => setActiveCategory(cat)}
-                          style={{
-                            borderColor: active ? `hsl(${hue} 76% 45%)` : `hsl(${hue} 45% 84%)`,
-                            background: active ? `hsl(${hue} 76% 45%)` : `hsl(${hue} 70% 97%)`,
-                          }}
+                          onClick={() => setActiveCategory("__FAV__")}
                           className={cn(
-                            "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all",
-                            active ? "text-white shadow-xs" : "text-ink hover:opacity-90",
+                            "flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm font-semibold transition-colors",
+                            activeCategory === "__FAV__"
+                              ? "border-rose-600 bg-rose-600 text-white"
+                              : "border-line bg-surface text-ink hover:bg-control",
                           )}
                         >
-                          <span
-                            className="size-1.5 rounded-full"
-                            style={{ background: active ? "#fff" : `hsl(${hue} 78% 48%)` }}
-                          />
-                          {cat} ({count})
+                          <span className="inline-flex min-w-0 items-center gap-1.5">
+                            <Star className={cn("size-3.5 shrink-0", activeCategory === "__FAV__" ? "fill-current" : "text-warning")} aria-hidden="true" />
+                            <span className="truncate">Favourites</span>
+                          </span>
+                          <span className={cn("rounded-full px-2 py-0.5 text-xs tabular-nums", activeCategory === "__FAV__" ? "bg-white/20 text-white" : "bg-control text-ink-muted")}>
+                            {favouriteCount}
+                          </span>
                         </button>
-                      );
-                    })}
-                  </div>
-                )}
+                      )}
+                      {categories.map(([cat, count]) => {
+                        const active = activeCategory === cat;
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setActiveCategory(cat)}
+                            className={cn(
+                              "flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm font-semibold transition-colors",
+                              active
+                                ? "border-rose-600 bg-rose-600 text-white"
+                                : "border-line bg-surface text-ink hover:bg-control",
+                            )}
+                          >
+                            <span className="truncate">{cat}</span>
+                            <span className={cn("rounded-full px-2 py-0.5 text-xs tabular-nums", active ? "bg-white/20 text-white" : "bg-control text-ink-muted")}>
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </aside>
+                  )}
 
-                {catalog.error ? (
-                  <ErrorState message={catalog.error.message} onRetry={catalog.reload} />
-                ) : !catalog.data ? (
-                  <LoadingState label="Loading menu…" />
-                ) : items.length === 0 ? (
-                  <EmptyState title="No dishes match" subtitle="Try another search or switch category." />
-                ) : (
-                  <div
-                    className={cn(
-                      "grid max-h-[65vh] overflow-y-auto pr-1",
-                      compactGrid
-                        ? "grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
-                        : "grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4",
+                  <div className="min-w-0 flex-1">
+                    {activeCombos.length > 0 && (
+                      <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-1">
+                        <span className="shrink-0 text-[11px] font-semibold text-ink-faint">Combos:</span>
+                        {activeCombos.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => addCombo(c)}
+                            className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg border border-accent-line bg-accent-soft/60 px-2.5 py-1 text-xs font-semibold text-accent-strong transition-colors hover:bg-accent-soft"
+                          >
+                            <span>{c.name}</span>
+                            <span className="tabular-nums">{taka(c.price)}</span>
+                          </button>
+                        ))}
+                      </div>
                     )}
-                  >
+                    {catalog.error ? (
+                      <ErrorState message={catalog.error.message} onRetry={catalog.reload} />
+                    ) : !catalog.data ? (
+                      <LoadingState label="Loading menu…" />
+                    ) : items.length === 0 ? (
+                      <EmptyState title="No dishes match" subtitle="Try another search or switch category." />
+                    ) : (
+                      <div
+                        className={cn(
+                          "grid max-h-[65vh] overflow-y-auto pr-1",
+                          compactGrid
+                            ? "grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4"
+                            : "grid-cols-2 gap-2 sm:grid-cols-3",
+                        )}
+                      >
                     {items.map((item) => {
                       const qtySelected = inCart(item.id);
                       const unlimited = !!item.isService;
                       const left = unlimited ? 999_999 : item.inStock - qtySelected;
                       const out = !unlimited && left <= 0;
-                      const hue = catHue(item.category);
+                      const isFav = favouriteSet.has(item.id);
                       if (compactGrid) {
                         return (
-                          <button
+                          <div
                             key={item.id}
+                            className={cn(
+                              "group relative flex min-h-[68px] items-center gap-2 rounded-lg border p-2 transition-colors",
+                              out && "opacity-45",
+                              qtySelected > 0
+                                ? "border-primary bg-accent-soft/60 ring-1 ring-primary/40"
+                                : "border-line bg-surface hover:border-line-strong hover:bg-control/50",
+                            )}
+                          >
+                            <button
+                              type="button"
+                              disabled={out}
+                              onClick={() => add(item)}
+                              className="flex min-w-0 flex-1 items-center gap-2 text-left active:scale-[0.98] disabled:cursor-not-allowed"
+                            >
+                              {item.imageUrl ? (
+                                <div className="size-10 shrink-0 overflow-hidden rounded-md bg-control">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={item.imageUrl}
+                                    alt=""
+                                    loading="lazy"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = "none";
+                                    }}
+                                    className="size-full object-cover"
+                                  />
+                                </div>
+                              ) : (
+                                <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-control text-xs font-semibold text-ink-muted">
+                                  {item.name.slice(0, 2).toUpperCase()}
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1 pr-3">
+                                <span className="line-clamp-2 text-xs font-semibold leading-snug text-ink">
+                                  <BatchItemMark itemId={item.id} />
+                                  {item.name}
+                                </span>
+                                <div className="mt-1 flex items-center justify-between gap-1">
+                                  <span className="text-[13px] font-semibold text-ink tabular-nums">{taka(item.rate)}</span>
+                                  {!unlimited && (
+                                    <span className={cn("text-[11px] font-medium tabular-nums", out ? "text-danger" : "text-ink-faint")}>
+                                      {out ? "Out" : left}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={isFav ? `Unpin ${item.name} from favourites` : `Pin ${item.name} to favourites`}
+                              onClick={() => toggleFavourite(item.id)}
+                              className={cn(
+                                "absolute top-1.5 right-1.5 rounded p-0.5 transition-colors",
+                                isFav ? "text-warning" : "text-ink-faint opacity-0 group-hover:opacity-100 hover:text-ink",
+                              )}
+                            >
+                              <Star className={cn("size-3", isFav && "fill-current")} aria-hidden="true" />
+                            </button>
+                            {qtySelected > 0 && (
+                              <span className="pointer-events-none absolute -top-1.5 -right-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-primary-fg tabular-nums shadow-xs">
+                                ×{qtySelected}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      }
+                      return (
+                        <div
+                          key={item.id}
+                          className={cn(
+                            "group relative flex flex-col justify-between overflow-hidden rounded-xl border p-2.5 transition-colors",
+                            out && "opacity-45",
+                            qtySelected > 0
+                              ? "border-primary bg-accent-soft/50 ring-1 ring-primary/60"
+                              : "border-line bg-surface hover:border-line-strong hover:bg-control/40",
+                          )}
+                        >
+                          <button
                             type="button"
                             disabled={out}
                             onClick={() => add(item)}
-                            style={{ borderLeftColor: qtySelected > 0 ? undefined : `hsl(${hue} 76% 48%)` }}
-                            className={cn(
-                              "group relative flex min-h-[64px] items-center gap-2 rounded-xl border border-l-4 p-2 text-left transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45",
-                              qtySelected > 0
-                                ? "border-accent bg-accent-soft/60 ring-1 ring-accent"
-                                : "border-line bg-surface hover:border-ink-faint hover:shadow-xs",
-                            )}
+                            className="flex flex-1 flex-col justify-between gap-2 text-left active:scale-[0.98] disabled:cursor-not-allowed"
                           >
-                            {item.imageUrl ? (
-                              <div className="size-10 shrink-0 overflow-hidden rounded-lg bg-control">
+                            {item.imageUrl && (
+                              <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-control">
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <img
                                   src={item.imageUrl}
-                                  alt=""
+                                  alt={item.name}
                                   loading="lazy"
                                   onError={(e) => {
-                                    e.currentTarget.style.display = "none";
+                                    const box = e.currentTarget.parentElement;
+                                    if (box) box.style.display = "none";
                                   }}
                                   className="size-full object-cover"
                                 />
                               </div>
-                            ) : (
-                              <div
-                                className="flex size-10 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold"
-                                style={{ background: `hsl(${hue} 65% 94%)`, color: `hsl(${hue} 72% 36%)` }}
-                              >
-                                {item.name.slice(0, 2).toUpperCase()}
-                              </div>
                             )}
-                            {qtySelected > 0 && (
-                              <span className="absolute -top-1.5 -right-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-accent-strong px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums shadow-sm">
-                                ×{qtySelected}
-                              </span>
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <span className="line-clamp-2 text-[12px] font-semibold leading-tight text-ink">
+                            <div className={item.imageUrl ? "pt-0.5" : "pr-6"}>
+                              <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink">
                                 <BatchItemMark itemId={item.id} />
                                 {item.name}
                               </span>
-                              <div className="mt-1 flex items-center justify-between gap-1">
-                                <span className="text-[12.5px] font-bold text-ink tabular-nums">{taka(item.rate)}</span>
-                                {!unlimited && (
-                                  <span className={cn("text-[9.5px] font-semibold tabular-nums", out ? "text-danger" : "text-ink-faint")}>
-                                    {out ? "Out" : `${left}`}
-                                  </span>
-                                )}
-                              </div>
+                              <span className="mt-0.5 block truncate text-xs text-ink-faint">{item.category}</span>
+                            </div>
+                            <div className="flex items-end justify-between gap-1 pt-1">
+                              <span className="text-sm font-semibold text-ink tabular-nums">{taka(item.rate)}</span>
+                              {!unlimited && (
+                                <span className={cn("text-[11px] font-medium tabular-nums", out ? "text-danger" : "text-ink-faint")}>
+                                  {out ? "Out of stock" : `${left} ${item.uom}`}
+                                </span>
+                              )}
                             </div>
                           </button>
-                        );
-                      }
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          disabled={out}
-                          onClick={() => add(item)}
-                          className={cn(
-                            "group relative flex flex-col justify-between gap-2 overflow-hidden rounded-xl border p-2 text-left transition-all disabled:cursor-not-allowed disabled:opacity-45",
-                            qtySelected > 0
-                              ? "border-accent bg-accent-soft/50 ring-2 ring-accent/70"
-                              : "border-line bg-surface hover:border-ink-faint hover:shadow-xs",
-                          )}
-                        >
-                          {item.imageUrl && (
-                            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-control">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={item.imageUrl}
-                                alt={item.name}
-                                loading="lazy"
-                                onError={(e) => {
-                                  const box = e.currentTarget.parentElement;
-                                  if (box) box.style.display = "none";
-                                }}
-                                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-103"
-                              />
-                            </div>
-                          )}
+                          <button
+                            type="button"
+                            aria-label={isFav ? `Unpin ${item.name} from favourites` : `Pin ${item.name} to favourites`}
+                            onClick={() => toggleFavourite(item.id)}
+                            className={cn(
+                              "absolute top-3.5 left-3.5 rounded-md bg-surface/85 p-1 backdrop-blur-xs transition-colors",
+                              isFav ? "text-warning" : "text-ink-muted opacity-0 group-hover:opacity-100 hover:text-ink",
+                            )}
+                          >
+                            <Star className={cn("size-3.5", isFav && "fill-current")} aria-hidden="true" />
+                          </button>
                           {qtySelected > 0 && (
-                            <span className="absolute top-3 right-3 inline-flex min-w-6 items-center justify-center rounded-full bg-accent-strong px-2 py-0.5 text-[11px] font-bold text-white tabular-nums shadow-sm">
+                            <span className="pointer-events-none absolute top-3.5 right-3.5 inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-fg tabular-nums shadow-xs">
                               ×{qtySelected}
                             </span>
                           )}
-                          <div className={item.imageUrl ? "pt-0.5" : "pr-5"}>
-                            <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink">
-                              <BatchItemMark itemId={item.id} />
-                              {item.name}
-                            </span>
-                            <span className="mt-0.5 block truncate text-[11px] text-ink-faint">{item.category}</span>
-                          </div>
-                          <div className="flex items-end justify-between gap-1 pt-1">
-                            <span className="text-[14px] font-bold text-ink tabular-nums">{taka(item.rate)}</span>
-                            {!unlimited && (
-                              <span className={cn("text-[10px] font-medium tabular-nums", out ? "text-danger" : "text-ink-faint")}>
-                                {out ? "Out of stock" : `${left} ${item.uom}`}
-                              </span>
-                            )}
-                          </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
                 )}
+                  </div>
+                </div>
               </>
             )}
 
@@ -1396,73 +1903,72 @@ function TerminalScreen({
                 ) : visibleTables.length === 0 ? (
                   <EmptyState title="No tables configured" subtitle="Add floors and tables in POS Setup › Floor & Table." />
                 ) : (
-                  <div className="grid max-h-[60vh] grid-cols-2 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+                  <div className="grid max-h-[60vh] grid-cols-2 gap-6 overflow-y-auto p-3 sm:grid-cols-3 lg:grid-cols-4">
                     {visibleTables.map((t) => {
                       const picked = selectedTables.some((x) => x.id === t.id);
                       const isOccupied = t.state === "OCCUPIED";
                       const isReady = t.state === "READY";
                       const isReserved = t.state === "RESERVED";
                       const elapsed = t.orderId ? minsAgo(t.since) : 0;
+                      const cap = Math.max(2, Math.min(12, t.capacity || 4));
+                      const hasSides = cap >= 4;
+                      const rem = Math.max(2, cap - (hasSides ? 2 : 0));
+                      const topChairs = Math.ceil(rem / 2);
+                      const botChairs = Math.floor(rem / 2);
+                      const chairTone = isReady
+                        ? "border-emerald-600 bg-emerald-500"
+                        : isOccupied
+                          ? "border-orange-600 bg-orange-500"
+                          : isReserved
+                            ? "border-teal-700 bg-teal-600"
+                            : "border-slate-300 bg-white";
+                      const boxTone = picked
+                        ? "border-rose-600 bg-rose-50 text-rose-800 ring-2 ring-rose-500/30"
+                        : isReady
+                          ? "border-emerald-300 bg-emerald-100 text-emerald-900"
+                          : isOccupied
+                            ? "border-orange-300 bg-orange-100 text-orange-900"
+                            : isReserved
+                              ? "border-teal-300 bg-teal-100 text-teal-900"
+                              : "border-slate-200 bg-slate-100 text-slate-700";
+
                       return (
                         <button
                           key={t.id}
                           type="button"
                           onClick={() => onTableClick(t)}
                           className={cn(
-                            "flex flex-col justify-between gap-2 rounded-xl border border-l-4 p-3 text-left transition-all hover:shadow-xs",
-                            picked
-                              ? "border-accent bg-accent-soft ring-1 ring-accent-strong/40"
-                              : isReady
-                                ? "border-success/50 border-l-success bg-success/10 hover:bg-success/15"
-                                : isOccupied
-                                  ? "border-accent/50 border-l-accent bg-accent-soft/50 hover:bg-accent-soft"
-                                  : isReserved
-                                    ? "border-warning/40 border-l-warning bg-warning/10"
-                                    : "border-line border-l-line-strong bg-surface hover:border-accent",
+                            "flex flex-col items-center justify-center gap-1.5 rounded-2xl p-2 transition-colors hover:bg-control/60",
+                            cap >= 6 && "sm:col-span-2",
                           )}
                         >
-                          <div className="flex items-start justify-between gap-1">
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className={cn(
-                                  "size-2 shrink-0 rounded-full",
-                                  isReady ? "bg-success" : isOccupied ? "bg-accent" : isReserved ? "bg-warning" : "bg-line-strong",
-                                )}
-                              />
-                              <div>
-                                <div className="text-sm font-bold text-ink">{t.tableName}</div>
-                                <div className="text-[11px] text-ink-faint">{t.floorName}</div>
-                              </div>
-                            </div>
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-control px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted tabular-nums">
-                              <Users className="size-3" /> {t.guestCount ?? t.capacity}
-                            </span>
+                          <div className="flex items-center justify-center gap-2">
+                            {Array.from({ length: topChairs }, (_, i) => (
+                              <span key={i} className={cn("h-2.5 w-4 rounded-t-md border", chairTone)} />
+                            ))}
                           </div>
-                          <div className="flex items-center justify-between border-t border-line/60 pt-1.5 text-[11px]">
-                            {t.orderId ? (
-                              <>
-                                <span className="font-bold text-ink tabular-nums">{taka(t.orderTotal)}</span>
-                                <span
-                                  className={cn(
-                                    "rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums",
-                                    isReady
-                                      ? "bg-success/15 text-success"
-                                      : elapsed >= 35
-                                        ? "bg-warning/20 text-warning"
-                                        : "bg-accent-soft text-accent-strong",
-                                  )}
-                                >
-                                  {isReady ? "Food Ready" : `${elapsed}m`}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <span className={cn("font-semibold", isReserved ? "text-warning" : "text-success")}>
-                                  {picked ? "Selected" : isReserved ? "Reserved" : "Available"}
-                                </span>
-                                <span className="text-ink-faint">{t.capacity} seats</span>
-                              </>
-                            )}
+                          <div className="flex w-full items-center justify-center gap-1.5">
+                            {hasSides && <span className={cn("h-5 w-2.5 rounded-l-md border", chairTone)} />}
+                            <div className={cn("flex min-h-20 w-full max-w-[200px] flex-col items-center justify-center gap-0.5 rounded-2xl border px-3 py-2 text-center shadow-2xs", boxTone)}>
+                              <span className="text-sm font-bold">{t.tableName}</span>
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold opacity-80 tabular-nums">
+                                <Users className="size-3" /> {t.guestCount ?? t.capacity}
+                                {t.orderId ? ` · ${taka(t.orderTotal)}` : ""}
+                              </span>
+                              {t.orderId ? (
+                                <span className="text-[10.5px] font-bold">{isReady ? "Food Ready" : `${elapsed}m`}</span>
+                              ) : isReserved ? (
+                                <span className="text-[10.5px] font-semibold">Reserved</span>
+                              ) : (
+                                <span className="text-[10.5px] opacity-75">{picked ? "Selected" : "Available"}</span>
+                              )}
+                            </div>
+                            {hasSides && <span className={cn("h-5 w-2.5 rounded-r-md border", chairTone)} />}
+                          </div>
+                          <div className="flex items-center justify-center gap-2">
+                            {Array.from({ length: botChairs }, (_, i) => (
+                              <span key={i} className={cn("h-2.5 w-4 rounded-b-md border", chairTone)} />
+                            ))}
                           </div>
                         </button>
                       );
@@ -1489,8 +1995,8 @@ function TerminalScreen({
                         type="button"
                         onClick={() => void loadOrder(o.id)}
                         className={cn(
-                          "flex flex-col gap-1.5 rounded border p-3 text-left transition-colors hover:border-accent",
-                          activeOrder?.id === o.id ? "border-accent bg-accent-soft/60" : "border-line bg-surface",
+                          "flex flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors hover:border-line-strong",
+                          activeOrder?.id === o.id ? "border-primary bg-accent-soft/60" : "border-line bg-surface",
                         )}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -1548,17 +2054,17 @@ function TerminalScreen({
             </div>
 
             {/* Primary Channel Segmented Control + Delivery Partner Pills */}
-            <div className="space-y-1.5">
-              <div className="grid grid-cols-3 gap-1 rounded-xl bg-control p-1">
+            <div className="space-y-2">
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-control p-1">
                 {(["DINE_IN", "PICKUP", "DELIVERY"] as const).map((type) => (
                   <button
                     key={type}
                     type="button"
                     onClick={() => setOrderType(type)}
                     className={cn(
-                      "rounded-lg py-1.5 text-xs font-semibold transition-all",
+                      "rounded-md py-1.5 text-xs font-semibold transition-colors",
                       orderType === type
-                        ? "bg-surface text-ink shadow-xs"
+                        ? "bg-surface text-ink shadow-2xs"
                         : "text-ink-muted hover:text-ink",
                     )}
                   >
@@ -1566,25 +2072,19 @@ function TerminalScreen({
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
                 {(["FOODPANDA", "PATHAO"] as const).map((type) => (
                   <button
                     key={type}
                     type="button"
                     onClick={() => setOrderType(type)}
                     className={cn(
-                      "inline-flex items-center justify-center gap-1.5 rounded-lg border py-1 text-[11px] font-semibold transition-all",
+                      "inline-flex h-8 items-center justify-center rounded-lg border text-xs font-semibold transition-colors",
                       orderType === type
-                        ? "border-accent bg-accent-soft text-accent-strong"
-                        : "border-line bg-canvas text-ink-muted hover:bg-surface hover:text-ink",
+                        ? "border-primary bg-accent-soft text-accent-strong"
+                        : "border-line bg-surface text-ink-muted hover:bg-control hover:text-ink",
                     )}
                   >
-                    <span
-                      className={cn(
-                        "size-1.5 rounded-full",
-                        type === "FOODPANDA" ? "bg-[#d70f64]" : "bg-[#ef4444]",
-                      )}
-                    />
                     {ORDER_TYPE_LABELS[type]}
                   </button>
                 ))}
@@ -1593,7 +2093,7 @@ function TerminalScreen({
 
             {/* Dine-in Table Selector Bar */}
             {orderType === "DINE_IN" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-canvas px-2.5 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-canvas px-3 py-2">
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <span className="font-medium text-ink-muted">Tables:</span>
                   {selectedTables.length === 0 ? (
@@ -1625,7 +2125,7 @@ function TerminalScreen({
                     aria-label="Guest count"
                     value={guestCount}
                     onChange={(e) => setGuestCount(e.target.value)}
-                    className={cn(CONTROL, "h-7 w-16 px-2 text-center text-xs")}
+                    className={cn(CONTROL, "h-8 w-16 px-2 text-center text-xs tabular-nums")}
                   />
                   <Button variant="secondary" size="sm" onClick={() => setLeftTab("tables")}>
                     <LayoutGrid className="size-3.5" /> Pick Table
@@ -1697,7 +2197,7 @@ function TerminalScreen({
                             {l.kitchenStatus}
                           </span>
                         )}
-                        <span className="font-semibold tabular-nums text-ink">{money(l.amount)}</span>
+                        <span className="font-semibold tabular-nums text-ink">{taka(l.amount)}</span>
                       </span>
                     </li>
                   ))}
@@ -1707,31 +2207,23 @@ function TerminalScreen({
 
             {/* Current Cart Lines */}
             {cart.length === 0 && sentOrderLines.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-line bg-canvas/40 p-4 text-xs text-ink-muted">
-                <p className="mb-2.5 font-semibold text-ink">Quick Steps:</p>
-                <ol className="space-y-1.5">
-                  <li className="flex items-center gap-2">
-                    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold text-accent-strong">1</span>
-                    <span>Choose <strong>Dine In</strong> (pick a table), <strong>Takeaway</strong>, or <strong>Delivery</strong> above.</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold text-accent-strong">2</span>
-                    <span>Tap dishes on the left (or press <kbd className="rounded border border-line bg-surface px-1 text-[10px]">/</kbd> to search).</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold text-accent-strong">3</span>
-                    <span>Click <strong>Send KOT</strong> (pay later), <strong>Hold</strong>, or <strong>Pay Now</strong> to bill &amp; print.</span>
-                  </li>
-                </ol>
+              <div className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-line bg-canvas/40 px-4 py-7 text-center">
+                <p className="text-xs font-medium text-ink-muted">Tap dishes on the left or scan a barcode to start billing</p>
+                <p className="text-xs text-ink-faint">
+                  <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[11px]">/</kbd> or{" "}
+                  <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[11px]">F2</kbd> search ·{" "}
+                  <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[11px]">Enter</kbd> quick add ·{" "}
+                  <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[11px]">F8</kbd> reprint
+                </p>
               </div>
             ) : cart.length > 0 ? (
-              <div className="max-h-56 overflow-y-auto">
+              <div className="max-h-[42vh] overflow-y-auto">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-surface text-xs text-ink-muted">
                     <tr>
-                      <th className="py-1 text-left font-semibold">Item</th>
-                      <th className="w-24 py-1 text-center font-semibold">Qty</th>
-                      <th className="w-20 py-1 text-right font-semibold">Amount</th>
+                      <th className="py-1.5 text-left font-semibold">Item</th>
+                      <th className="w-24 py-1.5 text-center font-semibold">Qty</th>
+                      <th className="w-24 py-1.5 text-right font-semibold">Amount</th>
                       <th className="w-7" />
                     </tr>
                   </thead>
@@ -1750,18 +2242,25 @@ function TerminalScreen({
                                 {l.item.name}
                               </div>
                               <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                <span className="text-[11px] text-ink-faint tabular-nums">@ {money(lineRate(l.item.id, l.rate))}</span>
+                                <span className="text-xs text-ink-faint tabular-nums">@ {taka(lineRate(l.item.id, l.rate))}</span>
                                 <button
                                   type="button"
                                   onClick={() => setOpenNoteItemId(drawerOpen ? null : l.item.id)}
                                   className={cn(
-                                    "inline-flex items-center gap-1 rounded-full border px-2 py-px text-[10px] font-semibold transition-colors",
+                                    "inline-flex items-center gap-1 rounded border px-2 py-px text-[11px] font-medium transition-colors",
                                     hasNote
                                       ? "border-warning/40 bg-warning/10 text-warning"
-                                      : "border-dashed border-line-strong text-ink-faint hover:border-accent hover:text-accent-strong",
+                                      : "border-dashed border-line-strong text-ink-faint hover:border-line-strong hover:text-ink",
                                   )}
                                 >
-                                  {hasNote ? `✎ ${l.note}` : "+ Note"}
+                                  {hasNote ? (
+                                    <>
+                                      <Pencil className="size-2.5" aria-hidden="true" />
+                                      {l.note}
+                                    </>
+                                  ) : (
+                                    "+ Note"
+                                  )}
                                 </button>
                               </div>
                             </td>
@@ -1802,7 +2301,7 @@ function TerminalScreen({
                                 </button>
                               </div>
                             </td>
-                            <td className="py-2 text-right text-[13px] font-bold tabular-nums">{money(amt)}</td>
+                            <td className="py-2 text-right text-[13px] font-semibold tabular-nums text-ink">{taka(amt)}</td>
                             <td className="py-2 text-right">
                               <Button
                                 variant="ghost"
@@ -1828,7 +2327,7 @@ function TerminalScreen({
                           </tr>
                           {drawerOpen && (
                             <tr className="bg-canvas/70">
-                              <td colSpan={4} className="px-2 py-2">
+                              <td colSpan={4} className="space-y-2 px-2 py-2.5">
                                 <div className="flex items-center gap-1.5">
                                   <input
                                     type="text"
@@ -1838,7 +2337,7 @@ function TerminalScreen({
                                     placeholder="Kitchen note (e.g. less spicy, no onion…)"
                                     aria-label={`Kitchen note for ${l.item.name}`}
                                     onChange={(e) => setLine(l.item.id, { note: e.target.value })}
-                                    className="h-7 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[11px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
+                                    className="h-7 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[11px] text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none"
                                   />
                                   <button
                                     type="button"
@@ -1848,7 +2347,67 @@ function TerminalScreen({
                                     Done
                                   </button>
                                 </div>
-                                <div className="mt-1.5 flex flex-wrap gap-1">
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <span className="mr-1 text-[11px] font-medium text-ink-faint">Course:</span>
+                                  {COURSE_OPTIONS.map((c) => (
+                                    <button
+                                      key={c}
+                                      type="button"
+                                      onClick={() => setLine(l.item.id, { course: l.course === c ? undefined : c })}
+                                      className={cn(
+                                        "rounded border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                                        l.course === c ? "border-primary bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted hover:text-ink",
+                                      )}
+                                    >
+                                      {c}
+                                    </button>
+                                  ))}
+                                  <span className="ml-2 mr-1 text-[11px] font-medium text-ink-faint">Seat:</span>
+                                  {SEAT_OPTIONS.map((s) => (
+                                    <button
+                                      key={s}
+                                      type="button"
+                                      onClick={() => setLine(l.item.id, { seat: l.seat === s ? undefined : s })}
+                                      className={cn(
+                                        "rounded border px-1.5 py-0.5 text-[11px] font-medium transition-colors",
+                                        l.seat === s ? "border-primary bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted hover:text-ink",
+                                      )}
+                                    >
+                                      {s}
+                                    </button>
+                                  ))}
+                                </div>
+                                {activeModifierGroups
+                                  .filter((g) => {
+                                    const byItem = Array.isArray(g.itemIds) && g.itemIds.length > 0 ? g.itemIds.includes(l.item.id) : false;
+                                    const byCat = Array.isArray(g.categories) && g.categories.length > 0
+                                      ? g.categories.some((c) => c.toLowerCase() === l.item.category.toLowerCase())
+                                      : false;
+                                    return byItem || byCat || ((!g.itemIds || g.itemIds.length === 0) && (!g.categories || g.categories.length === 0));
+                                  })
+                                  .map((g) => (
+                                    <div key={g.id} className="flex flex-wrap items-center gap-1">
+                                      <span className="mr-1 text-[11px] font-medium text-ink-faint">{g.name}:</span>
+                                      {(g.options ?? []).map((opt) => {
+                                        const picked = (l.modifiers ?? []).some((m) => m.groupId === g.id && m.optionId === opt.id);
+                                        return (
+                                          <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => toggleLineModifier(l, g, opt)}
+                                            className={cn(
+                                              "rounded border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                                              picked ? "border-primary bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted hover:text-ink",
+                                            )}
+                                          >
+                                            {opt.name}
+                                            {opt.price > 0 ? ` (+${taka(opt.price)})` : ""}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  ))}
+                                <div className="flex flex-wrap gap-1">
                                   {KITCHEN_MODIFIERS.map((mod) => {
                                     const active = l.note.toLowerCase().includes(mod.toLowerCase());
                                     return (
@@ -1857,9 +2416,9 @@ function TerminalScreen({
                                         type="button"
                                         onClick={() => setLine(l.item.id, { note: toggleNoteChip(l.note, mod) })}
                                         className={cn(
-                                          "rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
+                                          "rounded border px-2 py-0.5 text-[11px] font-medium transition-colors",
                                           active
-                                            ? "border-accent bg-accent-soft text-accent-strong"
+                                            ? "border-primary bg-accent-soft text-accent-strong"
                                             : "border-line bg-surface text-ink-muted hover:text-ink",
                                         )}
                                       >
@@ -1904,16 +2463,16 @@ function TerminalScreen({
             )}
 
             {/* Collapsible Discounts, VAT, Voucher & Loyalty */}
-            <div className="rounded border border-line bg-canvas/50">
+            <div className="rounded-lg border border-line bg-canvas/50">
               <button
                 type="button"
                 onClick={() => setExtrasOpen((o) => !o)}
-                className="flex w-full items-center justify-between px-3 py-1.5 text-xs font-semibold text-ink-muted hover:text-ink"
+                className="flex w-full items-center justify-between px-3 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
               >
                 <span className="inline-flex items-center gap-1.5">
                   <SlidersHorizontal className="size-3.5" />
-                  Discount, VAT, Voucher & Loyalty
-                  {hasExtras && <span className="rounded bg-accent-soft px-1.5 py-px text-[10px] text-accent-strong">Active</span>}
+                  Discount, VAT, Voucher &amp; Loyalty
+                  {hasExtras && <span className="rounded bg-accent-soft px-1.5 py-px text-[11px] text-accent-strong">Active</span>}
                 </span>
                 {extrasOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
               </button>
@@ -2007,13 +2566,13 @@ function TerminalScreen({
             </div>
 
             {/* Totals Summary */}
-            <dl className="grid grid-cols-2 gap-y-1 rounded border border-line bg-canvas p-3 text-sm">
+            <dl className="grid grid-cols-2 gap-y-1 rounded-lg border border-line bg-canvas p-3 text-sm">
               <dt className="text-ink-muted">Subtotal</dt>
               <dd className="text-right tabular-nums">{taka(totals.subtotal)}</dd>
               {(quote?.promotions ?? [])
                 .filter((p) => p.kind === "PRODUCT_DISCOUNT")
                 .map((p) => (
-                  <PromoRow key={`p-${p.recordId}`} label={`Offer: ${p.name}`} value={`(−${money(p.amount)} in prices)`} />
+                  <PromoRow key={`p-${p.recordId}`} label={`Offer: ${p.name}`} value={`(−${taka(p.amount)} in prices)`} />
                 ))}
               {quote && quote.specialDiscount > 0 && (
                 <PromoRow
@@ -2033,28 +2592,28 @@ function TerminalScreen({
                   <dd className="text-right tabular-nums">{taka(totals.vatAmount)}</dd>
                 </>
               )}
-              <dt className="border-t border-line pt-1 font-bold text-ink">Total</dt>
-              <dd className="border-t border-line pt-1 text-right text-lg font-bold tabular-nums text-ink">{taka(totals.total)}</dd>
+              <dt className="border-t border-line pt-1.5 font-semibold text-ink">Total</dt>
+              <dd className="border-t border-line pt-1.5 text-right text-lg font-semibold tabular-nums text-ink">{taka(totals.total)}</dd>
               {quote && quote.voucherAmount > 0 && <PromoRow label={`Voucher ${voucherCode.trim()}`} value={`−${taka(quote.voucherAmount)}`} />}
               {quote && quote.pointsAmount > 0 && <PromoRow label={`${quote.pointsRedeemed} points`} value={`−${taka(quote.pointsAmount)}`} />}
               {quote && (quote.voucherAmount > 0 || quote.pointsAmount > 0) && (
                 <>
-                  <dt className="font-bold text-ink">To Pay</dt>
-                  <dd className="text-right text-lg font-bold tabular-nums text-accent-strong">{taka(quote.amountDue)}</dd>
+                  <dt className="font-semibold text-ink">To Pay</dt>
+                  <dd className="text-right text-lg font-semibold tabular-nums text-accent-strong">{taka(quote.amountDue)}</dd>
                 </>
               )}
               {quote && quote.pointsEarned > 0 && <PromoRow label="Points Earned" value={String(quote.pointsEarned)} />}
             </dl>
 
             {quoteError && (
-              <p role="alert" className="rounded border border-danger/40 bg-danger/5 px-3 py-2 text-xs text-danger">
+              <p role="alert" className="rounded-lg border border-danger/40 bg-danger/5 px-3 py-2 text-xs text-danger">
                 {quoteError}
               </p>
             )}
 
             {/* Payment Method Pills, 1-Tap Discount Presets & Split Mode */}
-            <div className="flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-1">
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1">
                   {[0, 5, 10, 15].map((pct) => {
                     const active = pct === 0 ? !Number(discount) : discountMode === "PERCENT" && Number(discount) === pct;
@@ -2067,8 +2626,8 @@ function TerminalScreen({
                           setDiscount(pct === 0 ? "" : String(pct));
                         }}
                         className={cn(
-                          "rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors",
-                          active ? "border-accent bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted hover:text-ink",
+                          "rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors",
+                          active ? "border-primary bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted hover:text-ink",
                         )}
                       >
                         {pct === 0 ? "No Disc" : `${pct}%`}
@@ -2092,11 +2651,11 @@ function TerminalScreen({
                     }
                   }}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold transition-colors",
-                    splitMode ? "border-accent bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted hover:text-ink",
+                    "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors",
+                    splitMode ? "border-primary bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted hover:text-ink",
                   )}
                 >
-                  <Split className="size-3" /> {splitMode ? "Split Active" : "Split Pay"}
+                  <Split className="size-3.5" /> {splitMode ? "Split Active" : "Split Pay"}
                 </button>
               </div>
               {!splitMode ? (
@@ -2107,10 +2666,10 @@ function TerminalScreen({
                       type="button"
                       onClick={() => setPaymentMethod(m)}
                       className={cn(
-                        "rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors",
+                        "min-h-10 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors",
                         paymentMethod === m
-                          ? "border-accent bg-accent-soft text-accent-strong"
-                          : "border-line bg-surface text-ink-muted hover:text-ink",
+                          ? "border-primary bg-accent-soft text-accent-strong"
+                          : "border-line bg-surface text-ink-muted hover:bg-control hover:text-ink",
                       )}
                     >
                       {PAYMENT_LABELS[m]}
@@ -2118,7 +2677,7 @@ function TerminalScreen({
                   ))}
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-2 rounded border border-accent/40 bg-canvas p-2.5">
+                <div className="grid grid-cols-2 gap-2 rounded-lg border border-accent-line bg-canvas p-2.5">
                   {POS_PAYMENT_METHODS.map((m) => (
                     <TextField
                       key={m}
@@ -2144,7 +2703,7 @@ function TerminalScreen({
                 </div>
               )}
               {missingDueCustomer && (
-                <p className="rounded-lg border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">
+                <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
                   Enter the customer&apos;s name or mobile number above to record a Due / Credit bill.
                 </p>
               )}
@@ -2163,17 +2722,17 @@ function TerminalScreen({
                     value={paid}
                     onChange={(e) => setPaid(e.target.value)}
                   />
-                  <div className="rounded border border-line bg-canvas px-3 py-1.5 text-right">
-                    <div className="text-[10px] font-medium uppercase text-ink-faint">Change</div>
-                    <div className="text-base font-bold text-ink tabular-nums">{taka(change)}</div>
+                  <div className="rounded-lg border border-line bg-canvas px-3 py-1.5 text-right">
+                    <div className="text-xs font-medium text-ink-faint">Change</div>
+                    <div className="text-base font-semibold text-ink tabular-nums">{taka(change)}</div>
                   </div>
                 </div>
                 {paymentMethod === "CASH" && amountDue > 0 && (
-                  <div className="flex flex-wrap items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setPaid(String(Math.round(amountDue * 100) / 100))}
-                      className="rounded border border-accent/50 bg-accent-soft/60 px-2 py-1 text-[11px] font-semibold text-accent-strong hover:bg-accent-soft"
+                      className="h-8 rounded-lg border border-accent-line bg-accent-soft/70 px-2.5 text-xs font-semibold text-accent-strong hover:bg-accent-soft"
                     >
                       Exact
                     </button>
@@ -2182,7 +2741,7 @@ function TerminalScreen({
                         key={note}
                         type="button"
                         onClick={() => setPaid(String((Number(paid) || 0) + note))}
-                        className="rounded border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:border-accent tabular-nums"
+                        className="h-8 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:border-line-strong hover:bg-control tabular-nums"
                       >
                         +৳{note}
                       </button>
@@ -2191,7 +2750,7 @@ function TerminalScreen({
                       <button
                         type="button"
                         onClick={() => setPaid("")}
-                        className="ml-auto text-[11px] text-ink-faint hover:text-ink"
+                        className="ml-auto text-xs text-ink-faint hover:text-ink"
                       >
                         Clear
                       </button>
@@ -2201,12 +2760,12 @@ function TerminalScreen({
               </div>
             )}
 
-            {/* Restaurant Action Buttons: Clear / Pre-Bill / Hold / KOT + Hero Charge */}
+            {/* Restaurant Action Buttons: Clear / Pre-Bill / Hold / KOT + Single Primary Charge CTA */}
             <div className="flex flex-col gap-2">
               <div className="grid grid-cols-4 gap-1.5">
                 <Button
                   variant="ghost"
-                  className="text-ink-muted"
+                  className="h-10 text-ink-muted"
                   disabled={saving || sendingKot || holding || (cart.length === 0 && !activeOrder)}
                   onClick={() => {
                     if (cart.length > 0) {
@@ -2226,6 +2785,7 @@ function TerminalScreen({
                 </Button>
                 <Button
                   variant="secondary"
+                  className="h-10"
                   disabled={allBillLines.length === 0}
                   title="Print 80mm Guest Check (Pre-Bill) before payment"
                   onClick={() => {
@@ -2270,6 +2830,7 @@ function TerminalScreen({
                 </Button>
                 <Button
                   variant="secondary"
+                  className="h-10"
                   loading={holding}
                   disabled={saving || sendingKot || allBillLines.length === 0}
                   onClick={() => void saveOrder("hold")}
@@ -2277,7 +2838,8 @@ function TerminalScreen({
                   <PauseCircle className="size-3.5" /> Hold
                 </Button>
                 <Button
-                  variant="accent"
+                  variant="secondary"
+                  className="h-10"
                   loading={sendingKot}
                   disabled={saving || holding || cart.length === 0}
                   onClick={() => void saveOrder("kot")}
@@ -2287,7 +2849,7 @@ function TerminalScreen({
               </div>
               <Button
                 variant="primary"
-                className="h-11 w-full justify-between rounded-xl px-4 text-sm font-bold"
+                className="h-11 w-full justify-between rounded-xl px-4 text-sm font-semibold"
                 loading={saving}
                 disabled={
                   allBillLines.length === 0 ||
@@ -2306,7 +2868,7 @@ function TerminalScreen({
 
             {/* Last Sale Print Banner */}
             {lastSale && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-success/40 bg-success/10 px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-xs">
                 <span className="text-ink">
                   Last bill <strong className="font-mono">{lastSale.number}</strong> · {taka(lastSale.total)} ({PAYMENT_LABELS[lastSale.paymentMethod]})
                   {lastSale.changeAmount > 0 ? ` · Change ${taka(lastSale.changeAmount)}` : ""}
@@ -2386,66 +2948,66 @@ function TerminalScreen({
                           !!s.paymentSplits?.some((sp) => sp.method === "DUE" && sp.amount > 0),
                       )
                       .map((s) => (
-                      <tr key={s.id} className="border-t border-line">
-                        <td className="py-1.5 font-mono text-xs font-semibold text-ink">{s.number}</td>
-                        <td className="py-1.5 text-xs text-ink-muted tabular-nums">
-                          {new Date(s.soldAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-                        </td>
-                        <td className="py-1.5 text-xs text-ink">
-                          {s.tableRef ? <span className="font-medium">{s.tableRef}</span> : null}
-                          {s.tableRef && (s.customerName || s.customerMobile) ? " · " : null}
-                          {s.customerName || s.customerMobile || (!s.tableRef ? "Walk-in" : "")}
-                        </td>
-                        <td className="py-1.5 text-xs">
-                          {s.paymentSplits && s.paymentSplits.length > 1
-                            ? s.paymentSplits.map((sp) => PAYMENT_LABELS[sp.method]).join(" + ")
-                            : PAYMENT_LABELS[s.paymentMethod]}
-                        </td>
-                        <td className="py-1.5 text-right font-semibold tabular-nums">{taka(s.total)}</td>
-                        <td className="py-1.5">
-                          <span
-                            className={cn(
-                              "rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                              s.status === "VOIDED" ? "bg-danger/10 text-danger" : "bg-success/10 text-success",
-                            )}
-                          >
-                            {s.status === "VOIDED" ? "Voided" : "Completed"}
-                          </span>
-                        </td>
-                        <td className="py-1.5 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              title="Reprint 80mm receipt"
-                              onClick={() =>
-                                printPosReceipt(s, {
-                                  counterName: counter.name,
-                                  footer: counter.receiptMessage,
-                                  mushakEnabled: runtimeConfig?.mushakEnabled,
-                                  binNumber: runtimeConfig?.binNumber,
-                                })
-                              }
+                        <tr key={s.id} className="border-t border-line">
+                          <td className="py-1.5 font-mono text-xs font-semibold text-ink">{s.number}</td>
+                          <td className="py-1.5 text-xs text-ink-muted tabular-nums">
+                            {new Date(s.soldAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+                          </td>
+                          <td className="py-1.5 text-xs text-ink">
+                            {s.tableRef ? <span className="font-medium">{s.tableRef}</span> : null}
+                            {s.tableRef && (s.customerName || s.customerMobile) ? " · " : null}
+                            {s.customerName || s.customerMobile || (!s.tableRef ? "Walk-in" : "")}
+                          </td>
+                          <td className="py-1.5 text-xs">
+                            {s.paymentSplits && s.paymentSplits.length > 1
+                              ? s.paymentSplits.map((sp) => PAYMENT_LABELS[sp.method]).join(" + ")
+                              : PAYMENT_LABELS[s.paymentMethod]}
+                          </td>
+                          <td className="py-1.5 text-right font-semibold tabular-nums">{taka(s.total)}</td>
+                          <td className="py-1.5">
+                            <span
+                              className={cn(
+                                "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                                s.status === "VOIDED" ? "bg-danger/10 text-danger" : "bg-success/10 text-success",
+                              )}
                             >
-                              <Printer className="size-3.5" /> Print
-                            </Button>
-                            {s.status === "COMPLETED" && (
+                              {s.status === "VOIDED" ? "Voided" : "Completed"}
+                            </span>
+                          </td>
+                          <td className="py-1.5 text-right">
+                            <div className="inline-flex items-center gap-1">
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => {
-                                  setVoidTarget(s);
-                                  setVoidReason("");
-                                  setVoidPin("");
-                                }}
+                                title="Reprint 80mm receipt"
+                                onClick={() =>
+                                  printPosReceipt(s, {
+                                    counterName: counter.name,
+                                    footer: counter.receiptMessage,
+                                    mushakEnabled: runtimeConfig?.mushakEnabled,
+                                    binNumber: runtimeConfig?.binNumber,
+                                  })
+                                }
                               >
-                                <Undo2 className="size-3.5" /> Void
+                                <Printer className="size-3.5" /> Print
                               </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                              {s.status === "COMPLETED" && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setVoidTarget(s);
+                                    setVoidReason("");
+                                    setVoidPin("");
+                                  }}
+                                >
+                                  <Undo2 className="size-3.5" /> Void
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
@@ -2493,8 +3055,8 @@ function TerminalScreen({
                     }
                   }}
                   className={cn(
-                    "flex flex-col items-start rounded border p-2.5 text-left text-xs transition-colors disabled:opacity-50",
-                    current ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-accent",
+                    "flex flex-col items-start rounded-lg border p-2.5 text-left text-xs transition-colors disabled:opacity-50",
+                    current ? "border-primary bg-accent-soft" : "border-line bg-surface hover:border-line-strong",
                   )}
                 >
                   <span className="font-bold text-ink">{t.tableName}</span>

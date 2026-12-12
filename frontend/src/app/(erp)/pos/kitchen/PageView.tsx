@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChefHat, CheckCheck, Copy, ExternalLink, Flame, Loader2, Maximize2, Minimize2, MonitorSmartphone, Printer, RefreshCw, UtensilsCrossed, Volume2, VolumeX } from "lucide-react";
+import { ChefHat, CheckCheck, Copy, ExternalLink, Flame, Loader2, Maximize2, Minimize2, MonitorSmartphone, Printer, RefreshCw, RotateCcw, UtensilsCrossed, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
@@ -19,14 +19,18 @@ import type { PosCounter } from "@/features/pos/schemas/pos.schema";
 const POLL_MS = 8_000;
 
 const COLUMNS: { status: PosTicketStatus; label: string; tone: string; next: PosTicketStatus; action: string; icon: typeof Flame }[] = [
-  { status: "QUEUED", label: "Queued", tone: "border-t-slate-400", next: "PREPARING", action: "Start", icon: Flame },
-  { status: "PREPARING", label: "Preparing", tone: "border-t-amber-500", next: "READY", action: "Ready", icon: ChefHat },
-  { status: "READY", label: "Ready to serve", tone: "border-t-emerald-500", next: "SERVED", action: "Served", icon: CheckCheck },
+  { status: "QUEUED", label: "Queued", tone: "border-t-line-strong", next: "PREPARING", action: "Start", icon: Flame },
+  { status: "PREPARING", label: "Preparing", tone: "border-t-warning", next: "READY", action: "Ready", icon: ChefHat },
+  { status: "READY", label: "Ready to serve", tone: "border-t-success", next: "SERVED", action: "Served", icon: CheckCheck },
 ];
 
 function minutesSince(iso: string, now: number) {
   return Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
 }
+
+type StationFilter = "ALL" | "KITCHEN" | "BAR";
+const BAR_RE = /coffee|latte|mocha|espresso|americano|cappuccino|macchiato|juice|shake|lassi|lemonade|mojito|lagoon|faluda|tea|drink|beverage|water|soda/i;
+const isBarLine = (name: string) => BAR_RE.test(name);
 
 export default function KitchenDisplayPage() {
   const toast = useToast();
@@ -38,9 +42,13 @@ export default function KitchenDisplayPage() {
   const [now, setNow] = useState(() => Date.now());
   const [tv, setTv] = useState(false);
   const [sound, setSound] = useState(false);
+  const [station, setStation] = useState<StationFilter>("ALL");
+  const [showTally, setShowTally] = useState(false);
+  const [lastBumped, setLastBumped] = useState<{ id: string; prevStatus: PosTicketStatus; number: string } | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(() => new Set());
   const rootRef = useRef<HTMLDivElement>(null);
   const known = useRef<Set<string> | null>(null);
+  const alertedLate = useRef<Set<string>>(new Set());
   const soundRef = useRef(false);
 
   // Customer screen link
@@ -113,21 +121,77 @@ export default function KitchenDisplayPage() {
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
+  const filteredTickets = useMemo(() => {
+    const list = tickets ?? [];
+    if (station === "ALL") return list;
+    return list
+      .map((t) => ({
+        ...t,
+        lines: t.lines.filter((l) => (station === "BAR" ? isBarLine(l.itemName) : !isBarLine(l.itemName))),
+      }))
+      .filter((t) => t.lines.length > 0);
+  }, [tickets, station]);
+
   const byStatus = useMemo(() => {
     const map = new Map<PosTicketStatus, PosTicketDto[]>();
-    for (const t of tickets ?? []) map.set(t.status, [...(map.get(t.status) ?? []), t]);
+    for (const t of filteredTickets) map.set(t.status, [...(map.get(t.status) ?? []), t]);
     return map;
-  }, [tickets]);
+  }, [filteredTickets]);
+
+  const lateCount = useMemo(
+    () => filteredTickets.filter((t) => (t.status === "QUEUED" || t.status === "PREPARING") && minutesSince(t.createdAt, now) >= 20).length,
+    [filteredTickets, now],
+  );
+
+  const dishTally = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of filteredTickets) {
+      if (t.status !== "QUEUED" && t.status !== "PREPARING") continue;
+      for (const l of t.lines) {
+        counts.set(l.itemName, (counts.get(l.itemName) ?? 0) + l.qty);
+      }
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [filteredTickets]);
+
+
+  useEffect(() => {
+    if (!tickets) return;
+    let newlyLate = false;
+    for (const t of tickets) {
+      if ((t.status === "QUEUED" || t.status === "PREPARING") && minutesSince(t.createdAt, now) >= 20 && !alertedLate.current.has(t.id)) {
+        alertedLate.current.add(t.id);
+        newlyLate = true;
+      }
+    }
+    if (newlyLate && soundRef.current) playChime("ready");
+  }, [tickets, now]);
 
   async function advance(ticket: PosTicketDto, status: PosTicketStatus) {
     setBusy(ticket.id);
     try {
       await posOrdersApi.setTicketStatus(ticket.id, status);
+      setLastBumped({ id: ticket.id, prevStatus: ticket.status, number: ticket.number });
       setFresh((prev) => {
         const next = new Set(prev);
         next.delete(ticket.id);
         return next;
       });
+      await load();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function recallLast() {
+    if (!lastBumped) return;
+    setBusy(lastBumped.id);
+    try {
+      await posOrdersApi.setTicketStatus(lastBumped.id, lastBumped.prevStatus);
+      toast.success(`Recalled ${lastBumped.number} back to ${lastBumped.prevStatus}.`);
+      setLastBumped(null);
       await load();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -195,15 +259,69 @@ export default function KitchenDisplayPage() {
     <div ref={rootRef} className={cn("flex min-h-[calc(100vh-3.5rem)] flex-col gap-4 bg-canvas p-4 sm:p-6", tv && "h-dvh min-h-dvh overflow-hidden")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="flex size-8 items-center justify-center rounded-lg border border-blue-500/15 bg-blue-500/10 text-blue-600 dark:text-blue-400" aria-hidden="true">
+          <span className="flex size-8 items-center justify-center rounded-lg border border-accent-line bg-accent-soft text-accent-strong" aria-hidden="true">
             <UtensilsCrossed className="size-4" />
           </span>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">Kitchen Display</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Kitchen Display</h1>
+              {lateCount > 0 && (
+                <span className="rounded-md bg-danger/10 px-2 py-0.5 text-xs font-semibold text-danger tabular-nums">
+                  {lateCount} late (≥20m)
+                </span>
+              )}
+            </div>
             {!tv && <p className="text-sm text-ink-muted">Kitchen tickets (KOT) from the counters. Updates every few seconds.</p>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-md border border-line bg-surface p-0.5" role="group" aria-label="Station filter">
+            {(
+              [
+                ["ALL", "All"],
+                ["KITCHEN", "Kitchen"],
+                ["BAR", "Bar / Drinks"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setStation(id)}
+                className={cn(
+                  "h-7 rounded px-2.5 text-xs font-semibold",
+                  station === id ? "bg-rose-600 text-white" : "text-ink-muted hover:text-ink",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {lateCount > 0 && (
+            <span className="inline-flex h-9 items-center rounded-md bg-rose-500/15 px-2.5 text-xs font-bold text-rose-700 dark:text-rose-300">
+              {lateCount} Late (20m+)
+            </span>
+          )}
+          {lastBumped && (
+            <button
+              type="button"
+              onClick={() => void recallLast()}
+              disabled={busy === lastBumped.id}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" /> Recall {lastBumped.number}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowTally((v) => !v)}
+            aria-pressed={showTally}
+            className={cn(
+              "inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-medium",
+              showTally ? "border-rose-500/30 bg-rose-500/10 text-rose-700" : "border-line bg-surface text-ink hover:bg-control",
+            )}
+          >
+            All-Day Tally ({dishTally.reduce((s, [, q]) => s + q, 0)})
+          </button>
           <label className="sr-only" htmlFor="kds-counter">
             Counter
           </label>
@@ -211,7 +329,7 @@ export default function KitchenDisplayPage() {
             id="kds-counter"
             value={counterId}
             onChange={(e) => setCounterId(e.target.value)}
-            className="h-9 rounded-md border border-line bg-surface px-2.5 text-xs text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+            className="h-9 rounded-lg border border-line bg-surface px-2.5 text-xs text-ink focus:border-primary focus:outline-none"
           >
             <option value="">All counters</option>
             {counters.map((c) => (
@@ -226,8 +344,8 @@ export default function KitchenDisplayPage() {
             aria-pressed={sound}
             title={sound ? "Chime on new tickets is on" : "Turn on the chime for new tickets"}
             className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20",
-              sound ? "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300" : "border-line bg-surface text-ink hover:bg-control",
+              "inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors",
+              sound ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink hover:bg-control",
             )}
           >
             {sound ? <Volume2 className="size-3.5" aria-hidden="true" /> : <VolumeX className="size-3.5" aria-hidden="true" />}
@@ -237,7 +355,7 @@ export default function KitchenDisplayPage() {
             <button
               type="button"
               onClick={openLinkDialog}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-control"
             >
               <MonitorSmartphone className="size-3.5" aria-hidden="true" />
               Customer screen
@@ -247,7 +365,7 @@ export default function KitchenDisplayPage() {
             type="button"
             onClick={() => void refresh()}
             disabled={refreshing}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-control disabled:opacity-60"
           >
             {refreshing ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-3.5" aria-hidden="true" />}
             Refresh
@@ -255,13 +373,31 @@ export default function KitchenDisplayPage() {
           <button
             type="button"
             onClick={() => void toggleTv()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-fg transition-colors hover:bg-primary-hover"
           >
             {tv ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
             {tv ? "Exit TV mode" : "TV mode"}
           </button>
         </div>
       </div>
+
+      {showTally && (
+        <section className="rounded-xl border border-line bg-surface p-3">
+          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-muted">Pending Items Summary</p>
+          {dishTally.length === 0 ? (
+            <p className="text-xs text-ink-faint">No pending items in queue or preparing.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {dishTally.map(([itemName, qty]) => (
+                <span key={itemName} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-control px-2.5 py-1 text-xs font-semibold text-ink">
+                  <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white tabular-nums">{qty}×</span>
+                  {itemName}
+                </span>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {tickets === null ? (
         <div className="flex flex-1 items-center justify-center gap-2 text-sm text-ink-muted">
@@ -285,13 +421,14 @@ export default function KitchenDisplayPage() {
                   {list.map((t) => {
                     const mins = minutesSince(t.createdAt, now);
                     const isNew = fresh.has(t.id) && t.status === "QUEUED";
+                    const isLate = (t.status === "QUEUED" || t.status === "PREPARING") && mins >= 20;
                     return (
-                      <article key={t.id} className={cn("rounded-lg border bg-surface p-3 shadow-2xs", isNew ? "border-blue-500 ring-2 ring-blue-500/30" : "border-line")}>
+                      <article key={t.id} className={cn("rounded-lg border bg-surface p-3 shadow-2xs", isNew ? "border-primary ring-2 ring-primary/25" : isLate ? "border-danger/60 ring-1 ring-danger/25" : "border-line")}>
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className={cn("flex items-center gap-2 font-mono font-bold text-ink", tv ? "text-lg" : "text-sm")}>
+                            <p className={cn("flex items-center gap-2 font-mono font-semibold text-ink", tv ? "text-lg" : "text-sm")}>
                               {t.number}
-                              {isNew && <span className="rounded-full bg-blue-600 px-1.5 py-px font-sans text-[10px] font-semibold text-white">NEW</span>}
+                              {isNew && <span className="rounded bg-primary px-1.5 py-px font-sans text-[10px] font-semibold text-primary-fg">New</span>}
                             </p>
                             <p className={cn("truncate text-ink-muted", tv ? "text-sm" : "text-xs")}>
                               {ORDER_TYPE_LABELS[t.orderType]}
@@ -301,9 +438,9 @@ export default function KitchenDisplayPage() {
                           </div>
                           <span
                             className={cn(
-                              "shrink-0 rounded-full px-2 py-0.5 font-semibold tabular-nums",
+                              "shrink-0 rounded-md px-2 py-0.5 font-semibold tabular-nums",
                               tv ? "text-sm" : "text-[11px]",
-                              mins >= 20 ? "bg-rose-500/10 text-rose-700 dark:text-rose-300" : mins >= 10 ? "bg-amber-500/10 text-amber-700 dark:text-amber-300" : "bg-control text-ink-muted",
+                              mins >= 20 ? "bg-danger/10 text-danger" : mins >= 10 ? "bg-warning/10 text-warning" : "bg-control text-ink-muted",
                             )}
                             title="Minutes since the ticket was sent"
                           >
@@ -314,7 +451,7 @@ export default function KitchenDisplayPage() {
                           {t.lines.map((l, i) => (
                             <li key={i} className={cn("text-ink", tv ? "text-lg" : "text-sm")}>
                               <span className="font-semibold tabular-nums">{l.qty} ×</span> {l.itemName}
-                              {l.note && <span className={cn("block pl-6 font-medium text-amber-700 dark:text-amber-300", tv ? "text-sm" : "text-xs")}>{l.note}</span>}
+                              {l.note && <span className={cn("block pl-6 font-medium text-warning", tv ? "text-sm" : "text-xs")}>{l.note}</span>}
                             </li>
                           ))}
                         </ul>
@@ -352,7 +489,7 @@ export default function KitchenDisplayPage() {
                               disabled={busy === t.id}
                               onClick={() => void advance(t, col.next)}
                               className={cn(
-                                "inline-flex shrink-0 items-center gap-1.5 rounded-md bg-blue-600 font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20 disabled:opacity-60",
+                                "inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary font-semibold text-primary-fg transition-colors hover:bg-primary-hover disabled:opacity-60",
                                 tv ? "h-11 px-5 text-sm" : "h-8 px-3 text-xs",
                               )}
                             >
