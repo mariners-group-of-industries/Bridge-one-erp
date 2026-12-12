@@ -2,11 +2,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 vi.mock("@/lib/prisma/client", async () => ({ db: (await import("./helpers/test-db")).testPrisma }));
 import { createSale, voidSale } from "@/features/pos/server/pos.service";
-import { createOrder, currentSession, floorStatus, getOrder, listTickets, mergeOrders, openSession } from "@/features/pos/server/pos-orders.service";
-import { createReservation, setReservationStatus } from "@/features/pos/server/pos-reservations.service";
+import { collectCustomerDue, createOrder, currentSession, floorStatus, getOrder, listTickets, mergeOrders, openSession } from "@/features/pos/server/pos-orders.service";
+import { createReservation, listBookings, setReservationStatus } from "@/features/pos/server/pos-reservations.service";
 import { createSaleReturn, saleReturnable } from "@/features/pos/server/pos-returns.service";
 import { giftCardByCode, issueGiftCard } from "@/features/pos/server/pos-giftcards.service";
 import { postPendingDocuments } from "@/lib/accounting/posting.service";
+import { dueLedgerForUnit } from "@/features/pos/server/pos-config.service";
+import { pointsBalance } from "@/features/pos/server/pos-promotions";
 import { runPosReport } from "@/features/pos/server/pos-report-engine";
 import { dhakaDate } from "@/features/pos/lib/dhaka-date";
 import { adminActor, businessUnitInput, companyInput, officeInput } from "./helpers/fixtures";
@@ -70,9 +72,69 @@ describe("POS part returns, gift cards and kitchen reports", () => {
     expect(back.lines[0].restocked).toBe(false);
   });
 
-  it("does not part-return a Due bill", async () => {
-    const bill = await createSale(adminActor, { counterId: counter, paymentMethod: "DUE", paidAmount: 50, customerMobile: "01700000001", lines: [{ itemId: cola, qty: 1, rate: 50 }] });
-    await expect(createSaleReturn(adminActor, bill.id, { counterId: counter, reason: "Not wanted", lines: [{ lineId: bill.lines[0].lineId, qty: 1 }] })).rejects.toThrow(/Due/);
+  it("part-returns a Due bill: the share cuts what is owed, money back only past the open balance", async () => {
+    const mobile = "01700000001";
+    const owed = async () => (await dueLedgerForUnit(unit)).find((c) => c.mobile === mobile)?.balance ?? 0;
+    // 4 cola = 200 on Due
+    const bill = await createSale(adminActor, { counterId: counter, paymentMethod: "DUE", paidAmount: 200, customerMobile: mobile, lines: [{ itemId: cola, qty: 4, rate: 50 }] });
+    const line = bill.lines[0].lineId;
+    expect((await saleReturnable(adminActor, bill.id)).blockedReason).toBeNull();
+    expect(await owed()).toBe(200);
+
+    const cashBefore = await cashTaken();
+    const first = await createSaleReturn(adminActor, bill.id, { counterId: counter, reason: "One flat", lines: [{ lineId: line, qty: 1 }] });
+    expect(first).toMatchObject({ dueReduced: 50, refundAmount: 0, refundMethod: "DUE" });
+    expect(await owed()).toBe(150);
+    expect(await cashTaken()).toBe(cashBefore);
+
+    // The customer pays 120 of the 150: only 30 is still owed, so a 100 return cuts 30 and pays 70 back.
+    await collectCustomerDue(adminActor, { counterId: counter, customerMobile: mobile, amount: 120 });
+    const second = await createSaleReturn(adminActor, bill.id, { counterId: counter, reason: "Two more", lines: [{ lineId: line, qty: 2 }] });
+    expect(second).toMatchObject({ dueReduced: 30, refundAmount: 70, refundMethod: "CASH" });
+    expect(await owed()).toBe(0);
+    expect(await onHand(cola)).toBeGreaterThan(0);
+    await expect(createSaleReturn(adminActor, bill.id, { counterId: counter, reason: "Too many", lines: [{ lineId: line, qty: 2 }] })).rejects.toThrow(/Only 1/);
+  });
+
+  it("gives back voucher value and points spent on returned goods, and takes back points earned on them", async () => {
+    const mobile = "01799999999";
+    await prisma.posSetupRecord.createMany({
+      data: [
+        { kind: "POINT_OFFER", recordKey: "po1", data: { offerName: "Loyalty", status: "Active", fromDate: "01/01/2026", toDate: "12/31/2030", perOrderValue: 100, offerPoint: 10, perPointValue: 1, cap: 0 } },
+        { kind: "VOUCHER", recordKey: "vc1", data: { voucherCode: "BACK100", voucherType: "Gift Voucher", amount: 100, pendingAmount: 100, count: 1, usedCount: 0, minSalesAmount: 0, activationDate: "01/01/2026", expiryDate: "12/31/2030", customer: "All", status: "Active" } },
+        { kind: "REDEEM_OTP", recordKey: "otp1", data: { mobileNo: mobile, otp: "123456", status: "Active", expiredDateTime: "31/12/2030 11:00 PM" } },
+      ].map((r) => ({ ...r, businessUnitId: unit, createdBy: "test", updatedBy: "test" })),
+    });
+    const points = () => pointsBalance(prisma, unit, mobile);
+    const voucher = async () => (await prisma.posSetupRecord.findFirstOrThrow({ where: { businessUnitId: unit, kind: "VOUCHER", recordKey: "vc1" } })).data as { pendingAmount: number; usedCount: number };
+
+    // 200 bill earns 20 points.
+    const earn = await createSale(adminActor, { counterId: counter, paymentMethod: "CASH", paidAmount: 200, customerMobile: mobile, lines: [{ itemId: cola, qty: 4, rate: 50 }] });
+    expect(await points()).toBe(20);
+
+    // 200 bill: 100 voucher + 20 points, 80 cash (earns nothing under 100).
+    const spend = await createSale(adminActor, {
+      counterId: counter, paymentMethod: "CASH", paidAmount: 80, customerMobile: mobile, voucherCode: "BACK100", redeemPoints: 20, redeemOtp: "123456",
+      lines: [{ itemId: cola, qty: 4, rate: 50 }],
+    });
+    expect(spend.amountDue).toBe(80);
+    expect(await points()).toBe(0);
+    expect(await voucher()).toMatchObject({ pendingAmount: 0, usedCount: 1 });
+
+    const half = await createSaleReturn(adminActor, spend.id, { counterId: counter, reason: "Half back", lines: [{ lineId: spend.lines[0].lineId, qty: 2 }] });
+    expect(half).toMatchObject({ refundAmount: 40, voucherRestored: 50, pointsRestored: 10, pointsReversed: 0 });
+    expect(await points()).toBe(10);
+    expect(await voucher()).toMatchObject({ pendingAmount: 50, usedCount: 1 });
+
+    const rest = await createSaleReturn(adminActor, spend.id, { counterId: counter, reason: "Rest back", lines: [{ lineId: spend.lines[0].lineId, qty: 2 }] });
+    expect(rest).toMatchObject({ refundAmount: 40, voucherRestored: 50, pointsRestored: 10 });
+    expect(await points()).toBe(20);
+    expect(await voucher()).toMatchObject({ pendingAmount: 100, usedCount: 0 });
+
+    // Returning half of the first bill takes back the 10 points earned on it.
+    const back = await createSaleReturn(adminActor, earn.id, { counterId: counter, reason: "Half of first", lines: [{ lineId: earn.lines[0].lineId, qty: 2 }] });
+    expect(back.pointsReversed).toBe(10);
+    expect(await points()).toBe(10);
   });
 
   it("sells, spends and restores gift cards, and refunds a return as store credit", async () => {
@@ -125,8 +187,17 @@ describe("POS part returns, gift cards and kitchen reports", () => {
     const first = returns.find((j) => j.lines.some((l) => l.accountId === accounts.get("VAT_PAYABLE") && Number(l.debit) === 4.5))!;
     expect(first.lines.find((l) => l.accountId === accounts.get("CASH"))?.credit.toNumber()).toBe(94.5);
     expect(first.lines.find((l) => l.accountId === accounts.get("INVENTORY"))?.debit.toNumber()).toBe(40);
-    const storeCredit = returns.find((j) => j.lines.some((l) => l.accountId === accounts.get("POS_VOUCHER_LIABILITY")));
+    const storeCredit = returns.find((j) => j.narration.includes("store credit"));
     expect(storeCredit?.lines.find((l) => l.accountId === accounts.get("POS_VOUCHER_LIABILITY"))?.credit.toNumber()).toBe(100);
+    // A Due return comes off the receivable; one past the open balance also pays cash back.
+    const dueOnly = returns.find((j) => j.narration.includes("(DUE)"))!;
+    expect(dueOnly.lines.find((l) => l.accountId === accounts.get("RECEIVABLE"))?.credit.toNumber()).toBe(50);
+    expect(dueOnly.lines.some((l) => l.accountId === accounts.get("CASH"))).toBe(false);
+    const mixed = returns.find((j) => j.lines.some((l) => l.accountId === accounts.get("RECEIVABLE") && Number(l.credit) === 30))!;
+    expect(mixed.lines.find((l) => l.accountId === accounts.get("CASH"))?.credit.toNumber()).toBe(70);
+    // A returned voucher / points share reverses its own lines.
+    const promo = returns.filter((j) => j.lines.some((l) => l.accountId === accounts.get("POS_LOYALTY_EXPENSE")));
+    expect(promo.map((j) => j.lines.find((l) => l.accountId === accounts.get("POS_LOYALTY_EXPENSE"))?.credit.toNumber())).toEqual([10, 10]);
     const sold = await prisma.journalVoucher.findFirstOrThrow({ where: { sourceType: "POS_GIFT_CARD" }, include: { lines: true } });
     expect(sold.lines.find((l) => l.accountId === accounts.get("POS_VOUCHER_LIABILITY"))?.credit.toNumber()).toBe(500);
   });
@@ -165,6 +236,17 @@ describe("POS part returns, gift cards and kitchen reports", () => {
     expect(floorT3.state).toBe("FREE");
   });
 
+  it("lists bookings of a period for the ERP Bookings page, with counters and their tables", async () => {
+    const today = dhakaDate();
+    const all = await listBookings(adminActor, { from: today, to: today });
+    expect(all.bookings.map((b) => b.guestName)).toContain("Karim");
+    expect(all.counters.find((c) => c.id === counter)?.tables.map((t) => t.tableName)).toEqual(expect.arrayContaining(["T1", "T2", "T3"]));
+    const seated = await listBookings(adminActor, { from: today, to: today, status: "SEATED" });
+    expect(seated.bookings.map((b) => b.guestName)).toEqual(["Karim"]);
+    await expect(listBookings(adminActor, { from: today, to: "2020-01-01" })).rejects.toThrow(/date range/);
+    await expect(listBookings(adminActor, { from: today, to: today, status: "LOST" })).rejects.toThrow(/status/);
+  });
+
   it("reports part returns, gift cards and kitchen times", async () => {
     const q = { from: dhakaDate(), to: dhakaDate(), businessUnitId: unit };
     const returns = await runPosReport(adminActor, { ...q, tab: "POS_SALES_REPORT", type: "EXCHANGE_RETURN" });
@@ -183,5 +265,13 @@ describe("POS part returns, gift cards and kitchen reports", () => {
     expect(perf.rows[0]).toMatchObject({ tokens: 3, avgWait: 5, avgCook: 25, avgReady: 30, late: 1 });
     const dishes = await runPosReport(adminActor, { ...q, tab: "POS_SALES_REPORT", type: "KITCHEN_DISH_TIMES" });
     expect(dishes.rows[0]).toMatchObject({ item: "Burger", qty: 5, tokens: 3, avgReady: 30, late: 1 });
+
+    // The late limit comes from POS setup: at 45 min the 30-minute token is on time.
+    expect((await listTickets(adminActor, { counterId: counter }))[0].lateAfterMin).toBe(20);
+    await prisma.posSetupRecord.create({ data: { businessUnitId: unit, kind: "POS_CONFIG", recordKey: "DEFAULT", data: { kitchenLateMinutes: 45 }, createdBy: "test", updatedBy: "test" } });
+    expect((await listTickets(adminActor, { counterId: counter }))[0].lateAfterMin).toBe(45);
+    const relaxed = await runPosReport(adminActor, { ...q, tab: "POS_SALES_REPORT", type: "KITCHEN_PERFORMANCE" });
+    expect(relaxed.rows[0]).toMatchObject({ late: 0 });
+    expect(relaxed.columns.find((c) => c.key === "late")?.label).toBe("Late (> 45 min)");
   });
 });

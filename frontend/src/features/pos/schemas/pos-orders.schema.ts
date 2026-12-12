@@ -172,6 +172,14 @@ export const reservationStatusSchema = z.object({
   status: z.enum(["BOOKED", "SEATED", "CANCELLED", "NO_SHOW"]),
 });
 
+/** A counter and its tables, for the New Booking form. */
+export interface PosBookingCounter {
+  id: string;
+  code: string;
+  name: string;
+  tables: { id: string; tableName: string; floorName: string; capacity: number }[];
+}
+
 export interface PosReservationDto {
   id: string;
   counterId: string | null;
@@ -235,6 +243,8 @@ export interface PosRuntimeConfig {
   binNumber: string | null;
   foodpandaCommissionPct: number;
   pathaoCommissionPct: number;
+  /** Minutes after which a queued or cooking kitchen ticket is late. */
+  kitchenLateMinutes: number;
 }
 
 export interface PosOrderLineDto {
@@ -305,6 +315,8 @@ export interface PosTicketDto {
   startedAt: string | null;
   readyAt: string | null;
   servedAt: string | null;
+  /** Minutes after which this ticket, still queued or cooking, is late (its unit's POS setup). */
+  lateAfterMin?: number;
   lines: { itemName: string; qty: number; note: string | null }[];
 }
 

@@ -30,7 +30,7 @@ import {
   type PosTicketDto,
   type PosTicketStatus,
 } from "../schemas/pos-orders.schema";
-import { assertManagerPin, dueLedgerForUnit, getPosRuntimeConfig, invalidateDueLedger } from "./pos-config.service";
+import { assertManagerPin, dueLedgerForUnit, getPosRuntimeConfig, getRawPosConfig, invalidateDueLedger } from "./pos-config.service";
 import { assertCounterDevice } from "./pos-devices.service";
 import { catalogOfCounter, createSale, getSale, listSales, requireCounter, tablesOfCounter } from "./pos.service";
 import { lockCounter, lockDueLedger } from "./pos-locks";
@@ -851,11 +851,15 @@ export async function listTickets(
     orderBy: { createdAt: "asc" },
     take: 300,
   });
-  const info = await itemInfo(rows.flatMap((r) => r.lines.map((l) => l.itemId)));
+  const [info, lateByUnit] = await Promise.all([
+    itemInfo(rows.flatMap((r) => r.lines.map((l) => l.itemId))),
+    kitchenLateByUnit([...new Set(rows.map((r) => r.businessUnitId))]),
+  ]);
   return rows.map((t) => ({
     id: t.id,
     number: t.number,
     status: t.status as PosTicketStatus,
+    lateAfterMin: lateByUnit.get(t.businessUnitId) ?? 20,
     counterId: t.counterId,
     counterName: t.counter.name,
     orderId: t.orderId,
@@ -870,6 +874,12 @@ export async function listTickets(
     servedAt: t.servedAt?.toISOString() ?? null,
     lines: t.lines.map((l) => ({ itemName: info.get(l.itemId)?.name ?? "Unknown item", qty: num(l.qty), note: l.note })),
   }));
+}
+
+/** Each unit's kitchen late limit (POS setup), for the units of a ticket list. */
+async function kitchenLateByUnit(unitIds: string[]): Promise<Map<string, number>> {
+  const configs = await Promise.all(unitIds.map(async (id) => [id, (await getRawPosConfig(db(), id)).kitchenLateMinutes] as const));
+  return new Map(configs);
 }
 
 const TICKET_FLOW = ["QUEUED", "PREPARING", "READY", "SERVED"] as const;

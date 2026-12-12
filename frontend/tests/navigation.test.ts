@@ -134,13 +134,14 @@ describe("purchase workspace", () => {
 
 
 describe("pos workspace", () => {
-  it("lists POS Dashboard, Terminal, Running Orders, Kitchen, Waiter App, QR Menu, Owner App, Sessions, Setup, Reports, Purchase Report and Delete History under POS", () => {
+  it("lists POS Dashboard, Terminal, Running Orders, Table Bookings, Kitchen, Waiter App, QR Menu, Owner App, Sessions, Setup, Reports, Purchase Report and Delete History under POS", () => {
     const pos = workspaces.find((workspace) => workspace.id === "pos");
     expect(pos?.status).toBe("active");
     expect(pos?.cards?.[0]?.links.map((link) => link.label)).toEqual([
       "POS Dashboard",
       "Terminal",
       "Running Orders",
+      "Table Bookings",
       "Kitchen Display",
       "Waiter App",
       "QR Menu",

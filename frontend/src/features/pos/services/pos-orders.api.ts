@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api/client";
 import type { DisplayLink } from "../schemas/pos-display.schema";
-import type { PosOrderDto, PosOrderType, PosSessionDto, PosTableStatus, PosTicketDto, PosTicketStatus } from "../schemas/pos-orders.schema";
+import type { PosBookingCounter, PosOrderDto, PosOrderType, PosReservationDto, PosSessionDto, PosTableStatus, PosTicketDto, PosTicketStatus } from "../schemas/pos-orders.schema";
 import type { PosPaymentMethod, PosPaymentSplit, PosSale } from "../schemas/pos.schema";
 
 const qs = (q: Record<string, string | number | undefined>) => {
@@ -57,6 +57,12 @@ export interface BillOrderPayload {
 }
 
 export const posOrdersApi = {
+  bookings: (q: { from: string; to: string; status?: string; counterId?: string }) =>
+    apiRequest<{ bookings: PosReservationDto[]; counters: PosBookingCounter[] }>(`/api/pos/bookings${qs(q)}`),
+  createBooking: (input: { counterId: string; tableId?: string; guestName: string; mobile?: string; guests: number; reservedFor: string; durationMin: number; note?: string }) =>
+    apiRequest<PosReservationDto>("/api/pos/bookings", { method: "POST", body: JSON.stringify(input) }),
+  setBookingStatus: (id: string, status: PosReservationDto["status"]) =>
+    apiRequest<PosReservationDto>(`/api/pos/bookings/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
   sessions: (q: { from?: string; to?: string; counterId?: string; status?: string }) => apiRequest<PosSessionDto[]>(`/api/pos/sessions${qs(q)}`),
   session: (id: string) => apiRequest<PosSessionDto>(`/api/pos/sessions/${id}`),
   currentSession: (counterId: string) => apiRequest<PosSessionDto | null>(`/api/pos/terminal/session${qs({ counterId })}`),

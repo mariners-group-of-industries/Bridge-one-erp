@@ -139,11 +139,20 @@ export interface PosSaleReturnDto {
   saleNumber: string;
   returnDate: string;
   createdAt: string;
-  refundMethod: "CASH" | "CARD" | "MFS" | "VOUCHER";
+  /** DUE: the whole share cut the bill's Due, no money moved. */
+  refundMethod: "CASH" | "CARD" | "MFS" | "VOUCHER" | "DUE";
   subtotal: number;
   vatAmount: number;
   total: number;
+  /** Money paid back by refundMethod. */
   refundAmount: number;
+  /** Cut from what the customer owes on a Due bill. */
+  dueReduced: number;
+  /** Loyalty points given back (spent on the returned goods) and taken back (earned on them). */
+  pointsRestored: number;
+  pointsReversed: number;
+  /** Voucher value put back on the voucher. */
+  voucherRestored: number;
   reason: string;
   createdBy: string;
   giftCardCode: string | null;

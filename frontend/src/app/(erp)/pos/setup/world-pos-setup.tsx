@@ -39,6 +39,8 @@ interface PosConfigRecord {
   binNumber?: string;
   foodpandaCommissionPct?: number;
   pathaoCommissionPct?: number;
+  /** Minutes after which a kitchen ticket still queued or cooking counts as late (default 20). */
+  kitchenLateMinutes?: number;
 }
 
 interface ItemSearchHit {
@@ -76,7 +78,7 @@ export function WorldPosSetupSection({ onBack }: { onBack: () => void }) {
   const comboList = usePosSetupList<ComboMealSetup>("COMBO_MEAL");
 
   const currentCfg = configList.items[0] ?? { id: "DEFAULT" };
-  const cfgKey = `${currentCfg.id}:${String(currentCfg.hasManagerPin ?? false)}:${String(currentCfg.mushakEnabled ?? false)}:${currentCfg.binNumber ?? ""}:${String(currentCfg.foodpandaCommissionPct ?? 22)}:${String(currentCfg.pathaoCommissionPct ?? 18)}`;
+  const cfgKey = `${currentCfg.id}:${String(currentCfg.hasManagerPin ?? false)}:${String(currentCfg.mushakEnabled ?? false)}:${currentCfg.binNumber ?? ""}:${String(currentCfg.foodpandaCommissionPct ?? 22)}:${String(currentCfg.pathaoCommissionPct ?? 18)}:${String(currentCfg.kitchenLateMinutes ?? 20)}`;
 
   // Dish Recipe builder state
   const [dishQuery, setDishQuery] = useState("");
@@ -388,6 +390,7 @@ function PosConfigForm({
   const [binNumber, setBinNumber] = useState(initial.binNumber ?? "");
   const [foodpandaPct, setFoodpandaPct] = useState(String(initial.foodpandaCommissionPct ?? 22));
   const [pathaoPct, setPathaoPct] = useState(String(initial.pathaoCommissionPct ?? 18));
+  const [lateMinutes, setLateMinutes] = useState(String(initial.kitchenLateMinutes ?? 20));
   const [saving, setSaving] = useState(false);
 
   async function submit(e: React.FormEvent) {
@@ -401,6 +404,7 @@ function PosConfigForm({
         binNumber: binNumber.trim(),
         foodpandaCommissionPct: Math.max(0, Math.min(100, Number(foodpandaPct) || 0)),
         pathaoCommissionPct: Math.max(0, Math.min(100, Number(pathaoPct) || 0)),
+        kitchenLateMinutes: Math.max(5, Math.min(180, Math.round(Number(lateMinutes)) || 20)),
       });
     } catch (err) {
       onError(err);
@@ -476,6 +480,16 @@ function PosConfigForm({
             step="any"
             value={pathaoPct}
             onChange={(e) => setPathaoPct(e.target.value)}
+          />
+          <TextField
+            label="Kitchen Late After (minutes)"
+            type="number"
+            min={5}
+            max={180}
+            step={1}
+            hint="A kitchen ticket still queued or cooking this long shows as late. 5 to 180."
+            value={lateMinutes}
+            onChange={(e) => setLateMinutes(e.target.value)}
           />
         </div>
 

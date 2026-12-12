@@ -39,7 +39,14 @@ export async function getRawPosConfig(client: Prisma.TransactionClient | ReturnT
     binNumber: str(cfg.binNumber) || null,
     foodpandaCommissionPct: Math.max(0, Math.min(100, num(cfg.foodpandaCommissionPct ?? 22))),
     pathaoCommissionPct: Math.max(0, Math.min(100, num(cfg.pathaoCommissionPct ?? 18))),
+    kitchenLateMinutes: kitchenLateMinutesOf(cfg),
   };
+}
+
+/** Minutes after which a queued or cooking kitchen ticket is late: POS setup, 5 to 180, default 20. */
+export function kitchenLateMinutesOf(cfg: Record<string, unknown> | undefined): number {
+  const v = Math.round(num(cfg?.kitchenLateMinutes));
+  return v > 0 ? Math.max(5, Math.min(180, v)) : 20;
 }
 
 export async function getPosRuntimeConfig(businessUnitId: string): Promise<PosRuntimeConfig> {
@@ -50,6 +57,7 @@ export async function getPosRuntimeConfig(businessUnitId: string): Promise<PosRu
     binNumber: raw.binNumber,
     foodpandaCommissionPct: raw.foodpandaCommissionPct,
     pathaoCommissionPct: raw.pathaoCommissionPct,
+    kitchenLateMinutes: raw.kitchenLateMinutes,
   };
 }
 
@@ -123,7 +131,7 @@ export async function dueLedgerForUnit(businessUnitId: string, opts: { tx?: Pris
 }
 
 async function loadDueLedger(businessUnitId: string, client: Prisma.TransactionClient | ReturnType<typeof db> = db()): Promise<PosDueCustomerDto[]> {
-  const [sales, collections] = await Promise.all([
+  const [sales, collections, returned] = await Promise.all([
     // Every Due bill ever made (not just the latest N sales): collections are all-time too,
     // so a capped window made old balances silently vanish once the unit passed the cap.
     client.posSale.findMany({
@@ -134,6 +142,7 @@ async function loadDueLedger(businessUnitId: string, client: Prisma.TransactionC
       },
       orderBy: { soldAt: "desc" },
       select: {
+        id: true,
         customerName: true,
         customerMobile: true,
         paymentMethod: true,
@@ -148,7 +157,14 @@ async function loadDueLedger(businessUnitId: string, client: Prisma.TransactionC
       where: { businessUnitId, type: "DUE_COLLECTION" },
       select: { customer: true, amount: true },
     }),
+    // Part returns of Due bills cut the bill's Due instead of paying money back.
+    client.posSaleReturn.groupBy({
+      by: ["saleId"],
+      where: { businessUnitId, dueReduced: { gt: 0 } },
+      _sum: { dueReduced: true },
+    }),
   ]);
+  const reducedBySale = new Map(returned.map((r) => [r.saleId, num(r._sum.dueReduced)]));
 
   const byCustomer = new Map<string, { mobile: string; name: string; dueTotal: number; collectedTotal: number; billCount: number; lastSaleAt: string }>();
 
@@ -160,7 +176,7 @@ async function loadDueLedger(businessUnitId: string, client: Prisma.TransactionC
 
   for (const s of sales) {
     const breakdown = saleMethodBreakdown(s);
-    const dueAmt = r2(breakdown.DUE ?? 0);
+    const dueAmt = r2((breakdown.DUE ?? 0) - (reducedBySale.get(s.id) ?? 0));
     if (dueAmt <= 0.004) continue;
     const key = normKey(s.customerMobile, s.customerName);
     if (!key) continue;

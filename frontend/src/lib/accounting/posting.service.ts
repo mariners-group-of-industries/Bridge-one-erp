@@ -610,6 +610,9 @@ const SOURCES: SourceDef[] = [
             refundAmount: true,
             refundMethod: true,
             restockCost: true,
+            dueReduced: true,
+            voucherRestored: true,
+            pointsRestored: true,
             sale: { select: { number: true, total: true, promotions: true, warehouse: { select: { officeId: true } } } },
           },
           take: BATCH,
@@ -623,12 +626,26 @@ const SOURCES: SourceDef[] = [
           : {}) as { voucherAmount?: number; pointsAmount?: number };
         const total = num(r.total);
         const refund = num(r.refundAmount);
-        // What vouchers / points paid of the returned share is not given back: it reverses their lines.
-        const kept = Math.round((total - refund) * 100) / 100;
+        // Part of the share that cut the customer's Due: it comes off the receivable, not the till.
+        const due = num(r.dueReduced);
+        // What vouchers / points paid of the returned share: it reverses their lines (the voucher
+        // value goes back on the voucher, the points back to the customer).
+        const kept = Math.round((total - refund - due) * 100) / 100;
         const voucher = num(promo.voucherAmount);
         const points = num(promo.pointsAmount);
-        const voucherShare = voucher + points > 0 ? Math.round(((kept * voucher) / (voucher + points)) * 100) / 100 : 0;
-        const refundKey: PostingKey = r.refundMethod === "CASH" ? "CASH" : r.refundMethod === "VOUCHER" ? "POS_VOUCHER_LIABILITY" : "BANK";
+        const exact = num(r.voucherRestored) > 0 || r.pointsRestored > 0;
+        const voucherShare = exact
+          ? Math.min(kept, num(r.voucherRestored))
+          : voucher + points > 0
+            ? Math.round(((kept * voucher) / (voucher + points)) * 100) / 100
+            : 0;
+        const refundKey: PostingKey =
+          r.refundMethod === "CASH" ? "CASH" : r.refundMethod === "VOUCHER" ? "POS_VOUCHER_LIABILITY" : r.refundMethod === "DUE" ? "RECEIVABLE" : "BANK";
+        const promos = voucher + points > 0;
+        const debitLines = [
+          { key: refundKey, amount: promos ? refund : Math.round((total - due) * 100) / 100 },
+          { key: "RECEIVABLE" as PostingKey, amount: due },
+        ]; // zero lines are dropped by saleLines (an empty list would fall back to Receivable)
         return {
           id: r.id,
           journal: {
@@ -641,9 +658,9 @@ const SOURCES: SourceDef[] = [
                 total,
                 vat: num(r.vatAmount),
                 cost: num(r.restockCost),
-                debitLines: [{ key: refundKey, amount: voucher + points > 0 ? refund : total }],
+                debitLines,
                 redemptionLines:
-                  voucher + points > 0
+                  promos
                     ? [
                         { key: "POS_VOUCHER_LIABILITY", amount: voucherShare },
                         { key: "POS_LOYALTY_EXPENSE", amount: kept - voucherShare },

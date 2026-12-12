@@ -5390,6 +5390,13 @@ model PosSaleReturn {
   refundAmount   Decimal          @db.Decimal(14, 2)
   /// Cost of the goods put back on the shelf (reverses COGS); cooked food is not restocked.
   restockCost    Decimal          @default(0) @db.Decimal(14, 2)
+  /// Part of the customer's share that cuts the bill's Due instead of money back (refundAmount is the money back).
+  dueReduced     Decimal          @default(0) @db.Decimal(14, 2)
+  /// Loyalty points spent on the bill that the return gives back, and points earned on it that it takes back.
+  pointsRestored Int              @default(0)
+  pointsReversed Int              @default(0)
+  /// Voucher value spent on the bill that the return puts back on the voucher.
+  voucherRestored Decimal          @default(0) @db.Decimal(14, 2)
   reason         String           @db.VarChar(300)
   createdBy      String           @db.VarChar(150)
   createdAt      DateTime         @default(now()) @db.Timestamptz(3)

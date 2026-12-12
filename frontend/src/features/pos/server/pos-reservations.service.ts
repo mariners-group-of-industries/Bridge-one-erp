@@ -3,8 +3,9 @@ import { badRequest, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import { db } from "@/lib/prisma/client";
 import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
-import { reservationSchema, reservationStatusSchema, type PosReservationDto } from "../schemas/pos-orders.schema";
-import { counterTables, requireCounter } from "./pos.service";
+import { reservationSchema, reservationStatusSchema, type PosBookingCounter, type PosReservationDto } from "../schemas/pos-orders.schema";
+import { counterTables, requireCounter, tablesOfCounter } from "./pos.service";
+import { dhakaDayEnd, dhakaDayStart } from "../lib/dhaka-date";
 
 /**
  * Table bookings. A booking holds its table from an hour before until its end time: the floor
@@ -50,6 +51,52 @@ export async function listReservations(actor: Actor, counterId: string): Promise
     take: 300,
   });
   return rows.map(dto);
+}
+
+const BOOKING_STATUSES = ["BOOKED", "SEATED", "CANCELLED", "NO_SHOW"] as const;
+
+/**
+ * The ERP Bookings page: bookings of the user's units between two Dhaka dates (by booking time),
+ * with the active counters and their tables for the New Booking form.
+ */
+export async function listBookings(
+  actor: Actor,
+  filters: { from: string; to: string; status?: string; counterId?: string },
+): Promise<{ bookings: PosReservationDto[]; counters: PosBookingCounter[] }> {
+  const unitIds = await scopedBusinessUnitIds(actor);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(filters.from) || !/^\d{4}-\d{2}-\d{2}$/.test(filters.to) || filters.from > filters.to) {
+    throw badRequest("Choose a valid date range.");
+  }
+  const status = (filters.status ?? "").toUpperCase();
+  if (status && !(BOOKING_STATUSES as readonly string[]).includes(status)) throw badRequest("Unknown booking status.");
+  const [rows, counters] = await Promise.all([
+    db().posReservation.findMany({
+      where: {
+        businessUnitId: { in: unitIds },
+        reservedFor: { gte: dhakaDayStart(filters.from), lt: dhakaDayEnd(filters.to) },
+        ...(status ? { status } : {}),
+        ...(filters.counterId ? { counterId: filters.counterId } : {}),
+      },
+      orderBy: { reservedFor: "asc" },
+      take: 2000,
+    }),
+    db().posCounter.findMany({
+      where: { businessUnitId: { in: unitIds }, isActive: true },
+      select: { id: true, code: true, name: true, businessUnitId: true, floorName: true },
+      orderBy: { code: "asc" },
+    }),
+  ]);
+  return {
+    bookings: rows.map(dto),
+    counters: await Promise.all(
+      counters.map(async (c) => ({
+        id: c.id,
+        code: c.code,
+        name: c.name,
+        tables: (await tablesOfCounter(c)).map((t) => ({ id: t.id, tableName: t.tableName, floorName: t.floorName, capacity: t.capacity })),
+      })),
+    ),
+  };
 }
 
 export async function createReservation(actor: Actor, raw: unknown): Promise<PosReservationDto> {

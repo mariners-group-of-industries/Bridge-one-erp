@@ -7,7 +7,7 @@ import { scopedBusinessUnitIds } from "@/features/sales/lib/scope";
 import { type PosAppliedPromotion } from "../schemas/pos.schema";
 import { formatSalePaymentLabel, saleMethodBreakdown } from "../lib/payment-splits";
 import { LOG_TYPE_LABELS } from "./pos-activity.service";
-import { dueLedgerForUnit } from "./pos-config.service";
+import { dueLedgerForUnit, getRawPosConfig } from "./pos-config.service";
 import { dhakaDayEnd, dhakaDayStart } from "../lib/dhaka-date";
 import { getRecipeVariance, getReorderSuggestions } from "./pos-inventory-smart.service";
 import { getSettlementReconciliation } from "./pos-payment-gateway.service";
@@ -166,8 +166,6 @@ function groupBy<T, V>(list: T[], key: (t: T) => string, init: () => V, add: (ac
   return map;
 }
 
-/** A kitchen token not ready within this many minutes is late (the till's default alarm limit). */
-const KITCHEN_LATE_MINUTES = 20;
 
 /** Wall-clock parts in Bangladesh time. */
 function dhaka(d: Date) {
@@ -382,7 +380,7 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
             customer: c.sale.customerName || c.sale.customerMobile || "Walk-in",
             qty: r3(c.lines.reduce((t, l) => t + num(l.qty), 0)),
             amount: num(c.refundAmount),
-            refund: c.refundMethod === "VOUCHER" ? "Store credit" : c.refundMethod,
+            refund: c.refundMethod === "VOUCHER" ? "Store credit" : c.refundMethod === "DUE" ? "Due reduced" : c.refundMethod,
             reason: c.reason,
             by: c.createdBy,
           })),
@@ -964,6 +962,7 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
           status: { not: "CANCELLED" },
         },
         select: {
+          businessUnitId: true,
           createdAt: true,
           startedAt: true,
           readyAt: true,
@@ -971,13 +970,17 @@ async function salesReport(ctx: ReportContext, type: string): Promise<ReportResu
           lines: { select: { itemId: true, qty: true } },
         },
       });
+      // A token not ready within its unit's limit (POS setup, default 20 min) is late.
+      const limits = new Map(await Promise.all(ctx.unitIds.map(async (id) => [id, (await getRawPosConfig(db(), id)).kitchenLateMinutes] as const)));
       const mins = (a: Date | null, b: Date | null) => (a && b && b >= a ? (b.getTime() - a.getTime()) / 60000 : null);
       const avg = (xs: number[]) => (xs.length ? r2(xs.reduce((t, x) => t + x, 0) / xs.length) : 0);
-      const LATE_MIN = KITCHEN_LATE_MINUTES;
+      const limitList = [...new Set(limits.values())];
+      const LATE_MIN = limitList.length === 1 ? String(limitList[0]) : limitList.length ? `${Math.min(...limitList)}–${Math.max(...limitList)}` : "20";
       // Not ready yet counts as late once it is older than the limit.
       const isLate = (t: (typeof tickets)[number]) => {
+        const limit = limits.get(t.businessUnitId) ?? 20;
         const ready = mins(t.createdAt, t.readyAt);
-        return ready != null ? ready > LATE_MIN : Date.now() - t.createdAt.getTime() > LATE_MIN * 60000;
+        return ready != null ? ready > limit : Date.now() - t.createdAt.getTime() > limit * 60000;
       };
 
       if (type === "KITCHEN_PERFORMANCE") {

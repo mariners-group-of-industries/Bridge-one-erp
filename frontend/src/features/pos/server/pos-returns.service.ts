@@ -9,8 +9,9 @@ import { lockWarehouse } from "@/features/sales/deliveries/services/stock.servic
 import { saleReturnSchema, type PosReturnableLine, type PosSaleReturnDto } from "../schemas/pos.schema";
 import { saleMethodBreakdown } from "../lib/payment-splits";
 import { dhakaToday } from "../lib/dhaka-date";
-import { assertManagerPin } from "./pos-config.service";
-import { lockCounter } from "./pos-locks";
+import { assertManagerPin, dueLedgerForUnit, invalidateDueLedger } from "./pos-config.service";
+import { lockCounter, lockDueLedger } from "./pos-locks";
+import { restoreVoucherShare } from "./pos-promotions";
 import { assertCounterDevice } from "./pos-devices.service";
 import { creditGiftCard } from "./pos-giftcards.service";
 import { requireCounter } from "./pos.service";
@@ -21,8 +22,10 @@ import { requireCounter } from "./pos.service";
  * (cooked food is not restocked) and posts a reversing journal (POS_SALE_RETURN).
  *
  * The refund is the returned lines' share of what the customer actually paid (after bill
- * discount, with VAT). Vouchers and points spent on the bill are not given back.
- * Bills with a Due part cannot be part-returned: void them, so the customer's Due stays right.
+ * discount, with VAT). The returned share of a voucher goes back on the voucher, loyalty points
+ * spent on the returned share come back to the customer, and points earned on it are taken back.
+ * On a bill with a Due part the customer's share first cuts what they still owe on it (never
+ * below their open balance); only the rest is paid back by the refund method.
  */
 
 const num = (v: unknown) => Number(v ?? 0);
@@ -60,6 +63,10 @@ async function returnDtos(rows: ReturnRow[]): Promise<PosSaleReturnDto[]> {
     vatAmount: num(r.vatAmount),
     total: num(r.total),
     refundAmount: num(r.refundAmount),
+    dueReduced: num(r.dueReduced),
+    pointsRestored: r.pointsRestored,
+    pointsReversed: r.pointsReversed,
+    voucherRestored: num(r.voucherRestored),
     reason: r.reason,
     createdBy: r.createdBy,
     giftCardCode: cardOf.get(r.id) ?? null,
@@ -96,7 +103,6 @@ export async function saleReturnable(actor: Actor, saleId: string): Promise<{ li
     returnedQtyByLine(db(), saleId),
     db().posSaleReturn.findMany({ where: { saleId }, include: returnInclude, orderBy: { createdAt: "asc" } }),
   ]);
-  const due = saleMethodBreakdown(sale).DUE;
   return {
     lines: sale.lines.map((l) => {
       const back = returned.get(l.id) ?? 0;
@@ -114,12 +120,7 @@ export async function saleReturnable(actor: Actor, saleId: string): Promise<{ li
       };
     }),
     returns: await returnDtos(rows),
-    blockedReason:
-      sale.status === "VOIDED"
-        ? "This bill is voided."
-        : due > 0.004
-          ? "This bill has a Due / Credit part. Void it instead of returning items."
-          : null,
+    blockedReason: sale.status === "VOIDED" ? "This bill is voided." : null,
   };
 }
 
@@ -130,11 +131,13 @@ export async function createSaleReturn(actor: Actor, saleId: string, raw: unknow
   const counter = await requireCounter(actor, input.counterId);
   if (counter.businessUnitId !== sale.businessUnitId) throw badRequest("Refund the bill at a counter of its own business unit.");
   await assertCounterDevice(counter, deviceToken);
-  if (saleMethodBreakdown(sale).DUE > 0.004) throw badRequest("This bill has a Due / Credit part. Void it instead of returning items.");
   if (input.giftCardCode && input.refundMethod !== "VOUCHER") throw badRequest("A gift card code is only used for a store-credit refund.");
   await assertManagerPin(db(), sale.businessUnitId, input.managerPin, "return items from a bill");
 
+  const billDue = r2(saleMethodBreakdown(sale).DUE);
   const created = await db().$transaction(async (tx) => {
+    // Same lock order as a void and a Due collection: the unit's Due ledger, then the counter.
+    if (billDue > 0.004) await lockDueLedger(tx, sale.businessUnitId);
     await lockCounter(tx, counter.id);
     // One return of a bill at a time: the remaining quantities are read under this lock.
     await tx.$queryRaw`SELECT 1 FROM "pos_sales" WHERE "id" = ${sale.id}::uuid FOR UPDATE`;
@@ -142,11 +145,13 @@ export async function createSaleReturn(actor: Actor, saleId: string, raw: unknow
     if (current.status !== "COMPLETED") throw badRequest(`${sale.number} is voided.`);
     const returned = await returnedQtyByLine(tx, sale.id);
     const session = await tx.posSession.findFirst({ where: { counterId: counter.id, status: "OPEN" }, select: { id: true } });
-    if (!session && input.refundMethod === "CASH") throw badRequest("Open the cash session before paying a cash refund.");
 
     const promo = (sale.promotions && typeof sale.promotions === "object" && !Array.isArray(sale.promotions) ? sale.promotions : {}) as {
       amountDue?: number;
       costByItem?: Record<string, number>;
+      voucherAmount?: number;
+      pointsRedeemed?: number;
+      pointsEarned?: number;
     };
     // Cost per unit of each item as frozen at sale time (stocked items only; recipes are not restocked).
     const soldQtyByItem = new Map<string, number>();
@@ -188,15 +193,40 @@ export async function createSaleReturn(actor: Actor, saleId: string, raw: unknow
     const subtotal = r2(lines.reduce((t, l) => t + l.amount, 0));
     const ratio = billLines > 0 ? subtotal / billLines : 0;
     const paid = promo.amountDue === undefined ? num(sale.total) : num(promo.amountDue);
-    const prior = await tx.posSaleReturn.aggregate({ where: { saleId: sale.id }, _sum: { total: true, vatAmount: true, refundAmount: true } });
+    const prior = await tx.posSaleReturn.aggregate({
+      where: { saleId: sale.id },
+      _sum: { total: true, vatAmount: true, refundAmount: true, dueReduced: true, voucherRestored: true, pointsRestored: true, pointsReversed: true },
+    });
     const everything = sale.lines.every((l) => {
       const back = (returned.get(l.id) ?? 0) + (wanted.get(l.id)?.qty ?? 0);
       return back >= num(l.qty) - 0.0005;
     });
     const total = everything ? r2(num(sale.total) - num(prior._sum.total)) : r2(num(sale.total) * ratio);
     const vatAmount = everything ? r2(num(sale.vatAmount) - num(prior._sum.vatAmount)) : r2(num(sale.vatAmount) * ratio);
-    const refundAmount = everything ? r2(paid - num(prior._sum.refundAmount)) : r2(paid * ratio);
-    if (refundAmount < 0 || total < 0) throw badRequest("Nothing is left to refund on this bill.");
+    // The customer's share of what they paid (money and Due together).
+    const share = everything ? r2(paid - num(prior._sum.refundAmount) - num(prior._sum.dueReduced)) : r2(paid * ratio);
+    if (share < 0 || total < 0) throw badRequest("Nothing is left to refund on this bill.");
+
+    // A Due bill: the share first cuts what is still owed on it, never more than the customer's
+    // open balance (collections already taken stay taken; the rest comes back as money).
+    let dueReduced = 0;
+    if (billDue > 0.004) {
+      const dueLeft = r2(billDue - num(prior._sum.dueReduced));
+      const key = (sale.customerMobile || sale.customerName || "").replace(/\s+/g, "").toLowerCase();
+      const ledger = (await dueLedgerForUnit(sale.businessUnitId, { tx })).find((c) => c.mobile.replace(/\s+/g, "").toLowerCase() === key);
+      dueReduced = r2(Math.max(0, Math.min(share, dueLeft, ledger?.balance ?? 0)));
+    }
+    const refundAmount = r2(share - dueReduced);
+    const refundMethod = refundAmount <= 0.004 && dueReduced > 0 ? "DUE" : input.refundMethod;
+    if (!session && refundMethod === "CASH" && refundAmount > 0.004) throw badRequest("Open the cash session before paying a cash refund.");
+
+    // Vouchers and points spent on the returned share come back; points earned on it go.
+    const voucherSpent = num(promo.voucherAmount);
+    const voucherRestored = r2(Math.max(0, everything ? voucherSpent - num(prior._sum.voucherRestored) : voucherSpent * ratio));
+    const pointsShare = (points: number, given: number) =>
+      Math.max(0, everything ? points - given : Math.min(points - given, Math.round(points * ratio)));
+    const pointsRestored = pointsShare(num(promo.pointsRedeemed), num(prior._sum.pointsRestored));
+    const pointsReversed = pointsShare(num(promo.pointsEarned), num(prior._sum.pointsReversed));
 
     const date = dhakaToday();
     const number = await officeDocumentNumber(tx, { businessUnitId: sale.businessUnitId, officeId: await warehouseOfficeId(tx, sale.warehouseId), docType: "POS_RETURN", prefix: "CN-", date });
@@ -208,11 +238,15 @@ export async function createSaleReturn(actor: Actor, saleId: string, raw: unknow
         sessionId: session?.id ?? null,
         number,
         returnDate: toDbDate(date),
-        refundMethod: input.refundMethod,
+        refundMethod,
         subtotal,
         vatAmount,
         total,
         refundAmount,
+        dueReduced,
+        pointsRestored,
+        pointsReversed,
+        voucherRestored,
         restockCost: r2(lines.reduce((t, l) => t + l.cost, 0)),
         reason: input.reason,
         createdBy: actorName(actor),
@@ -237,7 +271,10 @@ export async function createSaleReturn(actor: Actor, saleId: string, raw: unknow
         })),
       });
     }
-    if (input.refundMethod === "VOUCHER" && refundAmount > 0.004) {
+    if (voucherRestored > 0.004 || everything) {
+      await restoreVoucherShare(tx, sale.businessUnitId, sale.promotions, voucherRestored, everything, actorName(actor));
+    }
+    if (refundMethod === "VOUCHER" && refundAmount > 0.004) {
       await creditGiftCard(tx, {
         businessUnitId: sale.businessUnitId,
         code: input.giftCardCode,
@@ -270,6 +307,7 @@ export async function createSaleReturn(actor: Actor, saleId: string, raw: unknow
     });
     return credit.id;
   });
+  if (billDue > 0.004) invalidateDueLedger(sale.businessUnitId);
   const row = await db().posSaleReturn.findUniqueOrThrow({ where: { id: created }, include: returnInclude });
   return (await returnDtos([row]))[0];
 }

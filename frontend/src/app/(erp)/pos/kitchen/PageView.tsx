@@ -32,6 +32,10 @@ type StationFilter = "ALL" | "KITCHEN" | "BAR";
 const BAR_RE = /coffee|latte|mocha|espresso|americano|cappuccino|macchiato|juice|shake|lassi|lemonade|mojito|lagoon|faluda|tea|drink|beverage|water|soda/i;
 const isBarLine = (name: string) => BAR_RE.test(name);
 
+/** A queued or cooking ticket is late after its unit's limit (POS setup); 20 min for an older server. */
+const DEFAULT_LATE_MIN = 20;
+const lateLimit = (t: PosTicketDto) => t.lateAfterMin ?? DEFAULT_LATE_MIN;
+
 export default function KitchenDisplayPage() {
   const toast = useToast();
   const [counters, setCounters] = useState<PosCounter[]>([]);
@@ -139,9 +143,14 @@ export default function KitchenDisplayPage() {
   }, [filteredTickets]);
 
   const lateCount = useMemo(
-    () => filteredTickets.filter((t) => (t.status === "QUEUED" || t.status === "PREPARING") && minutesSince(t.createdAt, now) >= 20).length,
+    () => filteredTickets.filter((t) => (t.status === "QUEUED" || t.status === "PREPARING") && minutesSince(t.createdAt, now) >= lateLimit(t)).length,
     [filteredTickets, now],
   );
+  // The late limit of the tickets shown (POS setup); one number unless units differ.
+  const lateLabel = useMemo(() => {
+    const limits = [...new Set(filteredTickets.map(lateLimit))];
+    return limits.length > 1 ? `${Math.min(...limits)}–${Math.max(...limits)}m` : `${limits[0] ?? DEFAULT_LATE_MIN}m`;
+  }, [filteredTickets]);
 
   const dishTally = useMemo(() => {
     const counts = new Map<string, number>();
@@ -159,7 +168,7 @@ export default function KitchenDisplayPage() {
     if (!tickets) return;
     let newlyLate = false;
     for (const t of tickets) {
-      if ((t.status === "QUEUED" || t.status === "PREPARING") && minutesSince(t.createdAt, now) >= 20 && !alertedLate.current.has(t.id)) {
+      if ((t.status === "QUEUED" || t.status === "PREPARING") && minutesSince(t.createdAt, now) >= lateLimit(t) && !alertedLate.current.has(t.id)) {
         alertedLate.current.add(t.id);
         newlyLate = true;
       }
@@ -267,7 +276,7 @@ export default function KitchenDisplayPage() {
               <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Kitchen Display</h1>
               {lateCount > 0 && (
                 <span className="rounded-md bg-danger/10 px-2 py-0.5 text-xs font-semibold text-danger tabular-nums">
-                  {lateCount} late (≥20m)
+                  {lateCount} late (≥{lateLabel})
                 </span>
               )}
             </div>
@@ -298,7 +307,7 @@ export default function KitchenDisplayPage() {
           </div>
           {lateCount > 0 && (
             <span className="inline-flex h-9 items-center rounded-md bg-rose-500/15 px-2.5 text-xs font-bold text-rose-700 dark:text-rose-300">
-              {lateCount} Late (20m+)
+              {lateCount} Late ({lateLabel}+)
             </span>
           )}
           {lastBumped && (
@@ -421,7 +430,8 @@ export default function KitchenDisplayPage() {
                   {list.map((t) => {
                     const mins = minutesSince(t.createdAt, now);
                     const isNew = fresh.has(t.id) && t.status === "QUEUED";
-                    const isLate = (t.status === "QUEUED" || t.status === "PREPARING") && mins >= 20;
+                    const limit = lateLimit(t);
+                    const isLate = (t.status === "QUEUED" || t.status === "PREPARING") && mins >= limit;
                     return (
                       <article key={t.id} className={cn("rounded-lg border bg-surface p-3 shadow-2xs", isNew ? "border-primary ring-2 ring-primary/25" : isLate ? "border-danger/60 ring-1 ring-danger/25" : "border-line")}>
                         <div className="flex items-start justify-between gap-2">
@@ -440,7 +450,7 @@ export default function KitchenDisplayPage() {
                             className={cn(
                               "shrink-0 rounded-md px-2 py-0.5 font-semibold tabular-nums",
                               tv ? "text-sm" : "text-[11px]",
-                              mins >= 20 ? "bg-danger/10 text-danger" : mins >= 10 ? "bg-warning/10 text-warning" : "bg-control text-ink-muted",
+                              mins >= limit ? "bg-danger/10 text-danger" : mins >= limit / 2 ? "bg-warning/10 text-warning" : "bg-control text-ink-muted",
                             )}
                             title="Minutes since the ticket was sent"
                           >

@@ -121,14 +121,24 @@ async function loadPromoRecords(tx: Tx, businessUnitId: string) {
   return (kind: PosSetupKind) => byKind.get(kind) ?? [];
 }
 
-/** Loyalty points a customer has: earned minus redeemed on completed sales of the business unit. */
+/**
+ * Loyalty points a customer has: earned minus redeemed on completed sales of the business unit,
+ * less what part returns took back (points earned on returned goods) and plus what they gave back
+ * (points spent on returned goods).
+ */
 export async function pointsBalance(tx: Tx, businessUnitId: string, mobile: string): Promise<number> {
-  const [row] = await tx.$queryRaw<{ earned: number | null; redeemed: number | null }[]>(Prisma.sql`
-    SELECT COALESCE(SUM(COALESCE(("promotions"->>'pointsEarned')::numeric, 0)), 0)::float8 AS earned,
-           COALESCE(SUM(COALESCE(("promotions"->>'pointsRedeemed')::numeric, 0)), 0)::float8 AS redeemed
-      FROM "pos_sales"
-     WHERE "businessUnitId" = ${businessUnitId}::uuid AND "customerMobile" = ${mobile} AND "status" = 'COMPLETED'`);
-  return Math.max(0, num(row?.earned) - num(row?.redeemed));
+  const [row] = await tx.$queryRaw<{ earned: number | null; redeemed: number | null; reversed: number | null; restored: number | null }[]>(Prisma.sql`
+    WITH s AS (
+      SELECT "id", "promotions" FROM "pos_sales"
+       WHERE "businessUnitId" = ${businessUnitId}::uuid AND "customerMobile" = ${mobile} AND "status" = 'COMPLETED'
+    ), r AS (
+      SELECT ret."pointsReversed", ret."pointsRestored" FROM "pos_sale_returns" ret JOIN s ON s."id" = ret."saleId"
+    )
+    SELECT (SELECT COALESCE(SUM(COALESCE(("promotions"->>'pointsEarned')::numeric, 0)), 0) FROM s)::float8 AS earned,
+           (SELECT COALESCE(SUM(COALESCE(("promotions"->>'pointsRedeemed')::numeric, 0)), 0) FROM s)::float8 AS redeemed,
+           (SELECT COALESCE(SUM("pointsReversed"), 0) FROM r)::float8 AS reversed,
+           (SELECT COALESCE(SUM("pointsRestored"), 0) FROM r)::float8 AS restored`);
+  return Math.max(0, num(row?.earned) - num(row?.reversed) - (num(row?.redeemed) - num(row?.restored)));
 }
 
 /** Locks the business unit's vouchers and OTPs until the transaction ends (one checkout uses them at a time). */
@@ -403,6 +413,36 @@ export async function commitPromotionUsage(tx: Tx, priced: PricedSale, by: strin
 }
 
 /** Gives a voided sale's voucher amount back (its points stop counting because the sale is voided). */
+/**
+ * A part return puts the returned share of a voucher back on it. The last return of the bill
+ * (`final`) also gives back the use, as a void does.
+ */
+export async function restoreVoucherShare(tx: Tx, businessUnitId: string, promotions: unknown, amount: number, final: boolean, by: string): Promise<void> {
+  const applied = (promotions && typeof promotions === "object" ? (promotions as { applied?: AppliedPromotion[] }).applied : undefined) ?? [];
+  const voucher = applied.find((p) => p.kind === "VOUCHER");
+  const back = r2(amount);
+  if (!voucher || (back <= 0 && !final)) return;
+  await lockPromotionUsage(tx, businessUnitId);
+  const row = await tx.posSetupRecord.findUnique({
+    where: { businessUnitId_kind_recordKey: { businessUnitId, kind: "VOUCHER", recordKey: voucher.recordId } },
+    select: { id: true, data: true },
+  });
+  if (!row) return;
+  const d = row.data as Data;
+  await tx.posSetupRecord.update({
+    where: { id: row.id },
+    data: {
+      data: {
+        ...d,
+        usedCount: final ? Math.max(0, num(d.usedCount) - 1) : num(d.usedCount),
+        usedAmount: r2(Math.max(0, num(d.usedAmount) - back)),
+        pendingAmount: r2(Math.min(num(d.amount), num(d.pendingAmount) + back)),
+      } as Prisma.InputJsonObject,
+      updatedBy: by,
+    },
+  });
+}
+
 export async function releasePromotionUsage(tx: Tx, businessUnitId: string, promotions: unknown, by: string): Promise<void> {
   const applied = (promotions && typeof promotions === "object" ? (promotions as { applied?: AppliedPromotion[] }).applied : undefined) ?? [];
   const voucher = applied.find((p) => p.kind === "VOUCHER");
