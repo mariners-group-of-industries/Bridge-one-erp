@@ -88,16 +88,6 @@ export function Navbar({ onToggleSidebar, sidebarHidden, drawerOpen = false, onO
 
       {/* On phones only search, notifications, business unit and profile stay; the rest are on wider screens (theme is also in the profile menu). */}
       <div className="ml-auto flex min-w-0 items-center gap-1">
-        {user?.isMaster && (
-          <Link
-            href="/executive"
-            className="hidden h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-control/70 px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-control xl:inline-flex"
-            title="Group Executive Dashboard"
-          >
-            <Building2 className="size-3.5 text-accent" />
-            <span>Executive</span>
-          </Link>
-        )}
         {/* Search bar */}
         <button
           type="button"
