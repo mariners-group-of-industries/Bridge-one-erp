@@ -102,9 +102,8 @@ export function AttendanceTable({
                 Department
               </th>
 
-              {/* Department */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
-                Department ...
+                Actual Attendance
               </th>
 
               {/* Department Section */}
@@ -144,11 +143,6 @@ export function AttendanceTable({
 
               {/* Out-Time Location */}
               <th className="px-3 py-2.5 font-bold border-r border-grid-line">
-                Actual Attend...
-              </th>
-
-              {/* Actual Attendance */}
-              <th className="px-3 py-2.5 font-bold border-r border-grid-line">
                 Request Atte...
               </th>
 
@@ -178,7 +172,7 @@ export function AttendanceTable({
             {paginatedRecords.length === 0 ? (
               <tr>
                 <td
-                  colSpan={20}
+                  colSpan={19}
                   className="py-12 text-center text-ink-muted text-sm font-medium"
                 >
                   No attendance records found matching the filter criteria.
@@ -230,9 +224,10 @@ export function AttendanceTable({
                       {r.department}
                     </td>
 
-                    {/* Department */}
-                    <td className="px-3 py-2 text-ink-faint border-r border-grid-line">
-                      {r.departmentSection}
+                    <td className="px-3 py-2 border-r border-grid-line">
+                      <span className={getStatusColor(r.actualAttendance)}>
+                        {r.actualAttendance}
+                      </span>
                     </td>
 
                     {/* Department Section */}
@@ -277,13 +272,6 @@ export function AttendanceTable({
                     </td>
 
                     {/* Out-Time Location */}
-                    <td className="px-3 py-2 border-r border-grid-line">
-                      <span className={getStatusColor(r.actualAttendance)}>
-                        {r.actualAttendance}
-                      </span>
-                    </td>
-
-                    {/* Actual Attendance Status */}
                     <td className="px-3 py-2 border-r border-grid-line text-[#16a34a] font-medium">
                       {r.requestAttendance || ""}
                     </td>
