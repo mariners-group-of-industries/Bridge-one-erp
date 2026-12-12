@@ -58,7 +58,7 @@ const all = { value: "", label: "All" };
 const options = <T extends string>(values: readonly T[], labels: Record<T, string>) => [all, ...values.map((value) => ({ value, label: labels[value] }))];
 /** Customer filter choices as in Managerium: "Name (mobile)", the code when there is no mobile. */
 const customerOptions = (customers: CustomerOption[] | undefined) =>
-  (customers ?? []).map((customer) => ({ id: customer.id, label: `${customer.name} (${customer.phone || customer.code})` }));
+  (customers ?? []).map((customer) => ({ id: customer.id, label: `${customer.name} (${customer.billingContactNo || customer.phone || customer.code})` }));
 
 /** Lists open from the 1st of the current month ("YYYY-MM-01"). */
 const monthStart = (today: string) => `${today.slice(0, 7)}-01`;

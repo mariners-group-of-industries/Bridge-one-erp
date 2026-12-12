@@ -178,7 +178,7 @@ function DueCollection({
     return customers
       .map((candidate) => ({ candidate, due: dueOf.get(candidate.id) ?? 0 }))
       .sort((a, b) => Number(b.due > 0) - Number(a.due > 0))
-      .map(({ candidate, due }) => ({ id: candidate.id, label: `${candidate.name} (${candidate.phone || candidate.code})${due > 0 ? ` · Due ${formatAmount(due)}` : ""}` }));
+      .map(({ candidate, due }) => ({ id: candidate.id, label: `${candidate.name} (${candidate.billingContactNo || candidate.phone || candidate.code})${due > 0 ? ` · Due ${formatAmount(due)}` : ""}` }));
   }, [customers, dueList.data]);
   const invoices = useResource(customerId ? `customer-dues:${customerId}:${today}` : null, () => fetchDueInvoices({ customerId, asOf: today }));
   // Invoices not yet in the table.
@@ -736,7 +736,7 @@ function BillCreate({ today, lookups, initialCustomerId }: { today: string; look
                 required
                 disabled={!officeId || masters.loading}
                 placeholder={masters.loading ? "Loading customers…" : "Select/Search Customer"}
-                options={customers.map((candidate) => ({ id: candidate.id, label: `${candidate.name} (${candidate.phone || candidate.code})` }))}
+                options={customers.map((candidate) => ({ id: candidate.id, label: `${candidate.name} (${candidate.billingContactNo || candidate.phone || candidate.code})` }))}
                 minChars={0}
                 selectedId={customerId}
                 onPick={(id) => {

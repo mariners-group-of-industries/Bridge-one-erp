@@ -67,7 +67,8 @@ export const customerInputSchema = z
     officeId: z.guid("Select an office."),
     name: text(150).min(1, "Partner name is required."),
     code: optionalText(30),
-    mobile: text(30).min(1, "Mobile number is required."),
+    /** Other Phone No. Mobile Number or Billing Phone No is required (see below). */
+    mobile: optionalText(30),
     email: z.union([z.email("Enter a valid email address.").max(254), z.literal("")]).optional().default(""),
     groupId: optionalId,
     subGroupId: optionalId,
@@ -121,6 +122,10 @@ export const customerInputSchema = z
     bankRoutingNo: optionalText(30),
     // Shipping Details list
     shipping: z.array(shippingSchema).max(200, "Up to 200 shipping addresses per customer.").default([]),
+  })
+  .refine((data) => data.mobile !== "" || data.contactNo !== "", {
+    message: "Enter a Mobile Number or a Billing Contact No.",
+    path: ["mobile"],
   })
   .refine((data) => !data.marriageDate || data.maritalStatus !== "Single", {
     message: "A marriage date needs a marital status other than Single.",

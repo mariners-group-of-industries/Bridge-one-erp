@@ -315,7 +315,8 @@ function toInput(values: Values, quotationId: string | null): OrderInput {
 const rateFor = (item: ItemOption, priceListId: string) => item.prices[priceListId] ?? item.salesRate;
 
 /** "20062411116 - 1000 Limited-Savar (01750683604)", as Managerium lists customers. */
-const customerLabel = (customer: CustomerOption) => `${customer.code} - ${customer.name}${customer.phone ? ` (${customer.phone})` : ""}`;
+const customerPhone = (customer: CustomerOption) => customer.billingContactNo || customer.phone;
+const customerLabel = (customer: CustomerOption) => `${customer.code} - ${customer.name}${customerPhone(customer) ? ` (${customerPhone(customer)})` : ""}`;
 
 /** Price Type choices: the Standard Price types in their order, plus the order's own type if it is another. */
 function priceTypeOptions(lists: SetupLookups["priceLists"], keepId: string) {
@@ -526,7 +527,8 @@ function OrderEditor({ today, lookups, order, quotation, onSavedNew }: EditorPro
       shipToAddressId: next?.addresses.find((address) => address.isDefault)?.id ?? "",
       // Without saved shipping addresses, the customer's own address is where goods go.
       shippingAddress: next && next.addresses.length === 0 ? (next.address ?? "") : "",
-      contactPerson: next?.contactPerson ?? "",
+      // Contact To: the customer's Billing Phone No (else its other phone, else its contact person).
+      contactPerson: next?.billingContactNo ?? next?.phone ?? next?.contactPerson ?? "",
       paymentTermDays: String(next?.creditDays ?? 0),
       paymentMethod: next && next.creditDays > 0 ? "CREDIT" : current.paymentMethod,
     }));

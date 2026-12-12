@@ -274,7 +274,7 @@ export async function listLedger(actor: Actor, raw: unknown): Promise<LedgerRow[
 const billInclude = {
   businessUnit: { select: { companyId: true, company: { select: { name: true } } } },
   office: { select: { name: true, address: true } },
-  customer: { select: { code: true, name: true, phone: true, address: true } },
+  customer: { select: { code: true, name: true, phone: true, billingContactNo: true, address: true } },
   lines: { include: { delivery: { select: { id: true, number: true, challanNo: true, deliveryDate: true, dueDate: true, totalAmount: true } } } },
 } satisfies Prisma.SalesBillInclude;
 type BillRecord = Prisma.SalesBillGetPayload<{ include: typeof billInclude }>;
@@ -337,7 +337,7 @@ export async function getBill(actor: Actor, id: string, asOf: string): Promise<B
     companyName: record.businessUnit.company.name,
     officeId: record.officeId,
     officeAddress: record.office.address,
-    customerPhone: record.customer.phone,
+    customerPhone: record.customer.billingContactNo ?? record.customer.phone,
     customerAddress: record.customer.address,
     remarks: record.remarks,
     createdBy: nameOf(record.createdBy),
@@ -366,7 +366,7 @@ export async function getBill(actor: Actor, id: string, asOf: string): Promise<B
 const collectionInclude = {
   businessUnit: { select: { companyId: true, company: { select: { name: true } } } },
   office: { select: { name: true, address: true } },
-  customer: { select: { code: true, name: true, phone: true, address: true } },
+  customer: { select: { code: true, name: true, phone: true, billingContactNo: true, address: true } },
   salesPerson: { select: { name: true } },
   allocations: { include: { delivery: { select: { number: true, deliveryDate: true, totalAmount: true } } } },
   adjustAccount: { select: { code: true, name: true } },
@@ -517,7 +517,7 @@ export async function getCollection(actor: Actor, id: string): Promise<Collectio
     companyName: record.businessUnit.company.name,
     officeId: record.officeId,
     officeAddress: record.office?.address ?? null,
-    customerPhone: record.customer.phone,
+    customerPhone: record.customer.billingContactNo ?? record.customer.phone,
     customerAddress: record.customer.address,
     deliveryId: record.deliveryId,
     remarks: record.remarks,

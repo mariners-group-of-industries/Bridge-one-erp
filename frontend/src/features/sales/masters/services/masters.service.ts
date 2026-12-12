@@ -221,6 +221,7 @@ const customerSelect = {
   code: true,
   name: true,
   phone: true,
+  billingContactNo: true,
   email: true,
   contactPerson: true,
   binNumber: true,

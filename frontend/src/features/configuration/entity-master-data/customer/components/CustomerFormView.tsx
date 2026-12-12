@@ -585,7 +585,7 @@ function CustomerEditor({ customerId, title, breadcrumbs, initial, attachments, 
               <Field label="Partner Code" error={err("code")} hint={customerId ? undefined : "Leave empty to generate (CUST-00001…)."}>
                 {(id) => <Input id={id} value={form.code} maxLength={30} onChange={text("code")} />}
               </Field>
-              <Field label="Mobile Number" required error={err("mobile")}>
+              <Field label="Mobile Number" error={err("mobile")} hint="Or the billing Contact No.">
                 {(id) => <Input id={id} type="tel" value={form.mobile} maxLength={30} aria-invalid={invalid("mobile")} onChange={text("mobile")} />}
               </Field>
               <Field label="Email" error={err("email")}>

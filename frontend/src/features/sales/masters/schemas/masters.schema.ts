@@ -234,6 +234,8 @@ export interface CustomerOption {
   code: string;
   name: string;
   phone: string | null;
+  /** Customer Profile › Billing Phone No. */
+  billingContactNo: string | null;
   email: string | null;
   contactPerson: string | null;
   binNumber: string | null;

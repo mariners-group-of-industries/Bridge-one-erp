@@ -103,7 +103,7 @@ function StickerPrintForm({ today, units }: { today: string; units: BusinessUnit
     () =>
       (customers.data ?? [])
         .filter((candidate) => candidate.isActive && !candidate.isAnonymous)
-        .map((candidate) => ({ id: candidate.id, label: `${candidate.code} - ${candidate.name}${candidate.phone ? ` (${candidate.phone})` : ""}` })),
+        .map((candidate) => ({ id: candidate.id, label: `${candidate.code} - ${candidate.name}${(candidate.billingContactNo || candidate.phone) ? ` (${candidate.billingContactNo || candidate.phone})` : ""}` })),
     [customers.data],
   );
   const itemOptions = useMemo(

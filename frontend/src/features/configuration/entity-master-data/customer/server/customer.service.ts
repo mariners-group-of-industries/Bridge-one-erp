@@ -155,7 +155,7 @@ function columns(data: CustomerData) {
   return {
     officeId: data.officeId,
     name: data.name,
-    phone: data.mobile,
+    phone: data.mobile || null,
     email: orNull(data.email),
     customerGroupId: orNull(data.groupId),
     subGroupId: orNull(data.subGroupId),
