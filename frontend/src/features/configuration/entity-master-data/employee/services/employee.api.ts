@@ -22,6 +22,7 @@ export const employeeApi = {
   list:          (params: EmployeeListParams) => apiRequest<EmployeeList>(`${BASE}?${employeeListSearch(params)}`),
   filterOptions: () => apiRequest<EmployeeFilterOptions>(`${BASE}/filter-options`),
   formOptions:   () => apiRequest<EmployeeFormOptions>(`${BASE}/form-options`),
+  nextCode:      (officeId: string) => apiRequest<{ employeeCode: string | null }>(`${BASE}/next-code?officeId=${encodeURIComponent(officeId)}`),
   create:        (input: CreateEmployeeInput) => apiRequest<CreateEmployeeResult>(BASE, { method: "POST", body: JSON.stringify(input) }),
   remove:        (id: string) => apiRequest<void>(`${BASE}/${id}`, { method: "DELETE" }),
   setActive:     (id: string, isActive: boolean) => apiRequest<{ isActive: boolean }>(`${BASE}/${id}/status`, { method: "POST", body: JSON.stringify({ isActive }) }),

@@ -1,7 +1,7 @@
 import { assertAttendanceIdFree, nextAttendanceId, queueEmployeeOnDevices } from "@/features/configuration/gateways/attendance-device/server/device-users.service";
 import type { Prisma } from "@/generated/prisma/client";
 import { actorUserId, canSeeOffice, type Actor } from "@/lib/auth/actor";
-import { notFound } from "@/lib/api/errors";
+import { conflict, notFound } from "@/lib/api/errors";
 import { db } from "@/lib/prisma/client";
 import { employeeScope } from "@/features/hrm/shared/hr-access";
 import type {
@@ -250,6 +250,30 @@ export async function employeeFormOptions(actor: Actor): Promise<EmployeeFormOpt
   };
 }
 
+type Tx = Prisma.TransactionClient;
+
+/**
+ * The next Employee ID for an office: its highest numeric code + 1 (each office
+ * keeps its own series, e.g. 10000…, 20000…, 50000…), skipping any code another
+ * employee already has. Null when the office has no numeric codes yet.
+ */
+async function nextEmployeeCodeIn(tx: Tx | ReturnType<typeof db>, officeId: string): Promise<string | null> {
+  const [row] = await tx.$queryRaw<{ max: bigint | null }[]>`
+    SELECT MAX(CAST("employeeCode" AS BIGINT)) AS max
+    FROM employees
+    WHERE "officeId" = ${officeId}::uuid AND "employeeCode" ~ '^[0-9]{1,15}$'`;
+  if (row?.max == null) return null;
+  let next = row.max + BigInt(1);
+  // Step past codes already used in another office.
+  while (await tx.employee.findFirst({ where: { employeeCode: String(next) }, select: { id: true } })) next += BigInt(1);
+  return String(next);
+}
+
+export async function nextEmployeeCode(actor: Actor, officeId: string): Promise<{ employeeCode: string | null }> {
+  if (!canSeeOffice(actor, officeId)) throw notFound("Office");
+  return { employeeCode: await nextEmployeeCodeIn(db(), officeId) };
+}
+
 /**
  * Creates the employee. A blank Attendance ID gets the next free number, and the
  * employee is queued as a user on the attendance devices (ZKTeco push).
@@ -258,6 +282,13 @@ export async function createEmployee(actor: Actor, input: CreateEmployeeInput): 
   const toDate = (s?: string) => (s ? new Date(s) : undefined);
   if (!canSeeOffice(actor, input.officeId)) throw notFound("Office");
   return db().$transaction(async (tx) => {
+  // One create at a time, so two HR users saving together cannot take the same Employee ID.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('employee-code'))`;
+  const codeOwner = await tx.employee.findFirst({ where: { employeeCode: input.employeeCode }, select: { name: true } });
+  if (codeOwner) {
+    const suggestion = await nextEmployeeCodeIn(tx, input.officeId);
+    throw conflict(`Employee ID ${input.employeeCode} already belongs to ${codeOwner.name}.${suggestion ? ` The next free ID for this office is ${suggestion}.` : ""}`);
+  }
   const typed = input.attendanceId?.trim();
   if (typed) await assertAttendanceIdFree(tx, typed);
   const attendanceId = typed || (await nextAttendanceId(tx));

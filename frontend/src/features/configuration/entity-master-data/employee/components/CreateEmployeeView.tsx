@@ -3,7 +3,7 @@
 import { Check, ImagePlus, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PageContainer, PageHead } from "@/components/layout/page";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
@@ -77,6 +77,30 @@ export function CreateEmployeeView() {
   const set = <K extends keyof CreateEmployeeInput>(key: K, value: CreateEmployeeInput[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => ({ ...prev, [key]: undefined }));
+  };
+
+  // Employee ID follows the office's series: picking an office fills in the next number,
+  // unless the user has typed their own ID.
+  const [autoCode, setAutoCode] = useState("");
+  const [codeHint, setCodeHint] = useState("Select an office to fill in the next ID.");
+  const codeRequest = useRef(0);
+
+  const chooseOffice = async (officeId: string) => {
+    set("officeId", officeId);
+    const typedOwn = form.employeeCode.trim() !== "" && form.employeeCode !== autoCode;
+    if (!officeId || typedOwn) return;
+    const request = ++codeRequest.current;
+    setCodeHint("Finding the next ID…");
+    try {
+      const { employeeCode } = await employeeApi.nextCode(officeId);
+      if (request !== codeRequest.current) return;
+      const code = employeeCode ?? "";
+      setAutoCode(code);
+      set("employeeCode", code);
+      setCodeHint(code ? "Next ID for this office. You can change it." : "No IDs in this office yet. Type the first one.");
+    } catch {
+      if (request === codeRequest.current) setCodeHint("Could not fetch the next ID. Type it in.");
+    }
   };
 
   const addable = (key: keyof typeof extra, label: string, base: string[] | undefined) => {
@@ -203,7 +227,18 @@ export function CreateEmployeeView() {
 
           <Panel title="Identity">
             <FormGrid cols={3}>
-              {text("employeeCode", "Employee ID", { required: true, placeholder: "e.g. 30577" })}
+              <Field label="Employee ID" required error={errors.employeeCode} hint={codeHint}>
+                {(id) => (
+                  <Input
+                    id={id}
+                    inputMode="numeric"
+                    placeholder="e.g. 10001"
+                    aria-invalid={!!errors.employeeCode}
+                    value={form.employeeCode}
+                    onChange={(e) => set("employeeCode", e.target.value)}
+                  />
+                )}
+              </Field>
               {text("name", "Full Name", { required: true, placeholder: "Employee full name" })}
               {text("attendanceId", "Attendance Device / Card No.", { placeholder: "e.g. 100120576" })}
             </FormGrid>
@@ -218,7 +253,7 @@ export function CreateEmployeeView() {
                     value={form.officeId}
                     aria-invalid={!!errors.officeId}
                     options={(opts?.offices ?? []).map((o) => ({ value: o.id, label: o.name }))}
-                    onChange={(e) => set("officeId", e.target.value)}
+                    onChange={(e) => void chooseOffice(e.target.value)}
                   />
                 )}
               </Field>
