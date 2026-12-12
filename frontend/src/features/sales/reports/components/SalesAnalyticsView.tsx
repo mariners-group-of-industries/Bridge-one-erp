@@ -11,9 +11,11 @@ import { errorMessage } from "@/lib/api/client";
 import { useFilterLookups } from "../../deliveries/components/DeliveryWorkspaceView";
 import type { ExportTable } from "../../lib/export-table";
 import { formatDay } from "../../lib/use-today";
-import { ANALYTICS, AREA_FILTER_LABELS, reportQuerySchema, type ReportKey, type ReportQuery } from "../schemas/report.schema";
-import { fetchReport } from "../services/report.api";
+import { ANALYTICS, AREA_FILTER_LABELS, ITEM_ROW_REPORTS, reportQuerySchema, type ReportKey, type ReportQuery } from "../schemas/report.schema";
+import { fetchReport, fetchReportItems } from "../services/report.api";
+import { ComboPick } from "@/features/sales/components/ComboPick";
 import { CUSTOMER_SALES_KEY, CUSTOMER_SALES_LABEL, CustomerSalesPanel } from "./CustomerSalesView";
+import { ItemDetailsDialog } from "./ItemDetailsDialog";
 import { ReportTable, reportExport, useReportExport } from "./ReportTable";
 import { SalesUnitField } from "@/features/sales/components/SalesUnitField";
 
@@ -25,11 +27,15 @@ const REPORT_TYPES = [...ANALYTICS.map((report) => ({ value: report.key as strin
 /** Sales Analytics tab: report type, office, dates and the sales area. */
 export function SalesAnalyticsPanel({ today, onExport }: { today: string; onExport: (table: ExportTable | null) => void }) {
   const { offices, groups, areaOptions, lookups } = useFilterLookups();
-  const [filters, setFilters] = useState({ report: "", officeId: "", from: `${today.slice(0, 8)}01`, to: today, zoneId: "", customerGroupId: "", territoryId: "", routeId: "" });
+  const [filters, setFilters] = useState({ report: "", officeId: "", from: `${today.slice(0, 8)}01`, to: today, zoneId: "", customerGroupId: "", territoryId: "", routeId: "", itemId: "" });
   const [query, setQuery] = useState<ReportQuery | null>(null);
   const [open, setOpen] = useState(true);
   const [filterError, setFilterError] = useState<string>();
+  const [detailsOf, setDetailsOf] = useState<string | null>(null);
   const result = useResource(query ? `analytics:${JSON.stringify(query)}` : null, () => fetchReport(query!), { refreshOnFocus: true });
+  // Reports with a "Select Item" filter, and the items for it (loaded only when needed).
+  const byItem = ANALYTICS.some((report) => report.key === filters.report && (report.filters as readonly string[]).includes("item"));
+  const items = useResource(byItem ? "report-items" : null, fetchReportItems);
   const field = (key: keyof typeof filters) => ({
     value: filters[key],
     onChange: (event: { target: { value: string } }) => setFilters({ ...filters, [key]: event.target.value }),
@@ -38,7 +44,11 @@ export function SalesAnalyticsPanel({ today, onExport }: { today: string; onExpo
   function view(event: FormEvent) {
     event.preventDefault();
     if (!filters.report) return setFilterError("Select a report type.");
-    const next = { ...Object.fromEntries(Object.entries(filters).filter(([key, value]) => value && key !== "report")), report: filters.report, asOf: today } as ReportQuery;
+    const next = {
+      ...Object.fromEntries(Object.entries(filters).filter(([key, value]) => value && key !== "report" && (key !== "itemId" || byItem))),
+      report: filters.report,
+      asOf: today,
+    } as ReportQuery;
     const parsed = reportQuerySchema.safeParse(next);
     if (!parsed.success) return setFilterError(parsed.error.issues[0]?.message);
     setFilterError(undefined);
@@ -82,6 +92,18 @@ export function SalesAnalyticsPanel({ today, onExport }: { today: string; onExpo
               <SelectField label={AREA_FILTER_LABELS.customerGroup} options={groups} {...field("customerGroupId")} />
               <SelectField label={AREA_FILTER_LABELS.territory} options={areaOptions("TERRITORY")} {...field("territoryId")} />
               <SelectField label={AREA_FILTER_LABELS.route} options={areaOptions("ROUTE")} {...field("routeId")} />
+              {byItem && (
+                <ComboPick
+                  label="Select Item"
+                  placeholder="Select/Search item"
+                  clearable
+                  loading={items.loading && !items.data}
+                  error={items.error ? errorMessage(items.error) : undefined}
+                  options={(items.data ?? []).map((item) => ({ id: item.id, label: `${item.code} - ${item.name}` }))}
+                  selectedId={filters.itemId}
+                  onPick={(id) => setFilters({ ...filters, itemId: id ?? "" })}
+                />
+              )}
             </div>
             <div>
               <Button type="submit" variant="primary" disabled={result.loading}>
@@ -125,12 +147,13 @@ export function SalesAnalyticsPanel({ today, onExport }: { today: string; onExpo
               <LoadingState />
             ) : (
               <div aria-busy={result.loading} className={result.loading ? "opacity-60 transition-opacity" : undefined}>
-                <ReportTable data={data} />
+                <ReportTable data={data} onItem={ITEM_ROW_REPORTS.includes(query.report as ReportKey) ? setDetailsOf : undefined} />
               </div>
             )}
           </>
         )}
       </div>
+      {detailsOf && <ItemDetailsDialog itemId={detailsOf} onClose={() => setDetailsOf(null)} />}
     </>
   );
 }

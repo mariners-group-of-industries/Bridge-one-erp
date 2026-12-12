@@ -1,5 +1,6 @@
 "use client";
 
+import { Info } from "lucide-react";
 import { useEffect } from "react";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { EmptyState } from "@/features/sales/components/EmptyState";
@@ -46,8 +47,11 @@ export function useReportExport(table: ExportTable | null, onExport: (table: Exp
   useEffect(() => () => onExport(null), [onExport]);
 }
 
-/** A report's rows with SL, sorting, search and a total row. */
-export function ReportTable({ data }: { data: ReportResult }) {
+/**
+ * A report's rows with SL, sorting, search and a total row. With `onItem`, rows that carry an
+ * `itemId` show an info button by their Item Name that opens Item Details.
+ */
+export function ReportTable({ data, onItem }: { data: ReportResult; onItem?: (itemId: string) => void }) {
   const columns: Column<KeyedRow>[] = [
     { id: "sl", header: "SL", cell: (_row, index) => <span className="text-ink-faint tabular-nums">{index + 1}</span>, className: "w-10" },
     ...data.columns.map((column) => ({
@@ -55,6 +59,23 @@ export function ReportTable({ data }: { data: ReportResult }) {
       header: column.label,
       cell: (row: KeyedRow) => {
         const value = row[column.key];
+        if (onItem && column.key === "name" && typeof row.itemId === "string") {
+          const itemId = row.itemId;
+          return (
+            <span className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onItem(itemId)}
+                aria-label={`Item details: ${formatCell(value, column.kind)}`}
+                title="Item details"
+                className="-my-1.5 -ml-1.5 inline-grid size-7 shrink-0 place-items-center rounded-md text-ink-muted hover:bg-control hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <Info aria-hidden="true" className="size-4" />
+              </button>
+              <span>{formatCell(value, column.kind)}</span>
+            </span>
+          );
+        }
         return (
           <span className={cn(numeric(column.kind) && "tabular-nums", typeof value === "number" && value < 0 && "text-danger", column.kind === "date" && "whitespace-nowrap")}>
             {formatCell(value, column.kind)}

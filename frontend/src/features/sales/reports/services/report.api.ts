@@ -1,5 +1,8 @@
 import { apiRequest } from "@/lib/api/client";
-import type { ReportQuery, ReportResult } from "../schemas/report.schema";
+import type { ItemDetails, ReportQuery, ReportResult } from "../schemas/report.schema";
+
+export const fetchReportItems = () => apiRequest<{ id: string; code: string; name: string }[]>("/api/sales/reports/items");
+export const fetchReportItemDetails = (id: string) => apiRequest<ItemDetails>(`/api/sales/reports/items/${id}`);
 
 export function fetchReport(filters: ReportQuery) {
   const params = new URLSearchParams();

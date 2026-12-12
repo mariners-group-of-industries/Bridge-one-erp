@@ -11,6 +11,7 @@ export type ReportFilter =
   | "zone"
   | "route"
   | "category"
+  | "item"
   | "from"
   | "to"
   | "summary"
@@ -69,6 +70,7 @@ export const ANALYTICS = [
   { key: "customer-category-sales", label: "Customer & Category Wise Sales", filters: AREA },
   { key: "season-closing", label: "Season/Year Closing", filters: AREA },
   { key: "customer-credit-invoice", label: "Customer Credit with Invoice", filters: AREA },
+  { key: "item-pending-delivery", label: "Item Wise Pending Delivery", filters: [...AREA, "item"] },
   { key: "group-recovery", label: "Sales, Recovery & Adjustment (Group Wise)", filters: AREA },
   { key: "master-invoice", label: "Master Report(Invoice Wise)", filters: AREA },
 ] as const satisfies readonly ReportDefinition[];
@@ -100,6 +102,7 @@ export const reportQuerySchema = z
     zoneId: optionalUuid,
     routeId: optionalUuid,
     categoryId: optionalUuid,
+    itemId: optionalUuid,
     from: z.iso.date().optional(),
     to: z.iso.date().optional(),
     summary: flag,
@@ -112,6 +115,48 @@ export const reportQuerySchema = z
   .refine((query) => !query.from || !query.to || query.from <= query.to, { error: "From Date must be on or before To Date.", path: ["to"] })
   .refine((query) => !query.fromMonth || !query.toMonth || query.fromMonth <= query.toMonth, { error: "From Month must be on or before To Month.", path: ["toMonth"] });
 export type ReportQuery = z.input<typeof reportQuerySchema>;
+
+/** Report keys whose rows carry an `itemId`, so the Item Name opens Item Details. */
+export const ITEM_ROW_REPORTS: readonly ReportKey[] = ["item-pending-delivery"];
+
+/** Item Details (Sales Analytics): the item profile as recorded, no invented values. */
+export interface ItemDetails {
+  id: string;
+  code: string;
+  name: string;
+  printedCode: string | null;
+  printedName: string | null;
+  barcode: string | null;
+  uom: string;
+  altUom: string | null;
+  altUomFactor: number | null;
+  itemType: string | null;
+  category: string | null;
+  subCategory: string | null;
+  brand: string | null;
+  division: string | null;
+  sellingPrice: number;
+  retailPrice: number | null;
+  dealerPrice: number | null;
+  tradingPrice: number | null;
+  purchasePrice: number | null;
+  vatPercent: number;
+  sdPercent: number;
+  aitPercent: number;
+  netWeight: number | null;
+  netWeightUnit: string | null;
+  restrictedAge: string | null;
+  tracking: string;
+  saleable: boolean;
+  purchased: boolean;
+  producible: boolean;
+  rent: boolean;
+  allowEbt: boolean;
+  isDefault: boolean;
+  isActive: boolean;
+  businessUnit: string;
+  updatedAt: string;
+}
 
 export type ColumnKind = "text" | "date" | "amount" | "qty" | "number" | "percent";
 

@@ -1030,6 +1030,41 @@ const ANALYTICS_BUILDERS: Record<(typeof ANALYTICS)[number]["key"], Builder> = {
     };
   },
 
+  "item-pending-delivery": async (_actor, unitIds, query) => {
+    const range = dateRange(query);
+    const customer = customerFilter(query);
+    const lines = await db().salesOrderLine.findMany({
+      where: {
+        ...(query.itemId ? { itemId: query.itemId } : {}),
+        order: {
+          businessUnitId: { in: unitIds },
+          status: "APPROVED",
+          ...(query.officeId ? { officeId: query.officeId } : {}),
+          ...(customer ? { customer } : {}),
+          ...(range ? { orderDate: range } : {}),
+        },
+      },
+      select: { itemId: true, qty: true, deliveredQty: true, item: { select: { code: true, name: true, uom: true } } },
+      take: READ_LIMIT * 5,
+    });
+    const pending = new Map<string, { code: string; name: string; uom: string; qty: number }>();
+    for (const line of lines) {
+      // A line delivered over its quantity (tolerance) does not cancel another line's pending.
+      const left = num(line.qty) - num(line.deliveredQty);
+      if (left <= 0) continue;
+      const row = pending.get(line.itemId) ?? { code: line.item.code, name: line.item.name, uom: line.item.uom, qty: 0 };
+      row.qty += left;
+      pending.set(line.itemId, row);
+    }
+    return {
+      note: "Approved sales orders dated in the range: ordered less delivered, per item.",
+      columns: [col("code", "Item Code"), col("name", "Item Name"), col("uom", "Uom"), qty("pending", "Pending Delivery Quantity")],
+      rows: [...pending.entries()]
+        .map(([itemId, row]) => ({ itemId, code: row.code, name: row.name, uom: row.uom, pending: round3(row.qty) }))
+        .sort((a, b) => a.code.localeCompare(b.code)),
+    };
+  },
+
   "master-invoice": async (_actor, unitIds, query) => {
     const range = dateRange(query);
     const lines = await db().salesDeliveryLine.findMany({
