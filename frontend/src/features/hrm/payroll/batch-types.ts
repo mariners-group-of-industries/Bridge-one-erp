@@ -225,7 +225,11 @@ export interface PayrollBatchRow {
   officeName: string;
   month: string;
   salaryType: string;
+  fromDate: string;
+  toDate: string;
   payrollDate: string;
+  /** For actions taken from the list (recalculate). */
+  version: number;
   employeeCount: number;
   totalGross: number;
   totalDeduction: number;

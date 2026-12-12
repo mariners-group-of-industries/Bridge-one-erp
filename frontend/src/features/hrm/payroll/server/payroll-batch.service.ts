@@ -555,6 +555,8 @@ export async function listPayrollBatches(actor: Actor, filter: BatchFilter): Pro
       ? {
           OR: [
             { reference: { contains: search, mode: "insensitive" } },
+            { office: { name: { contains: search, mode: "insensitive" } } },
+            { businessUnit: { name: { contains: search, mode: "insensitive" } } },
             { description: { contains: search, mode: "insensitive" } },
             { lines: { some: { OR: [{ employeeCode: { contains: search, mode: "insensitive" } }, { employeeName: { contains: search, mode: "insensitive" } }] } } },
           ],
@@ -580,7 +582,10 @@ export async function listPayrollBatches(actor: Actor, filter: BatchFilter): Pro
     officeName: b.office.name,
     month: b.month,
     salaryType: b.salaryType,
+    fromDate: isoDate(b.fromDate),
+    toDate: isoDate(b.toDate),
     payrollDate: isoDate(b.payrollDate),
+    version: b.version,
     employeeCount: b.employeeCount,
     totalGross: num(b.totalGross),
     totalDeduction: num(b.totalAttendanceDeduction.add(b.totalOtherDeduction)),
