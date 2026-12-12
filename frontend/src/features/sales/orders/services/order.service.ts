@@ -14,6 +14,7 @@ import { openOrderValue } from "../../masters/services/masters.service";
 import { assertMinPrices, salesPricing } from "../../pricing/services/pricing.service";
 import { orderTotals } from "../lib/order-totals";
 import { packingOf } from "../lib/packing";
+import { rejectedDrafts } from "../lib/rejected-drafts";
 import {
   orderActionSchema,
   orderApprovalQuerySchema,
@@ -71,23 +72,6 @@ async function pendingKinds(orders: { id: string; submittedAt: Date | null }[]):
     result.set(order.id, reviewed ? "IN_REVIEW" : "PENDING");
   }
   return result;
-}
-
-/**
- * Draft orders whose latest step was a rejection in Multilayer Approval (or on the order):
- * a rejected order goes back to Draft for editing, but the list shows it as Rejected
- * until it is changed or sent for approval again.
- */
-async function rejectedDrafts(ids: string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set();
-  const events = await db().salesOrderEvent.findMany({
-    where: { orderId: { in: ids } },
-    orderBy: { createdAt: "desc" },
-    select: { orderId: true, action: true },
-  });
-  const latest = new Map<string, string>();
-  for (const event of events) if (!latest.has(event.orderId)) latest.set(event.orderId, event.action);
-  return new Set(ids.filter((id) => latest.get(id) === "REJECTED"));
 }
 
 /** The list's status of a stored order (see ORDER_VIEW_STATUSES). */

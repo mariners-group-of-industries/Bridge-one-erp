@@ -10,6 +10,7 @@ import { customerBalances } from "../../lib/receivables";
 import { assertCustomerInArea, salesAreaScope, scopedBusinessUnitIds } from "../../lib/scope";
 import { RETURN_KIND_LABELS, RETURN_MODE_LABELS, RETURN_STATUS_LABELS } from "../../returns/schemas/return.schema";
 import { ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from "../../orders/schemas/order.schema";
+import { rejectedDrafts } from "../../orders/lib/rejected-drafts";
 import { CONFIRMATION_LABELS, DELIVERY_TYPE_LABELS } from "../../deliveries/schemas/delivery.schema";
 import { territoryCustomerWhere } from "../../lib/territory";
 import { MONTH_NAMES } from "../../targets/schemas/target.schema";
@@ -579,7 +580,7 @@ const SALES_BUILDERS: Record<(typeof REPORTS)[number]["key"], Builder> = {
     }
     const all = [...totals.values()].reduce((sum, value) => sum + value.amount, 0);
     return {
-      columns: [col("method", "Payment Method"), col("orders", "Orders", "number", true), amount("amount", "Order Amount"), col("share", "Share %", "percent")],
+      columns: [col("method", "Payment Method"), col("orders", "Orders", "number"), amount("amount", "Order Amount"), col("share", "Share %", "percent")],
       rows: [...totals].map(([method, value]) => ({ method: PAYMENT_METHOD_LABELS[method as keyof typeof PAYMENT_METHOD_LABELS], orders: value.orders, amount: money(value.amount), share: pct(value.amount, all) })),
     };
   },
@@ -617,7 +618,7 @@ const SALES_BUILDERS: Record<(typeof REPORTS)[number]["key"], Builder> = {
       totals.set(key, value);
     }
     return {
-      columns: [col("name", "Referred By"), col("orders", "Orders", "number", true), col("customers", "Customers", "number"), amount("amount", "Order Amount")],
+      columns: [col("name", "Referred By"), col("orders", "Orders", "number"), col("customers", "Customers", "number"), amount("amount", "Order Amount")],
       rows: [...totals].map(([name, value]) => ({ name, orders: value.orders, customers: value.customers.size, amount: money(value.amount) })).sort(byName),
     };
   },
@@ -1038,29 +1039,76 @@ const ANALYTICS_BUILDERS: Record<(typeof ANALYTICS)[number]["key"], Builder> = {
         ...(query.itemId ? { itemId: query.itemId } : {}),
         order: {
           businessUnitId: { in: unitIds },
-          status: "APPROVED",
+          // Every order still to be delivered: Pending (draft), Pending Approval and Approved.
+          status: { in: ["DRAFT", "PENDING_APPROVAL", "APPROVED"] },
           ...(query.officeId ? { officeId: query.officeId } : {}),
           ...(customer ? { customer } : {}),
           ...(range ? { orderDate: range } : {}),
         },
       },
-      select: { itemId: true, qty: true, deliveredQty: true, item: { select: { code: true, name: true, uom: true } } },
+      select: {
+        itemId: true,
+        orderId: true,
+        uom: true,
+        altUom: true,
+        altUomFactor: true,
+        qty: true,
+        lineTotal: true,
+        deliveredQty: true,
+        item: { select: { code: true, name: true, uom: true } },
+        order: { select: { status: true } },
+      },
       take: READ_LIMIT * 5,
     });
-    const pending = new Map<string, { code: string; name: string; uom: string; qty: number }>();
+    // Drafts sent back from Multilayer Approval show as Rejected: they are not waiting for delivery.
+    const rejected = await rejectedDrafts([...new Set(lines.filter((l) => l.order.status === "DRAFT").map((l) => l.orderId))]);
+    type Row = { code: string; name: string; uom: string; altUom: string | null; orders: Set<string>; qty: number; alt: number; value: number; delivered: number; pending: number };
+    const items = new Map<string, Row>();
     for (const line of lines) {
+      if (rejected.has(line.orderId)) continue;
+      const ordered = num(line.qty);
       // A line delivered over its quantity (tolerance) does not cancel another line's pending.
-      const left = num(line.qty) - num(line.deliveredQty);
+      const left = ordered - num(line.deliveredQty);
       if (left <= 0) continue;
-      const row = pending.get(line.itemId) ?? { code: line.item.code, name: line.item.name, uom: line.item.uom, qty: 0 };
-      row.qty += left;
-      pending.set(line.itemId, row);
+      const row = items.get(line.itemId) ?? { code: line.item.code, name: line.item.name, uom: line.uom || line.item.uom, altUom: null, orders: new Set(), qty: 0, alt: 0, value: 0, delivered: 0, pending: 0 };
+      const factor = num(line.altUomFactor);
+      row.orders.add(line.orderId);
+      row.qty += ordered;
+      if (factor > 0) row.alt += ordered / factor;
+      row.altUom = row.altUom ?? line.altUom;
+      row.value += num(line.lineTotal);
+      row.delivered += num(line.deliveredQty);
+      row.pending += left;
+      items.set(line.itemId, row);
     }
     return {
-      note: "Approved sales orders dated in the range: ordered less delivered, per item.",
-      columns: [col("code", "Item Code"), col("name", "Item Name"), col("uom", "Uom"), qty("pending", "Pending Delivery Quantity")],
-      rows: [...pending.entries()]
-        .map(([itemId, row]) => ({ itemId, code: row.code, name: row.name, uom: row.uom, pending: round3(row.qty) }))
+      note: "Pending, Pending Approval and Approved sales orders dated in the range, not yet fully delivered: one row per item.",
+      columns: [
+        col("code", "Item Code"),
+        col("name", "Item Name"),
+        col("orders", "Orders", "number"),
+        col("uom", "UOM"),
+        qty("qty", "Order Quantity"),
+        col("altUom", "Alt. UOM"),
+        qty("alt", "Alt. Qty"),
+        amount("value", "Total Price"),
+        qty("delivered", "Delivered Quantity"),
+        qty("pending", "Pending Delivery Quantity"),
+      ],
+      rows: [...items.entries()]
+        .map(([itemId, row]) => ({
+          itemId,
+          code: row.code,
+          name: row.name,
+          orders: row.orders.size,
+          uom: row.uom,
+          qty: round3(row.qty),
+          altUom: row.altUom,
+          alt: round3(row.alt),
+          value: money(row.value),
+          delivered: round3(row.delivered),
+          pending: round3(row.pending),
+        }))
         .sort((a, b) => a.code.localeCompare(b.code)),
     };
   },
