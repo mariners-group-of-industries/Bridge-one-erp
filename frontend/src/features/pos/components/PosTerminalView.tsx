@@ -290,13 +290,13 @@ function TerminalScreen({
   const runtimeConfig = activeLive?.config ?? bootstrap.data?.config;
   const dueCustomers = useMemo(() => activeLive?.dueCustomers ?? bootstrap.data?.dueCustomers ?? [], [activeLive?.dueCustomers, bootstrap.data?.dueCustomers]);
   const currencySetup = useResource("pos-currency-notes", () =>
-    posApi.setupRecords<{ noteValue?: number; status?: string }>("CURRENCY_NOTE"),
+    posApi.terminalSetup<{ noteValue?: number; status?: string }>("CURRENCY_NOTE"),
   );
   const modifierSetup = useResource("pos-modifier-groups", () =>
-    posApi.setupRecords<ModifierGroupRecord>("MODIFIER_GROUP"),
+    posApi.terminalSetup<ModifierGroupRecord>("MODIFIER_GROUP"),
   );
   const comboSetup = useResource("pos-combo-meals", () =>
-    posApi.setupRecords<ComboMealRecord>("COMBO_MEAL"),
+    posApi.terminalSetup<ComboMealRecord>("COMBO_MEAL"),
   );
   const activeModifierGroups = useMemo(
     () => (modifierSetup.data ?? []).filter((g) => (g.status ?? "Active") === "Active" && Array.isArray(g.options) && g.options.length > 0),
@@ -1700,8 +1700,8 @@ function TerminalScreen({
                         className={cn(
                           "grid max-h-[65vh] overflow-y-auto pr-1",
                           compactGrid
-                            ? "grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4"
-                            : "grid-cols-2 gap-2 sm:grid-cols-3",
+                            ? "grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-1.5"
+                            : "grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2",
                         )}
                       >
                     {items.map((item) => {
@@ -1766,8 +1766,8 @@ function TerminalScreen({
                               aria-label={isFav ? `Unpin ${item.name} from favourites` : `Pin ${item.name} to favourites`}
                               onClick={() => toggleFavourite(item.id)}
                               className={cn(
-                                "absolute top-1.5 right-1.5 rounded p-0.5 transition-colors",
-                                isFav ? "text-warning" : "text-ink-faint opacity-0 group-hover:opacity-100 hover:text-ink",
+                                "absolute top-0.5 right-0.5 inline-flex size-6 items-center justify-center rounded transition-colors pointer-coarse:size-11",
+                                isFav ? "text-warning" : "text-ink-faint opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100 pointer-coarse:opacity-100",
                               )}
                             >
                               <Star className={cn("size-3", isFav && "fill-current")} aria-hidden="true" />
@@ -1833,8 +1833,8 @@ function TerminalScreen({
                             aria-label={isFav ? `Unpin ${item.name} from favourites` : `Pin ${item.name} to favourites`}
                             onClick={() => toggleFavourite(item.id)}
                             className={cn(
-                              "absolute top-3.5 left-3.5 rounded-md bg-surface/85 p-1 backdrop-blur-xs transition-colors",
-                              isFav ? "text-warning" : "text-ink-muted opacity-0 group-hover:opacity-100 hover:text-ink",
+                              "absolute top-3 left-3 inline-flex size-7 items-center justify-center rounded-md bg-surface/85 backdrop-blur-xs transition-colors pointer-coarse:size-11",
+                              isFav ? "text-warning" : "text-ink-muted opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100 pointer-coarse:opacity-100",
                             )}
                           >
                             <Star className={cn("size-3.5", isFav && "fill-current")} aria-hidden="true" />
@@ -2659,14 +2659,14 @@ function TerminalScreen({
                 </button>
               </div>
               {!splitMode ? (
-                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+                <div className="grid grid-cols-3 gap-1.5">
                   {POS_PAYMENT_METHODS.map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => setPaymentMethod(m)}
                       className={cn(
-                        "min-h-10 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors",
+                        "min-h-11 rounded-lg border px-2 py-2 text-xs font-semibold leading-tight transition-colors [overflow-wrap:anywhere]",
                         paymentMethod === m
                           ? "border-primary bg-accent-soft text-accent-strong"
                           : "border-line bg-surface text-ink-muted hover:bg-control hover:text-ink",

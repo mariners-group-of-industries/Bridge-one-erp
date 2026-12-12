@@ -159,9 +159,20 @@ export default function PosDashboardPage() {
         title="Point of Sale"
         subtitle="Counter performance, payment mix, and quick workspace access."
         actions={
-          <Button variant="secondary" size="sm" onClick={handleRefresh} title="Refresh dashboard">
-            <RefreshCw className={cn("size-3.5", isRefreshing && "animate-spin text-primary")} /> Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleAutoReorder()}
+              loading={autoPrBusy}
+              title="Create a draft purchase requisition for low-stock items"
+            >
+              Auto PR (Low Stock)
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handleRefresh} title="Refresh dashboard">
+              <RefreshCw className={cn("size-3.5", isRefreshing && "animate-spin text-primary")} /> Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -236,15 +247,6 @@ export default function PosDashboardPage() {
           <div className="flex items-center gap-2 sm:col-span-2">
             <Button variant="primary" className="h-9 flex-1" onClick={handleApplyFilter}>
               View
-            </Button>
-            <Button
-              variant="secondary"
-              className="h-9 shrink-0"
-              onClick={() => void handleAutoReorder()}
-              loading={autoPrBusy}
-              title="Create a draft purchase requisition for low-stock items"
-            >
-              Auto PR (Low Stock)
             </Button>
           </div>
         </div>

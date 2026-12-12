@@ -9,6 +9,8 @@ vi.mock("@/lib/prisma/client", async () => {
 });
 
 import { createItem } from "@/features/sales/masters/services/masters.service";
+import { checkApiAccess } from "@/lib/permissions/api-rules";
+import { grantsFromList } from "@/lib/permissions/registry";
 import { hashManagerPin, managerPinMatches, resetPinAttempts } from "@/features/pos/server/manager-pin";
 import { getPosRuntimeConfig } from "@/features/pos/server/pos-config.service";
 import { closeSession, currentSession, openSession } from "@/features/pos/server/pos-orders.service";
@@ -43,6 +45,17 @@ describe("POS review fixes", () => {
 
   const sell = (extra: Record<string, unknown> = {}, lines = [{ itemId: teaId, qty: 1, rate: 100, discount: 0 }]) =>
     createSale(adminActor, { counterId, paymentMethod: "CASH", paidAmount: 10_000, lines, ...extra });
+
+  it("lets a cashier read the till's setup lists but nothing else of POS Setup", () => {
+    const cashier = grantsFromList(["pos.terminal.view", "pos.terminal.create"]);
+    expect(checkApiAccess(cashier, "GET", "/api/pos/setup").allowed).toBe(true);
+    for (const path of ["/api/pos/setup/records/POS_CONFIG", "/api/pos/setup/records/REDEEM_OTP", "/api/pos/setup/activation-keys", "/api/pos/setup/counters"]) {
+      expect(checkApiAccess(cashier, "GET", path).allowed, path).toBe(false);
+    }
+    const manager = grantsFromList(["pos.setup.view", "pos.setup.edit"]);
+    expect(checkApiAccess(manager, "GET", "/api/pos/setup").allowed).toBe(true);
+    expect(checkApiAccess(manager, "PUT", "/api/pos/setup/records/POS_CONFIG").allowed).toBe(true);
+  });
 
   it("hashes the manager PIN and still accepts PINs stored by older versions", async () => {
     const stored = hashManagerPin("4321");

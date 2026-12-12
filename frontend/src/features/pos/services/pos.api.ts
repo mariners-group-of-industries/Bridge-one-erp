@@ -62,6 +62,9 @@ export const posApi = {
   voidSale: (id: string, reason: string, managerPin?: string | null) =>
     apiRequest<PosSale>(`/api/pos/terminal/${id}/cancel`, json("POST", { reason, managerPin: managerPin || undefined })),
   counters: () => apiRequest<PosCounter[]>("/api/pos/setup/counters"),
+  /** A setup list the till may read (CURRENCY_NOTE, MODIFIER_GROUP, COMBO_MEAL), active entries only. */
+  terminalSetup: <T>(kind: "CURRENCY_NOTE" | "MODIFIER_GROUP" | "COMBO_MEAL") =>
+    apiRequest<T[]>(`/api/pos/setup?${query({ kind, activeOnly: "true" })}`),
   setupRecords: <T>(kind: string, businessUnitId?: string) =>
     apiRequest<T[]>(`/api/pos/setup/records/${kind}?${query({ businessUnitId })}`),
   createCounter: (input: CounterInput) => apiRequest<PosCounter>("/api/pos/setup/counters", json("POST", input)),
