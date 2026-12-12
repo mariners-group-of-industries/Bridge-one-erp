@@ -72,10 +72,12 @@ export function NewOrderView({ quotationId }: { quotationId: string | null }) {
   const today = useToday();
   const lookups = useResource("sales-lookups", fetchSalesLookups);
   const quotation = useResource(quotationId, () => fetchQuotation(quotationId!));
+  // Save & New: a new key rebuilds the whole form, so nothing of the saved order stays.
+  const [round, setRound] = useState(0);
   const error = lookups.error ?? quotation.error;
   if (error) return <Failed title="Create Sales Order" error={error} onRetry={lookups.reload} />;
   if (!today || !lookups.data || (quotationId && !quotation.data)) return <Loading title="Create Sales Order" />;
-  return <OrderEditor today={today} lookups={lookups.data} order={null} quotation={quotation.data} />;
+  return <OrderEditor key={round} today={today} lookups={lookups.data} order={null} quotation={quotation.data} onSavedNew={() => setRound((n) => n + 1)} />;
 }
 
 /** /sales/orders/[orderId]/edit */
@@ -330,9 +332,11 @@ interface EditorProps {
   lookups: SalesLookups;
   order: OrderDetail | null;
   quotation?: QuotationDetail;
+  /** Create only: after Save & New, start a completely new form. */
+  onSavedNew?: () => void;
 }
 
-function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
+function OrderEditor({ today, lookups, order, quotation, onSavedNew }: EditorProps) {
   const router = useRouter();
   const toast = useToast();
   const initial = useMemo(() => (order ? fromOrder(order) : blank(today, lookups, quotation)), [order, today, lookups, quotation]);
@@ -560,7 +564,7 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
     });
   }
 
-  /** SAVE goes to the list (back to the order when editing); Save & New keeps office and dates for the next order. */
+  /** SAVE goes to the list (back to the order when editing); Save & New opens a fresh, empty form. */
   async function save(mode: "close" | "new" = "close") {
     if (busy) return;
     const input = toInput({ ...values, priceListId }, quotationId);
@@ -581,18 +585,9 @@ function OrderEditor({ today, lookups, order, quotation }: EditorProps) {
       if (order) {
         router.replace(paths.order(saved.id));
       } else if (mode === "new") {
-        const fresh = blank(today, lookups);
-        setValues({
-          ...fresh,
-          officeId: values.officeId,
-          orderDate: values.orderDate,
-          expectedDeliveryDate: values.expectedDeliveryDate,
-          priceIncludesVat: values.priceIncludesVat,
-        });
-        setErrors({});
-        setFromQuotation(false);
-        setBusy(false);
+        // A completely new order: every field, the item entry row and attachments start empty.
         if (quotation) router.replace(paths.newOrder);
+        onSavedNew?.();
       } else {
         router.push(paths.orders);
       }

@@ -25,6 +25,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
  *   accepted by the filter, means both)
  * - DELIVERED: completed by delivery ("Completed")
  * - CLOSED / CLOSED_PARTIAL: closed by hand with nothing / part delivered
+ * - REJECTED: rejected in Multilayer Approval (back in Draft for editing until changed or sent again)
  * - CANCELLED
  * (WAITING_APPROVAL is kept as an alias for backwards compatibility and renders as "Pending".)
  */
@@ -38,6 +39,7 @@ export const ORDER_VIEW_STATUSES = [
   "DELIVERED",
   "CLOSED",
   "CLOSED_PARTIAL",
+  "REJECTED",
   "CANCELLED",
 ] as const;
 export type OrderViewStatus = (typeof ORDER_VIEW_STATUSES)[number];
@@ -51,6 +53,7 @@ export const ORDER_VIEW_STATUS_LABELS: Record<OrderViewStatus, string> = {
   DELIVERED: "Completed",
   CLOSED: "Closed",
   CLOSED_PARTIAL: "Closed & Partially Delivered",
+  REJECTED: "Rejected",
   CANCELLED: "Cancelled",
 };
 /** Statuses an order may still be edited in: pending (including rejected orders, whose approval starts over on save). */

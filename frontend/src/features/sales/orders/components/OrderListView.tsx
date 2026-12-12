@@ -60,6 +60,7 @@ const STATUS_TEXT: Record<OrderViewStatus, string> = {
   DELIVERED: "text-accent",
   CLOSED: "text-ink-muted",
   CLOSED_PARTIAL: "text-ink-muted",
+  REJECTED: "text-danger",
   CANCELLED: "text-danger",
 };
 

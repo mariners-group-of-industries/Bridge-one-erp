@@ -73,11 +73,28 @@ async function pendingKinds(orders: { id: string; submittedAt: Date | null }[]):
   return result;
 }
 
+/**
+ * Draft orders whose latest step was a rejection in Multilayer Approval (or on the order):
+ * a rejected order goes back to Draft for editing, but the list shows it as Rejected
+ * until it is changed or sent for approval again.
+ */
+async function rejectedDrafts(ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const events = await db().salesOrderEvent.findMany({
+    where: { orderId: { in: ids } },
+    orderBy: { createdAt: "desc" },
+    select: { orderId: true, action: true },
+  });
+  const latest = new Map<string, string>();
+  for (const event of events) if (!latest.has(event.orderId)) latest.set(event.orderId, event.action);
+  return new Set(ids.filter((id) => latest.get(id) === "REJECTED"));
+}
+
 /** The list's status of a stored order (see ORDER_VIEW_STATUSES). */
-function viewStatusOf(status: OrderStatus, delivered: boolean, closedByHand: boolean, pending: PendingKind | undefined): OrderViewStatus {
+function viewStatusOf(status: OrderStatus, delivered: boolean, closedByHand: boolean, pending: PendingKind | undefined, rejected = false): OrderViewStatus {
   switch (status) {
     case "DRAFT":
-      return "PENDING";
+      return rejected ? "REJECTED" : "PENDING";
     case "PENDING_APPROVAL":
       return pending ?? "PENDING";
     case "APPROVED":
@@ -99,15 +116,22 @@ async function statusWhere(statuses: string[], scope: Prisma.SalesOrderWhereInpu
     const kindOf = await pendingKinds(waiting);
     anyOf.push({ id: { in: waiting.filter((order) => kinds.includes(kindOf.get(order.id)!)).map((order) => order.id) } });
   }
+  // Drafts split into Pending and Rejected by their latest event.
+  if (normalized.includes("PENDING") || normalized.includes("REJECTED")) {
+    const drafts = (await db().salesOrder.findMany({ where: { ...scope, status: "DRAFT" }, select: { id: true } })).map((order) => order.id);
+    const rejected = await rejectedDrafts(drafts);
+    if (normalized.includes("PENDING")) anyOf.push({ id: { in: drafts.filter((id) => !rejected.has(id)) } });
+    if (normalized.includes("REJECTED")) anyOf.push({ id: { in: [...rejected] } });
+  }
   for (const status of statuses) {
-    if (status === "WAITING_APPROVAL" || status === "IN_REVIEW" || status === "IN_PROGRESS") continue;
+    if (status === "WAITING_APPROVAL" || status === "IN_REVIEW" || status === "IN_PROGRESS" || status === "REJECTED") continue;
     if ((ORDER_STATUSES as readonly string[]).includes(status)) {
       anyOf.push({ status: status as OrderStatus });
       continue;
     }
     switch (status as OrderViewStatus) {
       case "PENDING":
-        anyOf.push({ status: "DRAFT" });
+        // Pending drafts are added above (without the rejected ones).
         break;
       case "APPROVED_OPEN":
         anyOf.push({ status: "APPROVED", lines: { none: DELIVERED_LINE } });
@@ -212,7 +236,10 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
   ]);
   const creatorIds = await db().salesOrder.groupBy({ by: ["createdBy"], where: { businessUnitId: { in: unitIds }, ...(await customerInArea(actor)) } });
   const nameOf = await userNames(creatorIds.map((row) => row.createdBy));
-  const kindOf = await pendingKinds(rows.filter((row) => row.status === "PENDING_APPROVAL"));
+  const [kindOf, rejected] = await Promise.all([
+    pendingKinds(rows.filter((row) => row.status === "PENDING_APPROVAL")),
+    rejectedDrafts(rows.filter((row) => row.status === "DRAFT").map((row) => row.id)),
+  ]);
 
   return {
     totalAmount: num(aggregate._sum.salesTotal),
@@ -225,7 +252,7 @@ export async function listOrders(actor: Actor, query: OrderListQuery): Promise<O
       id: row.id,
       number: row.number,
       status: row.status,
-      viewStatus: viewStatusOf(row.status, row.lines.length > 0, row.events.length > 0, kindOf.get(row.id)),
+      viewStatus: viewStatusOf(row.status, row.lines.length > 0, row.events.length > 0, kindOf.get(row.id), rejected.has(row.id)),
       holdReason: row.holdReason,
       pendingReasonName: row.deliveryPendingReason?.name ?? null,
       orderDate: fromDbDate(row.orderDate),
