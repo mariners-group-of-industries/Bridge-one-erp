@@ -1,9 +1,17 @@
+import { getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, Prisma } from "@/generated/prisma/client";
 import { DEMO_MODE } from "@/lib/demo";
 import { withDemoGuard } from "./demo-guard";
 
 export type { Prisma } from "@/generated/prisma/client";
+
+// Node tries each of the database host's addresses (IPv6 first) for only 250 ms before
+// moving on. From Bangladesh a connection to Neon (us-east-2) takes ~300 ms, so Node gave
+// up on IPv6 and fell back to an IPv4 address that some networks block, and every query
+// timed out (P1001 / ETIMEDOUT). Give each address a few seconds; a fast network is not
+// slowed. Set when this module loads, so it also applies after a dev hot reload.
+if (getDefaultAutoSelectFamilyAttemptTimeout() < 3_000) setDefaultAutoSelectFamilyAttemptTimeout(3_000);
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
