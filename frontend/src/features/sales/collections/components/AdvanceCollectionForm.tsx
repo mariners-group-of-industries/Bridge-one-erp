@@ -10,7 +10,7 @@ import { CONTROL, SelectField, TextField } from "@/components/ui/form-field";
 import { LoadingState } from "@/components/ui/section";
 import { useToast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
-import { errorMessage } from "@/lib/api/client";
+import { ApiClientError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import { SearchPick } from "../../components/SearchPick";
 import { formatAmount } from "../../dashboard/lib/format";
@@ -185,6 +185,14 @@ export function AdvanceCollectionForm({
     return failed;
   }
 
+  /** A transaction ID already used on the bank account is shown under Narration as well. */
+  function showSaveError(error: unknown) {
+    if (error instanceof ApiClientError && error.code === "CONFLICT" && error.message.startsWith("Transaction ID")) {
+      setErrors({ narration: error.message });
+    }
+    toast.error(errorMessage(error));
+  }
+
   async function saveEdit(target: CollectionDetail) {
     const row = rows[0];
     const input = {
@@ -220,7 +228,7 @@ export function AdvanceCollectionForm({
       else toast.success(`Advance ${saved.number} updated. It goes through approval again from the first stage.`);
       onSaved();
     } catch (error) {
-      toast.error(errorMessage(error));
+      showSaveError(error);
       setBusy(false);
     }
   }
@@ -268,7 +276,7 @@ export function AdvanceCollectionForm({
       onSaved();
       router.replace(paths.collectionTab("advance"));
     } catch (error) {
-      toast.error(errorMessage(error));
+      showSaveError(error);
       setBusy(false);
     }
   }

@@ -70,6 +70,34 @@ async function lockCustomer(tx: Tx, customerId: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`collect:${customerId}`}))`;
 }
 
+/**
+ * On a Bank Receive advance the Narration holds the bank's transaction ID, and one bank
+ * account never has two transactions with the same ID: stops a second collection with that
+ * ID on that account (case ignored; cancelled / rejected ones do not count). Takes a lock on
+ * account + ID so two saves at the same moment cannot both pass.
+ */
+async function assertTransactionIdUnused(
+  tx: Tx,
+  input: { voucherType: string | null; cashAccountId: string | null; narration: string | null },
+  exceptId?: string,
+) {
+  const transactionId = input.narration?.trim();
+  if (input.voucherType !== "BANK_RECEIVE" || !input.cashAccountId || !transactionId) return;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`txn:${input.cashAccountId}:${transactionId.toLowerCase()}`}))`;
+  const taken = await tx.salesCollection.findFirst({
+    where: {
+      cashAccountId: input.cashAccountId,
+      narration: { equals: transactionId, mode: "insensitive" },
+      status: { not: "CANCELLED" },
+      ...(exceptId ? { id: { not: exceptId } } : {}),
+    },
+    select: { number: true },
+  });
+  if (taken) {
+    throw conflict(`Transaction ID "${transactionId}" is already used on this bank account (collection ${taken.number}). One bank account cannot have the same transaction twice.`);
+  }
+}
+
 // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Invoice dues Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 const dueSelect = {
@@ -681,6 +709,8 @@ export async function createAdvanceVoucher(actor: Actor, raw: unknown): Promise<
   }
 
   return db().$transaction(async (tx) => {
+    // The voucher's rows are one bank transaction: checked once, against earlier collections.
+    await assertTransactionIdUnused(tx, input);
     const created: { id: string; number: string; status: string }[] = [];
     for (const row of input.rows) {
       await lockCustomer(tx, row.customerId);
@@ -851,6 +881,7 @@ export async function updateAdvance(actor: Actor, id: string, raw: unknown): Pro
   }
   await db().$transaction(async (tx) => {
     await claimUnapproved(tx, id, input.version);
+    await assertTransactionIdUnused(tx, input, id);
     await lockCustomer(tx, input.customerId);
     const status = await advanceStatus(tx, businessUnitId, input.amount);
     await tx.salesCollection.update({
